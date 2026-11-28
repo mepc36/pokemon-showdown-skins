@@ -494,10 +494,10 @@ function setPreview(index) {
 }
 // Bench preview: the focused Pokémon's four known moves, with effectiveness cues. The cursor can
 // land on them, but pressing one does nothing; only the active Pokémon's moves can be chosen.
-// Tera button: the type name plus Showdown's Tera gem for that type. Selected and used states are drawn, not written:
+// Tera button: the type name plus Showdown's Tera gem for that type, kept in the repository under public/tera. Selected and used states are drawn, not written:
 // selected deepens the tint, and used (data-used) turns the button gray with the type struck through.
 function teraMarkup(type) {
-  const gem = type && type !== 'Unknown' ? `<img class="tera-gem" src="https://play.pokemonshowdown.com/sprites/types/Tera${encodeURIComponent(type)}.png" alt="" width="20" height="20">` : '';
+  const gem = type && type !== 'Unknown' ? `<img class="tera-gem" src="./tera/Tera${encodeURIComponent(type)}.png" alt="" width="20" height="20">` : '';
   return `<span class="tera-type">${escape(type)}</span>${gem}`;
 }
 
@@ -562,12 +562,20 @@ function renderMatchup() {
   const role = (present, inference) => `<p class="matchup-role">${!present ? '' : inference?.identified ? escape(inference.role) : 'Role Unidentified'}</p>`;
   // Your moves against their Pokémon's types; every move their remaining sets allow against your Pokémon's types.
   // 👀 marks a move seen in battle, 🔮 a move that comes from the identified role.
-  // Your moves share a line per group, separated by commas. Their moves get a line each, with the emoji at its end;
-  // the group's label sits on the first of those lines.
+  // Each group is a centered label on its own line, then its moves underneath: yours share lines, separated by
+  // commas, and theirs get a line each with the emoji at its end. The multipliers read "2x effective:".
   const groups = (moves, types, perLine = false) => `<div class="matchup-moves">${groupMoves(moves, types).map(group => {
-    const label = `<b>${group.label}:</b> `, text = move => `${escape(move.name)}${move.cue ? ` ${move.cue}` : ''}`;
-    return `<p class="move-group" data-group="${group.label}">${perLine ? group.moves.map((move, at) => `<span class="move-line">${at ? '' : label}${text(move)}</span>`).join('') : `${label}${group.moves.map(text).join(', ')}`}</p>`;
+    const text = move => `${escape(move.name)}${move.cue ? ` ${move.cue}` : ''}`;
+    const lines = perLine ? group.moves.map(move => `<span class="move-line">${text(move)}</span>`).join('') : `<span class="move-line">${group.moves.map(text).join(', ')}</span>`;
+    return `<p class="move-group" data-group="${group.label}"><b class="group-label">${group.label}${/x$/.test(group.label) ? ' effective' : ''}:</b>${lines}</p>`;
   }).join('')}</div>`;
+  // The Tera row under the moves, for the panel's attacker. open: nobody on that side has Terastallized, so the gem shows in
+  // color. used: this Pokémon has, so the row is tinted in its type with the name in bold. spent: another Pokémon on that side
+  // has, so the gem is gray and the name is struck through. A type that is not known yet gets a gray gem with a question mark.
+  const teraRow = (present, type, used, spent) => `<div class="matchup-tera" data-state="${!present ? 'none' : used ? 'used' : spent ? 'spent' : 'open'}" data-type="${escape(type || 'Unknown')}">${!present ? '' :
+    `${type ? `<img class="tera-gem" src="./tera/Tera${encodeURIComponent(type)}.png" alt="" width="22" height="22">` : UNKNOWN_GEM}<span class="tera-type">${escape(type || 'Unknown')}</span>`}</div>`;
+  const ownTera = teraRow(!!pokemon, pokemon?.terastallized || pokemon?.teraType || '', !!pokemon?.terastallized, teraSpent());
+  const foeTera = teraRow(!!foeSlot, foeSlot?.teraType || foeInference?.teraType || '', !!foeSlot?.terastallized, arena.opponents().some(slot => slot.terastallized));
   const ownMoves = pokemon ? knownMoves('own', index).map(move => ({id: move.id, name: move.name})) : [];
   const seen = new Set((foeSlot?.moves || []).map(move => move.id));
   const candidates = foeInference ? foeInference.sets.flatMap(set => set.roles.flatMap(role => Object.keys(role.moves))).map(move => moveInformation(move)) : [];
@@ -576,12 +584,12 @@ function renderMatchup() {
   const panels = {own: `${role(!!pokemon, ownInference)}${names(name, foeName)}${cols('⚔️', '🛡️')}
     <div class="stat-pair">${box('Atk', own.atk, false, ownAtk)}${box('Def', foe.def, true, foeDef)}</div>
     <div class="stat-pair">${box('SpA', own.spa, false, ownSpa)}${box('SpD', foe.spd, true, foeSpd)}</div>
-    <div class="stat-pair">${box('Spe', own.spe)}${data ? badge('own') : box('Spe', null)}</div>${groups(ownMoves, foeSlot?.types)}`,
+    <div class="stat-pair">${box('Spe', own.spe)}${data ? badge('own') : box('Spe', null)}</div>${groups(ownMoves, foeSlot?.types)}${ownTera}`,
   // The attacker is always the left column: their name, ⚔️ and attack stats; yours defend on the right.
     foe: `${role(!!foeSlot, foeInference)}${names(foeName, name)}${cols('⚔️', '🛡️')}
     <div class="stat-pair">${box('Atk', foe.atk, true, foeAtk)}${box('Def', own.def, false, ownDef)}</div>
     <div class="stat-pair">${box('SpA', foe.spa, true, foeSpa)}${box('SpD', own.spd, false, ownSpd)}</div>
-    <div class="stat-pair">${box('Spe', foe.spe, true)}${data ? badge('foe') : box('Spe', null)}</div>${groups(foeMoves, pokemon ? arena.ownTypes(pokemon) : [], true)}`};
+    <div class="stat-pair">${box('Spe', foe.spe, true)}${data ? badge('foe') : box('Spe', null)}</div>${groups(foeMoves, pokemon ? arena.ownTypes(pokemon) : [], true)}${foeTera}`};
   // A panel is redrawn only when its content changes: the rosters re-render several times a second during animations,
   // and fitting the move list measures the layout.
   for (const [side, panel] of [['own', left], ['foe', right]]) {
@@ -590,6 +598,8 @@ function renderMatchup() {
     fitMoveGroups(panel.querySelector('.matchup-moves'));
   }
 }
+// The gem for a Tera type that is not known yet: the gem's star shape in gray with a question mark.
+const UNKNOWN_GEM = `<svg class="tera-gem tera-unknown" viewBox="0 0 60 60" width="22" height="22" aria-hidden="true"><polygon points="30.0,3.0 37.5,17.0 53.4,16.5 45.0,30.0 53.4,43.5 37.5,43.0 30.0,57.0 22.5,43.0 6.6,43.5 15.0,30.0 6.6,16.5 22.5,17.0" fill="#9aa3ad" stroke="#6b737c" stroke-width="2" stroke-linejoin="round"/><text x="30" y="41" text-anchor="middle" font-family="Arial,sans-serif" font-size="30" font-weight="700" fill="#fff">?</text></svg>`;
 // The move list starts at 14px and steps down a pixel at a time until it fits its box, which never changes size.
 const shownPanels = {own: '', foe: ''};
 function fitMoveGroups(list) {
@@ -597,7 +607,10 @@ function fitMoveGroups(list) {
   list.style.fontSize = '';
   for (let size = 13; size >= 10 && list.scrollHeight > list.clientHeight; size--) list.style.fontSize = `${size}px`;
 }
-window.addEventListener('resize', () => { for (const list of document.querySelectorAll('.matchup-moves')) fitMoveGroups(list); });
+// A panel changes size with the window and when the battlefield is laid out, without its content changing, so each
+// panel's list is fitted again whenever the panel's own size changes.
+const panelSizes = new ResizeObserver(entries => { for (const entry of entries) fitMoveGroups(entry.target.querySelector('.matchup-moves')); });
+for (const panel of [$('matchup-own'), $('matchup-foe')]) if (panel) panelSizes.observe(panel);
 
 // Nothing can be chosen while signed out, recovering, after the battle, or without a request.
 const choicesDisabled = request => !fixture && (!state.authenticated || state.recovering || state.ended || !request);

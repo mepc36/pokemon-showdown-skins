@@ -462,5 +462,14 @@ dialog[data-view=typechart] #modal-body{flex:1;min-height:0;display:flex;justify
 .move-group{margin:0 0 2px}
 #battle-timer{left:8px;right:auto}#app-version{bottom:66px}
 #matchup-own{padding-bottom:88px}
-/* Their moves take a line each; the lines after a group's first are indented under its label. */
-.move-line{display:block}.move-line+.move-line{padding-left:10px}
+/* A group's label is centered on its own line and its moves sit on the lines under it. Labels for moves that favor you are green and
+   labels for moves that favor them are red: 4x and 2x are green on your side and red on theirs, .5x and .25x the other way round. */
+.group-label{display:block;text-align:center}.move-line{display:block}
+#matchup-own .move-group:is([data-group="4x"],[data-group="2x"]) .group-label,#matchup-foe .move-group:is([data-group=".5x"],[data-group=".25x"]) .group-label{color:#146b36}
+#matchup-own .move-group:is([data-group=".5x"],[data-group=".25x"]) .group-label,#matchup-foe .move-group:is([data-group="4x"],[data-group="2x"]) .group-label{color:#9c1e26}
+/* v1.35.0: the Tera row sits under the move list and always takes the same room. open shows the gem in color; used tints the row in the
+   type's color with the name in bold; spent grays the gem and strikes the name through. */
+.matchup-tera{flex:none;height:26px;display:flex;align-items:center;gap:6px;padding:0 6px;border:1px solid transparent;border-radius:6px;font-size:14px;line-height:1;color:#27303b;white-space:nowrap;overflow:hidden}
+.matchup-tera .tera-gem{flex:none;width:22px;height:22px}
+.matchup-tera[data-state=used]{background:var(--type-tint,#e2e1dc);border-color:var(--type-border,#b7b3a7)}.matchup-tera[data-state=used] .tera-type{font-weight:800}
+.matchup-tera[data-state=spent] .tera-gem{filter:grayscale(1);opacity:.55}.matchup-tera[data-state=spent] .tera-type{color:#7b838d;text-decoration:line-through}

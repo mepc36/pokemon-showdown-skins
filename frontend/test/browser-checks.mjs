@@ -66,30 +66,51 @@ try {
     await page.waitForFunction(() => document.querySelectorAll('#matchup-foe .move-group').length > 1);
     const panelState = () => page.evaluate(() => Object.fromEntries(['own', 'foe'].map(side => { const panel = document.querySelector(`#matchup-${side}`), list = panel.querySelector('.matchup-moves'), role = panel.querySelector('.matchup-role');
       const spot = el => { const box = el.getBoundingClientRect(); return [box.left, box.top, box.width, box.height].map(Math.round).join(','); };
-      return [side, {role: role.textContent, roleAlign: getComputedStyle(role).textAlign, roleFirst: panel.firstElementChild === role, groups: [...list.querySelectorAll('.move-group')].map(el => el.querySelector('.move-line') ? [...el.querySelectorAll('.move-line')].map(line => line.textContent).join(' | ') : el.textContent),
+      return [side, {role: role.textContent, roleAlign: getComputedStyle(role).textAlign, roleFirst: panel.firstElementChild === role, groups: [...list.querySelectorAll('.move-group')].map(el => `${el.querySelector('.group-label').textContent} ${[...el.querySelectorAll('.move-line')].map(line => line.textContent).join(' | ')}`),
         lineTops: [...list.querySelectorAll('.move-line')].map(line => Math.round(line.getBoundingClientRect().top)),
+        labels: [...list.querySelectorAll('.move-group')].map(el => { const label = el.querySelector('.group-label'), css = getComputedStyle(label);
+          return {group: el.dataset.group, align: css.textAlign, color: css.color, above: label.getBoundingClientRect().bottom <= el.querySelector('.move-line').getBoundingClientRect().top + 1}; }),
+        tera: (row => ({state: row.dataset.state, type: row.querySelector('.tera-type')?.textContent, gem: row.querySelector('img.tera-gem')?.getAttribute('src') || (row.querySelector('svg.tera-unknown') ? 'unknown' : ''),
+          loaded: row.querySelector('img.tera-gem') ? row.querySelector('img.tera-gem').complete && row.querySelector('img.tera-gem').naturalWidth > 0 : true, spot: spot(row),
+          under: row.getBoundingClientRect().top >= list.getBoundingClientRect().bottom, insidePanel: row.getBoundingClientRect().bottom <= (side === 'own' ? document.querySelector('#app-version').getBoundingClientRect().top : panel.getBoundingClientRect().bottom)}))(panel.querySelector('.matchup-tera')),
         font: getComputedStyle(list).fontSize, fits: list.scrollHeight <= list.clientHeight, list: spot(list), stats: [...panel.querySelectorAll('.stat-pair')].map(spot).join('|'),
         clear: side === 'foe' || list.getBoundingClientRect().bottom <= document.querySelector('#app-version').getBoundingClientRect().top}]; })));
     const panels = await panelState();
     check(panels.own.roleFirst && panels.foe.roleFirst && panels.own.roleAlign === 'left' && panels.foe.roleAlign === 'right' && panels.own.role === 'Role Unidentified' && panels.foe.role === 'Role Unidentified',
       `Each side panel starts with its set label, yours at the left and theirs at the right, and says Role Unidentified until the set is known: ${panels.own.role} / ${panels.foe.role}`);
-    check(JSON.stringify(panels.own.groups) === JSON.stringify(['1x: Shadow Ball, Dazzling Gleam, Psyshock', 'Status: Nasty Plot']), `Your panel groups your moves by effectiveness against their Pokémon and leaves out the empty groups: ${panels.own.groups.join(' / ')}`);
-    check(panels.foe.groups[0].startsWith('1x: Earth Power 👀 | ') && panels.foe.groups.at(-1).startsWith('Status:') && panels.foe.groups.every(group => /^(4x|2x|1x|\.5x|\.25x|Immune|Status): \S/.test(group)) && !panels.foe.groups.join().includes('🔮'),
+    check(JSON.stringify(panels.own.groups) === JSON.stringify(['1x effective: Shadow Ball, Dazzling Gleam, Psyshock', 'Status: Nasty Plot']), `Your panel groups your moves by effectiveness against their Pokémon and leaves out the empty groups: ${panels.own.groups.join(' / ')}`);
+    check(panels.foe.groups[0].startsWith('1x effective: Earth Power 👀 | ') && panels.foe.groups.at(-1).startsWith('Status:') && panels.foe.groups.every(group => /^((4x|2x|1x|\.5x|\.25x) effective|Immune|Status): \S/.test(group)) && !panels.foe.groups.join().includes('🔮'),
       `Their panel groups every move their remaining sets allow, with 👀 at the end of the move seen and no 🔮 before the role is identified: ${panels.foe.groups.join(' / ')}`);
-    check(panels.foe.lineTops.length >= 5 && new Set(panels.foe.lineTops).size === panels.foe.lineTops.length && panels.own.lineTops.length === 0, `Their moves take a line each; your moves share a line per group: ${panels.foe.lineTops}`);
-    check(panels.own.font === '14px' && panels.foe.font === '14px' && panels.own.fits && panels.foe.fits && panels.own.clear && panels.foe.clear, `The move lists are 14px, fit their boxes and yours stays clear of the version badge and the timer at ${viewport.width}×${viewport.height}`);
+    check(panels.foe.lineTops.length >= 5 && new Set(panels.foe.lineTops).size === panels.foe.lineTops.length && panels.own.lineTops.length === panels.own.groups.length, `Their moves take a line each; your moves share the lines under their label: ${panels.foe.lineTops}`);
+    const allLabels = [...panels.own.labels, ...panels.foe.labels];
+    check(allLabels.every(label => label.align === 'center' && label.above) && panels.foe.labels.find(label => label.group === '.5x').color === 'rgb(20, 107, 54)' && allLabels.filter(label => ['1x', 'Status'].includes(label.group)).every(label => label.color === 'rgb(39, 48, 59)'),
+      `Every group label is centered on its own line above its moves; .5x is green on their side and 1x and Status are black: ${JSON.stringify(panels.foe.labels)}`);
+    // The other label colors, read by giving a drawn group each multiplier in turn.
+    const labelColors = await page.evaluate(() => Object.fromEntries(['own', 'foe'].map(side => { const group = document.querySelector(`#matchup-${side} .move-group`), drawn = group.dataset.group;
+      const colors = Object.fromEntries(['4x', '2x', '.5x', '.25x'].map(value => { group.dataset.group = value; return [value, getComputedStyle(group.querySelector('.group-label')).color]; }));
+      group.dataset.group = drawn; return [side, colors]; })));
+    const green = 'rgb(20, 107, 54)', red = 'rgb(156, 30, 38)';
+    check(JSON.stringify(labelColors) === JSON.stringify({own: {'4x': green, '2x': green, '.5x': red, '.25x': red}, foe: {'4x': red, '2x': red, '.5x': green, '.25x': green}}), `4x and 2x are green on your side and red on theirs; .5x and .25x are red on your side and green on theirs: ${JSON.stringify(labelColors)}`);
+    check(panels.own.tera.state === 'open' && panels.own.tera.type === 'Psychic' && panels.own.tera.gem === './tera/TeraPsychic.png' && panels.own.tera.loaded && panels.foe.tera.state === 'open' && panels.foe.tera.type === 'Unknown' && panels.foe.tera.gem === 'unknown'
+      && ['own', 'foe'].every(side => panels[side].tera.under && panels[side].tera.insidePanel), `The Tera row sits under the moves: your type's gem from the repository in color, and a gray question mark gem while theirs is unknown: ${JSON.stringify([panels.own.tera, panels.foe.tera])}`);
+    // The smallest screen leaves less room, so its lists may already have stepped down; the other two show the full 14px.
+    const fullSize = viewport.height > 540;
+    check(['own', 'foe'].every(side => panels[side].fits && (fullSize ? panels[side].font === '14px' : parseFloat(panels[side].font) >= 10 && parseFloat(panels[side].font) <= 14)) && panels.own.clear,
+      `The move lists fit their boxes${fullSize ? ' at 14px' : ', stepped down where needed'}, and yours stays clear of the version badge and the timer at ${viewport.width}×${viewport.height}: ${panels.own.font} / ${panels.foe.font}`);
     // The cursor on a bench Pokémon changes the groups; the stats and the list boxes stay exactly where they were.
     await page.locator('#roster button[data-active="false"][data-fainted="false"]').first().focus();
     await page.waitForFunction(before => document.querySelector('#matchup-own .matchup-moves').textContent !== before, panels.own.groups.join(''));
     const benchPanels = await panelState();
-    check(['own', 'foe'].every(side => benchPanels[side].stats === panels[side].stats && benchPanels[side].list === panels[side].list), `Groups that appear or disappear move nothing: the stats and the list boxes keep their place when the cursor goes to the bench: ${benchPanels.own.groups.join(' / ')}`);
+    check(['own', 'foe'].every(side => benchPanels[side].stats === panels[side].stats && benchPanels[side].list === panels[side].list && benchPanels[side].tera.spot === panels[side].tera.spot), `Groups that appear or disappear move nothing: the stats, the list boxes and the Tera rows keep their place when the cursor goes to the bench: ${benchPanels.own.groups.join(' / ')}`);
     // A list too tall for its box steps its font down a pixel at a time, and returns to 14px when it has room again.
     const squeezed = await page.evaluate(() => { const panel = document.querySelector('#matchup-foe'), list = panel.querySelector('.matchup-moves');
-      panel.style.paddingBottom = `${parseFloat(getComputedStyle(panel).paddingBottom) + list.clientHeight - 60}px`; window.dispatchEvent(new Event('resize'));
-      const small = {font: parseFloat(getComputedStyle(list).fontSize), height: list.clientHeight};
-      panel.style.paddingBottom = ''; window.dispatchEvent(new Event('resize'));
-      return {small, back: getComputedStyle(list).fontSize}; });
-    check(squeezed.small.font < 14 && squeezed.small.font >= 10 && squeezed.back === '14px', `A move list too tall for its box steps its font down, never under 10px, and returns to 14px with room: ${JSON.stringify(squeezed)}`);
+      const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      return (async () => { const before = getComputedStyle(list).fontSize;
+        panel.style.width = `${panel.getBoundingClientRect().width - 1}px`; panel.style.paddingBottom = `${parseFloat(getComputedStyle(panel).paddingBottom) + list.clientHeight - 60}px`; await frame();
+        const small = {font: parseFloat(getComputedStyle(list).fontSize), height: list.clientHeight};
+        panel.style.width = ''; panel.style.paddingBottom = ''; await frame();
+        return {before, small, back: getComputedStyle(list).fontSize}; })(); });
+    check((fullSize ? squeezed.small.font < parseFloat(squeezed.before) : squeezed.small.font <= parseFloat(squeezed.before)) && squeezed.small.font >= 10 && squeezed.back === squeezed.before, `A move list too tall for its box steps its font down, never under 10px, and returns to its size with room: ${JSON.stringify(squeezed)}`);
     await page.keyboard.press('ArrowUp');
     // The Foe row is shaded by state: revealed yellow, active green, not revealed dark slate with one large "?".
     const foeRow = await page.evaluate(() => { const look = id => { const el = document.querySelector(id), box = el.getBoundingClientRect(); return {background: getComputedStyle(el).backgroundColor, size: `${Math.round(box.width)}x${Math.round(box.height)}`}; };
@@ -180,7 +201,7 @@ try {
     check(await page.locator('#matchup-own .speed-badge').count() === 1 && await page.locator('#matchup-foe .speed-badge').count() === 1 && ((await page.locator('#matchup-own .speed-badge').innerText()).includes('1') !== (await page.locator('#matchup-foe .speed-badge').innerText()).includes('1') || (await page.locator('.speed-badge[data-first=true]').count()) === 2), 'Exactly one side moves first unless tied');
     await page.locator('#switch-2').focus();
     check((await panelNames('#matchup-own'))[0] === 'Palossand' && await page.locator('.move-preview').count() === 4 && !await page.locator('#move-1').isVisible() && (await page.locator('.move-preview strong').allInnerTexts()).includes('Earth Power'), 'Cursor on a bench Pokémon previews its moves and matchup');
-    check(await page.locator('#tera .tera-type').innerText() === 'Water' && (await page.locator('#tera .tera-gem').getAttribute('src')).endsWith('TeraWater.png'), 'The Tera button follows the previewed Pokémon, name plus gem');
+    check(await page.locator('#tera .tera-type').innerText() === 'Water' && await page.locator('#tera .tera-gem').getAttribute('src') === './tera/TeraWater.png' && await page.locator('#tera .tera-gem').evaluate(gem => gem.decode().then(() => gem.naturalWidth > 0)), 'The Tera button follows the previewed Pokémon, name plus the gem kept in the repository');
     check(await page.locator('.form-tag').count() === 0 && await page.evaluate(() => { const name = document.querySelector('#switch-1 .mon-name'); return name.scrollWidth <= name.clientWidth + 1; }), 'Roster names fit; no region tags on the demo team');
     await pad(page, 5); await pad(page, 4);
     await page.locator('#switch-2').focus(); await pad(page, 13);
@@ -733,7 +754,15 @@ try {
   await cancel.waitForFunction(() => document.querySelector('#tera').dataset.used === 'true');
   const teraSpent = await teraLook();
   check(teraSpent.image === 'none' && teraSpent.color === 'rgb(227, 230, 234)' && teraSpent.strike === 'line-through' && teraSpent.gem.includes('grayscale') && teraSpent.dot === 0 && await cancel.locator('#tera').isDisabled(), `Tera already used: gray button, type struck through, gray gem, no dot: ${JSON.stringify(teraSpent)}`);
+  const teraRow = () => cancel.evaluate(() => { const row = document.querySelector('#matchup-own .matchup-tera'), css = getComputedStyle(row);
+    return {state: row.dataset.state, type: row.querySelector('.tera-type').textContent, tinted: css.backgroundColor !== 'rgba(0, 0, 0, 0)', weight: getComputedStyle(row.querySelector('.tera-type')).fontWeight,
+      strike: getComputedStyle(row.querySelector('.tera-type')).textDecorationLine, gem: getComputedStyle(row.querySelector('.tera-gem')).filter, size: `${row.getBoundingClientRect().width}x${row.getBoundingClientRect().height}`}; });
+  const rowUsed = await teraRow();
+  check(rowUsed.state === 'used' && rowUsed.type === 'Psychic' && rowUsed.tinted && rowUsed.weight === '800' && rowUsed.strike === 'none' && rowUsed.gem === 'none', `The Pokémon that Terastallized has a tinted Tera row with its type in bold: ${JSON.stringify(rowUsed)}`);
   await cancel.locator('#switch-3').focus();
+  await cancel.waitForFunction(() => document.querySelector('#matchup-own .matchup-tera').dataset.state === 'spent');
+  const rowSpent = await teraRow();
+  check(rowSpent.state === 'spent' && !rowSpent.tinted && rowSpent.strike === 'line-through' && rowSpent.gem.includes('grayscale') && rowSpent.size === rowUsed.size, `A Pokémon whose teammate Terastallized has a gray gem and its type struck through, in a row of the same size: ${JSON.stringify(rowSpent)}`);
   check((await teraLook()).used === 'true', 'A bench preview keeps the used look');
   await pad(cancel, 5); await pad(cancel, 4);
   await cancel.evaluate(async () => {

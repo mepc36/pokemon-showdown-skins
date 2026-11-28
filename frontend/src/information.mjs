@@ -160,6 +160,8 @@ export function opponentSlots(side) {
       baseAbility: pokemon.baseAbility || '', transformed: !!pokemon.volatiles?.transform,
       previousItem: pokemon.prevItem || '', previousItemEffect: pokemon.prevItemEffect || '',
       teraType: pokemon.terastallized || pokemon.teraType || '',
+      // Set once this Pokémon has Terastallized, to the type it became.
+      terastallized: pokemon.terastallized || '',
       // moveTrack contains publicly observed moves. A '*' marks a copied move.
       moves: (pokemon.moveTrack || []).map(([name]) => ({id: Dex.moves.get(name.replace(/^\*/, '')).id,
         name: Dex.moves.get(name.replace(/^\*/, '')).name, copied: name.startsWith('*')}))};
