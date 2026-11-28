@@ -433,3 +433,53 @@ dialog[data-view=chat] .chat-turn{flex:1;min-height:0;overflow:auto}
 #opponent-roster button:has(.unknown-pokemon){background:#4a5560;border-color:#39424c;padding:0;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);align-content:stretch;place-items:center}
 #opponent-roster button:has(.unknown-pokemon) strong{display:none}
 #opponent-roster button:has(.unknown-pokemon) .unknown-pokemon{grid-row:1;grid-column:1;width:auto;height:auto;color:#fff;font-size:44px;line-height:1}
+/* v1.35.0: your row is shaded like the Foe row: active green, alive on the bench yellow, fainted red. The empty slots between battles keep their look. */
+#roster button:not([data-active=true]):not(:has(.unknown-pokemon)){background:#fbeeb5;border-color:#e0c96a}
+#roster button[data-fainted=true]:not(:has(.unknown-pokemon)){background:#f3c4c4;border-color:#dc9a9a}
+#roster button[data-fainted=true] strong,#roster button[data-fainted=true] .roster-ability{color:#7a2a2a}
+/* v1.35.0: the type chart is a table that fills the view under the dialog's title and never scrolls. Attacking types run down the left,
+   defending types across the top, each in its type's tint. 2 is green, ½ is red, 0 is dark slate, and a plain 1 stays empty. */
+dialog[data-view=typechart]{height:calc(100dvh - 24px)}
+dialog[data-view=typechart][open]{display:flex;flex-direction:column;gap:8px}
+dialog[data-view=typechart] #modal-body{flex:1;min-height:0;display:flex}
+.type-chart{flex:1;width:100%;height:100%;border-collapse:collapse;table-layout:fixed;font-size:clamp(11px,1.15vw,14px);line-height:1}
+.type-chart th,.type-chart td{border:1px solid #c4cdd5;padding:0;text-align:center;overflow:hidden}
+.type-chart th{font-weight:700;color:#27303b;background:var(--type-tint,#eef2f5);border-color:var(--type-border,#b9c2cb);white-space:nowrap}
+.type-chart thead th{height:11%}.type-chart thead th span{display:inline-block;writing-mode:vertical-rl;transform:rotate(180deg)}
+.type-chart tbody th{text-align:left;padding-left:8px;font-size:clamp(12px,1.3vw,15px)}
+.type-chart .chart-corner{width:clamp(78px,8.5vw,100px);background:#eef2f5;border-color:#b9c2cb;font-size:clamp(12px,1.3vw,16px)}.type-chart .chart-corner span{display:block;writing-mode:horizontal-tb;transform:none;margin:3px 0}
+.type-chart td{font-size:clamp(14px,1.7vw,20px);font-weight:800;background:#fff}
+.type-chart td[data-factor="2"]{background:#c9edd6;color:#146b36}.type-chart td[data-factor="0.5"]{background:#f3c4c4;color:#9c1e26}.type-chart td[data-factor="0"]{background:#4a5560;color:#fff}
+/* v1.35.0: the move or incoming Pokémon chosen this turn looks pressed in: a darker blue, an inner shadow and heavier text. Color and weight only, never size. */
+#choices[data-pending="true"] .moves > button[data-chosen="true"],#choices[data-pending="true"] #roster button[data-chosen="true"]:not(:has(.unknown-pokemon)){background:#5f9df0;border-color:#1f55ad;box-shadow:inset 0 3px 8px rgba(16,42,92,.5)}
+#choices[data-pending="true"] .moves > button[data-chosen="true"] strong,#choices[data-pending="true"] #roster button[data-chosen="true"] strong{font-weight:800;color:#0f1b2d}
+#choices[data-pending="true"] .moves > button[data-chosen="true"] small,#choices[data-pending="true"] .moves > button[data-chosen="true"] .move-type{font-weight:700;color:#0f1b2d}
+/* v1.35.0: while a choice waits for the server your row is washed out: each cell keeps its green, yellow or red in a pale, grayer shade, so the
+   row looks locked like the gray moves above it. The cell chosen to come in keeps the pressed blue. */
+#choices[data-pending="true"] #roster button[data-active=true]:not([data-chosen="true"]){background:#e4efe8;border-color:#c5dccd}
+#choices[data-pending="true"] #roster button:not([data-active=true]):not([data-chosen="true"]):not(:has(.unknown-pokemon)){background:#f5f0de;border-color:#e6ddb8}
+#choices[data-pending="true"] #roster button[data-fainted=true]:not([data-chosen="true"]):not(:has(.unknown-pokemon)){background:#eedfdf;border-color:#dfc8c8}
+#choices[data-pending="true"] #roster button:not([data-chosen="true"]) strong,#choices[data-pending="true"] #roster button:not([data-chosen="true"]) .roster-ability{color:#6b737c}
+#choices[data-pending="true"] #roster button:not([data-chosen="true"]):not([data-fainted=true]) .picon{filter:grayscale(1);opacity:.6}
+/* v1.35.0: side panels. The set label sits on its own line at the top: yours at the left, theirs at the right. The move groups fill the
+   space under the stats. That space never changes size, so groups that appear or disappear move nothing else. The timer box sits at the
+   bottom of your panel with the version badge right on top of it, and your panel's bottom padding keeps the list clear of both. */
+.matchup-role{margin:0;height:16px;font-size:13px;font-weight:700;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#27303b}
+#matchup-own .matchup-role{text-align:left}#matchup-foe .matchup-role{text-align:right}
+.matchup-moves{flex:1;min-height:0;overflow:hidden;font-size:14px;line-height:1.2;text-align:left;overflow-wrap:anywhere}
+.move-group{margin:0 0 2px}
+#battle-timer{left:8px;right:auto}#app-version{bottom:66px}
+#matchup-own{padding-bottom:88px}
+/* A group's label is on its own line, at the left, and its moves sit on the lines under it. Labels for moves that favor you are green and
+   labels for moves that favor them are red: 4x and 2x are green on your side and red on theirs; .5x, .25x and Immune the other way round. */
+.group-label{display:block;text-align:left}.move-line{display:block}
+#matchup-own .move-group:is([data-group="4x"],[data-group="2x"]) .group-label,#matchup-foe .move-group:is([data-group=".5x"],[data-group=".25x"],[data-group="Immune"]) .group-label{color:#146b36}
+#matchup-own .move-group:is([data-group=".5x"],[data-group=".25x"],[data-group="Immune"]) .group-label,#matchup-foe .move-group:is([data-group="4x"],[data-group="2x"]) .group-label{color:#9c1e26}
+/* A list too tall for one move per line goes compact: the moves of a group share lines, separated by commas. */
+.matchup-moves[data-compact=true] .move-line{display:inline}.matchup-moves[data-compact=true] .move-line:not(:last-child)::after{content:", "}
+/* v1.35.0: the Tera row sits under the move list and always takes the same room. open shows the gem in color; used tints the row in the
+   type's color with the name in bold; spent grays the gem and strikes the name through. */
+.matchup-tera{flex:none;height:26px;display:flex;align-items:center;gap:6px;padding:0 6px;border:1px solid transparent;border-radius:6px;font-size:14px;line-height:1;color:#27303b;white-space:nowrap;overflow:hidden}
+.matchup-tera .tera-gem{flex:none;width:22px;height:22px}
+.matchup-tera[data-state=used]{background:var(--type-tint,#e2e1dc);border-color:var(--type-border,#b7b3a7)}.matchup-tera[data-state=used] .tera-type{font-weight:800}
+.matchup-tera[data-state=spent] .tera-gem{filter:grayscale(1);opacity:.55}.matchup-tera[data-state=spent] .tera-type{color:#7b838d;text-decoration:line-through}

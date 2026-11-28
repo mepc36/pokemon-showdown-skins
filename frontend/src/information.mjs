@@ -160,16 +160,19 @@ export function opponentSlots(side) {
       baseAbility: pokemon.baseAbility || '', transformed: !!pokemon.volatiles?.transform,
       previousItem: pokemon.prevItem || '', previousItemEffect: pokemon.prevItemEffect || '',
       teraType: pokemon.terastallized || pokemon.teraType || '',
+      // Set once this Pokémon has Terastallized, to the type it became.
+      terastallized: pokemon.terastallized || '',
       // moveTrack contains publicly observed moves. A '*' marks a copied move.
       moves: (pokemon.moveTrack || []).map(([name]) => ({id: Dex.moves.get(name.replace(/^\*/, '')).id,
         name: Dex.moves.get(name.replace(/^\*/, '')).name, copied: name.startsWith('*')}))};
   });
 }
 
-// Left-to-right order of the Foe row: the Pokémon on the field (also one that just fainted there, until its
-// replacement comes in), then revealed and alive, then revealed and fainted, then not revealed. Reveal order
-// decides inside a group. Each slot keeps its `index`, so a button's id still names the same Pokémon.
-export function foeRosterOrder(slots) {
+// Left-to-right order of both team rows: the Pokémon on the field (also one that just fainted there, until its
+// replacement comes in), then revealed and alive, then revealed and fainted, then not revealed. Inside a group the
+// Foe row keeps reveal order and your row keeps the order first seen. Each slot keeps its `index`, so a button's id
+// still names the same Pokémon.
+export function rosterOrder(slots) {
   const group = slot => slot.active || slot.faintedOnField ? 0 : !slot.revealed ? 3 : slot.fainted ? 2 : 1;
   return [...slots].sort((first, second) => group(first) - group(second) || first.index - second.index);
 }

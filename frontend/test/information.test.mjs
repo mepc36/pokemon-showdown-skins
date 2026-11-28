@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {moveInformation, opponentSlots, foeRosterOrder, pokemonSpeed} from '../src/information.mjs';
+import {moveInformation, opponentSlots, rosterOrder, pokemonSpeed} from '../src/information.mjs';
 
 test('unrevealed opponent slots stay unknown without inferred sets', () => {
   const slots = opponentSlots({pokemon: []});
@@ -200,13 +200,23 @@ test('own roster HP follows the renderer copy and falls back to the request when
   assert.equal(ownDisplayedHealth(null, {ident: 'p1: Breloom', condition: '0 fnt'}).percent, 0);
 });
 
+test('your row runs active, alive in the order first seen, then fainted', () => {
+  const own = (index, state = {}) => ({index, revealed: true, active: false, fainted: false, ...state});
+  const order = slots => rosterOrder(slots).map(slot => slot.index);
+  assert.deepEqual(order([own(1), own(2, {fainted: true}), own(3, {active: true}), own(4), own(5, {fainted: true}), own(6)]), [3, 1, 4, 6, 2, 5]);
+  // Your active Pokémon faints: the request still marks it active, so it stays first until you send the next one in.
+  assert.deepEqual(order([own(1), own(2, {fainted: true}), own(3, {active: true, fainted: true}), own(4)]), [3, 1, 4, 2]);
+  // Between battles the six empty slots keep their order.
+  assert.deepEqual(order([1, 2, 3, 4, 5, 6].map(index => ({index, revealed: false, active: false, fainted: false}))), [1, 2, 3, 4, 5, 6]);
+});
+
 test('the Foe row runs active, revealed and alive, revealed and fainted, then not revealed', () => {
   const lead = {speciesForme: 'Landorus', hp: 0, maxhp: 100, fainted: true};
   const second = {speciesForme: 'Rotom-Wash', hp: 50, maxhp: 100};
   const third = {speciesForme: 'Raichu', hp: 80, maxhp: 100};
   const fourth = {speciesForme: 'Breloom', hp: 100, maxhp: 100};
   const side = {pokemon: [lead, second, third, fourth], active: [third], lastPokemon: second};
-  const order = slots => foeRosterOrder(slots).map(slot => slot.index);
+  const order = slots => rosterOrder(slots).map(slot => slot.index);
   assert.deepEqual(order(opponentSlots(side)), [3, 2, 4, 1, 5, 6]);
   // Reveal order decides inside a group, and the slots keep their own index.
   assert.deepEqual(opponentSlots(side).map(slot => slot.index), [1, 2, 3, 4, 5, 6]);

@@ -10,7 +10,8 @@ import {Music, cryFile, musicActive, replayMusicOver, timerToneDue} from './musi
 import {PossibleSets, possibleSets, narrowSets} from './possible-sets.mjs';
 import {escapeHtml, facts, typeBadges, moveList, rolePages, roleSplit, movePages, abilityPage, fitMoveDescription, itemIcon, regionalForm} from './info-components.mjs';
 import {demoLines, demoRequest} from './demo.mjs';
-import {moveInformation, abilityInformation, effectName, knownOwnMoves, speciesInformation, stableOwnOrder, foeRosterOrder} from './information.mjs';
+import {groupMoves, typeChart} from './move-groups.mjs';
+import {moveInformation, abilityInformation, effectName, knownOwnMoves, speciesInformation, stableOwnOrder, rosterOrder} from './information.mjs';
 
 const $ = id => document.getElementById(id);
 const escape = escapeHtml;
@@ -128,13 +129,16 @@ new MutationObserver(refreshChat).observe($('hidden-log'), {childList: true, sub
 // Menu: Select (or H) opens the secondary controls in a modal. There is no header row.
 function showMenu() {
   const reopen = modal.open && modal.dataset.view === 'menu';
-  // Three buttons on each row, so the d-pad moves between rows instead of jumping to the close button.
+  // Three buttons on each of the first two rows, so the d-pad moves between rows instead of jumping to the close
+  // button. Type chart sits alone on the third row.
   // Chat is not here: X on the controller and C on the keyboard open it.
   showModal('Menu', `<div class="menu-grid">${btn('stats', 'Ladder stats', 'menu-1')}${btn('controls', 'Controls', 'menu-1')}${btn('errors', 'Errors', 'menu-1')}
-    ${btn('setup', 'Setup', 'menu-2')}${btn('diagnostics', 'Controller check', 'menu-2')}${btn('github', 'GitHub', 'menu-2')}</div>`, 'menu');
+    ${btn('setup', 'Setup', 'menu-2')}${btn('diagnostics', 'Controller check', 'menu-2')}${btn('github', 'GitHub', 'menu-2')}
+    ${btn('typechart', 'Type chart', 'menu-3')}</div>`, 'menu');
   $('stats').onclick = () => showStats();
   $('controls').onclick = showControls;
   $('errors').onclick = showErrors;
+  $('typechart').onclick = showTypeChart;
   $('setup').onclick = setup; $('diagnostics').onclick = diagnostics;
   // GitHub opens the repository in a new tab. The source archive the build still makes is no longer linked from here.
   $('github').onclick = () => window.open('https://github.com/mepc36/pokemon-showdown-skins', '_blank', 'noopener');
@@ -156,6 +160,15 @@ const CONTROLS = [
 function showControls() {
   showModal('Controls', `<table class="controls-table"><thead><tr><th></th><th>Controller</th><th>Keyboard</th></tr></thead>
     <tbody>${CONTROLS.map(([does, button, key]) => `<tr><th>${escape(does)}</th><td>${escape(button)}</td><td>${escape(key)}</td></tr>`).join('')}</tbody></table>`, 'controls');
+}
+// Type chart: every attacking type (rows, ⚔️) against every defending type (columns, 🛡️), drawn from the same type data
+// the move groups use. 2 is green, ½ is red, 0 is dark, and a plain 1 is left empty.
+function showTypeChart() {
+  const {types, rows} = typeChart();
+  const mark = factor => factor === 2 ? '2' : factor === 0.5 ? '½' : factor === 0 ? '0' : '';
+  showModal('Type chart', `<table class="type-chart"><thead><tr><th class="chart-corner" scope="col"><span>⚔️ ↓</span><span>🛡️ →</span></th>${types.map(type => `<th scope="col" data-type="${type}"><span>${type}</span></th>`).join('')}</tr></thead>
+    <tbody>${rows.map(row => `<tr><th scope="row" data-type="${row.attacker}">${row.attacker}</th>${row.factors.map((factor, at) =>
+      `<td data-factor="${factor}" aria-label="${row.attacker} against ${types[at]}: ${factor}x">${mark(factor)}</td>`).join('')}</tr>`).join('')}</tbody></table>`, 'typechart');
 }
 // Start (9) opens the battle menu: sign in / find a battle / cancel the search, and Forfeit.
 let searchAfterLogin = false;
@@ -230,7 +243,7 @@ const serverIndex = index => ownTeam()[index - 1]?.serverIndex || index;
 function teamSlots(side) {
   return side === 'opponent' ? arena.opponents() : Array.from({length: 6}, (_, i) => {
     const p = ownTeam()[i];
-    return {index: i + 1, revealed: !!p, name: p?.details.split(',')[0] || 'Not available',
+    return {index: i + 1, revealed: !!p, active: !!p && arena.ownActive(p), fainted: !!p && arena.ownHealth(p).fainted, name: p?.details.split(',')[0] || 'Not available',
       level: Number(p?.details.match(/, L(\d+)/)?.[1] || 100), gender: p?.details.match(/, ([MF])(?:,|$)/)?.[1] || ''};
   });
 }
@@ -389,8 +402,8 @@ function navigateInfo(direction) {
   }
   if (direction === 'up' || direction === 'down') { turnPage(step); return; }
   // Only revealed Pokémon: the opponent's unknown slots are skipped, so the page after their last known Pokémon is their first.
-  // The opponent's pages follow the Foe row's left-to-right order.
-  const slots = infoPage.side === 'opponent' ? foeRosterOrder(teamSlots('opponent')) : teamSlots(infoPage.side);
+  // The pages follow the team row's left-to-right order on both sides.
+  const slots = rosterOrder(teamSlots(infoPage.side));
   const revealed = slots.flatMap(slot => slot.revealed ? [slot.index] : []);
   const index = revealed.length ? wrap(revealed, infoPage.index) : infoPage.index;
   if (index !== infoPage.index) showInfo({...infoPage, index, tab: 0});
@@ -486,10 +499,10 @@ function setPreview(index) {
 }
 // Bench preview: the focused Pokémon's four known moves, with effectiveness cues. The cursor can
 // land on them, but pressing one does nothing; only the active Pokémon's moves can be chosen.
-// Tera button: the type name plus Showdown's Tera gem for that type. Selected and used states are drawn, not written:
+// Tera button: the type name plus Showdown's Tera gem for that type, kept in the repository under public/tera. Selected and used states are drawn, not written:
 // selected deepens the tint, and used (data-used) turns the button gray with the type struck through.
 function teraMarkup(type) {
-  const gem = type && type !== 'Unknown' ? `<img class="tera-gem" src="https://play.pokemonshowdown.com/sprites/types/Tera${encodeURIComponent(type)}.png" alt="" width="20" height="20">` : '';
+  const gem = type && type !== 'Unknown' ? `<img class="tera-gem" src="./tera/Tera${encodeURIComponent(type)}.png" alt="" width="20" height="20">` : '';
   return `<span class="tera-type">${escape(type)}</span>${gem}`;
 }
 
@@ -545,16 +558,63 @@ function renderMatchup() {
   const name = pokemon ? pokemon.details.split(',')[0] : '—', foeName = data?.foeName || '—';
   // Both names sit above the columns: the attacker over ⚔️, the defender over 🛡️.
   const names = (first, second) => `<h4 class="matchup-names"><span>${nameTag(first, 'form-tag panel-form-tag')}</span><span>${nameTag(second, 'form-tag panel-form-tag')}</span></h4>`;
-  left.innerHTML = `${names(name, foeName)}${cols('⚔️', '🛡️')}
+  // The Pokémon each panel's attacker is: yours on the left, theirs on the right.
+  const foeSlot = data ? foePreviewIndex ? arena.opponents()[foePreviewIndex - 1] : arena.opponents().find(slot => slot.active) : null;
+  const foeInference = foeSlot?.revealed && sets.snapshot ? inferSets(foeSlot) : null;
+  // The set label: the role once the remaining sets agree on one. Your own set is narrowed from your four moves, ability and Tera type.
+  const ownInference = pokemon && sets.snapshot ? narrowSets(sets.snapshot, name, Number(pokemon.details.match(/, L(\d+)/)?.[1] || 100),
+    {moves: (pokemon.moves || []).map(id => ({id})), baseAbility: pokemon.baseAbility || '', teraType: pokemon.teraType || ''}) : null;
+  const role = (present, inference) => `<p class="matchup-role">${!present ? '' : inference?.identified ? escape(inference.role) : 'Role Unidentified'}</p>`;
+  // Your moves against their Pokémon's types; every move their remaining sets allow against your Pokémon's types.
+  // 👀 marks a move seen in battle, 🔮 a move that comes from the identified role.
+  // Each group is a label on its own line, then its moves underneath, a line each, with the emoji at the line's end.
+  // The multipliers read "2x effective:".
+  const groups = (moves, types) => `<div class="matchup-moves">${groupMoves(moves, types).map(group =>
+    `<p class="move-group" data-group="${group.label}"><b class="group-label">${group.label}${/x$/.test(group.label) ? ' effective' : ''}:</b>${group.moves.map(move =>
+      `<span class="move-line">${escape(move.name)}${move.cue ? ` ${move.cue}` : ''}</span>`).join('')}</p>`).join('')}</div>`;
+  // The Tera row under the moves, for the panel's attacker. open: nobody on that side has Terastallized, so the gem shows in
+  // color. used: this Pokémon has, so the row is tinted in its type with the name in bold. spent: another Pokémon on that side
+  // has, so the gem is gray and the name is struck through. A type that is not known yet gets the rainbow gem and the word Unknown.
+  const teraRow = (present, type, used, spent) => `<div class="matchup-tera" data-state="${!present ? 'none' : used ? 'used' : spent ? 'spent' : 'open'}" data-type="${escape(type || 'Unknown')}">${!present ? '' :
+    `<img class="tera-gem" src="./tera/Tera${encodeURIComponent(type || 'Stellar')}.png" alt="" width="22" height="22"><span class="tera-type">${escape(type || 'Unknown')}</span>`}</div>`;
+  const ownTera = teraRow(!!pokemon, pokemon?.terastallized || pokemon?.teraType || '', !!pokemon?.terastallized, teraSpent());
+  const foeTera = teraRow(!!foeSlot, foeSlot?.teraType || foeInference?.teraType || '', !!foeSlot?.terastallized, arena.opponents().some(slot => slot.terastallized));
+  const ownMoves = pokemon ? knownMoves('own', index).map(move => ({id: move.id, name: move.name})) : [];
+  const seen = new Set((foeSlot?.moves || []).map(move => move.id));
+  const candidates = foeInference ? foeInference.sets.flatMap(set => set.roles.flatMap(role => Object.keys(role.moves))).map(move => moveInformation(move)) : [];
+  const foeMoves = foeSlot ? [...(foeSlot.moves || []).map(move => ({id: move.id, name: move.name, cue: '👀'})),
+    ...[...new Map(candidates.filter(move => !seen.has(move.id)).map(move => [move.id, {id: move.id, name: move.name, cue: foeInference.identified ? '🔮' : ''}])).values()]] : [];
+  const panels = {own: `${role(!!pokemon, ownInference)}${names(name, foeName)}${cols('⚔️', '🛡️')}
     <div class="stat-pair">${box('Atk', own.atk, false, ownAtk)}${box('Def', foe.def, true, foeDef)}</div>
     <div class="stat-pair">${box('SpA', own.spa, false, ownSpa)}${box('SpD', foe.spd, true, foeSpd)}</div>
-    <div class="stat-pair">${box('Spe', own.spe)}${data ? badge('own') : box('Spe', null)}</div>`;
+    <div class="stat-pair">${box('Spe', own.spe)}${data ? badge('own') : box('Spe', null)}</div>${groups(ownMoves, foeSlot?.types)}${ownTera}`,
   // The attacker is always the left column: their name, ⚔️ and attack stats; yours defend on the right.
-  right.innerHTML = `${names(foeName, name)}${cols('⚔️', '🛡️')}
+    foe: `${role(!!foeSlot, foeInference)}${names(foeName, name)}${cols('⚔️', '🛡️')}
     <div class="stat-pair">${box('Atk', foe.atk, true, foeAtk)}${box('Def', own.def, false, ownDef)}</div>
     <div class="stat-pair">${box('SpA', foe.spa, true, foeSpa)}${box('SpD', own.spd, false, ownSpd)}</div>
-    <div class="stat-pair">${box('Spe', foe.spe, true)}${data ? badge('foe') : box('Spe', null)}</div>`;
+    <div class="stat-pair">${box('Spe', foe.spe, true)}${data ? badge('foe') : box('Spe', null)}</div>${groups(foeMoves, pokemon ? arena.ownTypes(pokemon) : [])}${foeTera}`};
+  // A panel is redrawn only when its content changes: the rosters re-render several times a second during animations,
+  // and fitting the move list measures the layout.
+  for (const [side, panel] of [['own', left], ['foe', right]]) {
+    if (shownPanels[side] === panels[side] && panel.firstChild) continue;
+    shownPanels[side] = panels[side]; panel.innerHTML = panels[side];
+    fitMoveGroups(panel.querySelector('.matchup-moves'));
+  }
 }
+// A move list is never cut off. It starts at 14px and steps down a pixel at a time to 10px until it fits its box, which
+// never changes size. A list that still does not fit goes compact: its moves share lines, separated by commas, under
+// their label, and the font steps down again from 14px, to 8px at the lowest.
+const shownPanels = {own: '', foe: ''};
+function fitMoveGroups(list) {
+  if (!list) return;
+  const step = lowest => { list.style.fontSize = ''; for (let size = 13; size >= lowest && list.scrollHeight > list.clientHeight; size--) list.style.fontSize = `${size}px`; };
+  list.dataset.compact = 'false'; step(10);
+  if (list.scrollHeight > list.clientHeight) { list.dataset.compact = 'true'; step(8); }
+}
+// A panel changes size with the window and when the battlefield is laid out, without its content changing, so each
+// panel's list is fitted again whenever the panel's own size changes.
+const panelSizes = new ResizeObserver(entries => { for (const entry of entries) fitMoveGroups(entry.target.querySelector('.matchup-moves')); });
+for (const panel of [$('matchup-own'), $('matchup-foe')]) if (panel) panelSizes.observe(panel);
 
 // Nothing can be chosen while signed out, recovering, after the battle, or without a request.
 const choicesDisabled = request => !fixture && (!state.authenticated || state.recovering || state.ended || !request);
@@ -576,13 +636,13 @@ function renderRoster() {
   const chosenSwitch = !fixture && state.pending && state.chosen?.kind === 'switch' ? state.chosen.index ?? null : null;
   for (const rosterSide of ['own', 'opponent']) {
     const roster = $(rosterSide === 'own' ? 'roster' : 'opponent-roster');
-    const team = rosterSide === 'own' ? ownTeam().map((p, i) => {
+    const team = rosterSide === 'own' ? rosterOrder(ownTeam().map((p, i) => {
       const shown = arena.ownHealth(p);
       return {index: i + 1, serverIndex: p.serverIndex, name: p.details.split(',')[0], revealed: true, fainted: shown.fainted, active: arena.ownActive(p), item: p.item || '',
         ability: effectName('abilities', p.ability || p.baseAbility) || '', teraType: p.terastallized || p.teraType || '',
         percent: shown.percent, health: shown.fainted ? 'Fainted' : shown.condition, status: shown.condition.match(/ (\w{3})$/)?.[1] || '',
         canSwitch: !disabled && choices.switches.some(choice => choice.index === p.serverIndex && choice.enabled)};
-    }) : foeRosterOrder(arena.opponents());
+    })) : rosterOrder(arena.opponents());
     // Between battles your row keeps six empty slots so the field above never resizes.
     if (rosterSide === 'own' && !fixture && !team.length) for (let slot = 1; slot <= 6; slot++) team.push({index: slot, serverIndex: null, name: '', revealed: false, fainted: false, active: false, item: '', ability: '', teraType: '', percent: null, health: '', status: '', canSwitch: false});
     roster.innerHTML = team.map(p => {
@@ -831,7 +891,7 @@ async function init() {
       // B closes a move or Pokémon page and the chat too; Y (or I) and X (or C) also close the one they opened.
       if (modal.open && modal.dataset.view === 'diagnostics') return;
       // A view opened from the Select menu goes back to that menu; a second B closes the menu.
-      else if (modal.open && ['stats', 'controls', 'errors', 'setup'].includes(modal.dataset.view)) showMenu();
+      else if (modal.open && ['stats', 'controls', 'errors', 'setup', 'typechart'].includes(modal.dataset.view)) showMenu();
       else if (modal.open) closeModal();
       else {
         if (tera && !state.pending) { tera = false; render(); }

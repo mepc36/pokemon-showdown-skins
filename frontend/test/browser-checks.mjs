@@ -57,10 +57,75 @@ async function gamepad(page) {
   });
 }
 try {
-  for (const viewport of [{width: 1024, height: 650}, {width: 1180, height: 700}, {width: 1024, height: 540}]) {
+  // The three screen sizes run at the same time, each in its own page, so the block takes as long as one size.
+  await Promise.all([{width: 1024, height: 650}, {width: 1180, height: 700}, {width: 1024, height: 540}].map(async viewport => {
     const page = await browser.newPage({viewport, hasTouch: true, isMobile: true}); await gamepad(page);
     const errors = []; page.on('pageerror', error => errors.push(error.message));
     await page.goto(base); await page.waitForSelector('#switch-1');
+    // Side panels: the set label on top, then the names and stats, then the moves grouped by effectiveness.
+    await page.waitForFunction(() => document.querySelectorAll('#matchup-foe .move-group').length > 1);
+    const panelState = () => page.evaluate(() => Object.fromEntries(['own', 'foe'].map(side => { const panel = document.querySelector(`#matchup-${side}`), list = panel.querySelector('.matchup-moves'), role = panel.querySelector('.matchup-role');
+      const spot = el => { const box = el.getBoundingClientRect(); return [box.left, box.top, box.width, box.height].map(Math.round).join(','); };
+      return [side, {role: role.textContent, roleAlign: getComputedStyle(role).textAlign, roleFirst: panel.firstElementChild === role, groups: [...list.querySelectorAll('.move-group')].map(el => `${el.querySelector('.group-label').textContent} ${[...el.querySelectorAll('.move-line')].map(line => line.textContent).join(' | ')}`),
+        lineTops: [...list.querySelectorAll('.move-line')].map(line => Math.round(line.getBoundingClientRect().top)),
+        labels: [...list.querySelectorAll('.move-group')].map(el => { const label = el.querySelector('.group-label'), css = getComputedStyle(label);
+          return {group: el.dataset.group, align: css.textAlign, color: css.color, above: label.getBoundingClientRect().bottom <= el.querySelector('.move-line').getBoundingClientRect().top + 1}; }),
+        tera: (row => ({state: row.dataset.state, type: row.querySelector('.tera-type')?.textContent, gem: row.querySelector('img.tera-gem')?.getAttribute('src') || '',
+          loaded: row.querySelector('img.tera-gem') ? row.querySelector('img.tera-gem').complete && row.querySelector('img.tera-gem').naturalWidth > 0 : true, spot: spot(row),
+          under: row.getBoundingClientRect().top >= list.getBoundingClientRect().bottom, insidePanel: row.getBoundingClientRect().bottom <= (side === 'own' ? document.querySelector('#app-version').getBoundingClientRect().top : panel.getBoundingClientRect().bottom)}))(panel.querySelector('.matchup-tera')),
+        font: getComputedStyle(list).fontSize, compact: list.dataset.compact, fits: list.scrollHeight <= list.clientHeight, list: spot(list), stats: [...panel.querySelectorAll('.stat-pair')].map(spot).join('|'),
+        clear: side === 'foe' || list.getBoundingClientRect().bottom <= document.querySelector('#app-version').getBoundingClientRect().top}]; })));
+    const panels = await panelState();
+    check(panels.own.roleFirst && panels.foe.roleFirst && panels.own.roleAlign === 'left' && panels.foe.roleAlign === 'right' && panels.own.role === 'Role Unidentified' && panels.foe.role === 'Role Unidentified',
+      `Each side panel starts with its set label, yours at the left and theirs at the right, and says Role Unidentified until the set is known: ${panels.own.role} / ${panels.foe.role}`);
+    check(JSON.stringify(panels.own.groups) === JSON.stringify(['1x effective: Shadow Ball | Dazzling Gleam | Psyshock', 'Status: Nasty Plot']), `Your panel groups your moves by effectiveness against their Pokémon and leaves out the empty groups: ${panels.own.groups.join(' / ')}`);
+    check(panels.foe.groups[0].startsWith('1x effective: Earth Power 👀 | ') && panels.foe.groups.at(-1).startsWith('Status:') && panels.foe.groups.every(group => /^((4x|2x|1x|\.5x|\.25x) effective|Immune|Status): \S/.test(group)) && !panels.foe.groups.join().includes('🔮'),
+      `Their panel groups every move their remaining sets allow, with 👀 at the end of the move seen and no 🔮 before the role is identified: ${panels.foe.groups.join(' / ')}`);
+    check(panels.foe.lineTops.length >= 5 && new Set(panels.foe.lineTops).size === panels.foe.lineTops.length && panels.own.lineTops.length === 4 && new Set(panels.own.lineTops).size === 4, `Every move takes a line of its own on both sides: ${panels.own.lineTops} / ${panels.foe.lineTops}`);
+    const allLabels = [...panels.own.labels, ...panels.foe.labels];
+    check(allLabels.every(label => label.align === 'left' && label.above) && panels.foe.labels.find(label => label.group === '.5x').color === 'rgb(20, 107, 54)' && allLabels.filter(label => ['1x', 'Status'].includes(label.group)).every(label => label.color === 'rgb(39, 48, 59)'),
+      `Every group label is at the left on its own line above its moves; .5x is green on their side and 1x and Status are black: ${JSON.stringify(panels.foe.labels)}`);
+    // The other label colors, read by giving a drawn group each multiplier in turn.
+    const labelColors = await page.evaluate(() => Object.fromEntries(['own', 'foe'].map(side => { const group = document.querySelector(`#matchup-${side} .move-group`), drawn = group.dataset.group;
+      const colors = Object.fromEntries(['4x', '2x', '.5x', '.25x', 'Immune'].map(value => { group.dataset.group = value; return [value, getComputedStyle(group.querySelector('.group-label')).color]; }));
+      group.dataset.group = drawn; return [side, colors]; })));
+    const green = 'rgb(20, 107, 54)', red = 'rgb(156, 30, 38)';
+    check(JSON.stringify(labelColors) === JSON.stringify({own: {'4x': green, '2x': green, '.5x': red, '.25x': red, Immune: red}, foe: {'4x': red, '2x': red, '.5x': green, '.25x': green, Immune: green}}), `4x and 2x are green on your side and red on theirs; .5x, .25x and Immune are red on your side and green on theirs: ${JSON.stringify(labelColors)}`);
+    check(panels.own.tera.state === 'open' && panels.own.tera.type === 'Psychic' && panels.own.tera.gem === './tera/TeraPsychic.png' && panels.own.tera.loaded && panels.foe.tera.state === 'open' && panels.foe.tera.type === 'Unknown' && panels.foe.tera.gem === './tera/TeraStellar.png' && panels.foe.tera.loaded
+      && ['own', 'foe'].every(side => panels[side].tera.under && panels[side].tera.insidePanel), `The Tera row sits under the moves: your type's gem from the repository in color, and the rainbow gem with the word Unknown while theirs is not known: ${JSON.stringify([panels.own.tera, panels.foe.tera])}`);
+    // The smallest screen leaves less room, so its lists may already have stepped down; the other two show the full 14px.
+    const fullSize = viewport.height > 540;
+    check(['own', 'foe'].every(side => panels[side].fits && (fullSize ? panels[side].font === '14px' && panels[side].compact === 'false' : parseFloat(panels[side].font) >= 8 && parseFloat(panels[side].font) <= 14)) && panels.own.clear,
+      `The move lists fit their boxes${fullSize ? ' at 14px with one move per line on their side' : ', stepped down where needed'}, and yours stays clear of the version badge and the timer at ${viewport.width}×${viewport.height}: ${panels.own.font} / ${panels.foe.font}`);
+    // The cursor on a bench Pokémon changes the groups; the stats and the list boxes stay exactly where they were.
+    await page.locator('#roster button[data-active="false"][data-fainted="false"]').first().focus();
+    await page.waitForFunction(before => document.querySelector('#matchup-own .matchup-moves').textContent !== before, panels.own.groups.join(''));
+    const benchPanels = await panelState();
+    check(['own', 'foe'].every(side => benchPanels[side].stats === panels[side].stats && benchPanels[side].list === panels[side].list && benchPanels[side].tera.spot === panels[side].tera.spot), `Groups that appear or disappear move nothing: the stats, the list boxes and the Tera rows keep their place when the cursor goes to the bench: ${benchPanels.own.groups.join(' / ')}`);
+    // Up from the last roster cell lands on that Pokémon's fourth move, never on Tera, which would drop the preview back to the active Pokémon.
+    await page.locator('#roster button').last().focus();
+    await page.waitForFunction(() => document.querySelectorAll('#choices .moves .move-preview').length === 4);
+    const lastCell = await page.evaluate(() => ({tera: document.querySelector('#tera .tera-type').textContent, teraEnabled: !document.querySelector('#tera').disabled, name: document.activeElement.querySelector('strong').firstChild.textContent}));
+    await page.keyboard.press('ArrowUp');
+    const afterUp = await page.evaluate(() => ({focus: document.activeElement.id, tera: document.querySelector('#tera .tera-type').textContent, panel: document.querySelector('#matchup-own .matchup-names span').textContent}));
+    check(lastCell.teraEnabled && afterUp.focus === 'preview-move-4' && afterUp.tera === lastCell.tera && afterUp.panel === lastCell.name, `Up from the last roster cell goes to that Pokémon's fourth move while Tera is still available, and the preview stays on it: ${JSON.stringify([lastCell, afterUp])}`);
+    await page.keyboard.press('ArrowRight');
+    check(await page.evaluate(() => document.activeElement.id) === 'tera', 'Right from the fourth move still reaches the Tera button');
+    await page.locator('#roster button[data-active="false"][data-fainted="false"]').first().focus();
+    // A list is never cut off. Too tall for its box, it steps its font down; still too tall at 10px, it goes compact: the moves
+    // of a group share lines with commas. With room again it returns to what it was.
+    const squeezed = await page.evaluate(() => { const panel = document.querySelector('#matchup-foe'), list = panel.querySelector('.matchup-moves');
+      const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const look = () => ({font: parseFloat(getComputedStyle(list).fontSize), compact: list.dataset.compact, fits: list.scrollHeight <= list.clientHeight, height: list.clientHeight,
+        sameLine: (lines => lines.length > 1 && lines[0].getBoundingClientRect().top === lines[1].getBoundingClientRect().top)([...list.querySelectorAll('.move-group')].find(group => group.querySelectorAll('.move-line').length > 1)?.querySelectorAll('.move-line') || [])});
+      return (async () => { const before = look();
+        panel.style.width = `${panel.getBoundingClientRect().width - 1}px`; panel.style.paddingBottom = `${parseFloat(getComputedStyle(panel).paddingBottom) + list.clientHeight - 125}px`; await frame();
+        const small = look();
+        panel.style.width = ''; panel.style.paddingBottom = ''; await frame();
+        return {before, small, back: look()}; })(); });
+    check(squeezed.small.compact === 'true' && squeezed.small.fits && squeezed.small.sameLine && squeezed.small.font >= 8 && squeezed.small.font <= 14 && squeezed.back.font === squeezed.before.font && squeezed.back.compact === squeezed.before.compact && squeezed.back.fits,
+      `A move list too tall for one move per line goes compact, with moves sharing lines, instead of being cut off, and returns to what it was with room: ${JSON.stringify(squeezed)}`);
+    await page.keyboard.press('ArrowUp');
     // The Foe row is shaded by state: revealed yellow, active green, not revealed dark slate with one large "?".
     const foeRow = await page.evaluate(() => { const look = id => { const el = document.querySelector(id), box = el.getBoundingClientRect(); return {background: getComputedStyle(el).backgroundColor, size: `${Math.round(box.width)}x${Math.round(box.height)}`}; };
       const row = document.querySelector('.team-row[data-side="opponent"]'), wasHidden = row.hidden, ownHeight = document.querySelector('#switch-1').getBoundingClientRect().height; row.hidden = false;
@@ -76,7 +141,7 @@ try {
     check(await page.locator('#roster button').count() === 6 && await page.locator('#opponent-roster button').count() === 6 && await page.locator('#roster').isVisible() && !await page.locator('#opponent-roster').isVisible(), 'Six slots per team; your row shows first, one row at a time');
     check(await page.locator('#view-own, #view-opponent, #skip, #music, #display, #reconnect, .controller-bar kbd').count() === 0, 'Redundant controls and hints are removed');
     check(await page.locator('.app-header, #utility, #timer-toggle, #toggle-tools, .controller-bar, #turn-label').count() === 0, 'The header row and the Timer button are gone');
-    check(await page.locator('#arena-wrap > #battle-timer').count() === 1 && await page.locator('#battle-timer').evaluate(el => { const r = el.getBoundingClientRect(), w = el.parentElement.getBoundingClientRect(); const panel = document.querySelector('#matchup-foe').getBoundingClientRect(); return parseFloat(getComputedStyle(el).borderTopWidth) >= 2 && Math.abs(r.bottom - w.bottom) < 20 && r.left >= panel.left - 1 && r.right <= panel.right + 1; }), 'The bordered timer clock sits in the bottom-right corner of the right panel');
+    check(await page.locator('#arena-wrap > #battle-timer').count() === 1 && await page.locator('#battle-timer').evaluate(el => { const r = el.getBoundingClientRect(), w = el.parentElement.getBoundingClientRect(); const panel = document.querySelector('#matchup-own').getBoundingClientRect(); return parseFloat(getComputedStyle(el).borderTopWidth) >= 2 && Math.abs(r.bottom - w.bottom) < 20 && r.left >= panel.left - 1 && r.right <= panel.right + 1; }), 'The bordered timer clock sits in the bottom-left corner, inside your panel');
     check(await page.locator('#timer-value').innerText() !== 'Timer off', 'The timer is on without a Timer button');
     const rosterText = await page.locator('#roster button, #opponent-roster button').allInnerTexts();
     check(rosterText.length === 12 && rosterText.every(text => !/%|\d+\/\d+|Active/.test(text)), `Roster entries show no HP numbers and no Active text: ${rosterText.join(' | ')}`);
@@ -119,7 +184,7 @@ try {
     check(true, 'Leaving the opponent row returns the panels to their active Pokémon');
     check(await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector('#switch-1 strong')).fontSize)) >= 14.5, 'Roster names are larger');
     check(await page.locator('#battle-timer').evaluate(el => getComputedStyle(el).color) !== 'rgb(17, 17, 17)', 'Timer is no longer black');
-    check(await page.evaluate(() => { const badge = document.querySelector('#app-version'), timer = document.querySelector('#battle-timer'); const wrap = document.querySelector('#arena-wrap').getBoundingClientRect(), r = badge.getBoundingClientRect(); return /^v\d+\.\d+\.\d+$/.test(badge.textContent) && getComputedStyle(badge).color === getComputedStyle(timer).color && r.left - wrap.left < 20 && wrap.bottom - r.bottom < 20; }), `Version badge shows a semver in the timer's blue at the bottom left: ${await page.locator('#app-version').innerText()}`);
+    check(await page.evaluate(() => { const badge = document.querySelector('#app-version'), timer = document.querySelector('#battle-timer'); const wrap = document.querySelector('#arena-wrap').getBoundingClientRect(), r = badge.getBoundingClientRect(); return /^v\d+\.\d+\.\d+$/.test(badge.textContent) && getComputedStyle(badge).color === getComputedStyle(timer).color && r.left - wrap.left < 20 && r.left === timer.getBoundingClientRect().left && timer.getBoundingClientRect().top - r.bottom >= 2 && timer.getBoundingClientRect().top - r.bottom <= 12; }), `Version badge shows a semver in the timer's blue and sits right on top of the timer box: ${await page.locator('#app-version').innerText()}`);
     if (viewport.width === 1024 && viewport.height === 650) {
       const fresh = await browser.newPage(); await fresh.goto(`${base}/fresh.html`); await fresh.waitForSelector('#switch-1');
       // The icons must load from the page (Chrome's new-tab tiles want a 192px icon, iPad Chrome the apple-touch-icon).
@@ -150,7 +215,7 @@ try {
     check(await page.locator('#matchup-own .speed-badge').count() === 1 && await page.locator('#matchup-foe .speed-badge').count() === 1 && ((await page.locator('#matchup-own .speed-badge').innerText()).includes('1') !== (await page.locator('#matchup-foe .speed-badge').innerText()).includes('1') || (await page.locator('.speed-badge[data-first=true]').count()) === 2), 'Exactly one side moves first unless tied');
     await page.locator('#switch-2').focus();
     check((await panelNames('#matchup-own'))[0] === 'Palossand' && await page.locator('.move-preview').count() === 4 && !await page.locator('#move-1').isVisible() && (await page.locator('.move-preview strong').allInnerTexts()).includes('Earth Power'), 'Cursor on a bench Pokémon previews its moves and matchup');
-    check(await page.locator('#tera .tera-type').innerText() === 'Water' && (await page.locator('#tera .tera-gem').getAttribute('src')).endsWith('TeraWater.png'), 'The Tera button follows the previewed Pokémon, name plus gem');
+    check(await page.locator('#tera .tera-type').innerText() === 'Water' && await page.locator('#tera .tera-gem').getAttribute('src') === './tera/TeraWater.png' && await page.locator('#tera .tera-gem').evaluate(gem => gem.decode().then(() => gem.naturalWidth > 0)), 'The Tera button follows the previewed Pokémon, name plus the gem kept in the repository');
     check(await page.locator('.form-tag').count() === 0 && await page.evaluate(() => { const name = document.querySelector('#switch-1 .mon-name'); return name.scrollWidth <= name.clientWidth + 1; }), 'Roster names fit; no region tags on the demo team');
     await pad(page, 5); await pad(page, 4);
     await page.locator('#switch-2').focus(); await pad(page, 13);
@@ -186,7 +251,7 @@ try {
     await page.screenshot({path: `test-results/${engineName}-battle-${viewport.width}-${viewport.height}.png`});
     check(!(await fit(page)).length, `Battle and header controls fit ${viewport.width}×${viewport.height}: ${await fit(page)}`);
     await page.locator('#switch-1').focus(); await pad(page, 8);
-    check(await page.locator('dialog[open]').count() === 1 && await page.locator('#modal-title').innerText() === 'Menu' && await page.locator('#modal #stats, #modal #controls, #modal #errors, #modal #setup, #modal #diagnostics, #modal #github').count() === 6 && await page.locator('#modal #chat, #modal #source').count() === 0 && await page.locator('#modal #rating, #modal #record').count() === 0 && await page.locator('#modal #open-replay').count() === 0 && await page.locator('#modal #primary, #modal #forfeit').count() === 0 && (await page.locator('.menu-grid button').allInnerTexts()).join(',') === 'Ladder stats,Controls,Errors,Setup,Controller check,GitHub' && await page.evaluate(() => { const box = id => document.querySelector(id).getBoundingClientRect(); return ['#controls', '#errors'].every(id => box(id).top === box('#stats').top) && box('#stats').left < box('#controls').left && box('#controls').left < box('#errors').left && box('#setup').top > box('#stats').top && box('#setup').left === box('#stats').left && ['#diagnostics', '#github'].every(id => box(id).top === box('#setup').top) && box('#diagnostics').left === box('#controls').left && box('#github').left === box('#errors').left; }), 'Select opens a menu modal with Ladder stats, Controls, Errors on the first row and Setup, Controller check, GitHub on the second, and no Chat, Source, battle buttons or Open replay');
+    check(await page.locator('dialog[open]').count() === 1 && await page.locator('#modal-title').innerText() === 'Menu' && await page.locator('#modal #stats, #modal #controls, #modal #errors, #modal #setup, #modal #diagnostics, #modal #github, #modal #typechart').count() === 7 && await page.locator('#modal #chat, #modal #source').count() === 0 && await page.locator('#modal #rating, #modal #record').count() === 0 && await page.locator('#modal #open-replay').count() === 0 && await page.locator('#modal #primary, #modal #forfeit').count() === 0 && (await page.locator('.menu-grid button').allInnerTexts()).join(',') === 'Ladder stats,Controls,Errors,Setup,Controller check,GitHub,Type chart' && await page.evaluate(() => { const box = id => document.querySelector(id).getBoundingClientRect(); return ['#controls', '#errors'].every(id => box(id).top === box('#stats').top) && box('#stats').left < box('#controls').left && box('#controls').left < box('#errors').left && box('#setup').top > box('#stats').top && box('#setup').left === box('#stats').left && ['#diagnostics', '#github'].every(id => box(id).top === box('#setup').top) && box('#diagnostics').left === box('#controls').left && box('#github').left === box('#errors').left && box('#typechart').top > box('#setup').top && box('#typechart').left === box('#setup').left && box('#typechart').width === box('#setup').width; }), 'Select opens a menu modal with Ladder stats, Controls, Errors on the first row, Setup, Controller check, GitHub on the second and Type chart alone on the third, and no Chat, Source, battle buttons or Open replay');
     const popup = page.waitForEvent('popup', {timeout: 5000});
     await page.locator('#github').focus(); await pad(page, 1);
     const opened = await popup;
@@ -197,6 +262,22 @@ try {
     await pad(page, 13);
     check(await page.evaluate(() => document.activeElement.id) === 'diagnostics', 'Down returns to the second row');
     check(await page.locator('#modal #replay').count() === 0, 'Replay is not in the menu');
+    // Type chart: our own table, drawn from the type data, fills the view without scrolling, and B goes back to the menu.
+    await page.locator('#typechart').focus(); await pad(page, 1);
+    await page.waitForSelector('table.type-chart');
+    const chart = await page.evaluate(() => { const table = document.querySelector('.type-chart'), box = table.getBoundingClientRect(), body = document.querySelector('#modal-body');
+      const types = [...table.querySelectorAll('thead th[data-type]')].map(cell => cell.textContent);
+      const cell = (attacker, defender) => { const found = [...table.querySelectorAll('tbody tr')].find(row => row.querySelector('th').textContent === attacker).querySelectorAll('td')[types.indexOf(defender)]; return `${found.textContent}|${getComputedStyle(found).backgroundColor}`; };
+      return {title: document.querySelector('#modal-title').innerText, types: types.length, rows: table.querySelectorAll('tbody tr').length, images: document.querySelectorAll('#modal img').length,
+        fireGrass: cell('Fire', 'Grass'), fireWater: cell('Fire', 'Water'), normalGhost: cell('Normal', 'Ghost'), fireNormal: cell('Fire', 'Normal'),
+        tint: getComputedStyle(table.querySelector('tbody th[data-type="Water"]')).backgroundColor, top: box.top, bottom: box.bottom, left: box.left, right: box.right,
+        scrolls: body.scrollHeight > body.clientHeight + 1 || body.scrollWidth > body.clientWidth + 1, rowHeight: table.querySelector('tbody tr').getBoundingClientRect().height}; });
+    check(chart.title === 'Type chart' && chart.types === 18 && chart.rows === 18 && chart.images === 0 && chart.fireGrass === '2|rgb(201, 237, 214)' && chart.fireWater === '½|rgb(243, 196, 196)' && chart.normalGhost === '0|rgb(74, 85, 96)' && chart.fireNormal === '|rgb(255, 255, 255)'
+      && chart.tint === 'rgb(212, 227, 250)' && chart.top >= 0 && chart.bottom <= viewport.height && chart.left >= 0 && chart.right <= viewport.width && !chart.scrolls && chart.rowHeight >= 20 && !(await fit(page)).length,
+      `Type chart is our own 18 by 18 table in the app's colors (2 green, ½ red, 0 dark, 1 empty), inside the screen without scrolling at ${viewport.width}×${viewport.height}: ${JSON.stringify(chart)} ${await fit(page)}`);
+    await page.screenshot({path: `test-results/${engineName}-type-chart-${viewport.width}-${viewport.height}.png`});
+    await pad(page, 0);
+    check(await page.locator('#modal-title').innerText() === 'Menu', 'B on the Type chart goes back to the Select menu');
     await pad(page, 0); await pad(page, 9);
     check(await page.locator('dialog[open]').count() === 1 && await page.locator('#modal-title').innerText() === 'Battle' && (await page.locator('.menu-grid button').allInnerTexts()).join(',') === 'Connect to Showdown,Forfeit…' && await page.evaluate(() => document.activeElement.id) === 'primary', 'Start opens the battle menu with the primary button and Forfeit, primary focused');
     await pad(page, 0);
@@ -417,7 +498,7 @@ try {
     check(await page.locator('#modal-title').innerText() === 'Menu', 'B on Ladder stats goes back to the Select menu'); await pad(page, 0);
     check(errors.every(message => message.includes('Test failure 1')), `No runtime errors other than the one the check threw: ${errors.join(', ')}`);
     await page.close();
-  }
+  }));
 
   // Render every real candidate role at the smallest supported landscape size.
   const pools = await browser.newPage({viewport: {width: 1024, height: 540}, hasTouch: true, isMobile: true});
@@ -573,17 +654,22 @@ try {
   check((await cancel.locator('#test-commands').innerText()).includes('/choose move 1|1'), 'Battle choices still submit immediately');
   await cancel.keyboard.press('ArrowLeft'); await cancel.locator('#move-2').click();
   check(await cancel.evaluate(() => { const el = document.querySelector('#move-2'); return !el.disabled && el.dataset.locked === 'true' && document.activeElement === el; }) && !(await cancel.locator('#test-commands').innerText()).includes('/choose move 2'), 'Moves stay focusable for review while a choice is pending but cannot be chosen');
-  check(await cancel.evaluate(() => document.querySelector('#choices').dataset.pending === 'true' && getComputedStyle(document.querySelector('#switch-1')).backgroundColor === 'rgb(201, 237, 214)' && getComputedStyle(document.querySelector('#move-2')).backgroundColor === 'rgb(211, 216, 221)'), 'A sent choice grays the move row; the active Pokémon keeps its green shade');
+  check(await cancel.evaluate(() => document.querySelector('#choices').dataset.pending === 'true' && getComputedStyle(document.querySelector('#switch-1')).backgroundColor === 'rgb(228, 239, 232)' && getComputedStyle(document.querySelector('#move-2')).backgroundColor === 'rgb(211, 216, 221)'), 'A sent choice grays the move row and washes out the active Pokémon to a pale green');
+  // While the choice waits, every cell of your row keeps its state color in a pale shade, and no cell changes size.
+  const washed = await cancel.evaluate(() => [...document.querySelectorAll('#roster button')].map(el => { const box = el.getBoundingClientRect();
+    return {group: el.dataset.active === 'true' ? 0 : el.dataset.fainted === 'true' ? 2 : 1, background: getComputedStyle(el).backgroundColor, size: `${box.width}x${box.height}`}; }));
+  const paleShade = {0: 'rgb(228, 239, 232)', 1: 'rgb(245, 240, 222)', 2: 'rgb(238, 223, 223)'};
+  check(washed.some(cell => cell.group === 1) && washed.every(cell => cell.background === paleShade[cell.group]), `While a choice waits your row is washed out: pale green, pale yellow, pale red: ${washed.map(cell => `${cell.group}:${cell.background}`)}`);
   check(await cancel.evaluate(() => { const chosen = document.querySelector('#move-1'), other = document.querySelector('#move-2'), size = el => { const box = el.getBoundingClientRect(); return `${Math.round(box.width)}x${Math.round(box.height)}`; };
-    return chosen.dataset.chosen === 'true' && other.dataset.chosen === 'false' && getComputedStyle(chosen).backgroundColor === 'rgb(143, 192, 255)' && size(chosen) === size(other) && document.querySelectorAll('#choices [data-chosen="true"]').length === 1; }), 'The chosen move is strong blue while the choice is pending, the same size as the other moves, and nothing else is marked chosen');
+    return chosen.dataset.chosen === 'true' && other.dataset.chosen === 'false' && getComputedStyle(chosen).backgroundColor === 'rgb(95, 157, 240)' && getComputedStyle(chosen).boxShadow.includes('inset') && getComputedStyle(chosen.querySelector('strong')).fontWeight === '800' && size(chosen) === size(other) && document.querySelectorAll('#choices [data-chosen="true"]').length === 1; }), 'The chosen move looks pressed in while the choice is pending (darker blue, inner shadow, heavier text), the same size as the other moves, and nothing else is marked chosen');
   await flip(cancel); await cancel.locator('#opponent-2').focus(); await cancel.keyboard.press('Escape');
   check((await cancel.locator('#test-commands').innerText()).includes('/undo |1') && await cancel.evaluate(() => !document.querySelector('.team-row[data-side="own"]').hidden && document.querySelector('.team-row[data-side="opponent"]').hidden && document.activeElement.id === 'move-1'), 'B / Escape from the foe roster invokes Showdown undo, flips to the own row and lands on the first move');
-  check(await cancel.evaluate(() => document.querySelectorAll('#choices [data-chosen="true"]').length === 0 && getComputedStyle(document.querySelector('#move-1')).backgroundColor !== 'rgb(143, 192, 255)'), 'After the undo no move is marked chosen');
-  // A chosen switch shades the incoming Pokémon's roster cell the same strong blue, without resizing it.
+  check(await cancel.evaluate(sizes => document.querySelectorAll('#choices [data-chosen="true"]').length === 0 && getComputedStyle(document.querySelector('#move-1')).backgroundColor !== 'rgb(95, 157, 240)' && getComputedStyle(document.querySelector('#roster button[data-active="true"]')).backgroundColor === 'rgb(201, 237, 214)' && [...document.querySelectorAll('#roster button')].map(el => { const box = el.getBoundingClientRect(); return `${box.width}x${box.height}`; }).join('|') === sizes, washed.map(cell => cell.size).join('|')), 'After the undo no move is marked chosen, and your row has its full colors back at the same sizes');
+  // A chosen switch gives the incoming Pokémon's roster cell the same pressed blue, without resizing it.
   const rosterSizes = () => cancel.evaluate(() => [...document.querySelectorAll('#roster button')].map(el => { const box = el.getBoundingClientRect(); return `${box.width}x${box.height}`; }).join('|'));
   const sizesBeforeSwitch = await rosterSizes();
   await cancel.locator('#switch-2').click();
-  check((await cancel.locator('#test-commands').innerText()).includes('/choose switch 2|1') && await cancel.evaluate(() => { const incoming = document.querySelector('#switch-2'); return incoming.dataset.chosen === 'true' && getComputedStyle(incoming).backgroundColor === 'rgb(143, 192, 255)' && getComputedStyle(document.querySelector('#switch-1')).backgroundColor === 'rgb(201, 237, 214)' && document.querySelectorAll('#choices [data-chosen="true"]').length === 1; }) && await rosterSizes() === sizesBeforeSwitch, 'The Pokémon chosen to come in is light blue while the choice is pending; the active one stays green and no roster cell changes size');
+  check((await cancel.locator('#test-commands').innerText()).includes('/choose switch 2|1') && await cancel.evaluate(() => { const incoming = document.querySelector('#switch-2'); return incoming.dataset.chosen === 'true' && getComputedStyle(incoming).backgroundColor === 'rgb(95, 157, 240)' && getComputedStyle(incoming.querySelector('strong')).fontWeight === '800' && getComputedStyle(document.querySelector('#switch-1')).backgroundColor === 'rgb(228, 239, 232)' && document.querySelectorAll('#choices [data-chosen="true"]').length === 1; }) && await rosterSizes() === sizesBeforeSwitch, 'The Pokémon chosen to come in looks pressed in while the choice is pending; the active one is pale green and no roster cell changes size');
   await cancel.keyboard.press('Escape');
   check(await cancel.evaluate(() => document.querySelectorAll('#choices [data-chosen="true"]').length === 0 && document.querySelector('#choices').dataset.pending === 'false' && document.activeElement.id === 'move-1'), 'Undoing the switch clears the blue cell');
   check(await cancel.locator('#foe-timer-value').innerText() === '—' && (await cancel.locator('#battle-timer .timer-who').allInnerTexts()).join(' ') === 'You: Them:', 'The opponent timer shows a dash until the server warns about them');
@@ -640,6 +726,9 @@ try {
   const foeRow = await cancel.evaluate(() => { const b = [...document.querySelectorAll('.move-preview')]; return {total: b.length, revealed: b.filter(x => !x.dataset.candidate && !x.classList.contains('more-moves') && !x.classList.contains('unknown-move')).length, candidates: b.filter(x => x.dataset.candidate).length, more: b.filter(x => x.classList.contains('more-moves')).map(x => x.textContent), blanks: b.filter(x => x.classList.contains('unknown-move')).length}; });
   check(foeRow.total === 4 && foeRow.revealed === 1 && foeRow.blanks === 0 && foeRow.candidates + foeRow.more.length === 3 && (!foeRow.more.length || /^\+\d+ more$/.test(foeRow.more[0])), `An identified role fills the foe move row with candidates, no blanks: ${JSON.stringify(foeRow)}`);
   check(await cancel.evaluate(() => getComputedStyle(document.querySelector('.move-preview[data-seen="true"] strong'), '::after').content.includes('👀') && getComputedStyle(document.querySelector('.move-preview[data-candidate="true"] strong'), '::after').content.includes('🔮')), 'Foe move row marks seen moves 👀 and inferred candidates 🔮');
+  const knownPanel = await cancel.evaluate(() => { const panel = document.querySelector('#matchup-foe'), text = [...panel.querySelectorAll('.move-group')].map(el => el.textContent).join(' / ');
+    return {role: panel.querySelector('.matchup-role').textContent, name: panel.querySelector('.matchup-names span').textContent, text, own: document.querySelector('#matchup-own .matchup-role').textContent}; });
+  check(knownPanel.role && knownPanel.role !== 'Role Unidentified' && knownPanel.text.includes('👀') && knownPanel.text.includes('🔮'), `With the cursor on an opponent whose role is identified, their panel shows the role and marks the role's other moves 🔮: ${JSON.stringify(knownPanel)}`);
   await cancel.keyboard.press('Space');
   check(await cancel.evaluate(() => document.activeElement.id) === 'forfeit' && await cancel.locator('#primary').isDisabled(), 'Mid-battle the Start menu opens on Forfeit because Find Random Battle is disabled');
   await cancel.locator('#forfeit').click();
@@ -685,7 +774,15 @@ try {
   await cancel.waitForFunction(() => document.querySelector('#tera').dataset.used === 'true');
   const teraSpent = await teraLook();
   check(teraSpent.image === 'none' && teraSpent.color === 'rgb(227, 230, 234)' && teraSpent.strike === 'line-through' && teraSpent.gem.includes('grayscale') && teraSpent.dot === 0 && await cancel.locator('#tera').isDisabled(), `Tera already used: gray button, type struck through, gray gem, no dot: ${JSON.stringify(teraSpent)}`);
+  const teraRow = () => cancel.evaluate(() => { const row = document.querySelector('#matchup-own .matchup-tera'), css = getComputedStyle(row);
+    return {state: row.dataset.state, type: row.querySelector('.tera-type').textContent, tinted: css.backgroundColor !== 'rgba(0, 0, 0, 0)', weight: getComputedStyle(row.querySelector('.tera-type')).fontWeight,
+      strike: getComputedStyle(row.querySelector('.tera-type')).textDecorationLine, gem: getComputedStyle(row.querySelector('.tera-gem')).filter, size: `${row.getBoundingClientRect().width}x${row.getBoundingClientRect().height}`}; });
+  const rowUsed = await teraRow();
+  check(rowUsed.state === 'used' && rowUsed.type === 'Psychic' && rowUsed.tinted && rowUsed.weight === '800' && rowUsed.strike === 'none' && rowUsed.gem === 'none', `The Pokémon that Terastallized has a tinted Tera row with its type in bold: ${JSON.stringify(rowUsed)}`);
   await cancel.locator('#switch-3').focus();
+  await cancel.waitForFunction(() => document.querySelector('#matchup-own .matchup-tera').dataset.state === 'spent');
+  const rowSpent = await teraRow();
+  check(rowSpent.state === 'spent' && !rowSpent.tinted && rowSpent.strike === 'line-through' && rowSpent.gem.includes('grayscale') && rowSpent.size === rowUsed.size, `A Pokémon whose teammate Terastallized has a gray gem and its type struck through, in a row of the same size: ${JSON.stringify(rowSpent)}`);
   check((await teraLook()).used === 'true', 'A bench preview keeps the used look');
   await pad(cancel, 5); await pad(cancel, 4);
   await cancel.evaluate(async () => {
@@ -711,7 +808,12 @@ try {
   });
   await cancel.waitForFunction(() => document.querySelector('#switch-2')?.dataset.active === 'true', null, {timeout: 15000});
   const names = id => cancel.evaluate(sel => [...document.querySelectorAll(`${sel} strong`)].map(el => el.firstChild.textContent), id);
-  check(JSON.stringify(await names('#roster')) === JSON.stringify(['Grumpig', 'Palossand', 'Excadrill', 'Breloom', 'Amoonguss', 'Iron Hands']), 'Own roster keeps the lead first after a switch');
+  const ownRow = await cancel.evaluate(() => [...document.querySelectorAll('#roster button')].map(el => ({id: el.id, name: el.querySelector('strong').firstChild.textContent,
+    group: el.dataset.active === 'true' ? 0 : el.dataset.fainted === 'true' ? 2 : 1, background: getComputedStyle(el).backgroundColor})));
+  check(ownRow[0].name === 'Palossand' && ownRow[0].id === 'switch-2' && ownRow.every((cell, at) => at === 0 || ownRow[at - 1].group <= cell.group) && JSON.stringify(ownRow.filter(cell => cell.group === 1).map(cell => cell.id)) === JSON.stringify(ownRow.filter(cell => cell.group === 1).map(cell => cell.id).sort()),
+    `After a switch your active Pokémon is first, then alive in the order first seen, then fainted, and each button keeps its id: ${ownRow.map(cell => `${cell.name}:${cell.group}`)}`);
+  const ownShade = {0: 'rgb(201, 237, 214)', 1: 'rgb(251, 238, 181)', 2: 'rgb(243, 196, 196)'};
+  check(ownRow.every(cell => cell.background === ownShade[cell.group]), `Your row is shaded like the Foe row: active green, alive yellow, fainted red: ${ownRow.map(cell => `${cell.group}:${cell.background}`)}`);
   check(await cancel.locator('#switch-2').getAttribute('data-active') === 'true' && await cancel.locator('#switch-1').getAttribute('data-active') === 'false', 'The active marker follows the Pokémon, not the slot');
   await cancel.waitForFunction(() => document.querySelector('#opponent-3')?.dataset.active === 'true', null, {timeout: 15000});
   const foeNames = await names('#opponent-roster');
@@ -927,7 +1029,7 @@ try {
     await cancel.locator('#end-turn').click(); await cancel.waitForFunction(() => !window.tuneLog.playing, null, {timeout: 15000});
   }
   const finished = await rosters();
-  check(finished.own[0] === 'Grumpig::51' && finished.own[1] === 'Palossand:A:36' && finished.foe[0] === 'Ninetales:A:100' && finished.foe[4] === 'Rotom-Wash:F:0', `At the last turn both rosters show the final result again: ${finished.own} / ${finished.foe}`);
+  check(finished.own[0] === 'Palossand:A:36' && finished.own[1] === 'Grumpig::51' && finished.foe[0] === 'Ninetales:A:100' && finished.foe[4] === 'Rotom-Wash:F:0', `At the last turn both rosters show the final result again: ${finished.own} / ${finished.foe}`);
   await cancel.locator('#next-turn').click(); await cancel.locator('#end-turn').click();
   check(await cancel.locator('.replay-row #first-turn').count() === 1, 'Next turn and Last turn seek without error');
   check((await cancel.locator('.replay-row > button').allInnerTexts()).every((t, i) => t.trim().startsWith(['🔁', '⏮️', '◀️', '⏯️', '▶️', '⏭️', '🔗'][i])), 'Replay controls lead with their emojis');

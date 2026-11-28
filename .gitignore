@@ -1,1 +1,3 @@
 .DS_Store
+# A local, checksum-verified copy of the files the build downloads from Showdown. Never committed.
+showdown-files-backup/
