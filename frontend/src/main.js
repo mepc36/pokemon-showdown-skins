@@ -128,13 +128,16 @@ new MutationObserver(refreshChat).observe($('hidden-log'), {childList: true, sub
 // Menu: Select (or H) opens the secondary controls in a modal. There is no header row.
 function showMenu() {
   const reopen = modal.open && modal.dataset.view === 'menu';
-  // Three buttons on each row, so the d-pad moves between rows instead of jumping to the close button.
+  // Three buttons on each of the first two rows, so the d-pad moves between rows instead of jumping to the close
+  // button. Type chart sits alone on the third row.
   // Chat is not here: X on the controller and C on the keyboard open it.
   showModal('Menu', `<div class="menu-grid">${btn('stats', 'Ladder stats', 'menu-1')}${btn('controls', 'Controls', 'menu-1')}${btn('errors', 'Errors', 'menu-1')}
-    ${btn('setup', 'Setup', 'menu-2')}${btn('diagnostics', 'Controller check', 'menu-2')}${btn('github', 'GitHub', 'menu-2')}</div>`, 'menu');
+    ${btn('setup', 'Setup', 'menu-2')}${btn('diagnostics', 'Controller check', 'menu-2')}${btn('github', 'GitHub', 'menu-2')}
+    ${btn('typechart', 'Type chart', 'menu-3')}</div>`, 'menu');
   $('stats').onclick = () => showStats();
   $('controls').onclick = showControls;
   $('errors').onclick = showErrors;
+  $('typechart').onclick = showTypeChart;
   $('setup').onclick = setup; $('diagnostics').onclick = diagnostics;
   // GitHub opens the repository in a new tab. The source archive the build still makes is no longer linked from here.
   $('github').onclick = () => window.open('https://github.com/mepc36/pokemon-showdown-skins', '_blank', 'noopener');
@@ -156,6 +159,10 @@ const CONTROLS = [
 function showControls() {
   showModal('Controls', `<table class="controls-table"><thead><tr><th></th><th>Controller</th><th>Keyboard</th></tr></thead>
     <tbody>${CONTROLS.map(([does, button, key]) => `<tr><th>${escape(does)}</th><td>${escape(button)}</td><td>${escape(key)}</td></tr>`).join('')}</tbody></table>`, 'controls');
+}
+// Type chart: one picture of every attacking type against every defending type, kept in the repository.
+function showTypeChart() {
+  showModal('Type chart', '<img class="type-chart" src="./type-chart.png" alt="Type chart: each attacking type against each defending type">', 'typechart');
 }
 // Start (9) opens the battle menu: sign in / find a battle / cancel the search, and Forfeit.
 let searchAfterLogin = false;
@@ -831,7 +838,7 @@ async function init() {
       // B closes a move or Pokémon page and the chat too; Y (or I) and X (or C) also close the one they opened.
       if (modal.open && modal.dataset.view === 'diagnostics') return;
       // A view opened from the Select menu goes back to that menu; a second B closes the menu.
-      else if (modal.open && ['stats', 'controls', 'errors', 'setup'].includes(modal.dataset.view)) showMenu();
+      else if (modal.open && ['stats', 'controls', 'errors', 'setup', 'typechart'].includes(modal.dataset.view)) showMenu();
       else if (modal.open) closeModal();
       else {
         if (tera && !state.pending) { tera = false; render(); }

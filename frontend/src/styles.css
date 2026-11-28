@@ -437,3 +437,8 @@ dialog[data-view=chat] .chat-turn{flex:1;min-height:0;overflow:auto}
 #roster button:not([data-active=true]):not(:has(.unknown-pokemon)){background:#fbeeb5;border-color:#e0c96a}
 #roster button[data-fainted=true]:not(:has(.unknown-pokemon)){background:#f3c4c4;border-color:#dc9a9a}
 #roster button[data-fainted=true] strong,#roster button[data-fainted=true] .roster-ability{color:#7a2a2a}
+/* v1.35.0: the type chart fills the height the screen leaves under the dialog's title, and never scrolls. */
+dialog[data-view=typechart]{height:calc(100dvh - 24px)}
+dialog[data-view=typechart][open]{display:flex;flex-direction:column;gap:8px}
+dialog[data-view=typechart] #modal-body{flex:1;min-height:0;display:flex;justify-content:center}
+.type-chart{height:100%;max-width:100%;object-fit:contain;image-rendering:auto}
