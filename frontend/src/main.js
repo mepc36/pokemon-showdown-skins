@@ -562,13 +562,11 @@ function renderMatchup() {
   const role = (present, inference) => `<p class="matchup-role">${!present ? '' : inference?.identified ? escape(inference.role) : 'Role Unidentified'}</p>`;
   // Your moves against their Pokémon's types; every move their remaining sets allow against your Pokémon's types.
   // 👀 marks a move seen in battle, 🔮 a move that comes from the identified role.
-  // Each group is a centered label on its own line, then its moves underneath: yours share lines, separated by
-  // commas, and theirs get a line each with the emoji at its end. The multipliers read "2x effective:".
-  const groups = (moves, types, perLine = false) => `<div class="matchup-moves">${groupMoves(moves, types).map(group => {
-    const text = move => `${escape(move.name)}${move.cue ? ` ${move.cue}` : ''}`;
-    const lines = perLine ? group.moves.map(move => `<span class="move-line">${text(move)}</span>`).join('') : `<span class="move-line">${group.moves.map(text).join(', ')}</span>`;
-    return `<p class="move-group" data-group="${group.label}"><b class="group-label">${group.label}${/x$/.test(group.label) ? ' effective' : ''}:</b>${lines}</p>`;
-  }).join('')}</div>`;
+  // Each group is a label on its own line, then its moves underneath, a line each, with the emoji at the line's end.
+  // The multipliers read "2x effective:".
+  const groups = (moves, types) => `<div class="matchup-moves">${groupMoves(moves, types).map(group =>
+    `<p class="move-group" data-group="${group.label}"><b class="group-label">${group.label}${/x$/.test(group.label) ? ' effective' : ''}:</b>${group.moves.map(move =>
+      `<span class="move-line">${escape(move.name)}${move.cue ? ` ${move.cue}` : ''}</span>`).join('')}</p>`).join('')}</div>`;
   // The Tera row under the moves, for the panel's attacker. open: nobody on that side has Terastallized, so the gem shows in
   // color. used: this Pokémon has, so the row is tinted in its type with the name in bold. spent: another Pokémon on that side
   // has, so the gem is gray and the name is struck through. A type that is not known yet gets the rainbow gem and the word Unknown.
@@ -589,7 +587,7 @@ function renderMatchup() {
     foe: `${role(!!foeSlot, foeInference)}${names(foeName, name)}${cols('⚔️', '🛡️')}
     <div class="stat-pair">${box('Atk', foe.atk, true, foeAtk)}${box('Def', own.def, false, ownDef)}</div>
     <div class="stat-pair">${box('SpA', foe.spa, true, foeSpa)}${box('SpD', own.spd, false, ownSpd)}</div>
-    <div class="stat-pair">${box('Spe', foe.spe, true)}${data ? badge('foe') : box('Spe', null)}</div>${groups(foeMoves, pokemon ? arena.ownTypes(pokemon) : [], true)}${foeTera}`};
+    <div class="stat-pair">${box('Spe', foe.spe, true)}${data ? badge('foe') : box('Spe', null)}</div>${groups(foeMoves, pokemon ? arena.ownTypes(pokemon) : [])}${foeTera}`};
   // A panel is redrawn only when its content changes: the rosters re-render several times a second during animations,
   // and fitting the move list measures the layout.
   for (const [side, panel] of [['own', left], ['foe', right]]) {
@@ -598,13 +596,13 @@ function renderMatchup() {
     fitMoveGroups(panel.querySelector('.matchup-moves'));
   }
 }
-// A move list is never cut off. It starts at 13px and steps down a pixel at a time to 10px until it fits its box, which
+// A move list is never cut off. It starts at 14px and steps down a pixel at a time to 10px until it fits its box, which
 // never changes size. A list that still does not fit goes compact: its moves share lines, separated by commas, under
-// their label, and the font steps down again from 13px, to 8px at the lowest.
+// their label, and the font steps down again from 14px, to 8px at the lowest.
 const shownPanels = {own: '', foe: ''};
 function fitMoveGroups(list) {
   if (!list) return;
-  const step = lowest => { list.style.fontSize = ''; for (let size = 12; size >= lowest && list.scrollHeight > list.clientHeight; size--) list.style.fontSize = `${size}px`; };
+  const step = lowest => { list.style.fontSize = ''; for (let size = 13; size >= lowest && list.scrollHeight > list.clientHeight; size--) list.style.fontSize = `${size}px`; };
   list.dataset.compact = 'false'; step(10);
   if (list.scrollHeight > list.clientHeight) { list.dataset.compact = 'true'; step(8); }
 }

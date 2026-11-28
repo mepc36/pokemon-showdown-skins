@@ -78,10 +78,10 @@ try {
     const panels = await panelState();
     check(panels.own.roleFirst && panels.foe.roleFirst && panels.own.roleAlign === 'left' && panels.foe.roleAlign === 'right' && panels.own.role === 'Role Unidentified' && panels.foe.role === 'Role Unidentified',
       `Each side panel starts with its set label, yours at the left and theirs at the right, and says Role Unidentified until the set is known: ${panels.own.role} / ${panels.foe.role}`);
-    check(JSON.stringify(panels.own.groups) === JSON.stringify(['1x effective: Shadow Ball, Dazzling Gleam, Psyshock', 'Status: Nasty Plot']), `Your panel groups your moves by effectiveness against their Pokémon and leaves out the empty groups: ${panels.own.groups.join(' / ')}`);
+    check(JSON.stringify(panels.own.groups) === JSON.stringify(['1x effective: Shadow Ball | Dazzling Gleam | Psyshock', 'Status: Nasty Plot']), `Your panel groups your moves by effectiveness against their Pokémon and leaves out the empty groups: ${panels.own.groups.join(' / ')}`);
     check(panels.foe.groups[0].startsWith('1x effective: Earth Power 👀 | ') && panels.foe.groups.at(-1).startsWith('Status:') && panels.foe.groups.every(group => /^((4x|2x|1x|\.5x|\.25x) effective|Immune|Status): \S/.test(group)) && !panels.foe.groups.join().includes('🔮'),
       `Their panel groups every move their remaining sets allow, with 👀 at the end of the move seen and no 🔮 before the role is identified: ${panels.foe.groups.join(' / ')}`);
-    check(panels.foe.lineTops.length >= 5 && new Set(panels.foe.lineTops).size === panels.foe.lineTops.length && panels.own.lineTops.length === panels.own.groups.length, `Their moves take a line each; your moves share the lines under their label: ${panels.foe.lineTops}`);
+    check(panels.foe.lineTops.length >= 5 && new Set(panels.foe.lineTops).size === panels.foe.lineTops.length && panels.own.lineTops.length === 4 && new Set(panels.own.lineTops).size === 4, `Every move takes a line of its own on both sides: ${panels.own.lineTops} / ${panels.foe.lineTops}`);
     const allLabels = [...panels.own.labels, ...panels.foe.labels];
     check(allLabels.every(label => label.align === 'left' && label.above) && panels.foe.labels.find(label => label.group === '.5x').color === 'rgb(20, 107, 54)' && allLabels.filter(label => ['1x', 'Status'].includes(label.group)).every(label => label.color === 'rgb(39, 48, 59)'),
       `Every group label is at the left on its own line above its moves; .5x is green on their side and 1x and Status are black: ${JSON.stringify(panels.foe.labels)}`);
@@ -93,10 +93,10 @@ try {
     check(JSON.stringify(labelColors) === JSON.stringify({own: {'4x': green, '2x': green, '.5x': red, '.25x': red, Immune: red}, foe: {'4x': red, '2x': red, '.5x': green, '.25x': green, Immune: green}}), `4x and 2x are green on your side and red on theirs; .5x, .25x and Immune are red on your side and green on theirs: ${JSON.stringify(labelColors)}`);
     check(panels.own.tera.state === 'open' && panels.own.tera.type === 'Psychic' && panels.own.tera.gem === './tera/TeraPsychic.png' && panels.own.tera.loaded && panels.foe.tera.state === 'open' && panels.foe.tera.type === 'Unknown' && panels.foe.tera.gem === './tera/TeraStellar.png' && panels.foe.tera.loaded
       && ['own', 'foe'].every(side => panels[side].tera.under && panels[side].tera.insidePanel), `The Tera row sits under the moves: your type's gem from the repository in color, and the rainbow gem with the word Unknown while theirs is not known: ${JSON.stringify([panels.own.tera, panels.foe.tera])}`);
-    // The smallest screen leaves less room, so its lists may already have stepped down; the other two show the full 13px.
+    // The smallest screen leaves less room, so its lists may already have stepped down; the other two show the full 14px.
     const fullSize = viewport.height > 540;
-    check(['own', 'foe'].every(side => panels[side].fits && (fullSize ? panels[side].font === '13px' && panels[side].compact === 'false' : parseFloat(panels[side].font) >= 8 && parseFloat(panels[side].font) <= 13)) && panels.own.clear,
-      `The move lists fit their boxes${fullSize ? ' at 13px with one move per line on their side' : ', stepped down where needed'}, and yours stays clear of the version badge and the timer at ${viewport.width}×${viewport.height}: ${panels.own.font} / ${panels.foe.font}`);
+    check(['own', 'foe'].every(side => panels[side].fits && (fullSize ? panels[side].font === '14px' && panels[side].compact === 'false' : parseFloat(panels[side].font) >= 8 && parseFloat(panels[side].font) <= 14)) && panels.own.clear,
+      `The move lists fit their boxes${fullSize ? ' at 14px with one move per line on their side' : ', stepped down where needed'}, and yours stays clear of the version badge and the timer at ${viewport.width}×${viewport.height}: ${panels.own.font} / ${panels.foe.font}`);
     // The cursor on a bench Pokémon changes the groups; the stats and the list boxes stay exactly where they were.
     await page.locator('#roster button[data-active="false"][data-fainted="false"]').first().focus();
     await page.waitForFunction(before => document.querySelector('#matchup-own .matchup-moves').textContent !== before, panels.own.groups.join(''));
@@ -113,7 +113,7 @@ try {
         const small = look();
         panel.style.width = ''; panel.style.paddingBottom = ''; await frame();
         return {before, small, back: look()}; })(); });
-    check(squeezed.small.compact === 'true' && squeezed.small.fits && squeezed.small.sameLine && squeezed.small.font >= 8 && squeezed.small.font <= 13 && squeezed.back.font === squeezed.before.font && squeezed.back.compact === squeezed.before.compact && squeezed.back.fits,
+    check(squeezed.small.compact === 'true' && squeezed.small.fits && squeezed.small.sameLine && squeezed.small.font >= 8 && squeezed.small.font <= 14 && squeezed.back.font === squeezed.before.font && squeezed.back.compact === squeezed.before.compact && squeezed.back.fits,
       `A move list too tall for one move per line goes compact, with moves sharing lines, instead of being cut off, and returns to what it was with room: ${JSON.stringify(squeezed)}`);
     await page.keyboard.press('ArrowUp');
     // The Foe row is shaded by state: revealed yellow, active green, not revealed dark slate with one large "?".
