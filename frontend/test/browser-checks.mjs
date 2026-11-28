@@ -712,7 +712,12 @@ try {
   });
   await cancel.waitForFunction(() => document.querySelector('#switch-2')?.dataset.active === 'true', null, {timeout: 15000});
   const names = id => cancel.evaluate(sel => [...document.querySelectorAll(`${sel} strong`)].map(el => el.firstChild.textContent), id);
-  check(JSON.stringify(await names('#roster')) === JSON.stringify(['Grumpig', 'Palossand', 'Excadrill', 'Breloom', 'Amoonguss', 'Iron Hands']), 'Own roster keeps the lead first after a switch');
+  const ownRow = await cancel.evaluate(() => [...document.querySelectorAll('#roster button')].map(el => ({id: el.id, name: el.querySelector('strong').firstChild.textContent,
+    group: el.dataset.active === 'true' ? 0 : el.dataset.fainted === 'true' ? 2 : 1, background: getComputedStyle(el).backgroundColor})));
+  check(ownRow[0].name === 'Palossand' && ownRow[0].id === 'switch-2' && ownRow.every((cell, at) => at === 0 || ownRow[at - 1].group <= cell.group) && JSON.stringify(ownRow.filter(cell => cell.group === 1).map(cell => cell.id)) === JSON.stringify(ownRow.filter(cell => cell.group === 1).map(cell => cell.id).sort()),
+    `After a switch your active Pokémon is first, then alive in the order first seen, then fainted, and each button keeps its id: ${ownRow.map(cell => `${cell.name}:${cell.group}`)}`);
+  const ownShade = {0: 'rgb(201, 237, 214)', 1: 'rgb(251, 238, 181)', 2: 'rgb(243, 196, 196)'};
+  check(ownRow.every(cell => cell.background === ownShade[cell.group]), `Your row is shaded like the Foe row: active green, alive yellow, fainted red: ${ownRow.map(cell => `${cell.group}:${cell.background}`)}`);
   check(await cancel.locator('#switch-2').getAttribute('data-active') === 'true' && await cancel.locator('#switch-1').getAttribute('data-active') === 'false', 'The active marker follows the Pokémon, not the slot');
   await cancel.waitForFunction(() => document.querySelector('#opponent-3')?.dataset.active === 'true', null, {timeout: 15000});
   const foeNames = await names('#opponent-roster');
@@ -928,7 +933,7 @@ try {
     await cancel.locator('#end-turn').click(); await cancel.waitForFunction(() => !window.tuneLog.playing, null, {timeout: 15000});
   }
   const finished = await rosters();
-  check(finished.own[0] === 'Grumpig::51' && finished.own[1] === 'Palossand:A:36' && finished.foe[0] === 'Ninetales:A:100' && finished.foe[4] === 'Rotom-Wash:F:0', `At the last turn both rosters show the final result again: ${finished.own} / ${finished.foe}`);
+  check(finished.own[0] === 'Palossand:A:36' && finished.own[1] === 'Grumpig::51' && finished.foe[0] === 'Ninetales:A:100' && finished.foe[4] === 'Rotom-Wash:F:0', `At the last turn both rosters show the final result again: ${finished.own} / ${finished.foe}`);
   await cancel.locator('#next-turn').click(); await cancel.locator('#end-turn').click();
   check(await cancel.locator('.replay-row #first-turn').count() === 1, 'Next turn and Last turn seek without error');
   check((await cancel.locator('.replay-row > button').allInnerTexts()).every((t, i) => t.trim().startsWith(['🔁', '⏮️', '◀️', '⏯️', '▶️', '⏭️', '🔗'][i])), 'Replay controls lead with their emojis');

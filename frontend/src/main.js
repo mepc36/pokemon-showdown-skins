@@ -10,7 +10,7 @@ import {Music, cryFile, musicActive, replayMusicOver, timerToneDue} from './musi
 import {PossibleSets, possibleSets, narrowSets} from './possible-sets.mjs';
 import {escapeHtml, facts, typeBadges, moveList, rolePages, roleSplit, movePages, abilityPage, fitMoveDescription, itemIcon, regionalForm} from './info-components.mjs';
 import {demoLines, demoRequest} from './demo.mjs';
-import {moveInformation, abilityInformation, effectName, knownOwnMoves, speciesInformation, stableOwnOrder, foeRosterOrder} from './information.mjs';
+import {moveInformation, abilityInformation, effectName, knownOwnMoves, speciesInformation, stableOwnOrder, rosterOrder} from './information.mjs';
 
 const $ = id => document.getElementById(id);
 const escape = escapeHtml;
@@ -230,7 +230,7 @@ const serverIndex = index => ownTeam()[index - 1]?.serverIndex || index;
 function teamSlots(side) {
   return side === 'opponent' ? arena.opponents() : Array.from({length: 6}, (_, i) => {
     const p = ownTeam()[i];
-    return {index: i + 1, revealed: !!p, name: p?.details.split(',')[0] || 'Not available',
+    return {index: i + 1, revealed: !!p, active: !!p && arena.ownActive(p), fainted: !!p && arena.ownHealth(p).fainted, name: p?.details.split(',')[0] || 'Not available',
       level: Number(p?.details.match(/, L(\d+)/)?.[1] || 100), gender: p?.details.match(/, ([MF])(?:,|$)/)?.[1] || ''};
   });
 }
@@ -389,8 +389,8 @@ function navigateInfo(direction) {
   }
   if (direction === 'up' || direction === 'down') { turnPage(step); return; }
   // Only revealed Pokémon: the opponent's unknown slots are skipped, so the page after their last known Pokémon is their first.
-  // The opponent's pages follow the Foe row's left-to-right order.
-  const slots = infoPage.side === 'opponent' ? foeRosterOrder(teamSlots('opponent')) : teamSlots(infoPage.side);
+  // The pages follow the team row's left-to-right order on both sides.
+  const slots = rosterOrder(teamSlots(infoPage.side));
   const revealed = slots.flatMap(slot => slot.revealed ? [slot.index] : []);
   const index = revealed.length ? wrap(revealed, infoPage.index) : infoPage.index;
   if (index !== infoPage.index) showInfo({...infoPage, index, tab: 0});
@@ -576,13 +576,13 @@ function renderRoster() {
   const chosenSwitch = !fixture && state.pending && state.chosen?.kind === 'switch' ? state.chosen.index ?? null : null;
   for (const rosterSide of ['own', 'opponent']) {
     const roster = $(rosterSide === 'own' ? 'roster' : 'opponent-roster');
-    const team = rosterSide === 'own' ? ownTeam().map((p, i) => {
+    const team = rosterSide === 'own' ? rosterOrder(ownTeam().map((p, i) => {
       const shown = arena.ownHealth(p);
       return {index: i + 1, serverIndex: p.serverIndex, name: p.details.split(',')[0], revealed: true, fainted: shown.fainted, active: arena.ownActive(p), item: p.item || '',
         ability: effectName('abilities', p.ability || p.baseAbility) || '', teraType: p.terastallized || p.teraType || '',
         percent: shown.percent, health: shown.fainted ? 'Fainted' : shown.condition, status: shown.condition.match(/ (\w{3})$/)?.[1] || '',
         canSwitch: !disabled && choices.switches.some(choice => choice.index === p.serverIndex && choice.enabled)};
-    }) : foeRosterOrder(arena.opponents());
+    })) : rosterOrder(arena.opponents());
     // Between battles your row keeps six empty slots so the field above never resizes.
     if (rosterSide === 'own' && !fixture && !team.length) for (let slot = 1; slot <= 6; slot++) team.push({index: slot, serverIndex: null, name: '', revealed: false, fainted: false, active: false, item: '', ability: '', teraType: '', percent: null, health: '', status: '', canSwitch: false});
     roster.innerHTML = team.map(p => {

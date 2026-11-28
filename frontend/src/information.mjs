@@ -166,10 +166,11 @@ export function opponentSlots(side) {
   });
 }
 
-// Left-to-right order of the Foe row: the Pokémon on the field (also one that just fainted there, until its
-// replacement comes in), then revealed and alive, then revealed and fainted, then not revealed. Reveal order
-// decides inside a group. Each slot keeps its `index`, so a button's id still names the same Pokémon.
-export function foeRosterOrder(slots) {
+// Left-to-right order of both team rows: the Pokémon on the field (also one that just fainted there, until its
+// replacement comes in), then revealed and alive, then revealed and fainted, then not revealed. Inside a group the
+// Foe row keeps reveal order and your row keeps the order first seen. Each slot keeps its `index`, so a button's id
+// still names the same Pokémon.
+export function rosterOrder(slots) {
   const group = slot => slot.active || slot.faintedOnField ? 0 : !slot.revealed ? 3 : slot.fainted ? 2 : 1;
   return [...slots].sort((first, second) => group(first) - group(second) || first.index - second.index);
 }
