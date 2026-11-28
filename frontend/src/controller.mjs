@@ -57,7 +57,11 @@ export function navigate(direction) {
   } else {
     const nextRow = rows[(rows.indexOf(focused.dataset.row) + (direction === 'up' ? -1 : 1) + rows.length) % rows.length];
     const x = focused.getBoundingClientRect().left + focused.offsetWidth / 2;
-    target = buttons.filter(el => el.dataset.row === nextRow).sort((a, b) => Math.abs(a.getBoundingClientRect().left + a.offsetWidth / 2 - x) - Math.abs(b.getBoundingClientRect().left + b.offsetWidth / 2 - x))[0];
+    // The roster has six cells and the move row five buttons, so the Tera button is the nearest one to the last roster
+    // cell. From a roster cell the cursor goes to a move instead: landing on Tera drops a bench Pokémon's preview.
+    const above = buttons.filter(el => el.dataset.row === nextRow);
+    const moves = focused.dataset.row.startsWith('team-') ? above.filter(el => el.id !== 'tera') : above;
+    target = (moves.length ? moves : above).sort((a, b) => Math.abs(a.getBoundingClientRect().left + a.offsetWidth / 2 - x) - Math.abs(b.getBoundingClientRect().left + b.offsetWidth / 2 - x))[0];
   }
   target?.focus({preventScroll: true});
 }

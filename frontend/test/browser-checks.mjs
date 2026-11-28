@@ -102,6 +102,16 @@ try {
     await page.waitForFunction(before => document.querySelector('#matchup-own .matchup-moves').textContent !== before, panels.own.groups.join(''));
     const benchPanels = await panelState();
     check(['own', 'foe'].every(side => benchPanels[side].stats === panels[side].stats && benchPanels[side].list === panels[side].list && benchPanels[side].tera.spot === panels[side].tera.spot), `Groups that appear or disappear move nothing: the stats, the list boxes and the Tera rows keep their place when the cursor goes to the bench: ${benchPanels.own.groups.join(' / ')}`);
+    // Up from the last roster cell lands on that Pokémon's fourth move, never on Tera, which would drop the preview back to the active Pokémon.
+    await page.locator('#roster button').last().focus();
+    await page.waitForFunction(() => document.querySelectorAll('#choices .moves .move-preview').length === 4);
+    const lastCell = await page.evaluate(() => ({tera: document.querySelector('#tera .tera-type').textContent, teraEnabled: !document.querySelector('#tera').disabled, name: document.activeElement.querySelector('strong').firstChild.textContent}));
+    await page.keyboard.press('ArrowUp');
+    const afterUp = await page.evaluate(() => ({focus: document.activeElement.id, tera: document.querySelector('#tera .tera-type').textContent, panel: document.querySelector('#matchup-own .matchup-names span').textContent}));
+    check(lastCell.teraEnabled && afterUp.focus === 'preview-move-4' && afterUp.tera === lastCell.tera && afterUp.panel === lastCell.name, `Up from the last roster cell goes to that Pokémon's fourth move while Tera is still available, and the preview stays on it: ${JSON.stringify([lastCell, afterUp])}`);
+    await page.keyboard.press('ArrowRight');
+    check(await page.evaluate(() => document.activeElement.id) === 'tera', 'Right from the fourth move still reaches the Tera button');
+    await page.locator('#roster button[data-active="false"][data-fainted="false"]').first().focus();
     // A list is never cut off. Too tall for its box, it steps its font down; still too tall at 10px, it goes compact: the moves
     // of a group share lines with commas. With room again it returns to what it was.
     const squeezed = await page.evaluate(() => { const panel = document.querySelector('#matchup-foe'), list = panel.querySelector('.matchup-moves');
