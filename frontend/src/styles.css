@@ -437,11 +437,19 @@ dialog[data-view=chat] .chat-turn{flex:1;min-height:0;overflow:auto}
 #roster button:not([data-active=true]):not(:has(.unknown-pokemon)){background:#fbeeb5;border-color:#e0c96a}
 #roster button[data-fainted=true]:not(:has(.unknown-pokemon)){background:#f3c4c4;border-color:#dc9a9a}
 #roster button[data-fainted=true] strong,#roster button[data-fainted=true] .roster-ability{color:#7a2a2a}
-/* v1.35.0: the type chart fills the height the screen leaves under the dialog's title, and never scrolls. */
+/* v1.35.0: the type chart is a table that fills the view under the dialog's title and never scrolls. Attacking types run down the left,
+   defending types across the top, each in its type's tint. 2 is green, ½ is red, 0 is dark slate, and a plain 1 stays empty. */
 dialog[data-view=typechart]{height:calc(100dvh - 24px)}
 dialog[data-view=typechart][open]{display:flex;flex-direction:column;gap:8px}
-dialog[data-view=typechart] #modal-body{flex:1;min-height:0;display:flex;justify-content:center}
-.type-chart{height:100%;max-width:100%;object-fit:contain;image-rendering:auto}
+dialog[data-view=typechart] #modal-body{flex:1;min-height:0;display:flex}
+.type-chart{flex:1;width:100%;height:100%;border-collapse:collapse;table-layout:fixed;font-size:clamp(11px,1.15vw,14px);line-height:1}
+.type-chart th,.type-chart td{border:1px solid #c4cdd5;padding:0;text-align:center;overflow:hidden}
+.type-chart th{font-weight:700;color:#27303b;background:var(--type-tint,#eef2f5);border-color:var(--type-border,#b9c2cb);white-space:nowrap}
+.type-chart thead th{height:11%}.type-chart thead th span{display:inline-block;writing-mode:vertical-rl;transform:rotate(180deg)}
+.type-chart tbody th{text-align:left;padding-left:8px;font-size:clamp(12px,1.3vw,15px)}
+.type-chart .chart-corner{width:clamp(78px,8.5vw,100px);background:#eef2f5;border-color:#b9c2cb;font-size:clamp(12px,1.3vw,16px)}.type-chart .chart-corner span{display:block;writing-mode:horizontal-tb;transform:none;margin:3px 0}
+.type-chart td{font-size:clamp(14px,1.7vw,20px);font-weight:800;background:#fff}
+.type-chart td[data-factor="2"]{background:#c9edd6;color:#146b36}.type-chart td[data-factor="0.5"]{background:#f3c4c4;color:#9c1e26}.type-chart td[data-factor="0"]{background:#4a5560;color:#fff}
 /* v1.35.0: the move or incoming Pokémon chosen this turn looks pressed in: a darker blue, an inner shadow and heavier text. Color and weight only, never size. */
 #choices[data-pending="true"] .moves > button[data-chosen="true"],#choices[data-pending="true"] #roster button[data-chosen="true"]:not(:has(.unknown-pokemon)){background:#5f9df0;border-color:#1f55ad;box-shadow:inset 0 3px 8px rgba(16,42,92,.5)}
 #choices[data-pending="true"] .moves > button[data-chosen="true"] strong,#choices[data-pending="true"] #roster button[data-chosen="true"] strong{font-weight:800;color:#0f1b2d}

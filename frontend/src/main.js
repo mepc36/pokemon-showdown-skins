@@ -10,7 +10,7 @@ import {Music, cryFile, musicActive, replayMusicOver, timerToneDue} from './musi
 import {PossibleSets, possibleSets, narrowSets} from './possible-sets.mjs';
 import {escapeHtml, facts, typeBadges, moveList, rolePages, roleSplit, movePages, abilityPage, fitMoveDescription, itemIcon, regionalForm} from './info-components.mjs';
 import {demoLines, demoRequest} from './demo.mjs';
-import {groupMoves} from './move-groups.mjs';
+import {groupMoves, typeChart} from './move-groups.mjs';
 import {moveInformation, abilityInformation, effectName, knownOwnMoves, speciesInformation, stableOwnOrder, rosterOrder} from './information.mjs';
 
 const $ = id => document.getElementById(id);
@@ -161,9 +161,14 @@ function showControls() {
   showModal('Controls', `<table class="controls-table"><thead><tr><th></th><th>Controller</th><th>Keyboard</th></tr></thead>
     <tbody>${CONTROLS.map(([does, button, key]) => `<tr><th>${escape(does)}</th><td>${escape(button)}</td><td>${escape(key)}</td></tr>`).join('')}</tbody></table>`, 'controls');
 }
-// Type chart: one picture of every attacking type against every defending type, kept in the repository.
+// Type chart: every attacking type (rows, ⚔️) against every defending type (columns, 🛡️), drawn from the same type data
+// the move groups use. 2 is green, ½ is red, 0 is dark, and a plain 1 is left empty.
 function showTypeChart() {
-  showModal('Type chart', '<img class="type-chart" src="./type-chart.png" alt="Type chart: each attacking type against each defending type">', 'typechart');
+  const {types, rows} = typeChart();
+  const mark = factor => factor === 2 ? '2' : factor === 0.5 ? '½' : factor === 0 ? '0' : '';
+  showModal('Type chart', `<table class="type-chart"><thead><tr><th class="chart-corner" scope="col"><span>⚔️ ↓</span><span>🛡️ →</span></th>${types.map(type => `<th scope="col" data-type="${type}"><span>${type}</span></th>`).join('')}</tr></thead>
+    <tbody>${rows.map(row => `<tr><th scope="row" data-type="${row.attacker}">${row.attacker}</th>${row.factors.map((factor, at) =>
+      `<td data-factor="${factor}" aria-label="${row.attacker} against ${types[at]}: ${factor}x">${mark(factor)}</td>`).join('')}</tr>`).join('')}</tbody></table>`, 'typechart');
 }
 // Start (9) opens the battle menu: sign in / find a battle / cancel the search, and Forfeit.
 let searchAfterLogin = false;

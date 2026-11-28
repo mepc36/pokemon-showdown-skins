@@ -252,13 +252,19 @@ try {
     await pad(page, 13);
     check(await page.evaluate(() => document.activeElement.id) === 'diagnostics', 'Down returns to the second row');
     check(await page.locator('#modal #replay').count() === 0, 'Replay is not in the menu');
-    // Type chart: the picture comes from the repository, fills the view without scrolling, and B goes back to the menu.
+    // Type chart: our own table, drawn from the type data, fills the view without scrolling, and B goes back to the menu.
     await page.locator('#typechart').focus(); await pad(page, 1);
-    await page.waitForFunction(() => { const chart = document.querySelector('.type-chart'); return chart?.complete && chart.naturalWidth > 0; });
-    const chart = await page.evaluate(() => { const picture = document.querySelector('.type-chart'), box = picture.getBoundingClientRect();
-      return {title: document.querySelector('#modal-title').innerText, source: new URL(picture.src).pathname, width: box.width, height: box.height, top: box.top, bottom: box.bottom}; });
-    check(chart.title === 'Type chart' && chart.source.endsWith('/type-chart.png') && Math.abs(chart.width - chart.height) <= 4 && chart.height >= viewport.height * 0.7 && chart.top >= 0 && chart.bottom <= viewport.height && !(await fit(page)).length,
-      `Type chart opens the picture kept in the repository, square and inside the screen at ${viewport.width}×${viewport.height}: ${JSON.stringify(chart)} ${await fit(page)}`);
+    await page.waitForSelector('table.type-chart');
+    const chart = await page.evaluate(() => { const table = document.querySelector('.type-chart'), box = table.getBoundingClientRect(), body = document.querySelector('#modal-body');
+      const types = [...table.querySelectorAll('thead th[data-type]')].map(cell => cell.textContent);
+      const cell = (attacker, defender) => { const found = [...table.querySelectorAll('tbody tr')].find(row => row.querySelector('th').textContent === attacker).querySelectorAll('td')[types.indexOf(defender)]; return `${found.textContent}|${getComputedStyle(found).backgroundColor}`; };
+      return {title: document.querySelector('#modal-title').innerText, types: types.length, rows: table.querySelectorAll('tbody tr').length, images: document.querySelectorAll('#modal img').length,
+        fireGrass: cell('Fire', 'Grass'), fireWater: cell('Fire', 'Water'), normalGhost: cell('Normal', 'Ghost'), fireNormal: cell('Fire', 'Normal'),
+        tint: getComputedStyle(table.querySelector('tbody th[data-type="Water"]')).backgroundColor, top: box.top, bottom: box.bottom, left: box.left, right: box.right,
+        scrolls: body.scrollHeight > body.clientHeight + 1 || body.scrollWidth > body.clientWidth + 1, rowHeight: table.querySelector('tbody tr').getBoundingClientRect().height}; });
+    check(chart.title === 'Type chart' && chart.types === 18 && chart.rows === 18 && chart.images === 0 && chart.fireGrass === '2|rgb(201, 237, 214)' && chart.fireWater === '½|rgb(243, 196, 196)' && chart.normalGhost === '0|rgb(74, 85, 96)' && chart.fireNormal === '|rgb(255, 255, 255)'
+      && chart.tint === 'rgb(212, 227, 250)' && chart.top >= 0 && chart.bottom <= viewport.height && chart.left >= 0 && chart.right <= viewport.width && !chart.scrolls && chart.rowHeight >= 20 && !(await fit(page)).length,
+      `Type chart is our own 18 by 18 table in the app's colors (2 green, ½ red, 0 dark, 1 empty), inside the screen without scrolling at ${viewport.width}×${viewport.height}: ${JSON.stringify(chart)} ${await fit(page)}`);
     await page.screenshot({path: `test-results/${engineName}-type-chart-${viewport.width}-${viewport.height}.png`});
     await pad(page, 0);
     check(await page.locator('#modal-title').innerText() === 'Menu', 'B on the Type chart goes back to the Select menu');

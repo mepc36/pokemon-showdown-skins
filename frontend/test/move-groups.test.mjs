@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {moveGroup, groupMoves, GROUP_ORDER} from '../src/move-groups.mjs';
+import {moveGroup, groupMoves, GROUP_ORDER, typeChart} from '../src/move-groups.mjs';
 
 const names = (moves, types) => groupMoves(moves.map(id => ({id})), types).map(group => `${group.label}: ${group.moves.map(move => move.id).join(', ')}`);
 
@@ -30,4 +30,21 @@ test('groups run from 4x down to Status and empty groups are left out', () => {
   assert.deepEqual(names(['earthquake', 'stealthrock', 'closecombat', 'knockoff'], ['Ghost', 'Flying']), ['2x: knockoff', 'Immune: earthquake, closecombat', 'Status: stealthrock']);
   // No defender on the field: nothing to compare against.
   assert.deepEqual(names(['shadowball'], []), []);
+});
+
+test('the type chart holds every attacking type against every defending type', () => {
+  const {types, rows} = typeChart();
+  assert.equal(types.length, 18); assert.equal(rows.length, 18);
+  assert.deepEqual(types.slice(0, 5), ['Normal', 'Fire', 'Water', 'Electric', 'Grass']);
+  const factor = (attacker, defender) => rows.find(row => row.attacker === attacker).factors[types.indexOf(defender)];
+  assert.equal(factor('Fire', 'Grass'), 2);
+  assert.equal(factor('Fire', 'Water'), 0.5);
+  assert.equal(factor('Fire', 'Normal'), 1);
+  assert.equal(factor('Normal', 'Ghost'), 0);
+  assert.equal(factor('Ground', 'Flying'), 0);
+  assert.equal(factor('Dragon', 'Fairy'), 0);
+  assert.equal(factor('Fairy', 'Dragon'), 2);
+  // The same counts as the games' chart: 51 super effective, 61 not very effective and 8 immune pairs.
+  const count = value => rows.reduce((sum, row) => sum + row.factors.filter(cell => cell === value).length, 0);
+  assert.deepEqual([count(2), count(0.5), count(0)], [51, 61, 8]);
 });

@@ -29,3 +29,12 @@ export function groupMoves(moves, defenderTypes) {
   }
   return GROUP_ORDER.filter(label => groups.has(label)).map(label => ({label, moves: groups.get(label)}));
 }
+
+// The whole type chart: every attacking type against every defending type, as the damage factor 0, 0.5, 1 or 2.
+// The types run in the games' usual order.
+const CHART_TYPES = ['Normal', 'Fire', 'Water', 'Electric', 'Grass', 'Ice', 'Fighting', 'Poison', 'Ground', 'Flying', 'Psychic', 'Bug', 'Rock', 'Ghost', 'Dragon', 'Dark', 'Steel', 'Fairy'];
+export function typeChart() {
+  const types = CHART_TYPES;
+  return {types, rows: types.map(attacker => ({attacker, factors: types.map(defender =>
+    !Dex.getImmunity(attacker, [defender]) ? 0 : 2 ** Dex.getEffectiveness(attacker, [defender]))}))};
+}
