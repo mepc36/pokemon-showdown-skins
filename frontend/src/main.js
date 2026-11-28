@@ -571,9 +571,9 @@ function renderMatchup() {
   }).join('')}</div>`;
   // The Tera row under the moves, for the panel's attacker. open: nobody on that side has Terastallized, so the gem shows in
   // color. used: this Pokémon has, so the row is tinted in its type with the name in bold. spent: another Pokémon on that side
-  // has, so the gem is gray and the name is struck through. A type that is not known yet gets a gray gem with a question mark.
+  // has, so the gem is gray and the name is struck through. A type that is not known yet gets the rainbow gem and the word Unknown.
   const teraRow = (present, type, used, spent) => `<div class="matchup-tera" data-state="${!present ? 'none' : used ? 'used' : spent ? 'spent' : 'open'}" data-type="${escape(type || 'Unknown')}">${!present ? '' :
-    `${type ? `<img class="tera-gem" src="./tera/Tera${encodeURIComponent(type)}.png" alt="" width="22" height="22">` : UNKNOWN_GEM}<span class="tera-type">${escape(type || 'Unknown')}</span>`}</div>`;
+    `<img class="tera-gem" src="./tera/Tera${encodeURIComponent(type || 'Stellar')}.png" alt="" width="22" height="22"><span class="tera-type">${escape(type || 'Unknown')}</span>`}</div>`;
   const ownTera = teraRow(!!pokemon, pokemon?.terastallized || pokemon?.teraType || '', !!pokemon?.terastallized, teraSpent());
   const foeTera = teraRow(!!foeSlot, foeSlot?.teraType || foeInference?.teraType || '', !!foeSlot?.terastallized, arena.opponents().some(slot => slot.terastallized));
   const ownMoves = pokemon ? knownMoves('own', index).map(move => ({id: move.id, name: move.name})) : [];
@@ -598,14 +598,15 @@ function renderMatchup() {
     fitMoveGroups(panel.querySelector('.matchup-moves'));
   }
 }
-// The gem for a Tera type that is not known yet: the gem's star shape in gray with a question mark.
-const UNKNOWN_GEM = `<svg class="tera-gem tera-unknown" viewBox="0 0 60 60" width="22" height="22" aria-hidden="true"><polygon points="30.0,3.0 37.5,17.0 53.4,16.5 45.0,30.0 53.4,43.5 37.5,43.0 30.0,57.0 22.5,43.0 6.6,43.5 15.0,30.0 6.6,16.5 22.5,17.0" fill="#9aa3ad" stroke="#6b737c" stroke-width="2" stroke-linejoin="round"/><text x="30" y="41" text-anchor="middle" font-family="Arial,sans-serif" font-size="30" font-weight="700" fill="#fff">?</text></svg>`;
-// The move list starts at 14px and steps down a pixel at a time until it fits its box, which never changes size.
+// A move list is never cut off. It starts at 13px and steps down a pixel at a time to 10px until it fits its box, which
+// never changes size. A list that still does not fit goes compact: its moves share lines, separated by commas, under
+// their label, and the font steps down again from 13px, to 8px at the lowest.
 const shownPanels = {own: '', foe: ''};
 function fitMoveGroups(list) {
   if (!list) return;
-  list.style.fontSize = '';
-  for (let size = 13; size >= 10 && list.scrollHeight > list.clientHeight; size--) list.style.fontSize = `${size}px`;
+  const step = lowest => { list.style.fontSize = ''; for (let size = 12; size >= lowest && list.scrollHeight > list.clientHeight; size--) list.style.fontSize = `${size}px`; };
+  list.dataset.compact = 'false'; step(10);
+  if (list.scrollHeight > list.clientHeight) { list.dataset.compact = 'true'; step(8); }
 }
 // A panel changes size with the window and when the battlefield is laid out, without its content changing, so each
 // panel's list is fitted again whenever the panel's own size changes.
