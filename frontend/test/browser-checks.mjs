@@ -57,7 +57,8 @@ async function gamepad(page) {
   });
 }
 try {
-  for (const viewport of [{width: 1024, height: 650}, {width: 1180, height: 700}, {width: 1024, height: 540}]) {
+  // The three screen sizes run at the same time, each in its own page, so the block takes as long as one size.
+  await Promise.all([{width: 1024, height: 650}, {width: 1180, height: 700}, {width: 1024, height: 540}].map(async viewport => {
     const page = await browser.newPage({viewport, hasTouch: true, isMobile: true}); await gamepad(page);
     const errors = []; page.on('pageerror', error => errors.push(error.message));
     await page.goto(base); await page.waitForSelector('#switch-1');
@@ -417,7 +418,7 @@ try {
     check(await page.locator('#modal-title').innerText() === 'Menu', 'B on Ladder stats goes back to the Select menu'); await pad(page, 0);
     check(errors.every(message => message.includes('Test failure 1')), `No runtime errors other than the one the check threw: ${errors.join(', ')}`);
     await page.close();
-  }
+  }));
 
   // Render every real candidate role at the smallest supported landscape size.
   const pools = await browser.newPage({viewport: {width: 1024, height: 540}, hasTouch: true, isMobile: true});

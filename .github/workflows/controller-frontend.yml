@@ -48,11 +48,10 @@ jobs:
           npm run dev -- --host 127.0.0.1 --port 4173 > /tmp/controller-vite.log 2>&1 &
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:4173/ > /dev/null && break; sleep 1; done
           npm run test:browser
-          TEST_BROWSER=webkit npm run test:browser
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: controller-browser-screenshots
+          name: controller-browser-screenshots-chromium
           path: frontend/test-results
       - uses: actions/upload-artifact@v4
         with:
@@ -62,9 +61,39 @@ jobs:
         if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.deploy)
         with:
           path: frontend/dist
+  # The WebKit checks run beside the build job instead of after its Chromium checks, so the whole run finishes sooner.
+  webkit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container:
+      # Keep this version aligned with frontend/package-lock.json.
+      image: mcr.microsoft.com/playwright:v1.62.1-noble
+      options: --init --ipc=host
+    defaults:
+      run:
+        working-directory: frontend
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - name: Browser integration checks
+        run: |
+          npm run dev -- --host 127.0.0.1 --port 4173 > /tmp/controller-vite.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:4173/ > /dev/null && break; sleep 1; done
+          TEST_BROWSER=webkit npm run test:browser
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: controller-browser-screenshots-webkit
+          path: frontend/test-results
   deploy:
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.deploy)
-    needs: build
+    needs: [build, webkit]
     runs-on: ubuntu-latest
     permissions:
       pages: write
