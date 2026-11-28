@@ -10,6 +10,7 @@ import {Music, cryFile, musicActive, replayMusicOver, timerToneDue} from './musi
 import {PossibleSets, possibleSets, narrowSets} from './possible-sets.mjs';
 import {escapeHtml, facts, typeBadges, moveList, rolePages, roleSplit, movePages, abilityPage, fitMoveDescription, itemIcon, regionalForm} from './info-components.mjs';
 import {demoLines, demoRequest} from './demo.mjs';
+import {groupMoves} from './move-groups.mjs';
 import {moveInformation, abilityInformation, effectName, knownOwnMoves, speciesInformation, stableOwnOrder, rosterOrder} from './information.mjs';
 
 const $ = id => document.getElementById(id);
@@ -552,16 +553,47 @@ function renderMatchup() {
   const name = pokemon ? pokemon.details.split(',')[0] : '—', foeName = data?.foeName || '—';
   // Both names sit above the columns: the attacker over ⚔️, the defender over 🛡️.
   const names = (first, second) => `<h4 class="matchup-names"><span>${nameTag(first, 'form-tag panel-form-tag')}</span><span>${nameTag(second, 'form-tag panel-form-tag')}</span></h4>`;
-  left.innerHTML = `${names(name, foeName)}${cols('⚔️', '🛡️')}
+  // The Pokémon each panel's attacker is: yours on the left, theirs on the right.
+  const foeSlot = data ? foePreviewIndex ? arena.opponents()[foePreviewIndex - 1] : arena.opponents().find(slot => slot.active) : null;
+  const foeInference = foeSlot?.revealed && sets.snapshot ? inferSets(foeSlot) : null;
+  // The set label: the role once the remaining sets agree on one. Your own set is narrowed from your four moves, ability and Tera type.
+  const ownInference = pokemon && sets.snapshot ? narrowSets(sets.snapshot, name, Number(pokemon.details.match(/, L(\d+)/)?.[1] || 100),
+    {moves: (pokemon.moves || []).map(id => ({id})), baseAbility: pokemon.baseAbility || '', teraType: pokemon.teraType || ''}) : null;
+  const role = (present, inference) => `<p class="matchup-role">${!present ? '' : inference?.identified ? escape(inference.role) : 'Role Unidentified'}</p>`;
+  // Your moves against their Pokémon's types; every move their remaining sets allow against your Pokémon's types.
+  // 👀 marks a move seen in battle, 🔮 a move that comes from the identified role.
+  const groups = (moves, types) => `<div class="matchup-moves">${groupMoves(moves, types).map(group =>
+    `<p class="move-group" data-group="${group.label}"><b>${group.label}:</b> ${group.moves.map(move => `${escape(move.name)}${move.cue ? ` ${move.cue}` : ''}`).join(', ')}</p>`).join('')}</div>`;
+  const ownMoves = pokemon ? knownMoves('own', index).map(move => ({id: move.id, name: move.name})) : [];
+  const seen = new Set((foeSlot?.moves || []).map(move => move.id));
+  const candidates = foeInference ? foeInference.sets.flatMap(set => set.roles.flatMap(role => Object.keys(role.moves))).map(move => moveInformation(move)) : [];
+  const foeMoves = foeSlot ? [...(foeSlot.moves || []).map(move => ({id: move.id, name: move.name, cue: '👀'})),
+    ...[...new Map(candidates.filter(move => !seen.has(move.id)).map(move => [move.id, {id: move.id, name: move.name, cue: foeInference.identified ? '🔮' : ''}])).values()]] : [];
+  const panels = {own: `${role(!!pokemon, ownInference)}${names(name, foeName)}${cols('⚔️', '🛡️')}
     <div class="stat-pair">${box('Atk', own.atk, false, ownAtk)}${box('Def', foe.def, true, foeDef)}</div>
     <div class="stat-pair">${box('SpA', own.spa, false, ownSpa)}${box('SpD', foe.spd, true, foeSpd)}</div>
-    <div class="stat-pair">${box('Spe', own.spe)}${data ? badge('own') : box('Spe', null)}</div>`;
+    <div class="stat-pair">${box('Spe', own.spe)}${data ? badge('own') : box('Spe', null)}</div>${groups(ownMoves, foeSlot?.types)}`,
   // The attacker is always the left column: their name, ⚔️ and attack stats; yours defend on the right.
-  right.innerHTML = `${names(foeName, name)}${cols('⚔️', '🛡️')}
+    foe: `${role(!!foeSlot, foeInference)}${names(foeName, name)}${cols('⚔️', '🛡️')}
     <div class="stat-pair">${box('Atk', foe.atk, true, foeAtk)}${box('Def', own.def, false, ownDef)}</div>
     <div class="stat-pair">${box('SpA', foe.spa, true, foeSpa)}${box('SpD', own.spd, false, ownSpd)}</div>
-    <div class="stat-pair">${box('Spe', foe.spe, true)}${data ? badge('foe') : box('Spe', null)}</div>`;
+    <div class="stat-pair">${box('Spe', foe.spe, true)}${data ? badge('foe') : box('Spe', null)}</div>${groups(foeMoves, pokemon ? arena.ownTypes(pokemon) : [])}`};
+  // A panel is redrawn only when its content changes: the rosters re-render several times a second during animations,
+  // and fitting the move list measures the layout.
+  for (const [side, panel] of [['own', left], ['foe', right]]) {
+    if (shownPanels[side] === panels[side] && panel.firstChild) continue;
+    shownPanels[side] = panels[side]; panel.innerHTML = panels[side];
+    fitMoveGroups(panel.querySelector('.matchup-moves'));
+  }
 }
+// The move list starts at 14px and steps down a pixel at a time until it fits its box, which never changes size.
+const shownPanels = {own: '', foe: ''};
+function fitMoveGroups(list) {
+  if (!list) return;
+  list.style.fontSize = '';
+  for (let size = 13; size >= 10 && list.scrollHeight > list.clientHeight; size--) list.style.fontSize = `${size}px`;
+}
+window.addEventListener('resize', () => { for (const list of document.querySelectorAll('.matchup-moves')) fitMoveGroups(list); });
 
 // Nothing can be chosen while signed out, recovering, after the battle, or without a request.
 const choicesDisabled = request => !fixture && (!state.authenticated || state.recovering || state.ended || !request);

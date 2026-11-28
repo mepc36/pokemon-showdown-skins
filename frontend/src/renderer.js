@@ -212,6 +212,14 @@ export class Arena {
     const estimate = base => Math.floor(Math.floor(2 * base + 31 + 21) * target.level / 100) + 5;
     return Object.fromEntries(['atk', 'def', 'spa', 'spd'].map(stat => [stat, estimate(species.baseStats[stat])]));
   }
+  // The types your Pokémon defends with right now: its Tera type once Terastallized, otherwise what the renderer tracks
+  // (form and type changes included), otherwise the species' own types.
+  ownTypes(pokemon) {
+    if (pokemon?.terastallized) return [pokemon.terastallized];
+    const client = this.battle?.mySide?.pokemon?.find(p => p.ident === pokemon?.ident);
+    const tracked = client?.getTypeList?.();
+    return tracked?.length ? tracked : Dex.species.get(pokemon?.details?.split(',')[0] || '').types || [];
+  }
   ownStats(index) { const server = this.battle?.myPokemon?.[index - 1]; return server?.stats ? {...server.stats} : null; }
   replay() { if (this.battle) { this.battle.seekTurn(0); this.battle.play(); this.followAnimations(); } }
   // True once the renderer has shown everything in the log: the live battle is caught up, or a replay has reached its last step.

@@ -62,6 +62,33 @@ try {
     const page = await browser.newPage({viewport, hasTouch: true, isMobile: true}); await gamepad(page);
     const errors = []; page.on('pageerror', error => errors.push(error.message));
     await page.goto(base); await page.waitForSelector('#switch-1');
+    // Side panels: the set label on top, then the names and stats, then the moves grouped by effectiveness.
+    await page.waitForFunction(() => document.querySelectorAll('#matchup-foe .move-group').length > 1);
+    const panelState = () => page.evaluate(() => Object.fromEntries(['own', 'foe'].map(side => { const panel = document.querySelector(`#matchup-${side}`), list = panel.querySelector('.matchup-moves'), role = panel.querySelector('.matchup-role');
+      const spot = el => { const box = el.getBoundingClientRect(); return [box.left, box.top, box.width, box.height].map(Math.round).join(','); };
+      return [side, {role: role.textContent, roleAlign: getComputedStyle(role).textAlign, roleFirst: panel.firstElementChild === role, groups: [...list.querySelectorAll('.move-group')].map(el => el.textContent),
+        font: getComputedStyle(list).fontSize, fits: list.scrollHeight <= list.clientHeight, list: spot(list), stats: [...panel.querySelectorAll('.stat-pair')].map(spot).join('|'),
+        clear: list.getBoundingClientRect().bottom <= document.querySelector(side === 'own' ? '#app-version' : '#battle-timer').getBoundingClientRect().top}]; })));
+    const panels = await panelState();
+    check(panels.own.roleFirst && panels.foe.roleFirst && panels.own.roleAlign === 'left' && panels.foe.roleAlign === 'right' && panels.own.role === 'Role Unidentified' && panels.foe.role === 'Role Unidentified',
+      `Each side panel starts with its set label, yours at the left and theirs at the right, and says Role Unidentified until the set is known: ${panels.own.role} / ${panels.foe.role}`);
+    check(JSON.stringify(panels.own.groups) === JSON.stringify(['1x: Shadow Ball, Dazzling Gleam, Psyshock', 'Status: Nasty Plot']), `Your panel groups your moves by effectiveness against their Pokémon and leaves out the empty groups: ${panels.own.groups.join(' / ')}`);
+    check(panels.foe.groups[0].startsWith('1x: Earth Power 👀') && panels.foe.groups.at(-1).startsWith('Status:') && panels.foe.groups.every(group => /^(4x|2x|1x|\.5x|\.25x|Immune|Status): \S/.test(group)) && !panels.foe.groups.join().includes('🔮'),
+      `Their panel groups every move their remaining sets allow, with 👀 on the move seen and no 🔮 before the role is identified: ${panels.foe.groups.join(' / ')}`);
+    check(panels.own.font === '14px' && panels.foe.font === '14px' && panels.own.fits && panels.foe.fits && panels.own.clear && panels.foe.clear, `The move lists are 14px, fit their boxes and stay clear of the version badge and the timer at ${viewport.width}×${viewport.height}`);
+    // The cursor on a bench Pokémon changes the groups; the stats and the list boxes stay exactly where they were.
+    await page.locator('#roster button[data-active="false"][data-fainted="false"]').first().focus();
+    await page.waitForFunction(before => document.querySelector('#matchup-own .matchup-moves').textContent !== before, panels.own.groups.join(''));
+    const benchPanels = await panelState();
+    check(['own', 'foe'].every(side => benchPanels[side].stats === panels[side].stats && benchPanels[side].list === panels[side].list), `Groups that appear or disappear move nothing: the stats and the list boxes keep their place when the cursor goes to the bench: ${benchPanels.own.groups.join(' / ')}`);
+    // A list too tall for its box steps its font down a pixel at a time, and returns to 14px when it has room again.
+    const squeezed = await page.evaluate(() => { const panel = document.querySelector('#matchup-foe'), list = panel.querySelector('.matchup-moves');
+      panel.style.paddingBottom = `${parseFloat(getComputedStyle(panel).paddingBottom) + list.clientHeight - 60}px`; window.dispatchEvent(new Event('resize'));
+      const small = {font: parseFloat(getComputedStyle(list).fontSize), height: list.clientHeight};
+      panel.style.paddingBottom = ''; window.dispatchEvent(new Event('resize'));
+      return {small, back: getComputedStyle(list).fontSize}; });
+    check(squeezed.small.font < 14 && squeezed.small.font >= 10 && squeezed.back === '14px', `A move list too tall for its box steps its font down, never under 10px, and returns to 14px with room: ${JSON.stringify(squeezed)}`);
+    await page.keyboard.press('ArrowUp');
     // The Foe row is shaded by state: revealed yellow, active green, not revealed dark slate with one large "?".
     const foeRow = await page.evaluate(() => { const look = id => { const el = document.querySelector(id), box = el.getBoundingClientRect(); return {background: getComputedStyle(el).backgroundColor, size: `${Math.round(box.width)}x${Math.round(box.height)}`}; };
       const row = document.querySelector('.team-row[data-side="opponent"]'), wasHidden = row.hidden, ownHeight = document.querySelector('#switch-1').getBoundingClientRect().height; row.hidden = false;
@@ -656,6 +683,9 @@ try {
   const foeRow = await cancel.evaluate(() => { const b = [...document.querySelectorAll('.move-preview')]; return {total: b.length, revealed: b.filter(x => !x.dataset.candidate && !x.classList.contains('more-moves') && !x.classList.contains('unknown-move')).length, candidates: b.filter(x => x.dataset.candidate).length, more: b.filter(x => x.classList.contains('more-moves')).map(x => x.textContent), blanks: b.filter(x => x.classList.contains('unknown-move')).length}; });
   check(foeRow.total === 4 && foeRow.revealed === 1 && foeRow.blanks === 0 && foeRow.candidates + foeRow.more.length === 3 && (!foeRow.more.length || /^\+\d+ more$/.test(foeRow.more[0])), `An identified role fills the foe move row with candidates, no blanks: ${JSON.stringify(foeRow)}`);
   check(await cancel.evaluate(() => getComputedStyle(document.querySelector('.move-preview[data-seen="true"] strong'), '::after').content.includes('👀') && getComputedStyle(document.querySelector('.move-preview[data-candidate="true"] strong'), '::after').content.includes('🔮')), 'Foe move row marks seen moves 👀 and inferred candidates 🔮');
+  const knownPanel = await cancel.evaluate(() => { const panel = document.querySelector('#matchup-foe'), text = [...panel.querySelectorAll('.move-group')].map(el => el.textContent).join(' / ');
+    return {role: panel.querySelector('.matchup-role').textContent, name: panel.querySelector('.matchup-names span').textContent, text, own: document.querySelector('#matchup-own .matchup-role').textContent}; });
+  check(knownPanel.role && knownPanel.role !== 'Role Unidentified' && knownPanel.text.includes('👀') && knownPanel.text.includes('🔮'), `With the cursor on an opponent whose role is identified, their panel shows the role and marks the role's other moves 🔮: ${JSON.stringify(knownPanel)}`);
   await cancel.keyboard.press('Space');
   check(await cancel.evaluate(() => document.activeElement.id) === 'forfeit' && await cancel.locator('#primary').isDisabled(), 'Mid-battle the Start menu opens on Forfeit because Find Random Battle is disabled');
   await cancel.locator('#forfeit').click();
