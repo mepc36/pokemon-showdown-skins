@@ -454,10 +454,13 @@ dialog[data-view=typechart] #modal-body{flex:1;min-height:0;display:flex;justify
 #choices[data-pending="true"] #roster button:not([data-chosen="true"]) strong,#choices[data-pending="true"] #roster button:not([data-chosen="true"]) .roster-ability{color:#6b737c}
 #choices[data-pending="true"] #roster button:not([data-chosen="true"]):not([data-fainted=true]) .picon{filter:grayscale(1);opacity:.6}
 /* v1.35.0: side panels. The set label sits on its own line at the top: yours at the left, theirs at the right. The move groups fill the
-   space under the stats. That space never changes size, so groups that appear or disappear move nothing else; the bottom padding keeps
-   the list clear of the version badge and the timer box. */
+   space under the stats. That space never changes size, so groups that appear or disappear move nothing else. The timer box sits at the
+   bottom of your panel with the version badge right on top of it, and your panel's bottom padding keeps the list clear of both. */
 .matchup-role{margin:0;height:16px;font-size:13px;font-weight:700;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#27303b}
 #matchup-own .matchup-role{text-align:left}#matchup-foe .matchup-role{text-align:right}
 .matchup-moves{flex:1;min-height:0;overflow:hidden;font-size:14px;line-height:1.2;text-align:left;overflow-wrap:anywhere}
 .move-group{margin:0 0 2px}
-#matchup-own{padding-bottom:30px}#matchup-foe{padding-bottom:66px}
+#battle-timer{left:8px;right:auto}#app-version{bottom:66px}
+#matchup-own{padding-bottom:88px}
+/* Their moves take a line each; the lines after a group's first are indented under its label. */
+.move-line{display:block}.move-line+.move-line{padding-left:10px}

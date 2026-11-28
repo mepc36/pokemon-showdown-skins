@@ -562,8 +562,12 @@ function renderMatchup() {
   const role = (present, inference) => `<p class="matchup-role">${!present ? '' : inference?.identified ? escape(inference.role) : 'Role Unidentified'}</p>`;
   // Your moves against their Pokémon's types; every move their remaining sets allow against your Pokémon's types.
   // 👀 marks a move seen in battle, 🔮 a move that comes from the identified role.
-  const groups = (moves, types) => `<div class="matchup-moves">${groupMoves(moves, types).map(group =>
-    `<p class="move-group" data-group="${group.label}"><b>${group.label}:</b> ${group.moves.map(move => `${escape(move.name)}${move.cue ? ` ${move.cue}` : ''}`).join(', ')}</p>`).join('')}</div>`;
+  // Your moves share a line per group, separated by commas. Their moves get a line each, with the emoji at its end;
+  // the group's label sits on the first of those lines.
+  const groups = (moves, types, perLine = false) => `<div class="matchup-moves">${groupMoves(moves, types).map(group => {
+    const label = `<b>${group.label}:</b> `, text = move => `${escape(move.name)}${move.cue ? ` ${move.cue}` : ''}`;
+    return `<p class="move-group" data-group="${group.label}">${perLine ? group.moves.map((move, at) => `<span class="move-line">${at ? '' : label}${text(move)}</span>`).join('') : `${label}${group.moves.map(text).join(', ')}`}</p>`;
+  }).join('')}</div>`;
   const ownMoves = pokemon ? knownMoves('own', index).map(move => ({id: move.id, name: move.name})) : [];
   const seen = new Set((foeSlot?.moves || []).map(move => move.id));
   const candidates = foeInference ? foeInference.sets.flatMap(set => set.roles.flatMap(role => Object.keys(role.moves))).map(move => moveInformation(move)) : [];
@@ -577,7 +581,7 @@ function renderMatchup() {
     foe: `${role(!!foeSlot, foeInference)}${names(foeName, name)}${cols('⚔️', '🛡️')}
     <div class="stat-pair">${box('Atk', foe.atk, true, foeAtk)}${box('Def', own.def, false, ownDef)}</div>
     <div class="stat-pair">${box('SpA', foe.spa, true, foeSpa)}${box('SpD', own.spd, false, ownSpd)}</div>
-    <div class="stat-pair">${box('Spe', foe.spe, true)}${data ? badge('foe') : box('Spe', null)}</div>${groups(foeMoves, pokemon ? arena.ownTypes(pokemon) : [])}`};
+    <div class="stat-pair">${box('Spe', foe.spe, true)}${data ? badge('foe') : box('Spe', null)}</div>${groups(foeMoves, pokemon ? arena.ownTypes(pokemon) : [], true)}`};
   // A panel is redrawn only when its content changes: the rosters re-render several times a second during animations,
   // and fitting the move list measures the layout.
   for (const [side, panel] of [['own', left], ['foe', right]]) {
