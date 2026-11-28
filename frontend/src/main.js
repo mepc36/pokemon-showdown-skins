@@ -6,6 +6,7 @@ import {availableChoices} from './protocol.mjs';
 import {startController, navigate} from './controller.mjs';
 import {PlayerRating} from './rating.mjs';
 import {readRecord, recordElo, resetRecord, sinceLabel} from './record.mjs';
+import {readRecentUsers, RECENT_USERS_LIMIT} from './recent-users.mjs';
 import {Music, cryFile, musicActive, replayMusicOver, timerToneDue} from './music.js';
 import {PossibleSets, possibleSets, narrowSets} from './possible-sets.mjs';
 import {escapeHtml, facts, typeBadges, moveList, rolePages, roleSplit, movePages, abilityPage, fitMoveDescription, itemIcon, regionalForm} from './info-components.mjs';
@@ -103,10 +104,29 @@ function chatTurns() {
   for (const node of $('hidden-log').querySelectorAll('.inner > *')) { if (node.tagName === 'H2') turns.push([]); turns.at(-1).push(node); }
   return turns.filter(turn => turn.length);
 }
+// What the two players wrote, placed with the turn it was written in. The log is drawn as the animation plays, so a
+// message can be ahead of the log; until its turn has a heading it sits with the newest turn that has one.
+const turnNumber = turn => turn[0]?.tagName === 'H2' ? Number(turn[0].textContent.match(/\d+/)?.[0]) || 0 : 0;
+function chatMessages(turns) {
+  const numbers = turns.map(turnNumber), placed = turns.map(() => []);
+  for (const message of (!fixture && state.chat) || []) {
+    let at = numbers.lastIndexOf(message.turn);
+    if (at < 0) at = numbers.findLastIndex(number => number <= message.turn);
+    (placed[Math.max(0, at)] ||= []).push(message);
+  }
+  return placed;
+}
+// The unread mark on the field shows while the other player has written something the chat has not shown yet.
+let chatRead = {room: '', count: 0}, chatShown = -1;
+const foeMessages = () => ((!fixture && state.chat) || []).filter(message => !message.own).length;
+function updateChatUnread() {
+  if (chatRead.room !== (state.room || '')) chatRead = {room: state.room || '', count: 0};
+  $('chat-unread').hidden = fixture || foeMessages() <= chatRead.count;
+}
 function showChat(step = 0) {
-  const turns = chatTurns();
+  const turns = chatTurns(), messages = chatMessages(turns);
   // The current turn is left out while it has no lines yet, so the chat opens on the newest turn with lines.
-  const hasLines = turn => turn.some(node => node.tagName !== 'H2');
+  const hasLines = (turn, at) => turn.some(node => node.tagName !== 'H2') || !!messages[at]?.length;
   const latest = Math.max(0, turns.findLastIndex(hasLines));
   const opening = chatTurn ?? latest;
   // Down from the newest turn wraps to Battle start, and Up from Battle start wraps back to it.
@@ -114,8 +134,12 @@ function showChat(step = 0) {
   chatTurn = index;
   const turn = turns[index] || [];
   const title = turn[0]?.tagName === 'H2' ? turn[0].textContent : 'Battle start';
-  const lines = turn.filter(node => node.tagName !== 'H2').map(node => node.outerHTML).join('');
+  // Chat is written as plain text: every character of a name or a message is escaped.
+  const lines = turn.filter(node => node.tagName !== 'H2').map(node => node.outerHTML).join('') +
+    (messages[index] || []).map(message => `<div class="chat chat-message" data-own="${message.own}"><strong>${escape(message.name)}:</strong> ${escape(message.text)}</div>`).join('');
   showModal(title, `<div class="chat-turn">${lines || '<p class="small">Nothing happened yet.</p>'}</div>`, 'chat');
+  chatShown = (state.chat || []).length;
+  chatRead = {room: state.room || '', count: foeMessages()}; updateChatUnread();
 }
 // New log lines while the chat is open re-render the shown turn but never move it. Showdown
 // appends lines as the animation plays, after the arena callback, so the log element is watched.
@@ -150,6 +174,7 @@ const CONTROLS = [
   ['Move the cursor, page inside a view', 'D-pad or left stick', 'Arrow keys'],
   ['Press the button under the cursor', 'A', 'Enter'],
   ['Close a view, undo a choice, go to your first move', 'B', 'Escape'],
+  ['Accept or decline a challenge shown on the field', 'A or B', 'Enter or Escape'],
   ['Go to your active Pokémon\'s first move', 'Top left bumper', '1'],
   ['Go to their active Pokémon', 'Top right bumper', '2'],
   ['Open or close a move or Pokémon page', 'Y', 'I'],
@@ -170,25 +195,70 @@ function showTypeChart() {
     <tbody>${rows.map(row => `<tr><th scope="row" data-type="${row.attacker}">${row.attacker}</th>${row.factors.map((factor, at) =>
       `<td data-factor="${factor}" aria-label="${row.attacker} against ${types[at]}: ${factor}x">${mark(factor)}</td>`).join('')}</tr>`).join('')}</tbody></table>`, 'typechart');
 }
-// Start (9) opens the battle menu: sign in / find a battle / cancel the search, and Forfeit.
-let searchAfterLogin = false;
+// Start (9) opens the battle menu: sign in / find a battle / cancel the search, challenge a user / cancel the
+// challenge, and Forfeit.
+// Connecting or signing in from the menu opens it again once Showdown confirms the login, with the cursor on
+// Find Random Battle. Nothing is searched for until a button is pressed.
+let menuAfterLogin = false;
+// The user whose challenge is waiting for an answer. It shows only between battles; one that arrives during a
+// battle waits until that battle ends.
+const incomingChallenger = () => !fixture && state.authenticated && !(state.room && !state.ended) ? state.challengers?.[0] || '' : '';
 function showBattleMenu() {
   const reopen = modal.open && modal.dataset.view === 'battle';
+  // Opening the menu puts away the last answer about a challenge (user not found, challenge rejected).
+  if (!reopen && !fixture) { challengeError = ''; session.clearChallengeNotice(); }
   const inBattle = fixture || !!state.room && !state.ended;
   const primaryLabel = fixture || session?.stopped ? 'Connect to Showdown' : !state.authenticated ? 'Sign in with Showdown' : state.searching ? 'Cancel search' : 'Find Random Battle';
-  const primaryDisabled = !fixture && !session?.stopped && (!state.authenticated ? !state.challenge : !!state.room && !state.ended);
-  showModal('Battle', `<div class="menu-grid battle-grid">${btn('primary', primaryLabel, 'menu-1', primaryDisabled, 'class="primary"')}${btn('forfeit', 'Forfeit…', 'menu-1', !inBattle || !fixture && !state.authenticated)}</div>`, 'battle');
+  const live = !fixture && !session?.stopped && state.authenticated;
+  const primaryDisabled = !fixture && !session?.stopped && (!state.authenticated ? !state.challenge : !!state.room && !state.ended || !!state.challengeTo);
+  // The second button challenges a named user. While a challenge is waiting for its answer, it cancels that challenge.
+  const challenging = live && !!state.challengeTo;
+  showModal('Battle', `<div class="menu-grid battle-grid">${btn('primary', primaryLabel, 'menu-1', primaryDisabled, 'class="primary"')}${btn('challenge', challenging ? 'Cancel challenge' : 'Challenge a User', 'menu-1', !challenging && !(live && session.canStartBattle()))}${btn('forfeit', 'Forfeit…', 'menu-1', !inBattle || !fixture && !state.authenticated)}</div>`, 'battle');
   $('primary').onclick = () => safe(() => {
     localNotice = ''; closeModal();
-    // Connecting or signing in from the menu searches for a battle as soon as Showdown confirms the login.
-    if (fixture || session.stopped) { searchAfterLogin = true; startLive(); return; }
-    if (!state.authenticated) { if (!auth.clientId) setup(); else { searchAfterLogin = true; void session.login(true); } }
+    if (fixture || session.stopped) { menuAfterLogin = true; startLive(); return; }
+    if (!state.authenticated) { if (!auth.clientId) setup(); else { menuAfterLogin = true; void session.login(true); } }
     else if (state.searching) session.cancelSearch();
     else session.search();
   });
+  $('challenge').onclick = () => safe(() => { if (state.challengeTo) { session.cancelChallenge(); closeModal(); } else showChallenge(); });
   $('forfeit').onclick = forfeit;
   // Focus the first button that can be pressed: Find Random Battle is disabled mid-battle, so Forfeit takes the cursor then.
   if (!reopen) (document.querySelector('.battle-grid button:not([disabled])') || $('modal-close')).focus({preventScroll: true});
+}
+
+// Challenge a user: a text box for a new name, typed on the iPad's own keyboard after a tap, and the last 10 users
+// challenged or accepted, most recently used first, in 2 columns of 5 that the cursor moves through. A on a name
+// challenges that user. The list always has its 10 cells, so the view keeps one size.
+// The text box is drawn once and then left alone: redrawing it while it is being typed in would close the keyboard.
+let challengeError = '';
+function showChallenge() {
+  const reopen = modal.open && modal.dataset.view === 'challenge';
+  if (!reopen) {
+    showModal('Challenge a user', `<form id="challenge-form" class="challenge-form"><input id="challenge-name" type="text" maxlength="18" aria-label="User name" placeholder="Tap to type a user name" enterkeyhint="go" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">${btn('send-challenge', 'Challenge', 'challenge-send')}</form>
+      <p id="challenge-notice" class="challenge-notice" role="status"></p><div id="recent-users" class="recent-users" aria-label="Recent users, most recent first"></div>`, 'challenge');
+    $('challenge-form').onsubmit = event => { event.preventDefault(); sendChallenge($('challenge-name').value); };
+  }
+  const able = session.canStartBattle() && !state.challengeTo;
+  $('send-challenge').disabled = !able;
+  $('challenge-notice').textContent = state.challengeTo ? `Challenging ${state.challengeTo}…` : challengeError || state.challengeNotice || '';
+  const names = readRecentUsers(localStorage), key = JSON.stringify([names, able]);
+  if ($('recent-users').dataset.key !== key) {
+    const focusId = document.activeElement?.id;
+    $('recent-users').dataset.key = key;
+    $('recent-users').innerHTML = Array.from({length: RECENT_USERS_LIMIT}, (_, at) => names[at]
+      ? btn(`recent-${at + 1}`, escape(names[at]), `recent-${at % 5 + 1}`, !able)
+      : `<button class="recent-empty" disabled aria-hidden="true"></button>`).join('');
+    names.forEach((name, at) => { $(`recent-${at + 1}`).onclick = () => sendChallenge(name); });
+    if (reopen && focusId?.startsWith('recent-') && $(focusId) && !$(focusId).disabled) $(focusId).focus({preventScroll: true});
+  }
+  // The view opens with the cursor on the most recently used name, so a repeat challenge is one press.
+  if (!reopen && names.length && able) $('recent-1').focus({preventScroll: true});
+}
+function sendChallenge(name) {
+  challengeError = '';
+  try { session.challenge(name); } catch (error) { challengeError = error.message; }
+  if (modal.open && modal.dataset.view === 'challenge') showChallenge();
 }
 
 function setup() {
@@ -718,9 +788,9 @@ function choose(kind, index) {
 
 function render() {
   const focusId = document.activeElement?.id;
-  if (searchAfterLogin && !fixture && (state.authenticated || state.status === 'Sign in required')) {
-    searchAfterLogin = false;
-    if (state.authenticated && !state.searching && !(state.room && !state.ended)) safe(() => session.search());
+  if (menuAfterLogin && !fixture && (state.authenticated || state.status === 'Sign in required')) {
+    menuAfterLogin = false;
+    if (state.authenticated && !state.room && !modal.open) showBattleMenu();
   }
   const request = fixture ? demoRequest : state.request;
   if (request?.side) lastRequest = request;
@@ -762,7 +832,16 @@ function render() {
   // The heading row is gone; the few states worth words share the notice strip.
   const prompt = fixture || state.ended ? '' : state.recovering ? 'Restoring your battle…' : state.pending || request?.wait ? '' : request?.forceSwitch ? 'Choose a Pokémon' : '';
   // Searching shows as an overlay on the field, so nothing below it moves.
-  $('search-overlay').hidden = fixture || !state.searching;
+  // An incoming challenge, a sent challenge that waits for its answer, and the server's last answer about a challenge
+  // show the same way. The incoming challenge covers the other two while it waits.
+  const challenger = incomingChallenger();
+  $('challenge-incoming').hidden = !challenger; $('challenger-name').textContent = challenger;
+  const waitingFor = !fixture && state.challengeSent ? state.challengeTo : '';
+  const challengeStatus = waitingFor ? `Waiting for ${waitingFor}` : (!fixture && !state.challengeTo && state.challengeNotice) || '';
+  $('challenge-status').textContent = challengeStatus; $('challenge-overlay').dataset.waiting = String(!!waitingFor);
+  $('challenge-overlay').hidden = !challengeStatus || !!challenger;
+  $('search-overlay').hidden = fixture || !state.searching || !!challenger;
+  updateChatUnread();
   const redundantNotice = state.ended && /won the battle\.$|ended in a tie\.$/.test(state.notice || '') || state.notice === 'Choice sent. Waiting for the server.';
   $('notice').textContent = localNotice || (!redundantNotice && state.notice) || (!fixture && !state.authenticated ? state.status : prompt);
   $('notice').parentElement.hidden = true; // the top strip never shows; it would resize the field
@@ -810,6 +889,10 @@ function render() {
   if (modal.open && infoPage) showInfo(infoPage);
   if (modal.open && modal.dataset.view === 'menu') showMenu();
   if (modal.open && modal.dataset.view === 'battle') showBattleMenu();
+  // The challenge view closes once the server confirms the challenge; the field then shows who is being waited for.
+  if (modal.open && modal.dataset.view === 'challenge') { if (state.challengeSent) closeModal(); else showChallenge(); }
+  // A chat message that arrives while the chat is open joins the shown turn; the shown turn never moves.
+  if (modal.open && modal.dataset.view === 'chat' && chatShown !== (state.chat || []).length) showChat();
   if (landOnFirstMove && !modal.open && document.querySelector('#choices .moves > button[id^="move-"]')) {
     landOnFirstMove = false;
     if (shownTeam !== 'own') showTeam('own'); else focusFirstMove();
@@ -817,6 +900,13 @@ function render() {
   // request answers at once) may already have placed the cursor, and that placement stands.
   } else if (focusId && !modal.open && (!document.activeElement || document.activeElement === document.body)) { const target = $(focusId); if (target && !target.disabled) target.focus({preventScroll: true}); }
 }
+
+function answerChallenge(accept) {
+  const challenger = incomingChallenger();
+  if (challenger) safe(() => accept ? session.acceptChallenge(challenger) : session.rejectChallenge(challenger));
+}
+$('accept-challenge').onclick = () => answerChallenge(true);
+$('reject-challenge').onclick = () => answerChallenge(false);
 
 function startLive() {
   fixture = false; localNotice = ''; lastRequest = null; lastMovesRequest = null; lastMovesByPokemon.clear(); ownOrder = []; selectedMoveId = '';
@@ -863,6 +953,8 @@ async function init() {
       // A new battle starts on your active Pokémon: nothing from the last battle stays previewed, and the cursor
       // lands on the first move instead of on the roster slot it was left on.
       if (next.room !== state.room) { previewIndex = null; foePreviewIndex = null; foeMoveIndex = null; landOnFirstMove = !!next.room; }
+      // A battle that starts while the Start menu or the challenge view is open closes it.
+      if (next.room && next.room !== state.room && modal.open && ['battle', 'challenge'].includes(modal.dataset.view)) closeModal();
       state = next; updateMusic(); render();
     },
     onBattle(packet) { try {
@@ -883,6 +975,9 @@ async function init() {
       if (modal.open && modal.dataset.view === 'chat') { if (action === 'up') showChat(-1); if (action === 'down') showChat(1); return; }
       navigate(action); return;
     }
+    // An incoming challenge on the field is answered first: A accepts it and B declines it. With a view open, A and
+    // B belong to that view.
+    if (!modal.open && incomingChallenger() && (action === 'confirm' || action === 'cancel')) { answerChallenge(action === 'confirm'); return; }
     if (action === 'cancel') {
       // B on the battle screen undoes: a pending choice (and its Tera), or a Tera that is switched on with no
       // choice sent yet. From either team row it then returns to the own row with the cursor on the active
@@ -892,6 +987,8 @@ async function init() {
       if (modal.open && modal.dataset.view === 'diagnostics') return;
       // A view opened from the Select menu goes back to that menu; a second B closes the menu.
       else if (modal.open && ['stats', 'controls', 'errors', 'setup', 'typechart'].includes(modal.dataset.view)) showMenu();
+      // The challenge view goes back to the Start menu the same way.
+      else if (modal.open && modal.dataset.view === 'challenge') showBattleMenu();
       else if (modal.open) closeModal();
       else {
         if (tera && !state.pending) { tera = false; render(); }

@@ -279,7 +279,7 @@ try {
     await pad(page, 0);
     check(await page.locator('#modal-title').innerText() === 'Menu', 'B on the Type chart goes back to the Select menu');
     await pad(page, 0); await pad(page, 9);
-    check(await page.locator('dialog[open]').count() === 1 && await page.locator('#modal-title').innerText() === 'Battle' && (await page.locator('.menu-grid button').allInnerTexts()).join(',') === 'Connect to Showdown,Forfeit…' && await page.evaluate(() => document.activeElement.id) === 'primary', 'Start opens the battle menu with the primary button and Forfeit, primary focused');
+    check(await page.locator('dialog[open]').count() === 1 && await page.locator('#modal-title').innerText() === 'Battle' && (await page.locator('.menu-grid button').allInnerTexts()).join(',') === 'Connect to Showdown,Challenge a User,Forfeit…' && await page.locator('#challenge').isDisabled() && await page.evaluate(() => document.activeElement.id) === 'primary', 'Start opens the battle menu with the primary button, Challenge a User (off until signed in) and Forfeit, primary focused');
     await pad(page, 0);
     check(await page.locator('dialog[open]').count() === 0, 'B closes the battle menu');
     await pad(page, 9); await pad(page, 9);
@@ -483,7 +483,7 @@ try {
     for (const key of ['f', 'l', 'h', 'x', 't', 'a', 's']) await page.keyboard.press(key);
     check(await page.locator('dialog[open]').count() === 0 && await page.locator('#roster').isVisible() === rowBefore && await page.evaluate(() => document.activeElement.id) === 'move-1' && await page.locator('#tera').getAttribute('aria-pressed') === 'false', 'The removed keys F, L, H, X, A and S, and T, do nothing');
     await page.keyboard.press('Tab'); await page.locator('#controls').click();
-    check(await page.locator('#modal-title').innerText() === 'Controls' && (await page.locator('.controls-table thead th').allInnerTexts()).join('|') === '|Controller|Keyboard' && await page.locator('.controls-table tbody tr').count() === 9 && !(await page.locator('.controls-table').innerText()).includes('Flip') && (await page.locator('.controls-table tbody tr').allInnerTexts()).map(row => row.replace(/\s+/g, ' ')).includes('Go to your active Pokémon\'s first move Top left bumper 1') && await page.locator('#modal-body button').count() === 0, `Controls lists each action with its controller button and keyboard key: ${(await page.locator('.controls-table tbody td').allInnerTexts()).join(',')}`);
+    check(await page.locator('#modal-title').innerText() === 'Controls' && (await page.locator('.controls-table thead th').allInnerTexts()).join('|') === '|Controller|Keyboard' && await page.locator('.controls-table tbody tr').count() === 10 && !(await page.locator('.controls-table').innerText()).includes('Flip') && (await page.locator('.controls-table tbody tr').allInnerTexts()).map(row => row.replace(/\s+/g, ' ')).includes('Go to your active Pokémon\'s first move Top left bumper 1') && await page.locator('#modal-body button').count() === 0, `Controls lists each action with its controller button and keyboard key: ${(await page.locator('.controls-table tbody td').allInnerTexts()).join(',')}`);
     check(!(await fit(page)).length && await page.evaluate(() => { const dialog = document.querySelector('#modal'); return dialog.scrollHeight <= dialog.clientHeight + 1; }), `Controls fit without scrolling: ${await fit(page)}`);
     await page.screenshot({path: `test-results/${engineName}-controls-${viewport.width}-${viewport.height}.png`});
     await pad(page, 0);
@@ -596,10 +596,126 @@ try {
 
   const lobby = await browser.newPage(); await gamepad(lobby);
   await lobby.goto(`${base}/test/cancel.html?lobby`); await lobby.waitForSelector('#switch-1');
+  await lobby.setViewportSize({width: 1000, height: 622});
+  const commands = async () => (await lobby.locator('#test-commands').innerText()).split('\n').filter(Boolean);
+  const server = data => lobby.evaluate(packet => window.testSocket.onmessage({data: packet}), data);
+  const privately = (from, to, message) => server(`|pm|${from}|${to}|${message}`);
+  const challengeLine = '/challenge gen9randombattle|gen9randombattle|||';
+  const recentUsers = () => lobby.evaluate(() => JSON.parse(localStorage.getItem('ps-mve-recent-users') || '[]'));
+  const fieldBox = () => lobby.evaluate(() => { const box = document.querySelector('#arena-wrap').getBoundingClientRect(); return [box.left, box.top, box.width, box.height].join(','); });
+  const modalBox = () => lobby.evaluate(() => { const box = document.querySelector('#modal').getBoundingClientRect(); return [box.left, box.top, box.width, box.height].join(','); });
   await lobby.keyboard.press('Space'); await lobby.locator('#primary').click();
+  // Connecting no longer searches: the Start menu comes back with the cursor on Find Random Battle.
+  await lobby.waitForFunction(() => document.querySelector('#modal').open && document.querySelector('#primary')?.textContent === 'Find Random Battle');
+  check(!(await commands()).some(line => line.includes('/search')) && (await lobby.locator('.menu-grid button').allInnerTexts()).join(',') === 'Find Random Battle,Challenge a User,Forfeit…' && await lobby.evaluate(() => document.activeElement.id) === 'primary' && await lobby.locator('#challenge').isEnabled() && await lobby.locator('#forfeit').isDisabled(),
+    'Connect to Showdown signs in, searches for nothing, and opens the Start menu on Find Random Battle beside Challenge a User');
+  const idleField = await fieldBox();
+  // Challenge view: a text box, a line for the server's answer, and 10 cells for the recent users.
+  await lobby.locator('#challenge').click();
+  const emptyView = await modalBox();
+  check(await lobby.locator('#modal-title').innerText() === 'Challenge a user' && await lobby.locator('#recent-users button').count() === 10 && await lobby.locator('#recent-users .recent-empty').count() === 10 && await lobby.locator('#recent-users [data-nav]').count() === 0 && await lobby.locator('#challenge-name').count() === 1 && (await fit(lobby)).length === 0,
+    `The challenge view has a text box and 10 empty cells with no names yet, and nothing overflows: ${(await fit(lobby)).join('; ')}`);
+  // The text box is typed in while the server keeps talking; it must stay the same element, or the iPad keyboard would close.
+  await lobby.locator('#challenge-name').click(); await lobby.keyboard.type('Riv');
+  await lobby.evaluate(() => { window.keptBox = document.querySelector('#challenge-name'); });
+  await server('|queryresponse|userdetails|{"userid":"mepc36363636"}');
+  check(await lobby.evaluate(() => document.querySelector('#challenge-name') === window.keptBox && document.activeElement === window.keptBox && window.keptBox.value === 'Riv'), 'A server message while a name is being typed leaves the text box, its text and the cursor alone');
+  // Keys typed into the box are text, not shortcuts: "c" must not open the chat.
+  await lobby.keyboard.type('c'); await lobby.keyboard.press('Backspace'); await lobby.keyboard.type('al');
+  check(await lobby.locator('#modal-title').innerText() === 'Challenge a user' && await lobby.locator('#challenge-name').inputValue() === 'Rival', 'Letters typed into the text box are text, not keyboard shortcuts');
+  await lobby.keyboard.press('Enter');
+  check((await commands()).slice(-2).join(' ') === '|/utm null |/challenge Rival, gen9randombattle' && await lobby.locator('#challenge-notice').innerText() === 'Challenging Rival…' && await lobby.locator('#send-challenge').isDisabled() && await lobby.locator('dialog[open]').count() === 1,
+    'Enter in the text box sends the challenge for Gen 9 Random Battle and the view waits for the server');
+  await server("|popup|The user 'Rival' was not found.");
+  check(await lobby.locator('#challenge-notice').innerText() === "The user 'Rival' was not found." && await lobby.locator('#send-challenge').isEnabled() && (await recentUsers()).length === 0 && await modalBox() === emptyView && await lobby.locator('#challenge-name').inputValue() === 'Rival',
+    'A user the server cannot find shows the server\'s words in the view, saves no name, and leaves the view its size');
+  await lobby.locator('#send-challenge').click();
+  await privately(' mepc36363636', ' Rival', challengeLine);
+  check(await lobby.locator('dialog[open]').count() === 0 && await lobby.locator('#challenge-overlay').isVisible() && await lobby.locator('#challenge-status').innerText() === 'Waiting for Rival' && await lobby.evaluate(() => getComputedStyle(document.querySelector('#challenge-overlay .dots')).visibility) === 'visible' && (await recentUsers()).join() === 'Rival' && await fieldBox() === idleField,
+    'Once the server confirms the challenge the view closes, the field shows who is being waited for without resizing, and the name is saved');
+  // While the challenge waits, the Start menu offers to cancel it and Find Random Battle is off.
+  await lobby.keyboard.press('Space');
+  check((await lobby.locator('.menu-grid button').allInnerTexts()).join(',') === 'Find Random Battle,Cancel challenge,Forfeit…' && await lobby.locator('#primary').isDisabled() && await lobby.evaluate(() => document.activeElement.id) === 'challenge', 'A waiting challenge turns the button into Cancel challenge and turns Find Random Battle off');
+  await lobby.keyboard.press('Enter');
+  check((await commands()).at(-1) === '|/cancelchallenge Rival' && await lobby.locator('#challenge-overlay').isHidden() && await lobby.locator('dialog[open]').count() === 0, 'Cancel challenge tells the server and clears the field');
+  await privately(' mepc36363636', ' Rival', '/log mepc36363636 cancelled the challenge.\n|pm| mepc36363636| Rival|/challenge');
+  // A repeat challenge needs no typing: the view opens on the most recently used name.
+  await lobby.keyboard.press('Space'); await lobby.keyboard.press('ArrowRight'); await lobby.keyboard.press('Enter');
+  check(await lobby.evaluate(() => document.activeElement.id) === 'recent-1' && await lobby.locator('#recent-1').innerText() === 'Rival' && await lobby.locator('#recent-users .recent-empty').count() === 9 && await modalBox() === emptyView, 'The challenge view opens with the cursor on the most recently used name and keeps its size');
+  await lobby.keyboard.press('Enter');
+  check((await commands()).filter(line => line === '|/challenge Rival, gen9randombattle').length === 3 && await lobby.locator('#recent-1').isDisabled(), 'A on a recent name challenges that user');
+  await privately(' mepc36363636', ' Rival', challengeLine);
+  await privately(' Rival', ' mepc36363636', '/nonotify Rival rejected the challenge.\n|pm| mepc36363636| Rival|/challenge');
+  check(await lobby.locator('#challenge-overlay').isVisible() && await lobby.locator('#challenge-status').innerText() === 'Rival rejected the challenge.' && await lobby.evaluate(() => getComputedStyle(document.querySelector('#challenge-overlay .dots')).visibility) === 'hidden' && await fieldBox() === idleField, 'A rejected challenge says so on the field, without the waiting dots');
+  // B from the challenge view goes back to the Start menu, and opening that menu puts the answer away.
+  await lobby.keyboard.press('Space'); await lobby.locator('#challenge').click(); await lobby.keyboard.press('Escape');
+  check(await lobby.locator('#modal-title').innerText() === 'Battle' && await lobby.locator('#challenge-overlay').isHidden(), 'B in the challenge view returns to the Start menu, and the rejected notice is gone');
+  await lobby.keyboard.press('Escape');
+  // A full list: 2 columns of 5, most recent at the top left, filled down the first column and then the second.
+  await lobby.evaluate(() => localStorage.setItem('ps-mve-recent-users', JSON.stringify(['<b>Bold</b>', ...Array.from({length: 9}, (_, at) => `User ${at + 2}`)])));
+  await lobby.keyboard.press('Space'); await lobby.locator('#challenge').click();
+  const cells = await lobby.evaluate(() => [...document.querySelectorAll('#recent-users button')].map(button => { const box = button.getBoundingClientRect(); return {id: button.id, text: button.textContent, x: Math.round(box.left), y: Math.round(box.top), w: Math.round(box.width), h: Math.round(box.height)}; }));
+  check(cells.length === 10 && cells.every(cell => cell.id) && cells.slice(0, 5).every((cell, at) => cell.x === cells[0].x && (!at || cell.y > cells[at - 1].y)) && cells.slice(5).every((cell, at) => cell.x > cells[0].x && cell.y === cells[at].y) && cells.every(cell => cell.w === cells[0].w && cell.h === cells[0].h) && await modalBox() === emptyView && (await fit(lobby)).length === 0,
+    `Ten names fill 2 columns of 5 in equal cells and the view keeps its size with nothing overflowing: ${(await fit(lobby)).join('; ')}`);
+  check(cells[0].text === '<b>Bold</b>' && await lobby.locator('#recent-users b').count() === 0, 'A name is shown as plain text');
+  await lobby.keyboard.press('ArrowDown'); const downTo = await lobby.evaluate(() => document.activeElement.id);
+  await lobby.keyboard.press('ArrowRight'); const rightTo = await lobby.evaluate(() => document.activeElement.id);
+  await lobby.keyboard.press('ArrowUp'); await lobby.keyboard.press('ArrowUp'); const upTo = await lobby.evaluate(() => document.activeElement.id);
+  check(downTo === 'recent-2' && rightTo === 'recent-7' && upTo === 'send-challenge', `The cursor moves down a column, across to the other column, and up to the Challenge button: ${downTo}, ${rightTo}, ${upTo}`);
+  await lobby.keyboard.press('Escape'); await lobby.keyboard.press('Escape');
+  await lobby.evaluate(() => localStorage.setItem('ps-mve-recent-users', JSON.stringify(['Rival'])));
+  // An incoming challenge shows on the field: B declines it, A accepts it.
+  await privately(' Friend', ' mepc36363636', challengeLine);
+  check(await lobby.locator('#challenge-incoming').isVisible() && await lobby.locator('#challenger-name').innerText() === 'Friend' && (await lobby.locator('.challenge-answers button').allInnerTexts()).map(text => text.replace(/\s+/g, ' ')).join(',') === 'A Accept,B Decline' && await fieldBox() === idleField,
+    'An incoming challenge names the challenger over the field with Accept and Decline, and the field keeps its size');
+  await lobby.keyboard.press('Space'); await lobby.keyboard.press('Escape');
+  check(await lobby.locator('#challenge-incoming').isVisible() && !(await commands()).some(line => line.includes('/reject')), 'With a view open, B closes that view and the challenge keeps waiting');
+  await lobby.keyboard.press('Escape');
+  check((await commands()).at(-1) === '|/reject Friend' && await lobby.locator('#challenge-incoming').isHidden(), 'B declines the challenge');
+  await privately(' Friend', ' mepc36363636', '/challenge');
+  await privately(' Friend', ' mepc36363636', challengeLine);
+  await pad(lobby, 1);
+  check((await commands()).slice(-2).join(' ') === '|/utm null |/accept Friend' && await lobby.locator('#challenge-incoming').isHidden() && (await recentUsers()).join() === 'Friend,Rival', 'A accepts the challenge with no team, and the challenger goes to the top of the recent users');
+  // The battle that follows is not rated. A challenge that arrives during it waits until it ends.
+  await lobby.evaluate(async () => {
+    const {demoLines, demoRequest} = await import('/src/demo.mjs');
+    window.testSocket.onmessage({data: '|pm| Friend| mepc36363636|/challenge'});
+    window.testSocket.onmessage({data: `>battle-gen9randombattle-12345\n|init|battle\n${demoLines.join('\n')}\n|request|${JSON.stringify(demoRequest)}`});
+  });
   await lobby.waitForFunction(() => document.querySelector('#arena-wrap').dataset.room.includes('12345'));
-  check((await lobby.locator('#test-commands').innerText()).match(/\/search gen9randombattle/g).length === 1 && await lobby.locator('dialog[open]').count() === 0, 'Connect to Showdown searches for a battle by itself once the login is confirmed');
+  await privately(' Later', ' mepc36363636', challengeLine);
+  check(await lobby.locator('#challenge-incoming').isHidden(), 'A challenge that arrives during a battle does not show');
+  // Chat: what the two players write joins the chat screen as plain text, and an unread mark shows over the field.
+  const battleField = await fieldBox();
+  check(await lobby.locator('#chat-unread').isHidden(), 'No unread mark before anyone writes');
+  await server('>battle-gen9randombattle-12345\n|c|☆Offline preview|<img src=x onerror=alert(1)> gl hf\n|c|+Spectator|hello\n|c|☆Offline preview|/me waves');
+  check(await lobby.locator('#chat-unread').isVisible() && await fieldBox() === battleField, 'A message from the other player shows the unread mark, and the field keeps its size');
+  await lobby.keyboard.press('c');
+  const chatLines = async () => (await lobby.locator('.chat-turn .chat-message').allInnerTexts()).join(' / ');
+  check(await chatLines() === 'Offline preview: <img src=x onerror=alert(1)> gl hf' && await lobby.locator('.chat-turn img').count() === 0 && await lobby.locator('#chat-unread').isHidden() && await lobby.locator('#modal-title').innerText() === 'Turn 16',
+    `The chat shows the other player's message as plain text in its turn, hides spectators and commands, and clears the unread mark: ${await chatLines()}`);
+  await server('>battle-gen9randombattle-12345\n|c:|1700000000|☆mepc36363636|you too');
+  check(await chatLines() === 'Offline preview: <img src=x onerror=alert(1)> gl hf / mepc36363636: you too' && await lobby.locator('.chat-message[data-own=true]').count() === 1, 'A message that arrives while the chat is open joins the shown turn, and your own lines are marked');
+  await lobby.keyboard.press('c');
+  check(await lobby.locator('#chat-unread').isHidden(), 'Your own message never shows the unread mark');
+  await server('>battle-gen9randombattle-12345\n|c|☆Offline preview|nice one');
+  check(await lobby.locator('#chat-unread').isVisible(), 'A new message after the chat closed shows the unread mark again');
+  // When the battle ends, the waiting challenge shows.
+  await server('>battle-gen9randombattle-12345\n|win|mepc36363636');
+  check(await lobby.locator('#challenge-incoming').isVisible() && await lobby.locator('#challenger-name').innerText() === 'Later' && await lobby.evaluate(() => !JSON.parse(localStorage.getItem('ps-mve-record') || '{}').wins), 'After the battle the waiting challenge shows, and a battle from a challenge is not counted as a ladder win');
+  await lobby.locator('#reject-challenge').click();
+  check((await commands()).at(-1) === '|/reject Later' && await lobby.locator('#challenge-incoming').isHidden(), 'Tapping Decline declines the challenge');
   await lobby.close();
+
+  // Find Random Battle still searches, from a fresh sign-in.
+  const lobby2 = await browser.newPage(); await gamepad(lobby2);
+  await lobby2.goto(`${base}/test/cancel.html?lobby`); await lobby2.waitForSelector('#switch-1');
+  await lobby2.keyboard.press('Space'); await lobby2.locator('#primary').click();
+  await lobby2.waitForFunction(() => document.querySelector('#modal').open && document.querySelector('#primary')?.textContent === 'Find Random Battle');
+  await lobby2.keyboard.press('Enter');
+  await lobby2.waitForFunction(() => document.querySelector('#arena-wrap').dataset.room.includes('12345'));
+  check((await lobby2.locator('#test-commands').innerText()).match(/\/search gen9randombattle/g).length === 1 && await lobby2.locator('dialog[open]').count() === 0, 'Find Random Battle searches once and closes the menu');
+  await lobby2.close();
 
   const cancel = await browser.newPage(); await gamepad(cancel);
   // Sound checks: every tune is answered with 200 seconds of silence (a WAV file), so music can start without the real MP3s,
