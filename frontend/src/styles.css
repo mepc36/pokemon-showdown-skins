@@ -442,3 +442,15 @@ dialog[data-view=typechart]{height:calc(100dvh - 24px)}
 dialog[data-view=typechart][open]{display:flex;flex-direction:column;gap:8px}
 dialog[data-view=typechart] #modal-body{flex:1;min-height:0;display:flex;justify-content:center}
 .type-chart{height:100%;max-width:100%;object-fit:contain;image-rendering:auto}
+/* v1.35.0: the move or incoming Pokémon chosen this turn looks pressed in: a darker blue, an inner shadow and heavier text. Color and weight only, never size. */
+#choices[data-pending="true"] .moves > button[data-chosen="true"],#choices[data-pending="true"] #roster button[data-chosen="true"]:not(:has(.unknown-pokemon)){background:#5f9df0;border-color:#1f55ad;box-shadow:inset 0 3px 8px rgba(16,42,92,.5)}
+#choices[data-pending="true"] .moves > button[data-chosen="true"] strong,#choices[data-pending="true"] #roster button[data-chosen="true"] strong{font-weight:800;color:#0f1b2d}
+#choices[data-pending="true"] .moves > button[data-chosen="true"] small,#choices[data-pending="true"] .moves > button[data-chosen="true"] .move-type{font-weight:700;color:#0f1b2d}
+/* v1.35.0: while a choice waits for the server your row is washed out: each cell keeps its green, yellow or red in a pale, grayer shade, so the
+   row looks locked like the gray moves above it. The cell chosen to come in keeps the pressed blue. */
+#choices[data-pending="true"] #roster button[data-active=true]:not([data-chosen="true"]){background:#e4efe8;border-color:#c5dccd}
+#choices[data-pending="true"] #roster button:not([data-active=true]):not([data-chosen="true"]):not(:has(.unknown-pokemon)){background:#f5f0de;border-color:#e6ddb8}
+#choices[data-pending="true"] #roster button[data-fainted=true]:not([data-chosen="true"]):not(:has(.unknown-pokemon)){background:#eedfdf;border-color:#dfc8c8}
+#choices[data-pending="true"] #roster button:not([data-chosen="true"]) strong,#choices[data-pending="true"] #roster button:not([data-chosen="true"]) .roster-ability{color:#6b737c}
+#choices[data-pending="true"] #roster button:not([data-chosen="true"]):not([data-fainted=true]) .picon{filter:grayscale(1);opacity:.6}
+
