@@ -22,9 +22,9 @@ const GROUPS = {
   scripted: ['foeLeft', 'foeRight'], allAdjacent: ['foeLeft', 'foeRight', 'partner'], all: ['foeLeft', 'foeRight', 'partner', 'self'],
   allySide: ['partner', 'self'], allies: ['partner', 'self'], allyTeam: ['partner', 'self'],
 };
-// The target cells sit in the four move cells in the order the Pokémon stand on the screen, going round the field:
-// your left Pokémon, your right Pokémon, their right Pokémon, their left Pokémon. `left` says the user is your left one.
-export const targetOrder = left => left ? ['self', 'partner', 'foeRight', 'foeLeft'] : ['partner', 'self', 'foeRight', 'foeLeft'];
+// The four target places, laid out like the field: their two Pokémon in a row on top (the one drawn on the left
+// first), your two in a row underneath (your left one first). `left` says the user is your left Pokémon.
+export const targetOrder = left => ['foeLeft', 'foeRight', left ? 'self' : 'partner', left ? 'partner' : 'self'];
 const isFainted = pokemon => !pokemon || /\bfnt\b/.test(pokemon.condition || '');
 const speciesOf = pokemon => pokemon?.details?.split(',')[0] || '';
 
@@ -112,7 +112,7 @@ export function toggleMega(builder) {
   if (step.kind !== 'move' || !step.canMega) return builder;
   return {...builder, mega: !builder.mega};
 }
-// The four target cells for the move being aimed, in targetOrder. `occupied` says which cells hold a Pokémon that has
+// The four target places for the move being aimed, in targetOrder. `occupied` says which cells hold a Pokémon that has
 // not fainted: {foeLeft, foeRight, partner}. Each cell: {cell, loc, hit, enabled}; only the enabled ones are drawn.
 // `group` is true when the move's targets are not picked: then the cells with hit: true are confirmed together and no
 // target number is sent.

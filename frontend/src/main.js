@@ -298,17 +298,20 @@ function showBattleMenu() {
   const primaryDisabled = !fixture && !session?.stopped && (!state.authenticated ? !state.challenge : !!state.room && !state.ended || !!state.challengeTo);
   // The second button challenges a named user. While a challenge is waiting for its answer, it cancels that challenge.
   const challenging = live && !!state.challengeTo;
-  // The Format button on top says which format the buttons under it are for, and opens the list of formats.
+  // The Format button says which format Find Battle and Challenge User are for, and opens the list of formats.
   // A VGC search and a VGC challenge both need a team, so in VGC the team button sits beside Format; it reads
   // "Pick a team" until one is picked and the team's name after. In Random Battle there is no team button.
   const vgcMode = live && playFormat() === 'vgc', vgcTeam = vgcMode ? readVgcTeam() : null;
   const needsTeam = vgcMode && !vgcTeam;
   const formatLocked = !live || state.searching || !!state.challengeTo || !!state.room && !state.ended;
-  // Until the app is connected and signed in, the menu is the one button that does that. The Format row and
-  // Challenge a User show once it is. Find Battle and Challenge a User keep their places when Forfeit comes and goes.
-  const formatRow = live ? `<div class="format-grid">${btn('format', `Format: ${escape(formatLabel(playFormat()))}`, 'menu-0', formatLocked)}${vgcMode ? btn('vgc-team', vgcTeam ? `Team: ${escape(vgcTeam.title)}` : 'Pick a team', 'menu-0', formatLocked) : ''}</div>` : '';
-  const others = live ? `${btn('challenge', challenging ? 'Cancel challenge' : 'Challenge a User', 'menu-1', !challenging && (!session.canStartBattle() || needsTeam))}${inBattle ? btn('forfeit', 'Forfeit…', 'menu-1') : ''}` : '';
-  showModal('Battle', `${formatRow}<div class="menu-grid battle-grid">${btn('primary', primaryLabel, 'menu-1', primaryDisabled || live && !state.searching && needsTeam, 'class="primary"')}${others}</div>`, 'battle');
+  // Until the app is connected and signed in, the menu is the one button that does that. Signed in, it is rows of
+  // two buttons, each as wide as a Select menu button, the pair centered: Find Battle and Challenge User on top, then
+  // Format and the team under them, then Forfeit during a battle. In Random Battle the team's place stays empty, so
+  // no button changes its place when the format changes.
+  const teamButton = vgcMode ? btn('vgc-team', escape(vgcTeam ? vgcTeam.title : 'Pick a team'), 'menu-2', formatLocked, vgcTeam ? `aria-label="Team: ${escape(vgcTeam.title)}"` : '') : '<span aria-hidden="true"></span>';
+  const others = live ? `${btn('challenge', challenging ? 'Cancel challenge' : 'Challenge User', 'menu-1', !challenging && (!session.canStartBattle() || needsTeam))}
+    ${btn('format', `Format: ${escape(formatLabel(playFormat()))}`, 'menu-2', formatLocked)}${teamButton}${inBattle ? btn('forfeit', 'Forfeit…', 'menu-3') : ''}` : '';
+  showModal('Battle', `<div class="menu-grid start-grid">${btn('primary', primaryLabel, 'menu-1', primaryDisabled || live && !state.searching && needsTeam, 'class="primary"')}${others}</div>`, 'battle');
   if (live) $('format').onclick = () => showFormats('battle');
   if ($('vgc-team')) $('vgc-team').onclick = () => showTeams();
   $('primary').onclick = () => safe(() => {
@@ -322,7 +325,7 @@ function showBattleMenu() {
   if (live) $('challenge').onclick = () => safe(() => { if (state.challengeTo) { session.cancelChallenge(); closeModal(); } else showChallenge(); });
   if (inBattle) $('forfeit').onclick = forfeit;
   // Focus the first button that can be pressed: Find Battle is disabled mid-battle, so Forfeit takes the cursor then.
-  if (!reopen) (document.querySelector('.battle-grid button:not([disabled])') || $('modal-close')).focus({preventScroll: true});
+  if (!reopen) (document.querySelector('.start-grid button:not([disabled])') || $('modal-close')).focus({preventScroll: true});
 }
 
 // VGC team: the teams uploaded to the Showdown account, newest first, 2 columns of 5 like the recent users. The
@@ -632,7 +635,8 @@ function showInfo(page) {
       const statCells = stats ? [...stats.entries.map(([name, value]) => [name, value]),
         ['Speed', speed.kind === 'known' && speed.modified != null && speed.modified !== speed.value ? `${speed.value} → ${speed.modified}` : speed.value]] :
         foeStats ? [['Attack', `~${foeStats.atk}`], ['Defense', `~${foeStats.def}`], ['Sp. Atk', `~${foeStats.spa}`], ['Sp. Def', `~${foeStats.spd}`], ['Speed', speed.kind === 'estimate' ? `~${speed.value}` : speed.value]] : null;
-      const moves = knownMoves(page.side, page.index);
+      // A VGC battle is played with Pokémon Champions' data, which changes the type of a few moves.
+      const moves = knownMoves(page.side, page.index).map(move => doublesMode() && championsData.moves[move.id]?.type ? {...move, type: championsData.moves[move.id].type} : move);
       const count = Math.max(1, Math.ceil(moves.length / 4));
       pages = Array.from({length: count}, (_, i) => ({key: `overview:${i}`, label: count > 1 ? `Overview ${i + 1}/${count}` : 'Overview',
         content: `<div class="overview-layout">${facts(summary)}<h3>${stats?.label.startsWith('Original') ? 'Original stats · before Transform' : stats ? 'Stats (before modifiers)' : 'Speed estimate · before modifiers'}</h3>
@@ -839,7 +843,9 @@ function renderMatchup() {
   if (!left || !right || !arena) return;
   const team = ownTeam();
   const index = previewIndex || team.findIndex(p => p.active) + 1;
-  const pokemon = team[index - 1];
+  // A doubles battle shows both panels at their usual size with nothing in them: they compare one Pokémon against
+  // one, and what they should show for two against two is not designed yet.
+  const pokemon = doublesMode() ? null : team[index - 1];
   const data = pokemon ? arena.matchup(pokemon.serverIndex, sets.snapshot, foePreviewIndex) : null;
   const own = data?.own || arena.ownStats?.(pokemon?.serverIndex) || {};
   const foe = data?.foe || {};
@@ -1082,6 +1088,7 @@ function renderDoubles(focusId) {
   $('arena-wrap').dataset.room = state.room || '';
   drawOverlays();
   $('notice').textContent = ''; $('notice').parentElement.hidden = true;
+  renderMatchup();
   doublesView.draw(focusId || '');
   finishRender(focusId);
 }

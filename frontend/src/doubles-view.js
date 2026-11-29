@@ -5,7 +5,8 @@
 // What differs is what the four cells hold:
 //   team preview      nothing: the move row is not drawn, and Start is the last cell of your team row
 //   a move            the moves of the Pokémon that is choosing (left one first, marked with a ring on its roster button)
-//   a target          one cell per Pokémon the move can land on: your left one, your right one, their right one, their left one
+//   a target          the move row and the team row make room for the target buttons: their two Pokémon in a row on
+//                     top, your two in a row underneath, and only the ones the move can land on
 //   anything else     that Pokémon's moves, locked
 import {escapeHtml as escape, itemIcon, regionalForm} from './info-components.mjs';
 import {effectName} from './information.mjs';
@@ -130,37 +131,38 @@ export function createDoublesView(ctx) {
     return {foeLeft: foe(second), foeRight: foe(first), partner: own(1 - slot), self: own(slot)};
   }
   const CELL_WORDS = {foeLeft: 'Foe', foeRight: 'Foe', partner: 'Partner', self: 'Itself'};
-  // The four cells are the four places on the field, in this order: your left Pokémon, your right Pokémon, their
-  // right Pokémon, their left Pokémon. Only a Pokémon the move can land on gets a button; the other cells stay empty,
-  // so a button never changes its place.
-  function targetRow(now) {
+  // The target buttons are laid out like the field: their two Pokémon in a row on top, your two in a row underneath,
+  // each under or over the Pokémon it faces on the screen. Only a Pokémon the move can land on gets a button; the
+  // other places stay empty, so a button never changes its place. They are drawn over the move row and the team
+  // row, which keep their room underneath (drawRow).
+  function targetButtons(now) {
     const who = field(now.slot), occupied = {foeLeft: !!who.foeLeft, foeRight: !!who.foeRight, partner: !!who.partner};
     const targets = targetCells(builder, occupied), move = slotMoves(builder, now.slot)[now.move - 1];
     const user = ownAt(now.slot);
     rowTargets = {targets, who, occupied, move};
-    // A target cell is laid out like a move cell: a name on top, two small words underneath. Same size, same place.
     const label = cells => `<strong>${cells.map(cell => who[cell] ? nameTag(who[cell].name) : '<span class="mon-name">—</span>').join('<span class="target-plus" aria-hidden="true"> + </span>')}</strong>`;
     const words = cells => cells.length === 1 ? CELL_WORDS[cells[0]] : cells.length === 4 ? 'Everyone' : cells.includes('self') ? 'Your side' : cells.includes('partner') ? 'All others' : 'Both foes';
-    // `linked` is the second part of one button whose Pokémon do not stand side by side in the row. The cursor never
-    // lands on it; it shows the cursor's ring together with the first part.
-    const cellButton = (at, cells, all, cue = '', linked = false) => `<button id="target-${linked ? 'linked-' : ''}${at + 1}" class="target-cell${linked ? ' target-linked' : ''}" ${linked ? 'tabindex="-1" aria-hidden="true"' : 'data-nav data-row="moves"'} data-foe="${all.some(cell => cell.startsWith('foe'))}" data-cue="${cue}" data-cells="${cells.join(' ')}" style="grid-column:span ${cells.length}" aria-label="${escape(move.move)} on ${escape(all.map(cell => who[cell]?.name || 'nobody').join(' and '))}">${label(cells)}<small><span>${escape(words(all))}</span><span>${escape(move.move)}</span></small></button>`;
-    const gap = '<span class="target-gap" aria-hidden="true"></span>';
-    // A move that hits several Pokémon is one button over their cells.
+    // `places` are positions 0 to 3 (top left, top right, bottom left, bottom right) that one button covers; they are
+    // side by side in one row, or all four. `linked` is the second part of a button whose Pokémon stand in both rows
+    // but not in all four places: the cursor never lands on it, and it shows the cursor's ring with the first part.
+    const button = (places, all, cue = '', linked = false) => {
+      const cells = places.map(place => targets.cells[place].cell), rows = places.length === 4 ? '1 / span 2' : places[0] < 2 ? '1' : '2';
+      const columns = places.length === 1 ? String(places[0] % 2 + 1) : '1 / span 2';
+      return `<button id="target-${linked ? 'linked-' : ''}${places[0] + 1}" class="target-cell${linked ? ' target-linked' : ''}" ${linked ? 'tabindex="-1" aria-hidden="true"' : `data-nav data-row="targets-${places[0] < 2 ? 'top' : 'bottom'}"`} data-foe="${all.some(cell => cell.startsWith('foe'))}" data-cue="${cue}" data-cells="${cells.join(' ')}" style="grid-row:${rows};grid-column:${columns}" aria-label="${escape(move.move)} on ${escape(all.map(cell => who[cell]?.name || 'nobody').join(' and '))}">${label(cells)}<small><span>${escape(words(all))}</span><span>${escape(move.move)}</span></small></button>`;
+    };
+    // A move that hits several Pokémon is one button over their places.
     if (targets.group) {
-      const all = targets.cells.filter(entry => entry.hit).map(entry => entry.cell), pieces = [];
-      let run = null;
-      targets.cells.forEach((entry, at) => {
-        if (!entry.hit) { run = null; pieces.push(gap); } else if (run) run.cells.push(entry.cell); else { run = {at, cells: [entry.cell]}; pieces.push(run); }
-      });
-      const first = pieces.find(piece => typeof piece !== 'string');
-      return pieces.map(piece => typeof piece === 'string' ? piece : cellButton(piece.at, piece.cells, all, '', piece !== first)).join('');
+      const hit = targets.cells.flatMap((entry, place) => entry.hit ? [place] : []), all = hit.map(place => targets.cells[place].cell);
+      if (hit.length === 4) return button(hit, all);
+      const top = hit.filter(place => place < 2), bottom = hit.filter(place => place >= 2);
+      return [top, bottom].filter(places => places.length).map((places, at) => button(places, all, '', at > 0)).join('');
     }
-    // One target: each foe's cell carries the move's effectiveness against that foe.
-    return targets.cells.map((entry, at) => {
-      if (!entry.enabled) return gap;
+    // One target: each foe's button carries the move's effectiveness against that foe.
+    return targets.cells.flatMap((entry, place) => {
+      if (!entry.enabled) return [];
       const foe = entry.cell.startsWith('foe') ? who[entry.cell] : null;
-      const cue = foe?.client && user ? arena.targetHint(user.serverIndex, move.id, foe.client).cue || '' : '';
-      return cellButton(at, [entry.cell], [entry.cell], cue);
+      const cue = foe?.client && user ? arena.targetHint(user.serverIndex, move.id, foe.client, championsData.moves[move.id]?.type || '').cue || '' : '';
+      return [button([place], [entry.cell], cue)];
     }).join('');
   }
 
@@ -177,7 +179,8 @@ export function createDoublesView(ctx) {
     // The picks are the numbers on the team buttons, and Start is the last cell of your team row. It stays that way
     // after Start is pressed, until the battle begins.
     if (now.kind === 'team' || atPreview() && builder) return {kind: 'team', html: fourCells([], () => '<button class="move-preview unknown-move" disabled aria-hidden="true">—</button>')};
-    if (now.kind === 'target') return {kind: 'target', html: targetRow(now)};
+    // Targets: the buttons are drawn over the two rows (drawRow), and the move row underneath holds nothing.
+    if (now.kind === 'target') return {kind: 'target', targets: targetButtons(now), html: fourCells([], () => '<button class="move-preview unknown-move" disabled aria-hidden="true">—</button>')};
     if (now.kind === 'move') {
       rowMoves = slotMoves(builder, now.slot);
       return {kind: 'move', html: fourCells(rowMoves.map(move => moveButton(move, {disabled: !move.enabled})), at => previewMove(null, at))};
@@ -195,7 +198,7 @@ export function createDoublesView(ctx) {
     const row = document.querySelector('#choices .moves');
     if (!row) return;
     const now = step(), cells = rowCells(now), tera = $('tera');
-    const focusId = document.activeElement?.id, inRow = !!document.activeElement?.closest?.('#choices .moves');
+    const focusId = document.activeElement?.id, inRow = !!document.activeElement?.closest?.('#choices .moves, #targets');
     $('action-slots').append(tera);
     row.innerHTML = cells.html; row.dataset.step = cells.kind; row.dataset.preview = String(cells.kind === 'preview'); row.dataset.bench = 'false';
     row.append(tera);
@@ -212,11 +215,21 @@ export function createDoublesView(ctx) {
     tera.title = mega === 'used' ? 'This Pokémon is Mega Evolved' : mega === 'spent' ? 'Your team has used its Mega Evolution' : 'Mega Evolve with this Pokémon’s next move';
     tera.onclick = () => act(() => { builder = toggleMega(builder); });
     for (const move of cells.kind === 'move' ? rowMoves : []) $(`move-${move.index}`).onclick = () => act(() => { builder = pickMove(builder, move.index); }, 'row');
-    if (cells.kind === 'target') for (const cell of row.querySelectorAll('.target-cell')) {
-      cell.onclick = () => act(() => { builder = pickTarget(builder, cell.dataset.cells.split(' ')[0], rowTargets.occupied); }, 'row');
+    // While a target is picked, the target buttons lie over the move row and the team rows. Those rows keep their
+    // room, so nothing around them moves; they are marked inert, which hides them and keeps the cursor out of them.
+    const targeting = cells.kind === 'target';
+    $('choices').dataset.targeting = String(targeting);
+    for (const under of document.querySelectorAll('#choices .moves, #choices .team-row')) under.toggleAttribute('inert', targeting);
+    $('targets')?.remove();
+    if (targeting) {
+      $('choices').insertAdjacentHTML('beforeend', `<div id="targets" role="group" aria-label="Targets"><div class="target-grid">${cells.targets}</div></div>`);
+      for (const cell of document.querySelectorAll('#targets .target-cell')) cell.onclick = () => act(() => { builder = pickTarget(builder, cell.dataset.cells.split(' ')[0], rowTargets.occupied); }, 'row');
     }
-    if (inRow && !modal.open) ($(focusId) && !$(focusId).disabled ? $(focusId) : firstInRow())?.focus({preventScroll: true});
+    if (inRow && !modal.open) ($(focusId) && !$(focusId).disabled ? $(focusId) : targeting ? firstTarget() : firstInRow())?.focus({preventScroll: true});
   }
+  // Among targets the cursor starts on the first foe the move can hit, so a second press of A never lands an attack
+  // on your own partner by accident.
+  const firstTarget = () => document.querySelector('#targets .target-cell[data-nav][data-foe="true"]') || document.querySelector('#targets .target-cell[data-nav]');
   const firstInRow = () => document.querySelector('#choices .moves > button:not(:disabled):not(.move-preview):not(#tera)') || document.querySelector('#choices .moves > button:not(:disabled):not(#tera)') || document.querySelector('#choices .moves > button:not(:disabled)');
 
   // One press of A on something in the row or the roster. `then` says where the cursor goes after the redraw.
@@ -255,6 +268,8 @@ export function createDoublesView(ctx) {
   }
 
   function showTeam(side) {
+    // The team rows lie under the target buttons. A bumper to their row first puts the picked move back, so the rows show.
+    if (side === 'opponent' && builder && step().kind === 'target') { builder = stepBack(builder); drawRow(); drawRosters(); }
     shownSide = side;
     for (const row of document.querySelectorAll('.team-row')) row.hidden = row.dataset.side !== side;
     if (side === 'own' && !modal.open) focusHome();
@@ -262,21 +277,20 @@ export function createDoublesView(ctx) {
     arena.resize();
   }
   // Home is the first thing that can be pressed in the move row; at team preview it is your first Pokémon, or Start
-  // once enough are picked. Among targets home is the first foe the move can hit, so a second press of A never lands
-  // an attack on your own partner by accident.
+  // once enough are picked; among targets it is the first foe the move can hit.
   function focusHome() {
     if (preview) { preview = null; drawRow(); }
     const now = step();
     (atPreview() ? now.kind === 'team' && now.complete ? $('preview-start') : document.querySelector('#roster button')
       : now.kind === 'switch' ? document.querySelector('#roster button[data-unavailable="false"]') || firstInRow()
-      : now.kind === 'target' ? document.querySelector('#choices .moves .target-cell[data-nav][data-foe="true"]') || firstInRow() : firstInRow())?.focus({preventScroll: true});
+      : now.kind === 'target' ? firstTarget() : firstInRow())?.focus({preventScroll: true});
   }
   // B. A sent choice is taken back. Otherwise, with the cursor in the move row, one step is undone: the picked move,
   // then the left Pokémon's choice, and at team preview the last Pokémon picked. From a team row B only goes home.
   function cancel() {
     const current = state();
     if (current.pending) { ctx.safe(() => { session.undo(); builder = request() ? startChoice(request()) : null; }); draw(); }
-    else if (builder && !choicesOff() && (document.activeElement?.closest?.('#choices .moves') || atPreview())) { builder = stepBack(builder); preview = null; drawRow(); drawRosters(); }
+    else if (builder && !choicesOff() && (document.activeElement?.closest?.('#choices .moves, #targets') || atPreview())) { builder = stepBack(builder); preview = null; drawRow(); drawRosters(); }
     if (shownSide !== 'own') showTeam('own'); else focusHome();
   }
   // Y. The page of the move or Pokémon under the cursor. On a target cell it is that Pokémon's page.
@@ -344,7 +358,7 @@ export function createDoublesView(ctx) {
   function refresh() {
     if (!$('roster')) return;
     drawRosters();
-    if (document.querySelector('#choices .moves')?.dataset.step === 'target') drawRow();
+    if (document.querySelector('#choices .moves')?.dataset.step === 'target') { const focused = document.activeElement?.id; drawRow(); if (!modal.open && /^target-\d$/.test(focused || '')) ($(focused) || firstTarget())?.focus({preventScroll: true}); }
   }
   function reset() { builder = null; preview = null; shownSide = 'own'; landed = ''; landedAtPreview = false; lastMoves.clear(); }
   return {draw, refresh, reset, showTeam, focusHome, cancel, info, moveEntry};

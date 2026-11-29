@@ -45,7 +45,8 @@ export function startController({action, diagnostic, ignored = () => new Set()})
 
 export function navigate(direction) {
   const scope = document.querySelector('dialog[open]') || document;
-  const buttons = [...scope.querySelectorAll('[data-nav]')].filter(el => !el.disabled && el.getClientRects().length);
+  // A container marked inert is drawn but out of use (the rows under the doubles target buttons): the cursor skips it.
+  const buttons = [...scope.querySelectorAll('[data-nav]')].filter(el => !el.disabled && !el.closest('[inert]') && el.getClientRects().length);
   if (!buttons.length) return;
   const focused = buttons.includes(document.activeElement) ? document.activeElement : null;
   if (!focused) { (buttons.find(el => el.dataset.row === 'moves') || buttons[0]).focus({preventScroll: true}); return; }
