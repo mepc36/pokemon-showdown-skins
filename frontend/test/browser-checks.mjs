@@ -94,8 +94,8 @@ try {
     check(panels.own.roleFirst && panels.foe.roleFirst && panels.own.roleAlign === 'left' && panels.foe.roleAlign === 'right' && panels.own.role === 'Role Unidentified' && panels.foe.role === 'Role Unidentified',
       `Each side panel starts with its set label, yours at the left and theirs at the right, and says Role Unidentified until the set is known: ${panels.own.role} / ${panels.foe.role}`);
     check(JSON.stringify(panels.own.groups) === JSON.stringify(['1x effective: Shadow Ball | Dazzling Gleam | Psyshock', 'Status: Nasty Plot']), `Your panel groups your moves by effectiveness against their Pokémon and leaves out the empty groups: ${panels.own.groups.join(' / ')}`);
-    check(panels.foe.groups[0].startsWith('1x effective: Earth Power 👀 | ') && panels.foe.groups.at(-1).startsWith('Status:') && panels.foe.groups.every(group => /^((4x|2x|1x|\.5x|\.25x) effective|Immune|Status): \S/.test(group)) && !panels.foe.groups.join().includes('🔮'),
-      `Their panel groups every move their remaining sets allow, with 👀 at the end of the move seen and no 🔮 before the role is identified: ${panels.foe.groups.join(' / ')}`);
+    check(panels.foe.groups[0].startsWith('1x effective: 👀 Earth Power | ') && panels.foe.groups.at(-1).startsWith('Status:') && panels.foe.groups.every(group => /^((4x|2x|1x|\.5x|\.25x) effective|Immune|Status): \S/.test(group)) && !panels.foe.groups.join().includes('🔮'),
+      `Their panel groups every move their remaining sets allow, with 👀 in front of the move seen and no 🔮 before the role is identified: ${panels.foe.groups.join(' / ')}`);
     check(panels.foe.lineTops.length >= 5 && new Set(panels.foe.lineTops).size === panels.foe.lineTops.length && panels.own.lineTops.length === 4 && new Set(panels.own.lineTops).size === 4, `Every move takes a line of its own on both sides: ${panels.own.lineTops} / ${panels.foe.lineTops}`);
     const allLabels = [...panels.own.labels, ...panels.foe.labels];
     check(allLabels.every(label => label.align === 'left' && label.above) && panels.foe.labels.find(label => label.group === '.5x').color === 'rgb(20, 107, 54)' && allLabels.filter(label => ['1x', 'Status'].includes(label.group)).every(label => label.color === 'rgb(39, 48, 59)'),
@@ -965,6 +965,8 @@ try {
   const knownPanel = await cancel.evaluate(() => { const panel = document.querySelector('#matchup-foe'), text = [...panel.querySelectorAll('.move-group')].map(el => el.textContent).join(' / ');
     return {role: panel.querySelector('.matchup-role').textContent, name: panel.querySelector('.matchup-names span').textContent, text, own: document.querySelector('#matchup-own .matchup-role').textContent}; });
   check(knownPanel.role && knownPanel.role !== 'Role Unidentified' && knownPanel.text.includes('👀') && knownPanel.text.includes('🔮'), `With the cursor on an opponent whose role is identified, their panel shows the role and marks the role's other moves 🔮: ${JSON.stringify(knownPanel)}`);
+  const marked = await cancel.evaluate(() => [...document.querySelectorAll('#matchup-foe .move-line')].map(line => line.textContent.trim()).filter(text => /👀|🔮/.test(text)));
+  check(marked.length >= 2 && marked.every(text => /^(👀|🔮) \S/.test(text)), `In their panel 👀 and 🔮 stand in front of the move's name, not after it: ${marked.join(' / ')}`);
   await cancel.keyboard.press('Space');
   check(await cancel.evaluate(() => document.activeElement.id) === 'forfeit' && await cancel.locator('#primary').isDisabled() && (await cancel.locator('#primary, #challenge, #forfeit').allInnerTexts()).join(',') === 'Find Battle,Challenge User,Forfeit…' && await startLayout(cancel),
     'Mid-battle the Start menu shows Forfeit under Format and opens on it because Find Battle is disabled; every button is the same size and the rows are centered');
