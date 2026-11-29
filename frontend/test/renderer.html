@@ -139,6 +139,20 @@ document.querySelector('#run').onclick = async () => {
     arena.receive({room, lines: [...demoLines, `|switch|p2a: ${regenName}|${regenName}, L${regenData.level}|100/100`, `|-damage|p2a: ${regenName}|0 fnt`, `|faint|p2a: ${regenName}`, '|switch|p2a: Landorus|Landorus, L76, M|31/100', '|turn|17'], snapshot: true, request: demoRequest});
     await flush();
     check(regenSlot().fainted && regenSlot().percent === 0, 'A fainted Regenerator Pokémon stays at 0');
+    // Regenerator does not heal a Pokémon that leaves under Gastro Acid or Neutralizing Gas, so nothing is added.
+    const regenIn = `|switch|p2a: ${regenName}|${regenName}, L${regenData.level}|100/100`, regenHit = `|-damage|p2a: ${regenName}|40/100`, landorusIn = '|switch|p2a: Landorus|Landorus, L76, M|31/100';
+    arena.receive({room, lines: [...demoLines, regenIn, regenHit, `|-endability|p2a: ${regenName}`, landorusIn, '|turn|17'], snapshot: true, request: demoRequest});
+    await flush();
+    check(!regenSlot().active && regenSlot().percent === 40 && regenSlot().health === '~40% HP', `A ${regenName} that left under Gastro Acid shows the HP it left with: ${regenSlot().health}`);
+    arena.receive({room, lines: [...demoLines, regenIn, regenHit, `|-endability|p2a: ${regenName}`, landorusIn, '|turn|17', `|switch|p2a: ${regenName}|${regenName}, L${regenData.level}|40/100`, '|turn|18', landorusIn, '|turn|19'], snapshot: true, request: demoRequest});
+    await flush();
+    check(Math.round(regenSlot().percent) === 73, 'Its next switch-out, with the ability working again, shows the heal');
+    arena.receive({room, lines: [...demoLines, regenIn, regenHit, '|-ability|p1a: Grumpig|Neutralizing Gas', landorusIn, '|turn|17'], snapshot: true, request: demoRequest});
+    await flush();
+    check(regenSlot().percent === 40, `A ${regenName} that left under Neutralizing Gas shows the HP it left with`);
+    arena.receive({room, lines: [...demoLines, regenIn, regenHit, '|-ability|p1a: Grumpig|Neutralizing Gas', '|-end|p1a: Grumpig|ability: Neutralizing Gas', landorusIn, '|turn|17'], snapshot: true, request: demoRequest});
+    await flush();
+    check(Math.round(regenSlot().percent) === 73, 'Once the Neutralizing Gas is gone, a switch-out heals again');
     arena.setsSnapshot = () => null;
     // Regenerator on the own side: the request holds the healed HP, and a benched Pokémon reads it once every line has played.
     const ownRegenLines = [...demoLines, '|switch|p1a: Amoonguss|Amoonguss, L80|294/336', '|-damage|p1a: Amoonguss|100/336', '|turn|17', '|switch|p1a: Grumpig|Grumpig, L92, F|297/297', '|turn|18'];

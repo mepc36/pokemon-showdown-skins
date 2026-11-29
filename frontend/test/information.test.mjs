@@ -277,3 +277,33 @@ test('a benched opponent known to have Regenerator shows the heal it got when it
     assert.equal(regeneratorEstimate(untouched, 'Regenerator'), untouched);
   }
 });
+
+test('a Pokémon that leaves under Gastro Acid or Neutralizing Gas is known to have left with its ability off', async () => {
+  const {leftWithAbilityOff} = await import('../src/information.mjs');
+  const start = ['|switch|p1a: Grumpig|Grumpig, L92, F|297/297', '|switch|p2a: Alomomola|Alomomola, L88|100/100', '|turn|1'];
+  const leave = '|switch|p2a: Landorus|Landorus, L76, M|100/100', back = '|switch|p2a: Alomomola|Alomomola, L88|73/100';
+  assert.deepEqual([...leftWithAbilityOff([...start, leave])], [], 'an ordinary switch-out');
+  assert.deepEqual([...leftWithAbilityOff(start)], [], 'nobody has left yet');
+  // Gastro Acid.
+  const acid = [...start, '|move|p1a: Grumpig|Gastro Acid|p2a: Alomomola', '|-endability|p2a: Alomomola', leave];
+  assert.deepEqual([...leftWithAbilityOff(acid)], ['p2: Alomomola']);
+  assert.deepEqual([...leftWithAbilityOff(acid.slice(0, -1))], [], 'it counts only once the Pokémon has left');
+  assert.deepEqual([...leftWithAbilityOff([...acid, back, leave])], [], 'Gastro Acid ends when it leaves; its next switch-out heals');
+  assert.deepEqual([...leftWithAbilityOff([...start, '|-endability|p2a: Alomomola', '|drag|p2a: Landorus|Landorus, L76, M|100/100'])], ['p2: Alomomola'], 'being dragged out counts as leaving');
+  // Neutralizing Gas, held by either side.
+  const gasOn = '|-ability|p1a: Weezing|Neutralizing Gas', gasOff = '|-end|p1a: Weezing|ability: Neutralizing Gas';
+  const gas = [...start, '|switch|p1a: Weezing|Weezing-Galar, L88|300/300', gasOn, leave];
+  assert.deepEqual([...leftWithAbilityOff(gas)], ['p2: Alomomola']);
+  assert.deepEqual([...leftWithAbilityOff([...start, '|switch|p1a: Weezing|Weezing-Galar, L88|300/300', gasOn, gasOff, '|switch|p1a: Grumpig|Grumpig, L92, F|297/297', leave])], [], 'the gas was gone before it left');
+  assert.deepEqual([...leftWithAbilityOff([...start, '|switch|p1a: Weezing|Weezing-Galar, L88|300/300', gasOn, '|faint|p1a: Weezing', leave])], [], 'a fainted holder gives off no gas');
+  // Landorus left while the gas was still on; Alomomola's second switch-out came after the gas had gone.
+  assert.deepEqual([...leftWithAbilityOff([...gas, back, gasOff, '|switch|p1a: Grumpig|Grumpig, L92, F|297/297', leave])], ['p2: Landorus'], 'a later switch-out with the gas gone heals again');
+  // A Pokémon coming in with the gas does not stop the heal of the one it replaces: that one had already left.
+  assert.deepEqual([...leftWithAbilityOff([...start, '|switch|p2a: Weezing|Weezing-Galar, L88|100/100', '|-ability|p2a: Weezing|Neutralizing Gas'])], []);
+  // Baton Pass hands Gastro Acid to the Pokémon that comes in.
+  const passed = ['|switch|p1a: Grumpig|Grumpig, L92, F|297/297', '|switch|p2a: Landorus|Landorus, L76, M|100/100', '|-endability|p2a: Landorus',
+    '|switch|p2a: Alomomola|Alomomola, L88|100/100|[from] Baton Pass', leave];
+  assert.deepEqual([...leftWithAbilityOff(passed)].sort(), ['p2: Alomomola', 'p2: Landorus']);
+  // Each side is kept apart, and lines that name no field position are skipped.
+  assert.deepEqual([...leftWithAbilityOff(['|turn|4', '|-weather|RainDance', '|-endability|p1a: Grumpig', '|switch|p2a: Landorus|Landorus, L76, M|100/100', '|switch|p2a: Alomomola|Alomomola, L88|100/100'])], []);
+});

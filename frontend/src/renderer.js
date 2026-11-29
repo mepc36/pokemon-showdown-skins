@@ -5,7 +5,7 @@ import {PokemonSprite} from '../vendor/pokemon-showdown/battle-animations';
 import {Dex} from '../vendor/pokemon-showdown/battle-dex';
 import {BattlePokemonIconIndexes, BattlePokemonIconIndexesLeft} from '../vendor/pokemon-showdown/battle-dex-data';
 import {isBattleEvent} from './protocol.mjs';
-import {opponentSlots, regeneratorEstimate, pokemonSpeed, ownPokemonStats, ownDisplayedHealth, ownExactHealth} from './information.mjs';
+import {opponentSlots, regeneratorEstimate, leftWithAbilityOff, pokemonSpeed, ownPokemonStats, ownDisplayedHealth, ownExactHealth} from './information.mjs';
 import {narrowSets} from './possible-sets.mjs';
 import {moveCue, speedCue} from './battle-hints.mjs';
 import uiData from './showdown-ui-data.json';
@@ -122,9 +122,21 @@ export class Arena {
   opponents() {
     return opponentSlots(this.battle?.farSide).map(slot => {
       if (!slot.revealed || slot.active || slot.fainted || slot.percent === null || slot.percent >= 100) return slot;
+      // No heal for a Pokémon that left under Gastro Acid or Neutralizing Gas.
+      if (this.abilityOffLeavers().has(this.battle.farSide.pokemon[slot.index - 1].ident)) return slot;
       const inferred = slot.ability ? '' : narrowSets(this.setsSnapshot(), slot.name, slot.level, slot).ability || '';
       return regeneratorEstimate(slot, inferred);
     });
+  }
+  // The Pokémon whose last switch-out happened with the ability switched off, read from the lines the renderer has
+  // played so far, so it follows the animation and a replay. Worked out again only when another line has played.
+  abilityOffLeavers() {
+    const battle = this.battle;
+    if (!battle) return new Set();
+    if (this.leavers?.battle !== battle || this.leavers.step !== battle.currentStep) {
+      this.leavers = {battle, step: battle.currentStep, idents: leftWithAbilityOff(battle.stepQueue.slice(0, battle.currentStep))};
+    }
+    return this.leavers.idents;
   }
   // Replaying = the battle ended and the renderer is behind its queue end. The renderer's own `ended`
   // flag is cleared whenever a replay seeks backwards, so the result seen in the log decides.
