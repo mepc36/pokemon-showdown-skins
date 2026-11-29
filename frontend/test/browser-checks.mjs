@@ -290,7 +290,9 @@ try {
     await pad(page, 0);
     check(await page.locator('#modal-title').innerText() === 'Menu', 'B on the Type chart goes back to the Select menu');
     await pad(page, 0); await pad(page, 9);
-    check(await page.locator('dialog[open]').count() === 1 && await page.locator('#modal-title').innerText() === 'Battle' && (await page.locator('#modal-body button').allInnerTexts()).join(',') === 'Connect to Showdown' && await page.evaluate(() => document.activeElement.id) === 'primary', 'Before the app is connected, Start opens a menu with one button, Connect to Showdown, with the cursor on it: no Format, no Challenge User, no Forfeit');
+    check(await page.locator('dialog[open]').count() === 1 && await page.locator('#modal-title').innerText() === 'Battle' && (await page.locator('#modal-body button').allInnerTexts()).join(',') === 'Connect to Showdown' && await page.evaluate(() => document.activeElement.id) === 'primary'
+      && await page.evaluate(() => { const button = document.querySelector('#primary').getBoundingClientRect(), body = document.querySelector('#modal-body').getBoundingClientRect(); return Math.abs((button.left + button.right) / 2 - (body.left + body.right) / 2) < 1 && Math.abs(button.width - (body.width - 16) / 3) < 1; }),
+      'Before the app is connected, Start opens a menu with one button, Connect to Showdown, in the middle of the menu at the size of a Select menu button, with the cursor on it: no Format, no Challenge User, no Forfeit');
     await pad(page, 0);
     check(await page.locator('dialog[open]').count() === 0, 'B closes the battle menu');
     await pad(page, 9); await pad(page, 9);
