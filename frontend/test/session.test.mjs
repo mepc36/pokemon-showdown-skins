@@ -320,17 +320,64 @@ test('accepting a challenge cancels the challenge this account sent', () => {
   assert.deepEqual(f.socket.sent.slice(-3), ['|/cancelchallenge Rival', '|/utm null', '|/accept Friend']);
   assert.equal(f.session.state.challengeTo, '');
 });
-test('a challenger who cancels leaves the list, and a challenge cannot be accepted during a battle', () => {
+test('a challenger who cancels leaves the list', () => {
   const f = fixture(); f.authenticate();
   f.socket.receive(pm(' Friend', ' mepc36363636', `/challenge ${challengeLine}`));
   f.socket.receive(pm(' Friend', ' mepc36363636', '/log Friend cancelled the challenge.') + '\n' + pm(' Friend', ' mepc36363636', '/challenge'));
   assert.deepEqual(f.session.state.challengers, []);
-  f.battle();
+});
+test('accepting a challenge during a battle forfeits that battle only once the new battle has started', () => {
+  const f = fixture(); f.authenticate(); f.battle();
   f.socket.receive(pm(' Friend', ' mepc36363636', `/challenge ${challengeLine}`));
-  assert.deepEqual(f.session.state.challengers, ['Friend'], 'the challenge waits during the battle');
-  assert.throws(() => f.session.acceptChallenge('Friend')); assert.throws(() => f.session.challenge('Rival'));
+  assert.deepEqual(f.session.state.challengers, ['Friend'], 'the challenge is known during the battle');
+  assert.throws(() => f.session.challenge('Rival'), 'no challenge can be sent during a battle');
+  f.session.acceptChallenge('Friend');
+  assert.deepEqual(f.socket.sent.slice(-2), ['|/utm null', '|/accept Friend']);
+  assert.equal(f.socket.sent.some(value => value.endsWith('|/forfeit')), false, 'nothing is forfeited until the server starts the new battle');
+  assert.equal(f.session.state.room, room);
+  // The server lists both games, then opens the new room.
+  const friendly = 'battle-gen9randombattle-777';
+  f.socket.receive(`|updatesearch|${JSON.stringify({searching: [], games: {[room]: 'a', [friendly]: 'b'}})}`);
+  assert.equal(f.session.state.room, room, 'the game list alone does not leave the running battle');
+  f.battle('', {rated: false, id: friendly});
+  assert.deepEqual(f.socket.sent.slice(-2), [`${room}|/forfeit`, `${room}|/leave`]);
+  assert.equal(f.session.state.room, friendly); assert.equal(f.session.state.ended, false);
+  const saved = JSON.parse(f.values.get('ps-mve-record'));
+  assert.equal(saved.losses, 1, 'the forfeited ladder battle is a loss'); assert.equal(saved.wins, 0);
+  // The old room's own result line arrives late and changes nothing.
   f.socket.receive(`>${room}\n|win|Opponent`);
+  assert.equal(f.session.state.ended, false); assert.equal(JSON.parse(f.values.get('ps-mve-record')).losses, 1);
+});
+test('a refused accept during a battle forfeits nothing, even if another battle opens later', () => {
+  const f = fixture(); f.authenticate(); f.battle();
+  f.socket.receive(pm(' Friend', ' mepc36363636', `/challenge ${challengeLine}`));
+  f.session.acceptChallenge('Friend');
+  f.socket.receive('|popup|friend is not challenging you. Maybe they cancelled before you accepted?');
+  assert.equal(f.session.state.challengeNotice, 'friend is not challenging you. Maybe they cancelled before you accepted?');
+  f.socket.receive(`|updatesearch|${JSON.stringify({searching: [], games: {[room]: 'a'}})}`);
+  f.battle('', {rated: false, id: 'battle-gen9randombattle-777'});
+  assert.equal(f.socket.sent.some(value => value.endsWith('|/forfeit')), false);
+  assert.equal(f.session.state.room, room, 'the running battle is kept');
+  assert.equal(f.values.has('ps-mve-record'), false);
+});
+test('accepting right as the running battle ends forfeits nothing and counts its real result', () => {
+  const f = fixture(); f.authenticate(); f.battle();
+  f.socket.receive(pm(' Friend', ' mepc36363636', `/challenge ${challengeLine}`));
+  f.session.acceptChallenge('Friend');
+  f.socket.receive(`>${room}\n|win|mepc36363636`);
+  f.battle('', {rated: false, id: 'battle-gen9randombattle-777'});
+  assert.equal(f.socket.sent.some(value => value.endsWith('|/forfeit')), false);
+  assert.ok(f.socket.sent.includes(`${room}|/leave`));
+  const saved = JSON.parse(f.values.get('ps-mve-record'));
+  assert.equal(saved.wins, 1); assert.equal(saved.losses, 0);
+});
+test('a challenge is accepted between battles with no forfeit', () => {
+  const f = fixture(); f.authenticate(); f.battle();
+  f.socket.receive(`>${room}\n|win|Opponent`);
+  f.socket.receive(pm(' Friend', ' mepc36363636', `/challenge ${challengeLine}`));
   f.session.acceptChallenge('Friend'); assert.equal(f.socket.sent.at(-1), '|/accept Friend');
+  f.battle('', {rated: false, id: 'battle-gen9randombattle-777'});
+  assert.equal(f.socket.sent.some(value => value.endsWith('|/forfeit')), false);
 });
 test('a disconnect forgets the challenges; the server sends the open ones again after the login', () => {
   const f = fixture(); f.authenticate();

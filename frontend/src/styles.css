@@ -515,3 +515,8 @@ dialog[data-view=typechart] #modal-body{flex:1;min-height:0;display:flex}
 .options-list button{display:flex;align-items:center;gap:14px;min-height:56px;padding:8px 16px;font-size:20px;text-align:left}
 .option-check{flex:none;width:30px;height:30px;display:flex;align-items:center;justify-content:center;border:2px solid #1d4e89;border-radius:6px;background:#fff;color:#1d4e89;font-size:22px;font-weight:800;line-height:1}
 .options-list button[aria-checked=true] .option-check{background:#1d4e89;color:#fff}
+
+/* v1.38.0: an incoming challenge covers the whole screen, above everything but an open view, so nothing under it
+   can be pressed until it is answered. It is an overlay: nothing under it moves. */
+#challenge-incoming{position:fixed;inset:0;z-index:50;padding:0 12%;background:#1f2731e6}
+#challenge-incoming .challenge-answers button{min-width:190px}
