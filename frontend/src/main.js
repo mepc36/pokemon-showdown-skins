@@ -304,14 +304,19 @@ function showBattleMenu() {
   const vgcMode = live && playFormat() === 'vgc', vgcTeam = vgcMode ? readVgcTeam() : null;
   const needsTeam = vgcMode && !vgcTeam;
   const formatLocked = !live || state.searching || !!state.challengeTo || !!state.room && !state.ended;
-  // Until the app is connected and signed in, the menu is the one button that does that. Signed in, it is rows of
-  // two buttons, each as wide as a Select menu button, the pair centered: Find Battle and Challenge User on top, then
-  // Format and the team under them, then Forfeit during a battle. A button that is alone on its row sits in the
-  // middle of the row: Forfeit always, and Format in Random Battle, where there is no team button.
-  const teamButton = vgcMode ? btn('vgc-team', escape(vgcTeam ? vgcTeam.title : 'Pick a team'), 'menu-2', formatLocked, vgcTeam ? `aria-label="Team: ${escape(vgcTeam.title)}"` : '') : '';
-  const others = live ? `${btn('challenge', challenging ? 'Cancel challenge' : 'Challenge User', 'menu-1', !challenging && (!session.canStartBattle() || needsTeam))}
-    ${btn('format', `Format: ${escape(formatLabel(playFormat()))}`, 'menu-2', formatLocked, vgcMode ? '' : 'class="alone"')}${teamButton}${inBattle ? btn('forfeit', 'Forfeit…', 'menu-3', false, 'class="alone"') : ''}` : '';
-  showModal('Battle', `<div class="menu-grid start-grid">${btn('primary', primaryLabel, 'menu-1', primaryDisabled || live && !state.searching && needsTeam, 'class="primary"')}${others}</div>`, 'battle');
+  // Until the app is connected and signed in, the menu is the one button that does that. Signed in, its buttons fill
+  // rows of two from the top, in this order: Find Battle, Challenge User, Format, the team (VGC only), Forfeit (during
+  // a battle only). So only the last row can hold one button, and that one sits in the middle of its row (styles.css).
+  // Every button is the size of a Select menu button.
+  const buttons = [['primary', primaryLabel, primaryDisabled || live && !state.searching && needsTeam, 'class="primary"']];
+  if (live) {
+    buttons.push(['challenge', challenging ? 'Cancel challenge' : 'Challenge User', !challenging && (!session.canStartBattle() || needsTeam), '']);
+    buttons.push(['format', `Format: ${escape(formatLabel(playFormat()))}`, formatLocked, '']);
+    if (vgcMode) buttons.push(['vgc-team', escape(vgcTeam ? vgcTeam.title : 'Pick a team'), formatLocked, vgcTeam ? `aria-label="Team: ${escape(vgcTeam.title)}"` : '']);
+    if (inBattle) buttons.push(['forfeit', 'Forfeit…', false, '']);
+  }
+  // The d-pad's rows are the rows on the screen: two buttons each.
+  showModal('Battle', `<div class="menu-grid start-grid">${buttons.map(([id, label, disabled, extra], at) => btn(id, label, `menu-${Math.floor(at / 2) + 1}`, disabled, extra)).join('')}</div>`, 'battle');
   if (live) $('format').onclick = () => showFormats('battle');
   if ($('vgc-team')) $('vgc-team').onclick = () => showTeams();
   $('primary').onclick = () => safe(() => {

@@ -568,13 +568,11 @@ dialog[data-view=typechart] #modal-body{flex:1;min-height:0;display:flex}
 .menu-grid:not(.start-grid)>button{flex:0 0 calc((100% - 16px) / 3);min-width:0}
 /* Ladder stats: the Format button on top, as wide as a Select menu button, in the middle of its row. */
 .format-grid{display:flex;justify-content:center;gap:8px;margin-bottom:8px}.format-grid button{flex:0 0 calc((100% - 16px) / 3);min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-/* Start menu: every button is exactly a Select menu button (a third of the row, same padding and height, same gap).
-   Two sit in a row and the pair is centered. A long team name is cut with dots and never widens its button. */
-.start-grid{grid-template-columns:repeat(2,calc((100% - 16px) / 3));justify-content:center}
-.start-grid button{overflow:hidden;text-overflow:ellipsis}
-/* A button that is alone on its row sits in the middle of the row, at the same size: Connect to Showdown before the
-   app is connected, Format in Random Battle, and Forfeit. */
-.start-grid>button:only-child,.start-grid>button.alone{grid-column:1 / -1;justify-self:center;width:calc((100% - 8px) / 2)}
+/* Start menu: every button is exactly a Select menu button (a third of the menu's row, same padding and height, same
+   gap). The buttons fill rows of two from the top, so only the last row can hold one button, and a row sits in the
+   middle of the menu whether it holds two buttons or one. A long team name is cut with dots and never widens its button. */
+.start-grid{display:flex;flex-wrap:wrap;justify-content:center;width:calc((100% - 16px) / 3 * 2 + 8px);margin:0 auto}
+.start-grid>button{flex:0 0 calc((100% - 8px) / 2);min-width:0;overflow:hidden;text-overflow:ellipsis}
 #format-list button[data-chosen="true"]{border-color:#1d4e89;box-shadow:inset 0 0 0 2px #1d4e89}
 /* Four Pokémon sit in the middle four of the team row's six cells, three or two in the middle as well. */
 #roster[data-count="4"]>button:first-child,#roster[data-count="3"]>button:first-child{grid-column-start:2}
