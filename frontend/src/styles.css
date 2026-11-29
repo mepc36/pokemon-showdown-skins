@@ -339,8 +339,8 @@ dialog[data-view=chat][open]{display:flex;flex-direction:column;gap:8px}
 dialog[data-view=chat] #modal-body{display:flex;flex-direction:column;min-height:0;flex:1}
 dialog[data-view=chat] .chat-turn{flex:1;min-height:0;overflow:auto}
 
-/* Select menu is two rows of three; the Start battle menu is one row of two. */
-.menu-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.battle-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+/* Select menu: rows of three. */
+.menu-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
 
 /* Forfeit dialog buttons sit centered. Candidate foe moves are dashed; the +N more slot is plain text. */
 .modal-actions{justify-content:center}
@@ -484,9 +484,8 @@ dialog[data-view=typechart] #modal-body{flex:1;min-height:0;display:flex}
 .matchup-tera[data-state=used]{background:var(--type-tint,#e2e1dc);border-color:var(--type-border,#b7b3a7)}.matchup-tera[data-state=used] .tera-type{font-weight:800}
 .matchup-tera[data-state=spent] .tera-gem{filter:grayscale(1);opacity:.55}.matchup-tera[data-state=spent] .tera-type{color:#7b838d;text-decoration:line-through}
 
-/* v1.36.0: challenge a user. The Start menu is one row of three. The challenge overlays sit on the field like the
+/* v1.36.0: challenge a user. The challenge overlays sit on the field like the
    searching overlay, so nothing around them resizes; the dots show only while a sent challenge waits. */
-.battle-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
 #challenge-overlay,#challenge-incoming{position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:0 18%;text-align:center;background:#1f2731cc;color:#fff;font-size:clamp(20px,3vw,34px);font-weight:600;letter-spacing:.02em;overflow-wrap:anywhere}
 #challenge-overlay[hidden],#challenge-incoming[hidden]{display:none}
 #challenge-incoming{z-index:5}
@@ -524,24 +523,45 @@ dialog[data-view=typechart] #modal-body{flex:1;min-height:0;display:flex}
 /* VGC doubles (v1.40.0). Every rule here is tied to a doubles room or to an element only a doubles battle draws,
    so a Gen 9 Random Battle is drawn exactly as before. The doubles controls reuse the random battle's move row, team
    rows, timer and version badge, so those sit in the same places in both formats. */
-/* No side panels in doubles: they compare one Pokémon against one. The field under them shows instead. */
-#arena-wrap[data-room^="battle-gen9championsvgc"] .matchup{display:none}
-/* A target cell is a move cell. One that a move reaches several of spans their cells; the row keeps its five columns. */
-.moves[data-doubles="true"] .target-cell strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
-.moves[data-doubles="true"] .target-cell .form-tag{margin-left:3px}
 /* A foe's cell carries the picked move's effectiveness against that foe: green above 1x, yellow at 1x or for a status
    move, red when it cannot hit. */
-#choices .moves[data-doubles="true"] .target-cell[data-cue]:not([data-cue=""]){border-color:var(--cue-color);box-shadow:inset 0 0 0 3px var(--cue-color);background:linear-gradient(#fff 35%,var(--cue-tint))}
-/* Team preview: each picked team button carries its number; the move cells stay empty. */
-.pick-badge{position:absolute;top:3px;right:3px;min-width:24px;height:24px;padding:0 4px;box-sizing:border-box;border-radius:6px;background:#1d4e89;color:#fff;font-size:15px;font-weight:700;line-height:24px;text-align:center;pointer-events:none}
+#targets .target-cell[data-cue]:not([data-cue=""]){border-color:var(--cue-color);box-shadow:inset 0 0 0 3px var(--cue-color);background:linear-gradient(#fff 35%,var(--cue-tint))}
+/* Targets: four places laid out like the field, their two Pokémon in a row on top and your two underneath. The
+   buttons lie over the move row and the team rows, which keep their room (they are inert and not drawn), so the field
+   above does not move. The buttons take the middle two thirds of the panel, under the Pokémon on the field. */
+#choices[data-targeting="true"]{position:relative}
+#choices [inert]{visibility:hidden}
+#targets{position:absolute;inset:0;display:flex;justify-content:center}
+#targets .target-grid{width:66.6%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:8px}
+#targets .target-cell{min-width:0;min-height:0;padding:6px 12px;display:flex;flex-direction:column;justify-content:center;gap:4px}
+#targets .target-cell strong{font-size:clamp(17px,2vw,22px);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+#targets .target-cell small{display:flex;justify-content:space-between;gap:8px;width:100%;font-size:13px;color:var(--muted)}
+#targets .target-cell .form-tag{margin-left:3px}
+/* The second part of a button whose Pokémon stand in both rows shows the cursor's ring together with the first part. */
+#targets .target-cell:focus~.target-linked{outline:4px solid var(--accent);outline-offset:-2px;position:relative;z-index:2}
+/* Mega Evolution sits where Tera sits and shows three states like Tera: ready is the plain button, used (this Pokémon
+   is Mega Evolved) is bold with a dark ring, and spent (the team's Mega Evolution is gone) is gray and struck through. */
+.moves[data-doubles="true"] #tera[data-mega="used"]{color:#27303b;font-weight:800;border-color:#27303b;box-shadow:inset 0 0 0 2px #27303b}
+/* Team preview: there is no move to choose, so the move row is not drawn. It keeps its room, so the team row stays
+   where it is. Start is the seventh cell of your team row, and the team buttons of both rows carry no color yet. */
+.moves[data-doubles="true"][data-step="team"]{visibility:hidden}
+#roster[data-preview="true"]{grid-template-columns:repeat(7,minmax(0,1fr))}
+#roster button.start-cell{display:flex;align-items:center;justify-content:center;padding:4px;font-size:clamp(16px,2vw,22px);font-weight:600;text-align:center}
+#roster[data-preview="true"] button:not([data-active=true]):not(:has(.unknown-pokemon)),#opponent-roster[data-preview="true"] button:not([data-active=true]):not(:has(.unknown-pokemon)){background:linear-gradient(#fff,#e7ebef);border-color:#b9c2cb}
+#choices[data-pending="true"] #roster[data-preview="true"] button:not([data-active=true]):not([data-chosen="true"]):not(:has(.unknown-pokemon)){background:#e7ebef;border-color:#c6cdd4}
+/* Team preview: each picked team button carries its number, in the bottom right corner above the HP bar, clear of the name. */
+.pick-badge{position:absolute;bottom:22px;right:4px;min-width:24px;height:24px;padding:0 4px;box-sizing:border-box;border-radius:6px;background:#1d4e89;color:#fff;font-size:15px;font-weight:700;line-height:24px;text-align:center;pointer-events:none}
 /* The ring marks the active Pokémon whose turn it is to choose. It is drawn inside the button, so nothing moves. */
 #choices .team button[data-turn="true"]{box-shadow:inset 0 0 0 4px #1d4e89}
 /* Their Pokémon that stayed home: shown at team preview, never brought. */
 #opponent-roster button[data-home="true"]{background:#e7ebef;border-color:#c6cdd4}#opponent-roster button[data-home="true"] strong{color:#7b838d}
 #opponent-roster button[data-home="true"] .picon{filter:grayscale(1);opacity:.4}
-/* Start menu and Ladder stats: the Format button on top, and in VGC the team button beside it. */
+/* Ladder stats: the Format button on top, as wide as a Select menu button. */
 .format-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:8px}.format-grid button{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.format-grid #vgc-team{grid-column:span 2}
+/* Start menu: every button is exactly a Select menu button (a third of the row, same padding and height, same gap).
+   Two sit in a row and the pair is centered. A long team name is cut with dots and never widens its button. */
+.start-grid{grid-template-columns:repeat(2,calc((100% - 16px) / 3));justify-content:center}
+.start-grid button{overflow:hidden;text-overflow:ellipsis}
 #format-list button[data-chosen="true"]{border-color:#1d4e89;box-shadow:inset 0 0 0 2px #1d4e89}
 /* Four Pokémon sit in the middle four of the team row's six cells, three or two in the middle as well. */
 #roster[data-count="4"]>button:first-child,#roster[data-count="3"]>button:first-child{grid-column-start:2}

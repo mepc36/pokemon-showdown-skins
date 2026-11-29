@@ -50,6 +50,14 @@ export function speciesInformation(name) {
 }
 
 export function effectName(kind, id) { return id ? Dex[kind].get(id).name : ''; }
+// True when the item is the Mega Stone of that species: Altarianite for Altaria.
+export function holdsMegaStone(itemId, speciesName) {
+  const stone = itemId ? Dex.items.get(itemId).megaStone : null, species = Dex.species.get(speciesName);
+  if (!stone || !species.exists) return false;
+  return typeof stone === 'string' ? Dex.species.get(stone).baseSpecies === species.baseSpecies : species.name in stone || species.baseSpecies in stone;
+}
+// True for a Mega Evolved form, such as Altaria-Mega.
+export const isMegaForm = speciesName => !!Dex.species.get(speciesName).isMega;
 
 // The server request lists the active Pokémon first, so its order changes on
 // every switch. Keep the first order seen (the lead first) and remember each

@@ -197,10 +197,12 @@ export class Arena {
   }
   // Doubles. One own move against one named Pokémon on the field, with the same calculation and the same colors as
   // moveHint, which always reads their first active Pokémon.
-  targetHint(index, id, target) {
+  // `changedType` is the move's type in the format being played when that differs from Gen 9 (Pokémon Champions).
+  targetHint(index, id, target, changedType = '') {
     const own = this.ownView(index);
     if (!own || !target || target.fainted) return {};
-    const tooltips = this.battle.scene.tooltips, move = this.battle.dex.moves.get(id);
+    const tooltips = this.battle.scene.tooltips, known = this.battle.dex.moves.get(id);
+    const move = changedType ? Object.assign(Object.create(Object.getPrototypeOf(known)), known, {type: changedType}) : known;
     const [type, category] = tooltips.getMoveType(move, new ModifiableValue(this.battle, own.view, own.server));
     const factor = tooltips.getMoveEffectiveness(own.view, move, type, category, target);
     const cue = moveCue({...move, category}, factor);
