@@ -179,6 +179,49 @@ export class Arena {
     const label = !cue ? '' : factor === 0 ? 'Immune / blocked' : category === 'Status' ? 'No known immunity' : `${factor}× effectiveness`;
     return {cue, label, type, factor, target: target.getSpeciesForme()};
   }
+  // Doubles. The four Pokémon on the field as the screen shows them. The far side is drawn mirrored: its first
+  // slot is on the right and its second on the left. A slot with nobody standing in it is null.
+  fieldSlots() {
+    const standing = pokemon => pokemon && !pokemon.fainted ? pokemon : null;
+    const own = this.battle?.mySide?.active || [], foe = this.battle?.farSide?.active || [];
+    return {ownLeft: standing(own[0]), ownRight: standing(own[1]), foeLeft: standing(foe[1]), foeRight: standing(foe[0])};
+  }
+  // Doubles. Every message of this battle received so far, played or not (see standing() in doubles.mjs).
+  lines() { return this.battle?.stepQueue || []; }
+  // Doubles. The renderer's copy of an opponent's Pokémon by species, for the type calculation; team preview has
+  // listed every one of them, so the copy exists before the Pokémon's switch-in has been played.
+  foeBySpecies(species) {
+    const base = name => Dex.species.get(name).baseSpecies || name;
+    const team = this.battle?.farSide?.pokemon || [];
+    return team.find(pokemon => pokemon.speciesForme === species) || team.find(pokemon => base(pokemon.speciesForme) === base(species)) || null;
+  }
+  // Doubles. One own move against one named Pokémon on the field, with the same calculation and the same colors as
+  // moveHint, which always reads their first active Pokémon.
+  targetHint(index, id, target) {
+    const own = this.ownView(index);
+    if (!own || !target || target.fainted) return {};
+    const tooltips = this.battle.scene.tooltips, move = this.battle.dex.moves.get(id);
+    const [type, category] = tooltips.getMoveType(move, new ModifiableValue(this.battle, own.view, own.server));
+    const factor = tooltips.getMoveEffectiveness(own.view, move, type, category, target);
+    const cue = moveCue({...move, category}, factor);
+    const label = !cue ? '' : factor === 0 ? 'Immune / blocked' : category === 'Status' ? 'No known immunity' : `${factor}× effectiveness`;
+    return {cue, label, type, factor, target: target.getSpeciesForme()};
+  }
+  // Doubles. The opponent's roster as the renderer knows it, with no guesses from the random-battle sets data.
+  // Team preview shows all of their Pokémon, so every slot has a species from the start. `seen` is true once a
+  // Pokémon has been on the field in this battle; one that has not been seen has no HP to show. Once as many have
+  // been seen as they brought, the rest stayed home (`home`). `position` is where an active one stands on the screen.
+  opponentsPlain() {
+    const side = this.battle?.farSide, field = this.fieldSlots();
+    const brought = side?.totalPokemon || 6;
+    const slots = opponentSlots(side).slice(0, Math.max(brought, side?.pokemon?.length || 0, 1)).map(slot => {
+      const pokemon = side?.pokemon?.[slot.index - 1], seen = !!pokemon?.ident;
+      return {...slot, seen, position: pokemon && pokemon === field.foeLeft ? 'left' : pokemon && pokemon === field.foeRight ? 'right' : '',
+        ...(slot.revealed && !seen ? {percent: null, health: 'Not seen in this battle'} : {})};
+    });
+    const seenCount = slots.filter(slot => slot.seen).length;
+    return slots.map(slot => ({...slot, home: slot.revealed && !slot.seen && seenCount >= brought}));
+  }
   // target: the opposing Pokémon to compare against; their active Pokémon unless a benched one is given.
   speedHint(index, snapshot, target = this.battle?.farSide.active[0]) {
     const own = this.ownView(index);

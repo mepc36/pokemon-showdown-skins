@@ -2,7 +2,9 @@ import './styles.css';
 import './battle-data.ts';
 import {ShowdownSession} from './session.mjs';
 import {ShowdownAuth} from './auth.mjs';
-import {availableChoices} from './protocol.mjs';
+import {availableChoices, isDoublesRoom, isVgcFormat} from './protocol.mjs';
+import {createDoublesView} from './doubles-view.js';
+import {shortFormatName} from './teams.mjs';
 import {startController, navigate} from './controller.mjs';
 import {PlayerRating} from './rating.mjs';
 import {readRecord, recordElo, resetRecord, sinceLabel} from './record.mjs';
@@ -34,6 +36,12 @@ let teraLabel = null; // Tera button text for the active Pokémon, restored afte
 let modalReturnFocus = '';
 let selectedMoveId = '', infoPage = null, rating = null, autoTimerRoom = '';
 const modal = $('modal');
+// A doubles (VGC) battle has its own controls in doubles-view.js. Everything in this file that is written for one
+// active Pokémon per side hands over to it first, so none of it runs for a doubles battle.
+let doublesView = null;
+const doublesMode = () => !fixture && !!doublesView && isDoublesRoom(state.room);
+// The opponent's roster: a random battle fills gaps from its sets data, a doubles battle reads the renderer alone.
+const foes = () => doublesMode() ? arena.opponentsPlain() : arena.opponents();
 // Music is always enabled, including on devices with the old saved mute setting.
 const music = new Music(undefined, {storage: null});
 const sets = new PossibleSets();
@@ -268,18 +276,69 @@ function showBattleMenu() {
   const primaryDisabled = !fixture && !session?.stopped && (!state.authenticated ? !state.challenge : !!state.room && !state.ended || !!state.challengeTo);
   // The second button challenges a named user. While a challenge is waiting for its answer, it cancels that challenge.
   const challenging = live && !!state.challengeTo;
-  showModal('Battle', `<div class="menu-grid battle-grid">${btn('primary', primaryLabel, 'menu-1', primaryDisabled, 'class="primary"')}${btn('challenge', challenging ? 'Cancel challenge' : 'Challenge a User', 'menu-1', !challenging && !(live && session.canStartBattle()))}${btn('forfeit', 'Forfeit…', 'menu-1', !inBattle || !fixture && !state.authenticated)}</div>`, 'battle');
+  // The second row is VGC doubles: search with the chosen team, and choose that team from the account's uploaded ones.
+  // The format's name comes from the server's own list, so a new regulation shows up here by itself.
+  const vgc = live ? state.vgc : null, vgcTeam = readVgcTeam();
+  const vgcSearching = live && state.searching && searchFormat === 'vgc';
+  const vgcDisabled = vgcSearching ? false : !vgc || !vgcTeam || !session.canStartBattle() || !!state.challengeTo;
+  showModal('Battle', `<div class="menu-grid battle-grid">${btn('primary', primaryLabel, 'menu-1', primaryDisabled, 'class="primary"')}${btn('challenge', challenging ? 'Cancel challenge' : 'Challenge a User', 'menu-1', !challenging && !(live && session.canStartBattle()))}${btn('forfeit', 'Forfeit…', 'menu-1', !inBattle || !fixture && !state.authenticated)}</div>
+    <div class="vgc-grid">${btn('vgc', vgcSearching ? 'Cancel search' : `Find ${vgc ? shortFormatName(vgc.name) : 'VGC'} Battle`, 'menu-2', vgcDisabled)}${btn('vgc-team', vgcTeam ? `Team: ${escape(vgcTeam.title)}` : 'Choose VGC Team', 'menu-2', !live)}</div>`, 'battle');
+  $('vgc').onclick = () => safe(() => {
+    localNotice = ''; closeModal();
+    if (state.searching) session.cancelSearch();
+    else { searchFormat = 'vgc'; session.searchVgc(readVgcTeam()?.id); }
+  });
+  $('vgc-team').onclick = () => showTeams();
   $('primary').onclick = () => safe(() => {
     localNotice = ''; closeModal();
     if (fixture || session.stopped) { menuAfterLogin = true; startLive(); return; }
     if (!state.authenticated) { if (!auth.clientId) setup(); else { menuAfterLogin = true; void session.login(true); } }
     else if (state.searching) session.cancelSearch();
-    else session.search();
+    else { searchFormat = 'random'; session.search(); }
   });
   $('challenge').onclick = () => safe(() => { if (state.challengeTo) { session.cancelChallenge(); closeModal(); } else showChallenge(); });
   $('forfeit').onclick = forfeit;
   // Focus the first button that can be pressed: Find Random Battle is disabled mid-battle, so Forfeit takes the cursor then.
   if (!reopen) (document.querySelector('.battle-grid button:not([disabled])') || $('modal-close')).focus({preventScroll: true});
+}
+
+// VGC team: the teams uploaded to the Showdown account, newest first, 2 columns of 5 like the recent users. The
+// teambuilder runs in its own tab on Showdown's site; a team built there reaches this app once it is uploaded to the
+// account. A on a team makes it the team every VGC search uses. Only its number and name are kept in this browser:
+// each search reads the team itself from the account again, so an edit made in the teambuilder is never missed.
+const VGC_TEAM_KEY = 'ps-mve-vgc-team', TEAM_CELLS = 10;
+let searchFormat = 'random'; // which button started the search that is running
+function readVgcTeam() {
+  try { const team = JSON.parse(localStorage.getItem(VGC_TEAM_KEY)); return Number.isInteger(team?.id) && typeof team.title === 'string' ? team : null; } catch { return null; }
+}
+let teamsCursorPlaced = false; // the cursor goes to the chosen team once, when the list first shows
+function showTeams(load = true) {
+  const reopen = modal.open && modal.dataset.view === 'teams';
+  if (!reopen) teamsCursorPlaced = false;
+  const teams = (state.teams || []).filter(team => isVgcFormat(team.format)).slice(0, TEAM_CELLS), chosen = readVgcTeam();
+  const status = state.teamsStatus === 'loading' && !state.teams ? 'Reading your teams…' : state.teamsStatus && !['loading', 'ready'].includes(state.teamsStatus) ? state.teamsStatus
+    : state.teams && !teams.length ? 'No VGC team is uploaded to this account yet.' : '';
+  const focusId = reopen ? document.activeElement?.id : '';
+  showModal('VGC team', `<p id="teams-status" class="challenge-notice" role="status">${escape(status)}</p>
+    <div id="team-list" class="recent-users" aria-label="Your uploaded VGC teams, newest first">${Array.from({length: TEAM_CELLS}, (_, at) => teams[at]
+      ? btn(`team-${at + 1}`, `<span class="team-title">${escape(teams[at].title)}</span><small>${escape(shortFormatName(teams[at].formatName).replace(/^VGC /, ''))}</small>`, `team-${at % 5 + 1}`, false, `data-chosen="${teams[at].id === chosen?.id}"`)
+      : `<button class="recent-empty" disabled aria-hidden="true"></button>`).join('')}</div>
+    <p class="small">Upload a team in Showdown's teambuilder to see it here.</p>`, 'teams');
+  teams.forEach((team, at) => { $(`team-${at + 1}`).onclick = () => {
+    localStorage.setItem(VGC_TEAM_KEY, JSON.stringify({id: team.id, title: team.title, format: team.format}));
+    showBattleMenu(); $('vgc')?.focus({preventScroll: true});
+  }; });
+  const listed = $(`team-${Math.max(1, teams.findIndex(team => team.id === chosen?.id) + 1)}`);
+  const target = !teamsCursorPlaced && listed ? listed : $(focusId);
+  if (listed) teamsCursorPlaced = true;
+  if (target && !target.disabled) target.focus({preventScroll: true});
+  // Asked for after the view is up, so the list that arrives is drawn into this view.
+  if (load) safe(() => session.loadTeams());
+}
+// The server's reasons for refusing the team of a VGC search, in its own words. They stay up until B closes them.
+function showTeamProblems(problems) {
+  const shown = problems.slice(0, 8);
+  showModal('Team not accepted', `<ul class="team-problems">${shown.map(problem => `<li>${escape(problem)}</li>`).join('')}</ul>${problems.length > shown.length ? `<p class="small">And ${problems.length - shown.length} more.</p>` : ''}`, 'teamproblems');
 }
 
 // Challenge a user: a text box for a new name, typed on the iPad's own keyboard after a tap, and the last 10 users
@@ -366,7 +425,7 @@ function ownTeam() {
 }
 const serverIndex = index => ownTeam()[index - 1]?.serverIndex || index;
 function teamSlots(side) {
-  return side === 'opponent' ? arena.opponents() : Array.from({length: 6}, (_, i) => {
+  return side === 'opponent' ? foes() : Array.from({length: 6}, (_, i) => {
     const p = ownTeam()[i];
     return {index: i + 1, revealed: !!p, active: !!p && arena.ownActive(p), fainted: !!p && arena.ownHealth(p).fainted, name: p?.details.split(',')[0] || 'Not available',
       level: Number(p?.details.match(/, L(\d+)/)?.[1] || 100), gender: p?.details.match(/, ([MF])(?:,|$)/)?.[1] || ''};
@@ -374,12 +433,14 @@ function teamSlots(side) {
 }
 
 function knownMoves(side, index) {
-  if (side === 'opponent') return arena.opponents()[index - 1]?.moves || [];
+  if (side === 'opponent') return foes()[index - 1]?.moves || [];
+  // Doubles: each active Pokémon has its own entry in the request, and no single target to read a cue against.
+  if (doublesMode()) { const pokemon = ownTeam()[index - 1]; return knownOwnMoves(pokemon, {...state.request, active: [state.request?.active?.[pokemon?.serverIndex - 1]]}); }
   return knownOwnMoves(ownTeam()[index - 1], currentRequest()).map(move => ({...move, ...arena.moveHint(serverIndex(index), move.id, ownTeam()[index - 1]?.active && tera)}));
 }
 
 function refreshMoveHints() {
-  if (!arena) return;
+  if (!arena || doublesMode()) return;
   const index = ownTeam().find(p => p.active)?.serverIndex || 0;
   const moves = currentRequest()?.active?.[0]?.moves || [];
   for (const [i, move] of moves.entries()) {
@@ -421,7 +482,7 @@ function showInfo(page) {
   // `extra` holds the pages that follow a revealed Pokémon's own pages: its ability page.
   let title, banner = '', pages, roles = null, extra = [];
   if (page.kind === 'move') {
-    const current = currentRequest()?.active?.[0]?.moves?.find(m => m.id === page.id);
+    const current = doublesMode() ? doublesView.moveEntry(page.id) : currentRequest()?.active?.[0]?.moves?.find(m => m.id === page.id);
     const move = moveInformation(page.id, current);
     title = move.name;
     const categoryEmoji = {Physical: '⚔️', Special: '✨', Status: '🌀'}[move.category] || '';
@@ -436,8 +497,10 @@ function showInfo(page) {
     } else {
       const own = page.side === 'own', p = own ? ownTeam()[page.index - 1] : slot;
       const species = speciesInformation(slot.name);
-      const inference = own ? null : inferSets(slot);
-      const candidates = inference?.sets || possibleSets(sets.snapshot, slot.name, slot.level);
+      // The sets data is Gen 9 Random Battle's. A doubles battle shows what has been revealed and nothing else.
+      const plain = doublesMode();
+      const inference = own || plain ? null : inferSets(slot);
+      const candidates = plain ? [] : inference?.sets || possibleSets(sets.snapshot, slot.name, slot.level);
       const abilities = [...new Set(candidates.flatMap(set => set.roles.flatMap(role => Object.keys(role.abilities))))];
       const ability = own ? effectName('abilities', p.ability || p.baseAbility) : p.ability;
       const abilityText = ability || (own ? 'Unknown' : (abilities.length ? abilities : species.abilities).join(' / ') || 'Unknown');
@@ -455,11 +518,12 @@ function showInfo(page) {
       banner = `<div class="inspection-banner"><div class="identity-types">${typeBadges(own ? species.types : p.types)}</div>
         <div class="identity-hp"><small>${own ? 'HP' : 'Last shown HP'}</small><strong>${escape(hp)}</strong></div></div>`;
       const abilityEntry = [!own && !ability ? 'Possible abilities' : 'Ability', abilityText];
-      const summary = own ? [abilityEntry, ['Item', effectName('items', p.item) || 'No item', {item: true}], ['Tera', p.teraType || 'Unknown', p.teraType]] :
+      const summary = plain ? [abilityEntry, ['Item', own ? effectName('items', p.item) || 'No item' : p.item || (p.previousItem ? `Lost ${p.previousItem}` : 'Not revealed'), {item: own || !!p.item}]] :
+        own ? [abilityEntry, ['Item', effectName('items', p.item) || 'No item', {item: true}], ['Tera', p.teraType || 'Unknown', p.teraType]] :
         [abilityEntry, ['Item', p.item || (p.previousItem ? `Lost ${p.previousItem}` : 'Not revealed'), {item: !!p.item}],
           inference?.teraType ? ['Tera · inferred', inference.teraType, {type: inference.teraType, cue: 'green', hint: 'All remaining set definitions have this Tera type'}] : ['Tera', p.teraType || 'Not revealed', p.teraType]];
       // Opponent pages show the same five stat boxes as the own page, estimated (~) from base stats and level.
-      const foeStats = own ? null : arena.foeStats(page.index);
+      const foeStats = own || plain ? null : arena.foeStats(page.index);
       const statCells = stats ? [...stats.entries.map(([name, value]) => [name, value]),
         ['Speed', speed.kind === 'known' && speed.modified != null && speed.modified !== speed.value ? `${speed.value} → ${speed.modified}` : speed.value]] :
         foeStats ? [['Attack', `~${foeStats.atk}`], ['Defense', `~${foeStats.def}`], ['Sp. Atk', `~${foeStats.spa}`], ['Sp. Def', `~${foeStats.spd}`], ['Speed', speed.kind === 'estimate' ? `~${speed.value}` : speed.value]] : null;
@@ -469,9 +533,9 @@ function showInfo(page) {
         content: `<div class="overview-layout">${facts(summary)}<h3>${stats?.label.startsWith('Original') ? 'Original stats · before Transform' : stats ? 'Stats (before modifiers)' : 'Speed estimate · before modifiers'}</h3>
           ${statCells ? `<div class="stats-layout">${facts(statCells)}</div>` : `<div class="stats-layout">${speedInfo}</div>`}
           <h3>${own ? 'Moves' : 'Revealed moves'}</h3>${moveList(moves.slice(i * 4, i * 4 + 4), 4)}</div>`,
-        note: moves.some(m => m.copied) ? '* Copied move' : own ? '' : inference?.identified ? `Role inferred: ${inference.role}. Unrevealed moves/items remain candidates.` : inference?.status === 'unmatched' ? 'Reveals do not match this snapshot; showing all candidates.' : 'Unrevealed information stays unknown.'}));
+        note: moves.some(m => m.copied) ? '* Copied move' : own ? '' : plain ? 'Only what this battle has revealed is shown.' : inference?.identified ? `Role inferred: ${inference.role}. Unrevealed moves/items remain candidates.` : inference?.status === 'unmatched' ? 'Reveals do not match this snapshot; showing all candidates.' : 'Unrevealed information stays unknown.'}));
       // Opponents get one page per role: revealed facts on top, that role's possible sets below, revealed moves highlighted.
-      if (!own) { roles = split => rolePages(sets, slot.name, slot.level, statCells ? `<div class="stats-layout">${facts(statCells)}</div>` : `<div class="stats-layout">${speedInfo}</div>`, inference, {known: {ability, item: p.item, previousItem: p.previousItem, teraType: p.teraType, inferredTera: inference?.teraType}, revealed: new Set(moves.map(m => moveInformation(m.id).id)), split}); pages = roles(); }
+      if (!own && !plain) { roles = split => rolePages(sets, slot.name, slot.level, statCells ? `<div class="stats-layout">${facts(statCells)}</div>` : `<div class="stats-layout">${speedInfo}</div>`, inference, {known: {ability, item: p.item, previousItem: p.previousItem, teraType: p.teraType, inferredTera: inference?.teraType}, revealed: new Set(moves.map(m => moveInformation(m.id).id)), split}); pages = roles(); }
     }
   }
   let tab;
@@ -539,6 +603,7 @@ function refreshInformation() { if (modal.open && infoPage) showInfo(infoPage); 
 // replacement, and after the battle. R3 reads the focused move from here.
 let shownMoves = [];
 function info(index) {
+  if (doublesMode()) { doublesView.info(); return; }
   if (Number.isInteger(index)) { showInfo({kind: 'pokemon', side: 'own', index}); return; }
   const focusedId = document.activeElement?.id || '';
   const slot = focusedId.match(/^(switch|opponent)-(\d+)$/);
@@ -557,6 +622,7 @@ function info(index) {
   if (previewMove) showInfo({kind: 'move', id: previewMove.id, moves: previewMoves.map(known => known.id)});
 }
 document.addEventListener('focusin', event => {
+  if (doublesMode()) return; // doubles-view.js has its own
   const id = event.target.id || '';
   const index = Number(id.match(/^move-(\d+)$/)?.[1]);
   const move = currentRequest()?.active?.[0]?.moves?.[index - 1];
@@ -581,6 +647,7 @@ function lockedMoves(request) {
   return availableChoices({active: [{moves}]}).moves;
 }
 function focusFirstMove() {
+  if (doublesMode()) { doublesView.focusHome(); return; }
   setPreview(null); setFoeMovePreview(null);
   (document.querySelector('#choices .moves > button[id^="move-"]:not([hidden])') || document.querySelector('#choices .moves > button:not([hidden])'))?.focus({preventScroll: true});
 }
@@ -752,6 +819,7 @@ function previewMoveButton(move, index, description, extra = '', pp = '') {
 }
 
 function renderRoster() {
+  if (doublesMode()) { doublesView.refresh(); return; }
   if (!$('roster')) return;
   const focusId = document.activeElement?.id;
   const request = currentRequest();
@@ -806,6 +874,7 @@ function renderRoster() {
 // One team row shows at a time; the top bumpers (4 and 5) or the keys 1 and 2 pick one. The right stick does nothing.
 // Focus always lands on the shown side's active Pokémon, wherever the cursor was.
 function showTeam(side) {
+  if (doublesMode()) { doublesView.showTeam(side); return; }
   shownTeam = side;
   const focused = document.activeElement?.id.match(/^(switch|opponent)-(\d+)$/);
   for (const row of document.querySelectorAll('.team-row')) row.hidden = row.dataset.side !== side;
@@ -841,12 +910,82 @@ function choose(kind, index) {
   });
 }
 
+// The overlays on the field that every battle format shares: an incoming challenge, a sent one, the server's last
+// answer about a challenge, the search, and the unread-chat mark.
+function drawOverlays() {
+  // Searching shows as an overlay on the field, so nothing below it moves.
+  // An incoming challenge, a sent challenge that waits for its answer, and the server's last answer about a challenge
+  // show the same way. The incoming challenge covers the other two while it waits.
+  const challenger = incomingChallenger();
+  // An incoming challenge must be answered first, so whatever view is open closes. The error view stays: it is
+  // read and closed with B, and the challenge is there once it closes.
+  if (challenger && modal.open && modal.dataset.view !== 'error') closeModal();
+  drawChallenge();
+  const waitingFor = !fixture && state.challengeSent ? state.challengeTo : '';
+  // The server's last answer about a challenge shows between battles only; it never covers a battle in progress.
+  const challengeStatus = waitingFor ? `Waiting for ${waitingFor}` : (!fixture && !state.challengeTo && !(state.room && !state.ended) && state.challengeNotice) || '';
+  $('challenge-status').textContent = challengeStatus; $('challenge-overlay').dataset.waiting = String(!!waitingFor);
+  $('challenge-overlay').hidden = !challengeStatus || !!challenger;
+  $('search-overlay').hidden = fixture || !state.searching || !!challenger;
+  updateChatUnread();
+}
+
+// After a battle the replay controls get their own row above the move row, in every format.
+const replayRowHtml = () => `<div class="replay-row" role="group" aria-label="Replay">${[btn('replay', '🔁 Replay battle', 'replay'), btn('first-turn', '⏮️ First turn', 'replay'), btn('prev-turn', '◀️ Prev turn', 'replay'), btn('play', '⏯️ Play', 'replay'), btn('next-turn', '▶️ Next turn', 'replay'), btn('end-turn', '⏭️ Last turn', 'replay'), btn('open-replay', '🔗 Open replay', 'replay', !state.replayUrl)].map(html => html.replace('<button ', '<button class="end-control" ')).join('')}</div>`;
+function wireReplayRow() {
+  $('replay').onclick = () => { arena.replay(); replayMusic = true; music.rewind(); updateMusic(); };
+  $('first-turn').onclick = () => arena.seekTurn(1);
+  $('prev-turn').onclick = () => arena.seekTurn(arena.turn - 1);
+  // Play begins a replay when none is running, so the tune starts from its beginning; a running replay keeps its music as it is.
+  $('play').onclick = () => { arena.play(); if (!replayMusic && !arena.atEnd) { replayMusic = true; music.rewind(); } updateMusic(); };
+  $('next-turn').onclick = () => arena.seekTurn(arena.turn + 1);
+  $('end-turn').onclick = () => arena.seekTurn(Infinity);
+  // Disabled until the saved replay's upload finishes and the server reports its link.
+  $('open-replay').onclick = () => { if (state.replayUrl) window.open(state.replayUrl, '_blank', 'noopener'); };
+}
+
+// The end of every render, in every format: the timer, the field's size, the open view, and the cursor.
+function finishRender(focusId) {
+  // The timer starts itself once per battle; there is no Timer button.
+  if (!fixture && state.room && !state.ended && state.authenticated && !state.recovering && !state.timerOn && !state.timerPending && autoTimerRoom !== state.room) {
+    autoTimerRoom = state.room; safe(() => session.toggleTimer());
+  }
+  updateTimer();
+  arena?.resize();
+  if (modal.open && infoPage) showInfo(infoPage);
+  if (modal.open && modal.dataset.view === 'menu') showMenu();
+  if (modal.open && modal.dataset.view === 'battle') showBattleMenu();
+  if (modal.open && modal.dataset.view === 'teams') showTeams(false);
+  // The challenge view closes once the server confirms the challenge; the field then shows who is being waited for.
+  if (modal.open && modal.dataset.view === 'challenge') { if (state.challengeSent) closeModal(); else showChallenge(); }
+  // A chat message that arrives while the chat is open joins the shown turn; the shown turn never moves.
+  if (modal.open && modal.dataset.view === 'chat' && chatShown !== chatStamp()) showChat();
+  if (landOnFirstMove && !modal.open && document.querySelector('#choices .moves > button[id^="move-"]')) {
+    landOnFirstMove = false;
+    if (shownTeam !== 'own') showTeam('own'); else focusFirstMove();
+  // Redrawing drops the cursor; put it back where it was. A redraw nested inside this one (the automatic timer
+  // request answers at once) may already have placed the cursor, and that placement stands.
+  } else if (focusId && !modal.open && (!document.activeElement || document.activeElement === document.body)) { const target = $(focusId); if (target && !target.disabled) target.focus({preventScroll: true}); }
+}
+
+// A doubles battle: the shared parts of render() around the controls doubles-view.js draws.
+function renderDoubles(focusId) {
+  const request = state.request;
+  if (request?.side) lastRequest = request;
+  $('arena-wrap').dataset.room = state.room || '';
+  drawOverlays();
+  $('notice').textContent = ''; $('notice').parentElement.hidden = true;
+  doublesView.draw(focusId || '');
+  finishRender(focusId);
+}
+
 function render() {
   const focusId = document.activeElement?.id;
   if (menuAfterLogin && !fixture && (state.authenticated || state.status === 'Sign in required')) {
     menuAfterLogin = false;
     if (state.authenticated && !state.room && !modal.open) showBattleMenu();
   }
+  if (doublesMode()) { renderDoubles(focusId); return; }
   const request = fixture ? demoRequest : state.request;
   if (request?.side) lastRequest = request;
   if (request?.active?.[0]?.moves?.length) {
@@ -886,28 +1025,14 @@ function render() {
   const chosenMove = !fixture && state.pending && state.chosen?.kind === 'move' ? state.chosen : null;
   // The heading row is gone; the few states worth words share the notice strip.
   const prompt = fixture || state.ended ? '' : state.recovering ? 'Restoring your battle…' : state.pending || request?.wait ? '' : request?.forceSwitch ? 'Choose a Pokémon' : '';
-  // Searching shows as an overlay on the field, so nothing below it moves.
-  // An incoming challenge, a sent challenge that waits for its answer, and the server's last answer about a challenge
-  // show the same way. The incoming challenge covers the other two while it waits.
-  const challenger = incomingChallenger();
-  // An incoming challenge must be answered first, so whatever view is open closes. The error view stays: it is
-  // read and closed with B, and the challenge is there once it closes.
-  if (challenger && modal.open && modal.dataset.view !== 'error') closeModal();
-  drawChallenge();
-  const waitingFor = !fixture && state.challengeSent ? state.challengeTo : '';
-  // The server's last answer about a challenge shows between battles only; it never covers a battle in progress.
-  const challengeStatus = waitingFor ? `Waiting for ${waitingFor}` : (!fixture && !state.challengeTo && !(state.room && !state.ended) && state.challengeNotice) || '';
-  $('challenge-status').textContent = challengeStatus; $('challenge-overlay').dataset.waiting = String(!!waitingFor);
-  $('challenge-overlay').hidden = !challengeStatus || !!challenger;
-  $('search-overlay').hidden = fixture || !state.searching || !!challenger;
-  updateChatUnread();
+  drawOverlays();
   const redundantNotice = state.ended && /won the battle\.$|ended in a tie\.$/.test(state.notice || '') || state.notice === 'Choice sent. Waiting for the server.';
   $('notice').textContent = localNotice || (!redundantNotice && state.notice) || (!fixture && !state.authenticated ? state.status : prompt);
   $('notice').parentElement.hidden = true; // the top strip never shows; it would resize the field
   $('action-slots').append($('tera'), $('undo'));
   // After the battle the replay controls get their own row above the move slots. The panel grows once,
   // when the battle ends; both team sides keep their move slots, so flipping teams never resizes it.
-  const endControls = !fixture && state.ended ? `<div class="replay-row" role="group" aria-label="Replay">${[btn('replay', '🔁 Replay battle', 'replay'), btn('first-turn', '⏮️ First turn', 'replay'), btn('prev-turn', '◀️ Prev turn', 'replay'), btn('play', '⏯️ Play', 'replay'), btn('next-turn', '▶️ Next turn', 'replay'), btn('end-turn', '⏭️ Last turn', 'replay'), btn('open-replay', '🔗 Open replay', 'replay', !state.replayUrl)].map(html => html.replace('<button ', '<button class="end-control" ')).join('')}</div>` : '';
+  const endControls = !fixture && state.ended ? replayRowHtml() : '';
   // After the battle the own moves stay as locked slots: the cursor can land on them, nothing can be chosen.
   const reviewOnly = !fixture && state.ended;
   $('choices').innerHTML = `${endControls}<div class="moves" role="group" aria-label="Moves">${choices.moves.map(move => {
@@ -922,42 +1047,14 @@ function render() {
   refreshMoveHints();
   renderMovePreview();
   for (const move of choices.moves) $(`move-${move.index}`).onclick = () => { if (!reviewOnly && !waiting && move.enabled) choose('move', move.index); };
-  if (endControls) {
-    $('replay').onclick = () => { arena.replay(); replayMusic = true; music.rewind(); updateMusic(); };
-    $('first-turn').onclick = () => arena.seekTurn(1);
-    $('prev-turn').onclick = () => arena.seekTurn(arena.turn - 1);
-    // Play begins a replay when none is running, so the tune starts from its beginning; a running replay keeps its music as it is.
-    $('play').onclick = () => { arena.play(); if (!replayMusic && !arena.atEnd) { replayMusic = true; music.rewind(); } updateMusic(); };
-    $('next-turn').onclick = () => arena.seekTurn(arena.turn + 1);
-    $('end-turn').onclick = () => arena.seekTurn(Infinity);
-    // Disabled until the saved replay's upload finishes and the server reports its link.
-    $('open-replay').onclick = () => { if (state.replayUrl) window.open(state.replayUrl, '_blank', 'noopener'); };
-  }
+  if (endControls) wireReplayRow();
   $('tera').onclick = () => { tera = !tera; render(); };
   $('undo').onclick = () => safe(() => {
     localNotice = ''; tera = false; session.undo();
     const previous = choices.moves.find(move => move.id === selectedMoveId && move.enabled) || choices.moves.find(move => move.enabled);
     if (previous) $(`move-${previous.index}`)?.focus({preventScroll: true});
   });
-  // The timer starts itself once per battle; there is no Timer button.
-  if (!fixture && state.room && !state.ended && state.authenticated && !state.recovering && !state.timerOn && !state.timerPending && autoTimerRoom !== state.room) {
-    autoTimerRoom = state.room; safe(() => session.toggleTimer());
-  }
-  updateTimer();
-  arena?.resize();
-  if (modal.open && infoPage) showInfo(infoPage);
-  if (modal.open && modal.dataset.view === 'menu') showMenu();
-  if (modal.open && modal.dataset.view === 'battle') showBattleMenu();
-  // The challenge view closes once the server confirms the challenge; the field then shows who is being waited for.
-  if (modal.open && modal.dataset.view === 'challenge') { if (state.challengeSent) closeModal(); else showChallenge(); }
-  // A chat message that arrives while the chat is open joins the shown turn; the shown turn never moves.
-  if (modal.open && modal.dataset.view === 'chat' && chatShown !== chatStamp()) showChat();
-  if (landOnFirstMove && !modal.open && document.querySelector('#choices .moves > button[id^="move-"]')) {
-    landOnFirstMove = false;
-    if (shownTeam !== 'own') showTeam('own'); else focusFirstMove();
-  // Redrawing drops the cursor; put it back where it was. A redraw nested inside this one (the automatic timer
-  // request answers at once) may already have placed the cursor, and that placement stands.
-  } else if (focusId && !modal.open && (!document.activeElement || document.activeElement === document.body)) { const target = $(focusId); if (target && !target.disabled) target.focus({preventScroll: true}); }
+  finishRender(focusId);
 }
 
 function startLive() {
@@ -998,9 +1095,14 @@ async function init() {
   });
   arena.setFit('wide');
   arena.setsSnapshot = () => sets.snapshot;
+  // Showdown's own team code turns the teambuilder's export text into the packed line the server takes.
+  const {Teams} = await import('../vendor/pokemon-showdown/battle-teams');
+  const packTeam = text => { const team = Teams.import(text); return team.length ? Teams.pack(team) : ''; };
   arena.receive({room: 'battle-gen9randombattle-0', lines: demoLines, snapshot: true, request: demoRequest});
-  session = new ShowdownSession({url: config.server, username: config.username, auth, storage: localStorage,
+  session = new ShowdownSession({url: config.server, username: config.username, auth, storage: localStorage, packTeam,
     onState(next) {
+      const problems = next.teamProblems && next.teamProblems !== state.teamProblems ? next.teamProblems : null;
+      if (next.room !== state.room) doublesView?.reset();
       if (state.room && !next.room) { lastRequest = null; lastMovesRequest = null; lastMovesByPokemon.clear(); ownOrder = []; }
       if (next.room && next.room !== musicRoom) { musicRoom = next.room; music.newBattle(); }
       // A new battle starts on your active Pokémon: nothing from the last battle stays previewed, and the cursor
@@ -1009,6 +1111,7 @@ async function init() {
       // A battle that starts while the Start menu or the challenge view is open closes it.
       if (next.room && next.room !== state.room && modal.open && ['battle', 'challenge'].includes(modal.dataset.view)) closeModal();
       state = next; updateMusic(); render();
+      if (problems) showTeamProblems(problems);
     },
     onBattle(packet) { try {
       if (arena.room !== packet.room) { lastRequest = null; lastMovesRequest = null; lastMovesByPokemon.clear(); ownOrder = []; if (modal.open && infoPage) closeModal(); }
@@ -1016,6 +1119,7 @@ async function init() {
     } catch (error) { reportError(error, 'battle display'); } },
   });
   state = session.state;
+  doublesView = createDoublesView({session, arena, modal, state: () => state, active: doublesMode, ownTeam, safe, showInfo, replayRow: replayRowHtml, wireReplayRow});
   render();
   setInterval(updateTimer, 1000);
   void sets.load().then(() => { renderRoster(); refreshInformation(); });
@@ -1041,8 +1145,10 @@ async function init() {
       // A view opened from the Select menu goes back to that menu; a second B closes the menu.
       else if (modal.open && ['stats', 'controls', 'errors', 'setup', 'typechart', 'options'].includes(modal.dataset.view)) showMenu();
       // The challenge view goes back to the Start menu the same way.
-      else if (modal.open && modal.dataset.view === 'challenge') showBattleMenu();
+      else if (modal.open && ['challenge', 'teams'].includes(modal.dataset.view)) showBattleMenu();
       else if (modal.open) closeModal();
+      // A doubles battle has its own B: take back the sent choice, or one step of the choice being made.
+      else if (doublesMode()) doublesView.cancel();
       else {
         if (tera && !state.pending) { tera = false; render(); }
         else $('undo')?.click();

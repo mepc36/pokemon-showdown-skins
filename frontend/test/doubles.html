@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <base href="../">
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="referrer" content="no-referrer"><meta name="theme-color" content="#b7cddd">
+  <title>Simulated server · VGC doubles test</title>
+  <link rel="stylesheet" href="./vendor/battle.css"><link rel="stylesheet" href="./vendor/sim-types.css">
+</head>
+<body>
+  <div id="app">
+    <main>
+      <div class="arena-card"><div class="arena-top" hidden><p id="notice" role="status" aria-live="polite"></p></div><div id="arena-wrap"><div id="arena" class="battle" aria-label="Battle animation"></div><aside id="matchup-own" class="matchup" aria-label="Your Pokémon attacking"></aside><aside id="matchup-foe" class="matchup" aria-label="Opponent attacking"></aside><div id="battle-timer" aria-label="Battle timers"><div class="timer-row"><span class="timer-who">You:</span><svg class="timer-icon" aria-hidden="true" width="20" height="24" viewBox="0 0 20 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 2h14M3 22h14M5 2v4c0 3 5 4 5 6s-5 3-5 6v4M15 2v4c0 3-5 4-5 6s5 3 5 6v4M6 19h8M7 5h6"/></svg><span id="timer-value">Timer off</span></div><div class="timer-row"><span class="timer-who">Them:</span><span id="foe-timer-value" aria-label="Opponent time, from the last server warning">—</span></div></div><span id="app-version" aria-label="App version"></span><aside id="chat-drawer" class="chat-drawer" aria-label="Battle chat" hidden><div id="hidden-log"></div></aside><div id="search-overlay" role="status" aria-live="polite" hidden><div>Finding an opponent…</div><div class="dots" aria-hidden="true"><span></span><span></span><span></span></div></div><div id="challenge-overlay" role="status" aria-live="polite" hidden><div id="challenge-status"></div><div class="dots" aria-hidden="true"><span></span><span></span><span></span></div></div><span id="chat-unread" role="status" aria-label="New chat message" hidden>💬</span></div></div>
+      <section class="command-panel" aria-label="Battle choices"><div id="choices"></div><div id="action-slots" hidden><button id="tera" data-nav data-row="moves" aria-pressed="false" hidden>Tera: Unknown</button><button id="undo" data-nav data-row="moves" hidden>Cancel</button></div></section>
+    </main>
+    <footer>Independent frontend · Official battle visuals · Chat hidden · Registered bots blocked in live searches</footer>
+  </div>
+  <div id="challenge-incoming" role="alertdialog" aria-labelledby="challenge-question" hidden><div id="challenge-question"></div><div class="challenge-answers"><button id="challenge-a" type="button"><kbd>A</kbd> <span id="challenge-a-label"></span></button><button id="challenge-b" type="button"><kbd>B</kbd> <span id="challenge-b-label"></span></button></div></div>
+  <dialog id="modal" aria-labelledby="modal-title"><div class="modal-header"><h2 id="modal-title"></h2><button id="modal-close" data-nav data-row="modal-header" aria-label="Close dialog">×</button></div><div id="modal-body"></div></dialog>
+  <script src="./vendor/html-sanitizer-minified.js"></script><script src="./vendor/html-css-sanitizer-minified.js"></script><script src="./vendor/battle-log-misc.js"></script>
+  <script type="module">
+// This page is a local browser fixture only; Vite does not include it in dist.
+// A simulated server for a VGC doubles battle. It answers with messages a real Showdown server sent (doubles-fixture.json):
+// the format list, the account's team pages, and one battle that moves on by one entry at every choice the app sends.
+// ?battle=2 plays the battle with a double faint. ?reject makes the server refuse the team once.
+const fixture = await (await fetch('/test/doubles-fixture.json')).json();
+const script = fixture.battles[new URLSearchParams(location.search).get('battle') || '1'];
+const room = script[0][0].split('\n')[0].slice(1);
+const messages = document.createElement('pre');
+messages.id = 'test-commands'; messages.setAttribute('aria-label', 'Simulated server commands');
+document.body.append(messages);
+let step = 0, rejected = !location.search.includes('reject');
+window.WebSocket = class {
+  readyState = 0;
+  constructor() {
+    window.testSocket = this;
+    queueMicrotask(() => {
+      this.readyState = 1; this.onopen?.();
+      this.onmessage?.({data: '|formats|,1|S/V Singles|[Gen 9] Random Battle,4f|,1|Champions|[Gen 9 Champions] VGC 2026 Reg M-C,5e|[Gen 9 Champions] VGC 2026 Reg M-C (Bo3),1e|[Gen 9 Champions] VGC 2026 Reg M-B,5c'});
+      this.onmessage?.({data: '|updateuser|mepc36363636|1|1'});
+    });
+  }
+  deliver(packets) { for (const packet of packets) this.onmessage?.({data: packet}); }
+  send(message) {
+    messages.textContent += message + '\n';
+    const later = work => queueMicrotask(work);
+    if (message.startsWith('|/join view-teams-all')) later(() => this.onmessage?.({data: `>${message.split(' ')[1]}\n|init|html\n|pagehtml|${fixture.teamList}`}));
+    else if (message.startsWith('|/join view-team-')) later(() => this.onmessage?.({data: `>${message.split(' ')[1]}\n|init|html\n|pagehtml|${fixture.teamPage}`}));
+    else if (message === '|/search gen9championsvgc2026regmc') later(() => {
+      if (!rejected) { rejected = true; this.onmessage?.({data: '|popup|Your team was rejected for the following reasons:||||- Starmie has more than 32 Stat Points in HP.||- You are limited to 1 of each item by Item Clause.'}); this.onmessage?.({data: '|updatesearch|{"searching":[],"games":null}'}); return; }
+      step = 0; this.deliver(script[step++]);
+    });
+    // window.holdAnswer = true keeps the server's answer to the next choice back until window.releaseAnswer() is called,
+    // so the time between a sent choice and its answer can be looked at.
+    else if (message.startsWith(`${room}|/choose `) && step < script.length) {
+      const packets = script[step++];
+      if (window.holdAnswer) { window.holdAnswer = false; window.releaseAnswer = () => this.deliver(packets); } else later(() => this.deliver(packets));
+    }
+    else if (message.endsWith('|/timer on')) later(() => this.onmessage?.({data: `>${room}\n|inactive|Time left: 45 sec this turn | 420 sec total`}));
+  }
+  close() { this.readyState = 3; }
+};
+await import('/src/main.js');
+</script>
+</body>
+</html>

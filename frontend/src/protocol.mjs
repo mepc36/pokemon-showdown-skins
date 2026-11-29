@@ -1,5 +1,13 @@
 export const toID = value => String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-export const isBattleRoom = value => /^battle-gen9randombattle-[a-z0-9-]+$/.test(value || '');
+// The format a battle room belongs to, read from the room's own id ("battle-FORMAT-NUMBER").
+export const roomFormat = value => String(value || '').match(/^battle-([a-z0-9]+)-[a-z0-9-]+$/)?.[1] || '';
+// A Pokémon Champions VGC regulation, such as gen9championsvgc2026regmc. The name carries the year and the regulation's
+// letters, so the next regulation is a VGC format too. Best-of-three formats end in "bo3" and are not played here.
+export const isVgcFormat = id => /^gen9championsvgc\d{4}reg[a-z]+$/.test(id || '');
+// This app plays Gen 9 Random Battle (singles) and the Champions VGC regulations (doubles).
+export const isBattleRoom = value => roomFormat(value) === 'gen9randombattle' || isVgcFormat(roomFormat(value));
+export const isRandomRoom = value => roomFormat(value) === 'gen9randombattle';
+export const isDoublesRoom = value => isVgcFormat(roomFormat(value));
 
 // A user as the server writes one in chat and private messages: a rank character (or a space), the name, and
 // sometimes "@" with a status after it. This returns the name alone.
