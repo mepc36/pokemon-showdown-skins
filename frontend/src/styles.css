@@ -484,6 +484,9 @@ dialog[data-view=typechart] #modal-body{flex:1;min-height:0;display:flex}
    type's color with the name in bold; spent grays the gem and strikes the name through. */
 .matchup-tera{flex:none;height:26px;display:flex;align-items:center;gap:6px;padding:0 6px;border:1px solid transparent;border-radius:6px;font-size:14px;line-height:1;color:#27303b;white-space:nowrap;overflow:hidden}
 .matchup-tera .tera-gem{flex:none;width:22px;height:22px}
+/* Their possible Tera types: gems side by side with no words. Many gems shrink together so the row never grows or spills. */
+.matchup-tera[data-possible="true"]{gap:3px;padding:0 2px}
+.matchup-tera[data-possible="true"] .tera-gem{flex:0 1 22px;min-width:0;width:auto;height:auto;max-height:22px;aspect-ratio:1}
 .matchup-tera[data-state=used]{background:var(--type-tint,#e2e1dc);border-color:var(--type-border,#b7b3a7)}.matchup-tera[data-state=used] .tera-type{font-weight:800}
 .matchup-tera[data-state=spent] .tera-gem{filter:grayscale(1);opacity:.55}.matchup-tera[data-state=spent] .tera-type{color:#7b838d;text-decoration:line-through}
 

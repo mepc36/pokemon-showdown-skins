@@ -878,11 +878,18 @@ function renderMatchup() {
       `<span class="move-line">${move.cue ? `${move.cue} ` : ''}${escape(move.name)}</span>`).join('')}</p>`).join('')}</div>`;
   // The Tera row under the moves, for the panel's attacker. open: nobody on that side has Terastallized, so the gem shows in
   // color. used: this Pokémon has, so the row is tinted in its type with the name in bold. spent: another Pokémon on that side
-  // has, so the gem is gray and the name is struck through. A type that is not known yet gets the rainbow gem and the word Unknown.
+  // has, so the gem is gray and the name is struck through.
   const teraRow = (present, type, used, spent) => `<div class="matchup-tera" data-state="${!present ? 'none' : used ? 'used' : spent ? 'spent' : 'open'}" data-type="${escape(type || 'Unknown')}">${!present ? '' :
     `<img class="tera-gem" src="./tera/Tera${encodeURIComponent(type || 'Stellar')}.png" alt="" width="22" height="22"><span class="tera-type">${escape(type || 'Unknown')}</span>`}</div>`;
   const ownTera = teraRow(!!pokemon, pokemon?.terastallized || pokemon?.teraType || '', !!pokemon?.terastallized, teraSpent());
-  const foeTera = teraRow(!!foeSlot, foeSlot?.teraType || foeInference?.teraType || '', !!foeSlot?.terastallized, arena.opponents().some(slot => slot.terastallized));
+  // Their Tera row. Once the type is known (it has Terastallized, or the battle has shown it), the row is drawn like
+  // yours. Until then it holds the gems of every type the Pokémon's remaining sets allow, side by side with no words:
+  // in color while their side can still Terastallize, gray once another of their Pokémon has.
+  const foeSpent = arena.opponents().some(slot => slot.terastallized);
+  const possibleTera = foeSlot && !foeSlot.teraType ? [...new Set((foeInference?.sets || []).flatMap(set => set.roles.flatMap(role => Object.keys(role.teraTypes || {}))))] : [];
+  const foeTera = !foeSlot || foeSlot.teraType ? teraRow(!!foeSlot, foeSlot?.teraType || '', !!foeSlot?.terastallized, foeSpent)
+    : `<div class="matchup-tera" data-state="${foeSpent ? 'spent' : 'open'}" data-possible="true" role="img" aria-label="${possibleTera.length ? `Possible Tera types: ${escape(possibleTera.join(', '))}` : 'Tera type not known'}">${possibleTera.map(type =>
+      `<img class="tera-gem" src="./tera/Tera${encodeURIComponent(type)}.png" alt="" title="${escape(type)}" width="22" height="22">`).join('')}</div>`;
   const ownMoves = pokemon ? knownMoves('own', index).map(move => ({id: move.id, name: move.name})) : [];
   const seen = new Set((foeSlot?.moves || []).map(move => move.id));
   const candidates = foeInference ? foeInference.sets.flatMap(set => set.roles.flatMap(role => Object.keys(role.moves))).map(move => moveInformation(move)) : [];
