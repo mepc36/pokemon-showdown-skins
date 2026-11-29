@@ -84,7 +84,9 @@ try {
       return [side, {role: role.textContent, roleAlign: getComputedStyle(role).textAlign, roleFirst: panel.firstElementChild === role, groups: [...list.querySelectorAll('.move-group')].map(el => `${el.querySelector('.group-label').textContent} ${[...el.querySelectorAll('.move-line')].map(line => line.textContent).join(' | ')}`),
         lineTops: [...list.querySelectorAll('.move-line')].map(line => Math.round(line.getBoundingClientRect().top)),
         labels: [...list.querySelectorAll('.move-group')].map(el => { const label = el.querySelector('.group-label'), css = getComputedStyle(label);
-          return {group: el.dataset.group, align: css.textAlign, color: css.color, above: label.getBoundingClientRect().bottom <= el.querySelector('.move-line').getBoundingClientRect().top + 1}; }),
+          const box = label.getBoundingClientRect(), icon = label.querySelector('.group-icon')?.getBoundingClientRect();
+          return {group: el.dataset.group, align: css.textAlign, color: css.color, background: css.backgroundColor, centered: Math.abs((box.left + box.right) / 2 - (list.getBoundingClientRect().left + list.getBoundingClientRect().right) / 2) < 1.5, above: box.bottom <= el.querySelector('.move-line').getBoundingClientRect().top + 1, height: Math.round(box.height), text: label.textContent,
+            iconInside: icon ? icon.top >= box.top - 1 && icon.bottom <= box.bottom + 1 && icon.left >= box.left && icon.right <= box.right : null}; }),
         tera: (row => ({state: row.dataset.state, type: row.querySelector('.tera-type')?.textContent, gem: row.querySelector('img.tera-gem')?.getAttribute('src') || '',
           loaded: row.querySelector('img.tera-gem') ? row.querySelector('img.tera-gem').complete && row.querySelector('img.tera-gem').naturalWidth > 0 : true, spot: spot(row),
           under: row.getBoundingClientRect().top >= list.getBoundingClientRect().bottom, insidePanel: row.getBoundingClientRect().bottom <= (side === 'own' ? document.querySelector('#app-version').getBoundingClientRect().top : panel.getBoundingClientRect().bottom)}))(panel.querySelector('.matchup-tera')),
@@ -93,18 +95,22 @@ try {
     const panels = await panelState();
     check(panels.own.roleFirst && panels.foe.roleFirst && panels.own.roleAlign === 'left' && panels.foe.roleAlign === 'right' && panels.own.role === 'Role Unidentified' && panels.foe.role === 'Role Unidentified',
       `Each side panel starts with its set label, yours at the left and theirs at the right, and says Role Unidentified until the set is known: ${panels.own.role} / ${panels.foe.role}`);
-    check(JSON.stringify(panels.own.groups) === JSON.stringify(['1x effective: Shadow Ball | Dazzling Gleam | Psyshock', 'Status: Nasty Plot']), `Your panel groups your moves by effectiveness against their Pokémon and leaves out the empty groups: ${panels.own.groups.join(' / ')}`);
-    check(panels.foe.groups[0].startsWith('1x effective: Earth Power 👀 | ') && panels.foe.groups.at(-1).startsWith('Status:') && panels.foe.groups.every(group => /^((4x|2x|1x|\.5x|\.25x) effective|Immune|Status): \S/.test(group)) && !panels.foe.groups.join().includes('🔮'),
-      `Their panel groups every move their remaining sets allow, with 👀 at the end of the move seen and no 🔮 before the role is identified: ${panels.foe.groups.join(' / ')}`);
+    check(JSON.stringify(panels.own.groups) === JSON.stringify(['1x effective: Shadow Ball | Dazzling Gleam | Psyshock', 'Status 🌀 Nasty Plot']), `Your panel groups your moves by effectiveness against their Pokémon and leaves out the empty groups: ${panels.own.groups.join(' / ')}`);
+    check(panels.foe.groups[0].startsWith('1x effective: 👀 Earth Power | ') && panels.foe.groups.at(-1).startsWith('Status 🌀') && panels.foe.groups.every(group => /^(((4x|2x|1x|\.5x|\.25x) effective|Immune):|Status 🌀) \S/.test(group)) && !panels.foe.groups.join().includes('🔮'),
+      `Their panel groups every move their remaining sets allow, with 👀 in front of the move seen and no 🔮 before the role is identified: ${panels.foe.groups.join(' / ')}`);
     check(panels.foe.lineTops.length >= 5 && new Set(panels.foe.lineTops).size === panels.foe.lineTops.length && panels.own.lineTops.length === 4 && new Set(panels.own.lineTops).size === 4, `Every move takes a line of its own on both sides: ${panels.own.lineTops} / ${panels.foe.lineTops}`);
     const allLabels = [...panels.own.labels, ...panels.foe.labels];
-    check(allLabels.every(label => label.align === 'left' && label.above) && panels.foe.labels.find(label => label.group === '.5x').color === 'rgb(20, 107, 54)' && allLabels.filter(label => ['1x', 'Status'].includes(label.group)).every(label => label.color === 'rgb(39, 48, 59)'),
-      `Every group label is at the left on its own line above its moves; .5x is green on their side and 1x and Status are black: ${JSON.stringify(panels.foe.labels)}`);
+    check(allLabels.every(label => label.align === 'center' && label.centered && label.above) && panels.foe.labels.find(label => label.group === '.5x').color === 'rgb(20, 107, 54)' && panels.foe.labels.find(label => label.group === '.5x').background === 'rgb(201, 237, 214)' && allLabels.filter(label => ['1x', 'Status'].includes(label.group)).every(label => label.color === 'rgb(39, 48, 59)'),
+      `Every group label is in the middle of its panel on its own line above its moves, on both sides; .5x is green on their side, on the green of a Pokémon on the field, and 1x and Status are black: ${JSON.stringify(panels.foe.labels)}`);
+    const statusLabels = allLabels.filter(label => label.group === 'Status');
+    check(statusLabels.length === 2 && ['own', 'foe'].every(side => { const status = panels[side].labels.find(label => label.group === 'Status'); return status.text === 'Status 🌀' && status.iconInside && status.height === panels[side].labels.find(label => label.group === '1x').height; }),
+      `On both sides the Status label reads Status and then the status moves' icon, with no colon; the icon sits on the word's line and makes the label no taller than the others: ${JSON.stringify(statusLabels)}`);
     // The other label colors, read by giving a drawn group each multiplier in turn.
     const labelColors = await page.evaluate(() => Object.fromEntries(['own', 'foe'].map(side => { const group = document.querySelector(`#matchup-${side} .move-group`), drawn = group.dataset.group;
-      const colors = Object.fromEntries(['4x', '2x', '.5x', '.25x', 'Immune'].map(value => { group.dataset.group = value; return [value, getComputedStyle(group.querySelector('.group-label')).color]; }));
+      const colors = Object.fromEntries(['4x', '2x', '.5x', '.25x', 'Immune'].map(value => { group.dataset.group = value; const css = getComputedStyle(group.querySelector('.group-label')); return [value, `${css.color} on ${css.backgroundColor}`]; }));
       group.dataset.group = drawn; return [side, colors]; })));
-    const green = 'rgb(20, 107, 54)', red = 'rgb(156, 30, 38)';
+    // The green of a Pokémon on the field and the red of a fainted one, with the type chart's text colors for those tints.
+    const green = 'rgb(20, 107, 54) on rgb(201, 237, 214)', red = 'rgb(156, 30, 38) on rgb(243, 196, 196)';
     check(JSON.stringify(labelColors) === JSON.stringify({own: {'4x': green, '2x': green, '.5x': red, '.25x': red, Immune: red}, foe: {'4x': red, '2x': red, '.5x': green, '.25x': green, Immune: green}}), `4x and 2x are green on your side and red on theirs; .5x, .25x and Immune are red on your side and green on theirs: ${JSON.stringify(labelColors)}`);
     check(panels.own.tera.state === 'open' && panels.own.tera.type === 'Psychic' && panels.own.tera.gem === './tera/TeraPsychic.png' && panels.own.tera.loaded && panels.foe.tera.state === 'open' && panels.foe.tera.type === 'Unknown' && panels.foe.tera.gem === './tera/TeraStellar.png' && panels.foe.tera.loaded
       && ['own', 'foe'].every(side => panels[side].tera.under && panels[side].tera.insidePanel), `The Tera row sits under the moves: your type's gem from the repository in color, and the rainbow gem with the word Unknown while theirs is not known: ${JSON.stringify([panels.own.tera, panels.foe.tera])}`);
@@ -965,6 +971,8 @@ try {
   const knownPanel = await cancel.evaluate(() => { const panel = document.querySelector('#matchup-foe'), text = [...panel.querySelectorAll('.move-group')].map(el => el.textContent).join(' / ');
     return {role: panel.querySelector('.matchup-role').textContent, name: panel.querySelector('.matchup-names span').textContent, text, own: document.querySelector('#matchup-own .matchup-role').textContent}; });
   check(knownPanel.role && knownPanel.role !== 'Role Unidentified' && knownPanel.text.includes('👀') && knownPanel.text.includes('🔮'), `With the cursor on an opponent whose role is identified, their panel shows the role and marks the role's other moves 🔮: ${JSON.stringify(knownPanel)}`);
+  const marked = await cancel.evaluate(() => [...document.querySelectorAll('#matchup-foe .move-line')].map(line => line.textContent.trim()).filter(text => /👀|🔮/.test(text)));
+  check(marked.length >= 2 && marked.every(text => /^(👀|🔮) \S/.test(text)), `In their panel 👀 and 🔮 stand in front of the move's name, not after it: ${marked.join(' / ')}`);
   await cancel.keyboard.press('Space');
   check(await cancel.evaluate(() => document.activeElement.id) === 'forfeit' && await cancel.locator('#primary').isDisabled() && (await cancel.locator('#primary, #challenge, #forfeit').allInnerTexts()).join(',') === 'Find Battle,Challenge User,Forfeit…' && await startLayout(cancel),
     'Mid-battle the Start menu shows Forfeit under Format and opens on it because Find Battle is disabled; every button is the same size and the rows are centered');

@@ -870,11 +870,12 @@ function renderMatchup() {
   const role = (present, inference) => `<p class="matchup-role">${!present ? '' : inference?.identified ? escape(inference.role) : 'Role Unidentified'}</p>`;
   // Your moves against their Pokémon's types; every move their remaining sets allow against your Pokémon's types.
   // 👀 marks a move seen in battle, 🔮 a move that comes from the identified role.
-  // Each group is a label on its own line, then its moves underneath, a line each, with the emoji at the line's end.
-  // The multipliers read "2x effective:".
+  // Each group is a label on its own line, then its moves underneath, a line each, with the emoji in front of the name.
+  // The multipliers read "2x effective:". Status has no colon: the word, then the status moves' icon on the same line.
+  const groupLabel = label => label === 'Status' ? 'Status <span class="group-icon" aria-hidden="true">🌀</span>' : `${label}${/x$/.test(label) ? ' effective' : ''}:`;
   const groups = (moves, types) => `<div class="matchup-moves">${groupMoves(moves, types).map(group =>
-    `<p class="move-group" data-group="${group.label}"><b class="group-label">${group.label}${/x$/.test(group.label) ? ' effective' : ''}:</b>${group.moves.map(move =>
-      `<span class="move-line">${escape(move.name)}${move.cue ? ` ${move.cue}` : ''}</span>`).join('')}</p>`).join('')}</div>`;
+    `<p class="move-group" data-group="${group.label}"><b class="group-label">${groupLabel(group.label)}</b>${group.moves.map(move =>
+      `<span class="move-line">${move.cue ? `${move.cue} ` : ''}${escape(move.name)}</span>`).join('')}</p>`).join('')}</div>`;
   // The Tera row under the moves, for the panel's attacker. open: nobody on that side has Terastallized, so the gem shows in
   // color. used: this Pokémon has, so the row is tinted in its type with the name in bold. spent: another Pokémon on that side
   // has, so the gem is gray and the name is struck through. A type that is not known yet gets the rainbow gem and the word Unknown.
