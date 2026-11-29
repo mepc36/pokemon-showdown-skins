@@ -78,6 +78,84 @@ document.querySelector('#run').onclick = async () => {
     check(arena.speedHint(1).cue === 'green', 'Speed borders include our Tailwind');
     arena.receive({room, lines: [...demoLines, '|-sidestart|p2: Offline preview|move: Tailwind', '|turn|17'], snapshot: true, request: demoRequest});
     check(arena.speedHint(1).cue === 'red' && arena.speedHint(1).label.includes('316–396'), 'Opponent Tailwind uses the opponent side, not ours');
+    // Speed fits the reveals. A Choice Scarf stays in the estimate while a set that can hold one still fits, and
+    // leaves it once a revealed move rules those sets out. The example is found in the sets data itself, so a
+    // refreshed snapshot never breaks these checks: a Pokémon with one move that keeps the Scarf and one that drops it.
+    const {possibleSets, narrowSets} = await import('/src/possible-sets.mjs');
+    const setsSnapshot = await (await fetch('/data/gen9randombattle.json')).json();
+    const heldItems = sets => [...new Set(sets.flatMap(set => set.roles.flatMap(role => Object.keys(role.items || {}))))];
+    let scarfCase = null;
+    for (const [name, data] of Object.entries(setsSnapshot.pokemon)) {
+      if (scarfCase || name.includes('-') || demoLines.join('\n').includes(name)) continue;
+      const every = possibleSets(setsSnapshot, name, data.level);
+      if (!heldItems(every).includes('Choice Scarf')) continue;
+      const narrowed = move => narrowSets(setsSnapshot, name, data.level, {moves: [{name: move}]});
+      const moves = [...new Set(every.flatMap(set => set.roles.flatMap(role => Object.keys(role.moves))))];
+      const drops = moves.find(move => ['identified', 'ambiguous'].includes(narrowed(move).status) && !heldItems(narrowed(move).sets).includes('Choice Scarf'));
+      const keeps = moves.find(move => ['identified', 'ambiguous'].includes(narrowed(move).status) && heldItems(narrowed(move).sets).includes('Choice Scarf'));
+      if (drops && keeps) scarfCase = {name, level: data.level, drops, keeps};
+    }
+    check(!!scarfCase, 'The sets data has a Pokémon whose Choice Scarf sets can be ruled out by one move');
+    const scarfLines = [...demoLines, `|switch|p2a: ${scarfCase.name}|${scarfCase.name}, L${scarfCase.level}|100/100`, '|turn|17'];
+    arena.receive({room, lines: scarfLines, snapshot: true, request: demoRequest});
+    await flush();
+    const withScarf = arena.speedHint(1, setsSnapshot).fastest;
+    const plainSpeed = Math.floor(Math.floor(2 * arena.battle.farSide.active[0].getSpecies().baseStats.spe + 31 + 21) * scarfCase.level / 100) + 5;
+    check(withScarf === Math.floor(plainSpeed * 1.5), `With nothing revealed, ${scarfCase.name} is assumed to hold a Choice Scarf: ${withScarf} from ${plainSpeed}`);
+    arena.receive({room, lines: [...scarfLines, `|move|p2a: ${scarfCase.name}|${scarfCase.keeps}|p1a: Grumpig`, '|turn|18'], snapshot: true, request: demoRequest});
+    await flush();
+    check(arena.speedHint(1, setsSnapshot).fastest === withScarf, `A revealed move that a Scarf set also has (${scarfCase.keeps}) keeps the Scarf in the estimate`);
+    arena.receive({room, lines: [...scarfLines, `|move|p2a: ${scarfCase.name}|${scarfCase.drops}|p1a: Grumpig`, '|turn|18'], snapshot: true, request: demoRequest});
+    await flush();
+    const withoutScarf = arena.speedHint(1, setsSnapshot).fastest;
+    check(withoutScarf === plainSpeed && arena.matchup(1, setsSnapshot).foe.spe === plainSpeed, `A revealed move that no Scarf set has (${scarfCase.drops}) takes the Scarf out of the estimate: ${withoutScarf}`);
+    // On the bench the same Pokémon gets the same estimate when the cursor is on its roster slot.
+    arena.receive({room, lines: [...scarfLines, '|switch|p2a: Landorus|Landorus, L76, M|31/100', '|turn|18'], snapshot: true, request: demoRequest});
+    await flush();
+    const benchSlot = arena.opponents().findIndex(p => p.name === scarfCase.name) + 1;
+    check(benchSlot > 0 && !arena.opponents()[benchSlot - 1].active && arena.matchup(1, setsSnapshot, benchSlot).foe.spe === withScarf, `A benched ${scarfCase.name} is assumed to hold a Choice Scarf too: ${arena.matchup(1, setsSnapshot, benchSlot)?.foe.spe}`);
+    arena.receive({room, lines: [...scarfLines, `|move|p2a: ${scarfCase.name}|${scarfCase.drops}|p1a: Grumpig`, '|switch|p2a: Landorus|Landorus, L76, M|31/100', '|turn|18'], snapshot: true, request: demoRequest});
+    await flush();
+    check(arena.matchup(1, setsSnapshot, benchSlot).foe.spe === plainSpeed, 'A benched Pokémon whose reveals rule the Scarf out gets the plain estimate');
+    // Regenerator on the opponent's side: the heal at the switch-out reaches no client, so a benched Pokémon whose
+    // only possible ability is Regenerator shows the HP it left with plus a third. The example comes from the sets data.
+    const regenerators = Object.entries(setsSnapshot.pokemon).filter(([name, data]) => !name.includes('-') && !demoLines.join('\n').includes(name) && narrowSets(setsSnapshot, name, data.level, {}).ability === 'Regenerator');
+    check(regenerators.length > 0, 'The sets data has a Pokémon whose only ability is Regenerator');
+    const [regenName, regenData] = regenerators[0];
+    const regenLines = [...demoLines, `|switch|p2a: ${regenName}|${regenName}, L${regenData.level}|100/100`, `|-damage|p2a: ${regenName}|40/100`, '|switch|p2a: Landorus|Landorus, L76, M|31/100', '|turn|17'];
+    arena.receive({room, lines: regenLines, snapshot: true, request: demoRequest});
+    await flush();
+    const regenSlot = () => arena.opponents().find(p => p.name === regenName);
+    check(regenSlot().percent === 40 && regenSlot().health === '~40% HP', 'Before the sets data has loaded, a benched opponent shows the HP it left with');
+    arena.setsSnapshot = () => setsSnapshot;
+    check(Math.round(regenSlot().percent) === 73 && regenSlot().health === '~73% HP', `A benched ${regenName} shows the HP it left with plus the Regenerator heal: ${regenSlot().health}`);
+    check(arena.opponents().find(p => p.name === 'Landorus').percent === 31, 'The active Pokémon and Pokémon without Regenerator keep their HP');
+    arena.receive({room, lines: [...regenLines, `|switch|p2a: ${regenName}|${regenName}, L${regenData.level}|71/100`, '|turn|18'], snapshot: true, request: demoRequest});
+    await flush();
+    check(regenSlot().active && regenSlot().percent === 71, 'When it comes back in, its switch line gives the real HP and nothing is added');
+    arena.receive({room, lines: [...demoLines, `|switch|p2a: ${regenName}|${regenName}, L${regenData.level}|100/100`, `|-damage|p2a: ${regenName}|80/100`, '|switch|p2a: Landorus|Landorus, L76, M|31/100', '|turn|17'], snapshot: true, request: demoRequest});
+    await flush();
+    check(regenSlot().percent === 100, 'The Regenerator heal stops at full HP');
+    arena.receive({room, lines: [...demoLines, `|switch|p2a: ${regenName}|${regenName}, L${regenData.level}|100/100`, `|-damage|p2a: ${regenName}|0 fnt`, `|faint|p2a: ${regenName}`, '|switch|p2a: Landorus|Landorus, L76, M|31/100', '|turn|17'], snapshot: true, request: demoRequest});
+    await flush();
+    check(regenSlot().fainted && regenSlot().percent === 0, 'A fainted Regenerator Pokémon stays at 0');
+    arena.setsSnapshot = () => null;
+    // Regenerator on the own side: the request holds the healed HP, and a benched Pokémon reads it once every line has played.
+    const ownRegenLines = [...demoLines, '|switch|p1a: Amoonguss|Amoonguss, L80|294/336', '|-damage|p1a: Amoonguss|100/336', '|turn|17', '|switch|p1a: Grumpig|Grumpig, L92, F|297/297', '|turn|18'];
+    const ownRegenRequest = structuredClone(demoRequest);
+    const ownAmoonguss = ownRegenRequest.side.pokemon.find(p => p.ident === 'p1: Amoonguss');
+    ownAmoonguss.condition = '212/336';
+    arena.receive({room, lines: ownRegenLines, snapshot: true, request: ownRegenRequest});
+    await flush();
+    check(arena.battle.atQueueEnd && arena.battle.mySide.pokemon.find(p => p.ident === 'p1: Amoonguss').hp === 100, 'The renderer still holds the HP the own Regenerator Pokémon left the field with');
+    check(arena.ownHealth(ownAmoonguss).condition === '212/336' && arena.ownExactHealth(ownAmoonguss) === '212/336 (63.1%)', `A benched own Regenerator Pokémon shows the healed HP from the request: ${arena.ownExactHealth(ownAmoonguss)}`);
+    const ownGrumpig = ownRegenRequest.side.pokemon.find(p => p.ident === 'p1: Grumpig');
+    ownGrumpig.condition = '50/297';
+    check(arena.ownHealth(ownGrumpig).condition === '297/297', 'The active own Pokémon still reads the renderer, so a hit shows only after it plays');
+    // Still on the field in the renderer, already on the bench in the request: the switch-out has not played yet.
+    arena.receive({room, lines: ownRegenLines.slice(0, -2), snapshot: true, request: ownRegenRequest});
+    await flush();
+    check(arena.ownHealth(ownAmoonguss).condition === '100/336', 'Until its switch-out has played, the Pokémon keeps the HP shown on the field');
     arena.receive({room, lines: [...demoLines, '|switch|p2a: Skarmory|Skarmory, L80, M|100/100', '|turn|17'], snapshot: true, request: demoRequest});
     check(arena.moveHint(1, 'toxic').cue === 'red', 'Toxic is red against a Steel opponent');
     arena.receive({room, lines: [...demoLines, '|switch|p2a: Amoonguss|Amoonguss, L80, M|100/100', '|turn|17'], snapshot: true, request: demoRequest});

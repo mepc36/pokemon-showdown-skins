@@ -5,8 +5,8 @@ import {PokemonSprite} from '../vendor/pokemon-showdown/battle-animations';
 import {Dex} from '../vendor/pokemon-showdown/battle-dex';
 import {BattlePokemonIconIndexes, BattlePokemonIconIndexesLeft} from '../vendor/pokemon-showdown/battle-dex-data';
 import {isBattleEvent} from './protocol.mjs';
-import {opponentSlots, pokemonSpeed, ownPokemonStats, ownDisplayedHealth, ownExactHealth} from './information.mjs';
-import {possibleSets} from './possible-sets.mjs';
+import {opponentSlots, regeneratorEstimate, pokemonSpeed, ownPokemonStats, ownDisplayedHealth, ownExactHealth} from './information.mjs';
+import {narrowSets} from './possible-sets.mjs';
 import {moveCue, speedCue} from './battle-hints.mjs';
 import uiData from './showdown-ui-data.json';
 
@@ -44,6 +44,8 @@ export class Arena {
   constructor(frame, log, onUpdate = () => {}) {
     this.frame = frame; this.log = log;
     this.onUpdate = onUpdate;
+    // Returns the random-battle sets data once it has loaded (main.js sets this); null until then.
+    this.setsSnapshot = () => null;
     this.fit = 'wide';
     this.observer = new ResizeObserver(() => this.resize());
     this.observer.observe(frame.parentElement);
@@ -115,7 +117,15 @@ export class Arena {
       if (!this.battle || this.battle.atQueueEnd) { clearInterval(this.following); this.following = 0; }
     }, 250);
   }
-  opponents() { return opponentSlots(this.battle?.farSide); }
+  // The opponent's roster. A benched Pokémon known to have Regenerator shows the HP it left with plus the heal
+  // (see regeneratorEstimate). The sets data is read only for a Pokémon that could be affected and has revealed no ability.
+  opponents() {
+    return opponentSlots(this.battle?.farSide).map(slot => {
+      if (!slot.revealed || slot.active || slot.fainted || slot.percent === null || slot.percent >= 100) return slot;
+      const inferred = slot.ability ? '' : narrowSets(this.setsSnapshot(), slot.name, slot.level, slot).ability || '';
+      return regeneratorEstimate(slot, inferred);
+    });
+  }
   // Replaying = the battle ended and the renderer is behind its queue end. The renderer's own `ended`
   // flag is cleared whenever a replay seeks backwards, so the result seen in the log decides.
   get replaying() { return !!this.battle && this.finished && !this.battle.atQueueEnd; }
@@ -125,8 +135,9 @@ export class Arena {
     const client = this.battle?.mySide?.pokemon?.find(p => p.ident === pokemon?.ident);
     return !!client && this.battle.mySide.active.includes(client);
   }
-  ownHealth(pokemon) { return ownDisplayedHealth(this.battle, pokemon, this.replaying); }
-  ownExactHealth(pokemon) { return ownExactHealth(this.battle, pokemon, this.replaying); }
+  // Once the battle has a result there is no newer request, so the renderer's copy alone is read (see ownDisplayedHealth).
+  ownHealth(pokemon) { return ownDisplayedHealth(this.battle, pokemon, this.replaying, !this.finished); }
+  ownExactHealth(pokemon) { return ownExactHealth(this.battle, pokemon, this.replaying, !this.finished); }
   speed(side, index) { return pokemonSpeed(this.battle, side, index); }
   stats(index) { return ownPokemonStats(this.battle, index); }
   ownView(index, tera = false) {
@@ -156,11 +167,16 @@ export class Arena {
     const label = !cue ? '' : factor === 0 ? 'Immune / blocked' : category === 'Status' ? 'No known immunity' : `${factor}× effectiveness`;
     return {cue, label, type, factor, target: target.getSpeciesForme()};
   }
-  speedHint(index, snapshot) {
-    const own = this.ownView(index), target = this.battle?.farSide.active[0];
+  // target: the opposing Pokémon to compare against; their active Pokémon unless a benched one is given.
+  speedHint(index, snapshot, target = this.battle?.farSide.active[0]) {
+    const own = this.ownView(index);
     if (!own || !target || target.fainted || target.volatiles.transform || !Number.isFinite(own.server.stats?.spe)) return {};
     const battle = this.battle, tooltips = battle.scene.tooltips;
-    const roles = possibleSets(snapshot, target.getSpeciesForme(), target.level).flatMap(set => set.roles);
+    // Only the sets that still fit what this Pokémon has revealed (its moves, ability and Tera type) count. A set
+    // that can hold a Choice Scarf keeps the Scarf in the estimate until a reveal rules that set out. When the
+    // reveals fit no known set, narrowSets hands back every set.
+    const reveals = this.opponents()[battle.farSide.pokemon.indexOf(target)] || {};
+    const roles = narrowSets(snapshot, target.getSpeciesForme(), target.level, reveals).sets.flatMap(set => set.roles);
     // Hidden options widen the estimate; independent options are never treated
     // as evidence that a particular complete set has been revealed.
     const abilities = target.ability ? [target.ability] : [...new Set(roles.flatMap(role => Object.keys(role.abilities)))];
@@ -186,7 +202,8 @@ export class Arena {
   // Side-panel matchup: one own Pokémon (by request index) against the opposing
   // active Pokémon. Own values are exact request stats; opposing values are the
   // Random Battle spread (level, 31 IVs, 84 EVs, neutral nature) from species
-  // base stats, before boosts. Speed uses the fastest estimate for the opponent.
+  // base stats, before boosts. Speed uses the fastest estimate for the opponent, among the sets that still fit
+  // what it has revealed.
   // foeIndex: a revealed opponent roster slot to compare against instead of their active Pokémon.
   matchup(index, snapshot, foeIndex = null) {
     const server = this.battle?.myPokemon?.[index - 1];
@@ -195,8 +212,9 @@ export class Arena {
     const species = target.getSpecies();
     const estimate = base => Math.floor(Math.floor(2 * base + 31 + 21) * target.level / 100) + 5;
     const foe = Object.fromEntries(['atk', 'def', 'spa', 'spd', 'spe'].map(stat => [stat, estimate(species.baseStats[stat])]));
-    // Speed hints read the active opponent; a previewed slot uses the plain estimate.
-    const speedHint = foeIndex && !target.isActive?.() ? {} : this.speedHint(index, snapshot);
+    // A benched opponent under the cursor gets the same estimate as their active Pokémon: its possible items and
+    // abilities, and the field as it is now. A fainted one keeps the plain estimate.
+    const speedHint = this.speedHint(index, snapshot, target);
     const ownSpeed = speedHint.value || server.stats.spe;
     const foeSpeed = speedHint.fastest || foe.spe;
     foe.spe = foeSpeed;

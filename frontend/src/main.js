@@ -997,6 +997,7 @@ async function init() {
     if (replayMusic) updateMusic();
   });
   arena.setFit('wide');
+  arena.setsSnapshot = () => sets.snapshot;
   arena.receive({room: 'battle-gen9randombattle-0', lines: demoLines, snapshot: true, request: demoRequest});
   session = new ShowdownSession({url: config.server, username: config.username, auth, storage: localStorage,
     onState(next) {
