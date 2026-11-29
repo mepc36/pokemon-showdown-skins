@@ -1,6 +1,10 @@
 export const toID = value => String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 export const isBattleRoom = value => /^battle-gen9randombattle-[a-z0-9-]+$/.test(value || '');
 
+// A user as the server writes one in chat and private messages: a rank character (or a space), the name, and
+// sometimes "@" with a status after it. This returns the name alone.
+export const userName = identity => { const name = String(identity ?? '').slice(1); const at = name.indexOf('@'); return at < 0 ? name : name.slice(0, at); };
+
 export function parsePacket(packet) {
   const lines = String(packet).split('\n');
   const room = lines[0]?.startsWith('>') ? lines.shift().slice(1) : '';

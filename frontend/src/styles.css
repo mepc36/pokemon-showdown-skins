@@ -483,3 +483,28 @@ dialog[data-view=typechart] #modal-body{flex:1;min-height:0;display:flex}
 .matchup-tera .tera-gem{flex:none;width:22px;height:22px}
 .matchup-tera[data-state=used]{background:var(--type-tint,#e2e1dc);border-color:var(--type-border,#b7b3a7)}.matchup-tera[data-state=used] .tera-type{font-weight:800}
 .matchup-tera[data-state=spent] .tera-gem{filter:grayscale(1);opacity:.55}.matchup-tera[data-state=spent] .tera-type{color:#7b838d;text-decoration:line-through}
+
+/* v1.36.0: challenge a user. The Start menu is one row of three. The challenge overlays sit on the field like the
+   searching overlay, so nothing around them resizes; the dots show only while a sent challenge waits. */
+.battle-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+#challenge-overlay,#challenge-incoming{position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:0 18%;text-align:center;background:#1f2731cc;color:#fff;font-size:clamp(20px,3vw,34px);font-weight:600;letter-spacing:.02em;overflow-wrap:anywhere}
+#challenge-overlay[hidden],#challenge-incoming[hidden]{display:none}
+#challenge-incoming{z-index:5}
+#challenge-overlay .dots{display:flex;gap:10px}#challenge-overlay .dots span{width:12px;height:12px;border-radius:50%;background:#fff;animation:search-pulse 1.2s infinite ease-in-out}
+#challenge-overlay .dots span:nth-child(2){animation-delay:.2s}#challenge-overlay .dots span:nth-child(3){animation-delay:.4s}
+#challenge-overlay[data-waiting=false] .dots{visibility:hidden}
+.challenge-answers{display:flex;gap:16px}.challenge-answers button{min-width:170px;min-height:52px;font-size:20px;font-weight:700}
+.challenge-answers kbd{font-size:16px;padding:3px 8px;margin-right:8px}
+/* Challenge view: the text box and its button on one line, one line for the server's answer, then 10 cells in 2
+   columns of 5 filled column by column. Every part has a fixed height, so the view never changes size. */
+.challenge-form{display:grid;grid-template-columns:minmax(0,1fr) 220px;gap:8px}
+#modal-body .challenge-form input{width:100%;min-height:48px;padding:9px 12px;font-size:20px}
+#modal-body .challenge-notice{height:26px;margin:8px 0;font-size:18px;font-weight:600;line-height:26px;color:#8a3b12;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.recent-users{display:grid;grid-auto-flow:column;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(5,48px);gap:8px}
+.recent-users button{min-height:0;height:48px;font-size:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.recent-users .recent-empty{border-style:dashed;background:transparent;opacity:.45}
+/* Chat: what a player wrote reads like the rest of the turn; your own lines are blue. */
+.chat-turn .chat-message strong{color:#8a3b12}.chat-turn .chat-message[data-own=true] strong{color:#1d4e89}
+/* The unread mark sits over the field's bottom right corner, beside the right panel, where no Pokémon stands. */
+#chat-unread{position:absolute;right:calc(16% + 10px);bottom:8px;z-index:3;padding:2px 10px;border:2px solid #1d4e89;border-radius:14px;background:#eef2f5e6;font-size:22px;line-height:1.2}
+#chat-unread[hidden]{display:none}

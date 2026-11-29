@@ -1,5 +1,10 @@
-import {parsePacket, splitLine, toID, isBattleRoom, choiceCommand} from './protocol.mjs';
+import {parsePacket, splitLine, toID, isBattleRoom, choiceCommand, userName} from './protocol.mjs';
 import {recordResult, recordElo, ratingChange} from './record.mjs';
+import {useRecentUser, cleanUserName} from './recent-users.mjs';
+
+const FORMAT = 'gen9randombattle';
+// The newest chat messages of a battle that are kept; older ones drop off.
+const CHAT_LIMIT = 200;
 
 export class ShowdownSession {
   constructor({url, username, auth, storage, Socket = WebSocket, schedule = (fn, ms) => setTimeout(fn, ms), cancel = id => clearTimeout(id), onState = () => {}, onBattle = () => {}}) {
@@ -11,7 +16,14 @@ export class ShowdownSession {
     this.state = {status: 'Offline', authenticated: false, challenge: '', room: '', request: null,
       pending: false, chosen: null, recovering: false, searching: false, ended: false, notice: '', timer: '',
       timerOn: false, timerPending: false, timerSeconds: null, timerAt: 0, timerRunning: false,
-      foeTimerSeconds: null, teraSides: []};
+      foeTimerSeconds: null, teraSides: [],
+      // challengeTo: the user this account is challenging; challengeSent turns true once the server confirms it.
+      // challengers: users whose Gen 9 Random Battle challenge is waiting for an answer, oldest first.
+      // challengeNotice: the server's last answer about a challenge (user not found, challenge rejected).
+      // chat: what the two players wrote in this battle's room, as {turn, name, text, own}.
+      challengeTo: '', challengeSent: false, challengers: [], challengeNotice: '', chat: []};
+    this.players = []; // ids of the two players of the current battle, from its |player| lines
+    this.rated = false; // whether the current battle is a rated (ladder) battle, from its |rated| line
     const room = storage.getItem('ps-mve-room');
     if (isBattleRoom(room)) this.state.room = room;
   }
@@ -35,7 +47,9 @@ export class ShowdownSession {
     const epoch = ++this.epoch;
     this.socket?.close();
     Object.assign(this.state, {status: 'Connecting…', authenticated: false, challenge: '', request: null,
-      pending: false, searching: false, recovering: !!this.state.room, notice: ''});
+      pending: false, searching: false, recovering: !!this.state.room, notice: '',
+      challengeTo: '', challengeSent: false, challengers: []});
+    this.awaitingChallengeReply = false;
     this.emit();
     const socket = this.socket = new this.Socket(this.url);
     socket.onopen = () => {
@@ -57,7 +71,8 @@ export class ShowdownSession {
       if (epoch !== this.epoch || this.stopped) return;
       this.cancel(this.heartbeat);
       Object.assign(this.state, {status: 'Disconnected · reconnecting…', authenticated: false,
-        challenge: '', request: null, pending: false, searching: false, recovering: !!this.state.room});
+        challenge: '', request: null, pending: false, searching: false, recovering: !!this.state.room,
+        challengeTo: '', challengeSent: false, challengers: []});
       this.emit();
       this.retry = this.schedule(() => this.connect(), Math.min(1000 * 2 ** this.attempt++, 15000));
     };
@@ -67,7 +82,8 @@ export class ShowdownSession {
     ++this.epoch;
     this.cancel(this.retry); this.cancel(this.heartbeat);
     this.socket?.close();
-    Object.assign(this.state, {status: 'Offline', authenticated: false, challenge: '', request: null, searching: false, pending: false});
+    Object.assign(this.state, {status: 'Offline', authenticated: false, challenge: '', request: null, searching: false, pending: false,
+      challengeTo: '', challengeSent: false, challengers: []});
     this.emit();
   }
   send(text, room = '') {
@@ -97,9 +113,14 @@ export class ShowdownSession {
     if (snapshot && isBattleRoom(room)) {
       // A snapshot for another room is ignored only while the remembered room is still a live game on the server.
       if (this.state.room && this.state.room !== room && !this.state.ended && this.games.includes(this.state.room)) return;
+      // A battle that starts from a challenge arrives while the last finished battle's room is still open; leave that room.
+      if (this.state.room && this.state.room !== room && this.state.ended) this.send('/leave', this.state.room);
       Object.assign(this.state, {room, ended: false, request: null, pending: false, recovering: true, searching: false, timer: '',
-        timerOn: false, timerPending: false, timerSeconds: null, timerRunning: false, foeTimerSeconds: null, teraSides: []});
+        timerOn: false, timerPending: false, timerSeconds: null, timerRunning: false, foeTimerSeconds: null, teraSides: [],
+        challengeNotice: '', chat: []});
       this.storage.setItem('ps-mve-room', room); this.turn = 0;
+      // The snapshot repeats the room's whole log, so the players, the rated line and the chat are read again from it.
+      this.players = []; this.rated = false; this.awaitingChallengeReply = false;
     }
     for (const line of lines) {
       const [type, value] = splitLine(line);
@@ -120,6 +141,13 @@ export class ShowdownSession {
         } else if (type === 'popup' && /replay\.pokemonshowdown\.com\//.test(value)) {
           // The server uploads the replay itself and answers /savereplay with a popup holding the link.
           this.state.replayUrl = value.match(/https:\/\/replay\.pokemonshowdown\.com\/[\w-]+/)[0];
+        } else if (type === 'popup' && this.awaitingChallengeReply) {
+          // The server refuses a challenge or an accept with a popup: the user was not found, is not accepting
+          // challenges, cancelled first, and so on. Its text is shown as it is.
+          this.awaitingChallengeReply = false;
+          Object.assign(this.state, {challengeTo: '', challengeSent: false, challengeNotice: value.replace(/\|+/g, ' ').trim()});
+        } else if (type === 'pm') {
+          this.receivePrivateMessage(value);
         } else if (type === 'nametaken' || type === 'error' || type === 'popup') {
           this.state.notice = value.replace(/\|/g, ' ');
           if (type === 'nametaken') this.state.status = 'Sign in required';
@@ -161,6 +189,22 @@ export class ShowdownSession {
           this.cancel(this.timerReply);
           this.state.timerPending = false;
           if (/\[(Invalid|Unavailable) choice\]/i.test(value)) this.state.pending = false;
+        } else if (type === 'player') {
+          // |player|p1|Name|avatar|rating; a player who leaves is sent again with an empty name, which changes nothing.
+          const [, name] = value.split('|');
+          if (toID(name) && !this.players.includes(toID(name))) this.players.push(toID(name));
+        } else if (type === 'rated') {
+          this.rated = true;
+        } else if (type === 'c' || type === 'c:') {
+          // |c|USER|MESSAGE and |c:|TIMESTAMP|USER|MESSAGE. Only what the two players wrote is kept, as plain text;
+          // commands (a leading "/") are not chat. A message that starts with "//" is text that starts with "/".
+          const parts = value.split('|');
+          if (type === 'c:') parts.shift();
+          const name = userName(parts[0]), text = parts.slice(1).join('|');
+          if (this.players.includes(toID(name)) && text && (!text.startsWith('/') || text.startsWith('//'))) {
+            const message = {turn: this.turn, name, text: text.startsWith('//') ? text.slice(1) : text, own: toID(name) === toID(this.expectedUser)};
+            this.state.chat = [...this.state.chat, message].slice(-CHAT_LIMIT);
+          }
         } else if (type === 'turn') {
           this.turn = Number(value) || 0;
           // Their clock gains time each turn and the server does not say how much is left, so last turn's value is dropped.
@@ -177,8 +221,9 @@ export class ShowdownSession {
         } else if (type === 'win' || type === 'tie') {
           this.state.ended = true; this.state.pending = false; this.state.request = null;
           this.state.recovering = false; this.state.notice = type === 'win' ? `${value} won the battle.` : 'The battle ended in a tie.';
-          // Wins and losses are counted once per battle room; a tie counts as neither.
-          if (type === 'win') recordResult(this.storage, room, toID(value) === toID(this.expectedUser));
+          // Wins and losses are counted once per battle room; a tie counts as neither. Only rated battles count:
+          // a battle from a challenge is not a ladder game, so it stays out of the ladder stats.
+          if (type === 'win' && this.rated) recordResult(this.storage, room, toID(value) === toID(this.expectedUser));
           this.storage.removeItem('ps-mve-room');
           // Save the replay right away; the replay row's Open replay button enables once the upload finishes.
           this.state.replayUrl = ''; this.roomCommand('/savereplay');
@@ -214,8 +259,72 @@ export class ShowdownSession {
     // Publish after the entire packet, including a restored sentchoice.
     this.emit();
   }
+  // Challenges travel as private messages (server/ladders-challenges.ts): "/challenge FORMAT|…" from the challenger
+  // to the challenged user says a challenge is waiting, and a bare "/challenge" between two users says there is none
+  // any more (accepted, rejected or cancelled). Both users get every one of these lines.
+  receivePrivateMessage(value) {
+    const [from, to, ...rest] = value.split('|');
+    const message = rest.join('|'), sender = userName(from), receiver = userName(to), own = toID(this.expectedUser);
+    if (toID(sender) !== own && toID(receiver) !== own) return;
+    const other = toID(sender) === own ? receiver : sender;
+    const without = () => this.state.challengers.filter(name => toID(name) !== toID(other));
+    if (/^\/challenge(?: |$)/.test(message)) {
+      const format = message.slice('/challenge'.length).trim().split('|')[0];
+      if (!format) {
+        if (toID(this.state.challengeTo) === toID(other)) { Object.assign(this.state, {challengeTo: '', challengeSent: false}); this.awaitingChallengeReply = false; }
+        this.state.challengers = without();
+      } else if (toID(sender) === own) {
+        // The server confirms the challenge this account sent; the name is saved as the server spells it.
+        this.awaitingChallengeReply = false;
+        Object.assign(this.state, {challengeTo: receiver, challengeSent: true, challengeNotice: ''});
+        useRecentUser(this.storage, receiver);
+      } else if (toID(format) === FORMAT) {
+        // Challenges in any other format are left unanswered: this app only plays Gen 9 Random Battle.
+        this.state.challengers = [...without(), sender];
+      }
+    } else if (toID(other) === toID(this.state.challengeTo)) {
+      // "/nonotify NAME rejected the challenge." and "/text Challenge cancelled because REASON." arrive just before
+      // the bare "/challenge" that ends the challenge this account sent.
+      const text = message.match(/^\/(?:nonotify|text|log|error) (.+)$/)?.[1] || '';
+      if ((toID(sender) !== own && / rejected the challenge\.$/.test(text)) || /^Challenge cancelled because /.test(text)) this.state.challengeNotice = text;
+    }
+  }
+  canStartBattle() { return this.state.authenticated && !this.state.searching && !(this.state.room && !this.state.ended); }
+  challenge(name) {
+    const user = cleanUserName(name);
+    if (!toID(user)) throw new Error('Type a user name first.');
+    if (!this.canStartBattle() || this.state.challengeTo) throw new Error('Finish the current battle, search or challenge before challenging a user.');
+    this.send('/utm null'); this.send(`/challenge ${user}, ${FORMAT}`);
+    this.awaitingChallengeReply = true;
+    Object.assign(this.state, {challengeTo: user, challengeSent: false, challengeNotice: ''}); this.emit();
+  }
+  cancelChallenge() {
+    if (!this.state.challengeTo) return;
+    this.send(`/cancelchallenge ${this.state.challengeTo}`);
+    this.awaitingChallengeReply = false;
+    Object.assign(this.state, {challengeTo: '', challengeSent: false}); this.emit();
+  }
+  acceptChallenge(name) {
+    const challenger = this.state.challengers.find(other => toID(other) === toID(name));
+    if (!challenger || !this.state.authenticated || (this.state.room && !this.state.ended)) throw new Error('That challenge cannot be accepted right now.');
+    // One battle at a time: a running search and a challenge this account sent are both cancelled first.
+    if (this.state.searching) { this.send('/cancelsearch'); this.state.searching = false; }
+    if (this.state.challengeTo) { this.send(`/cancelchallenge ${this.state.challengeTo}`); Object.assign(this.state, {challengeTo: '', challengeSent: false}); }
+    this.send('/utm null'); this.send(`/accept ${challenger}`);
+    this.awaitingChallengeReply = true;
+    useRecentUser(this.storage, challenger);
+    this.state.challengers = this.state.challengers.filter(other => other !== challenger);
+    this.state.challengeNotice = ''; this.emit();
+  }
+  rejectChallenge(name) {
+    const challenger = this.state.challengers.find(other => toID(other) === toID(name));
+    if (!challenger || !this.state.authenticated) return;
+    this.send(`/reject ${challenger}`);
+    this.state.challengers = this.state.challengers.filter(other => other !== challenger); this.emit();
+  }
+  clearChallengeNotice() { if (this.state.challengeNotice) { this.state.challengeNotice = ''; this.emit(); } }
   search() {
-    if (!this.state.authenticated || this.state.searching || (this.state.room && !this.state.ended)) throw new Error('Finish the current battle or sign in before searching.');
+    if (!this.canStartBattle() || this.state.challengeTo) throw new Error('Finish the current battle or sign in before searching.');
     if (this.state.ended) { this.send('/leave', this.state.room); this.state.room = ''; }
     this.state.replayUrl = '';
     this.state.ended = false; this.state.request = null; this.state.pending = false;
