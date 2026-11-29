@@ -9,6 +9,7 @@
 //   anything else     that Pokémon's moves, locked
 import {escapeHtml as escape, itemIcon, regionalForm} from './info-components.mjs';
 import {effectName} from './information.mjs';
+import championsData from './champions-moves.json';
 import {startChoice, currentStep, slotMoves, pickMove, toggleMega, targetCells, pickTarget, pickSwitch, pickTeam, stepBack, isComplete,
   choiceLine, switchTargets, sentParts, standing} from './doubles.mjs';
 
@@ -93,12 +94,15 @@ export function createDoublesView(ctx) {
         turn: (now.kind === 'move' || now.kind === 'target' || now.kind === 'switch') && now.slot === slot && !!pokemon.active,
         pick: previewing && builder ? builder.team.indexOf(pokemon.serverIndex) + 1 : 0});
     }).join('');
+    // Fewer than six Pokémon sit in the middle of the row's six cells (styles.css), in cells a random battle also has.
+    $('roster').dataset.count = String(ownRoster().length);
     $('opponent-roster').innerHTML = foeRoster().map(slot => rosterButton('opponent', {...slot, usable: false})).join('');
     for (const {pokemon, index} of ownRoster()) $(`switch-${index}`).onclick = () => pressOwn(pokemon.serverIndex);
     if (!modal.open && focusId) $(focusId)?.focus({preventScroll: true});
   }
 
-  const moveType = id => window.BattleMovedex?.[id]?.type || '';
+  // A VGC battle is played with Pokémon Champions' data, which changes the type of a few moves.
+  const moveType = id => championsData.moves[id]?.type || window.BattleMovedex?.[id]?.type || '';
   const moveName = id => window.BattleMovedex?.[id]?.name || id;
   const moveButton = (move, options = {}) => btn(`move-${move.index}`, `<strong>${escape(move.move || moveName(move.id))}</strong><small><span class="move-type">${escape(moveType(move.id))}</span><span>${escape(move.pp ?? '—')} / ${escape(move.maxpp ?? '—')} PP</span></small>`, 'moves',
     !!options.disabled, `data-type="${escape(moveType(move.id))}" data-locked="${!!options.locked}" data-chosen="${!!options.chosen}" aria-description="Y or I for move information"`);
@@ -151,12 +155,9 @@ export function createDoublesView(ctx) {
       rowMoves = moves;
       return {kind: 'preview', html: fourCells(moves.slice(0, 4).map(previewMove), at => previewMove(null, at))};
     }
-    // Team preview keeps showing the picks after Start is pressed, until the battle begins.
-    if (now.kind === 'team' || atPreview() && builder) {
-      const picks = builder.team.map(index => team[index - 1]);
-      return {kind: 'team', html: fourCells(picks.map((pokemon, at) => shownCell(`pick-${at + 1}`, `<strong>${nameTag(speciesOf(pokemon))}</strong><small><span>${at < 2 ? 'Lead' : 'Back'}</span><span>${at + 1}</span></small>`, `data-picked="true" aria-label="Pick ${at + 1}: ${escape(speciesOf(pokemon))}"`)),
-        at => shownCell(`pick-${at + 1}`, '', `aria-label="Pick ${at + 1}: nobody yet"`))};
-    }
+    // Team preview: the four move cells stay empty. The picks are the numbers on the team buttons, and Start sits in
+    // the fifth cell. It stays that way after Start is pressed, until the battle begins.
+    if (now.kind === 'team' || atPreview() && builder) return {kind: 'team', html: fourCells([], at => shownCell(`pick-${at + 1}`, '', 'aria-label="No move to choose at team preview"'))};
     if (now.kind === 'target') return {kind: 'target', html: targetRow(now)};
     if (now.kind === 'move') {
       rowMoves = slotMoves(builder, now.slot);
@@ -265,9 +266,6 @@ export function createDoublesView(ctx) {
       else ctx.showInfo({kind: 'move', id: rowTargets.move.id, moves: [rowTargets.move.id]});
       return;
     }
-    const pick = Number(id.match(/^pick-(\d)$/)?.[1]);
-    const picked = pick && builder?.kind === 'team' ? builder.team[pick - 1] : 0;
-    if (picked) ctx.showInfo({kind: 'pokemon', side: 'own', index: stableIndex(picked)});
   }
   // The request's own entry for a move of an active own Pokémon, for the PP on the move page.
   const moveEntry = id => (request()?.active || []).flatMap(active => active?.moves || []).find(move => move.id === id);

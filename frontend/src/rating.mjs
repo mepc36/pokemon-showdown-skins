@@ -2,10 +2,11 @@ const toID = name => String(name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const FORMAT = 'gen9randombattle';
 const numeric = value => (typeof value === 'number' || typeof value === 'string' && value.trim()) && Number.isFinite(Number(value));
 
-export function parseRating(data, username) {
+// `format` is the ladder to read from the account's public ratings; Gen 9 Random Battle unless another is named.
+export function parseRating(data, username, format = FORMAT) {
   if (!data || toID(data.userid || data.username) !== toID(username) || !data.ratings ||
       typeof data.ratings !== 'object' || Array.isArray(data.ratings)) throw new Error('Unexpected rating response');
-  const row = data.ratings[FORMAT];
+  const row = data.ratings[format];
   if (row === undefined) return null;
   if (!row || !numeric(row.elo) || Number(row.elo) < 0) throw new Error('Invalid Elo');
   const count = value => numeric(value) && Number.isInteger(Number(value)) && Number(value) >= 0 ? Number(value) : null;
@@ -14,8 +15,8 @@ export function parseRating(data, username) {
 }
 
 export class PlayerRating {
-  constructor(username, {fetcher = (...args) => fetch(...args), now = () => Date.now()} = {}) {
-    this.username = username; this.fetcher = fetcher; this.now = now;
+  constructor(username, {fetcher = (...args) => fetch(...args), now = () => Date.now(), format = FORMAT} = {}) {
+    this.username = username; this.fetcher = fetcher; this.now = now; this.format = format;
     this.url = `https://pokemonshowdown.com/users/${toID(username)}.json`;
     this.status = 'idle'; this.value = null; this.checkedAt = 0; this.pending = null;
   }
@@ -28,7 +29,7 @@ export class PlayerRating {
         const response = await this.fetcher(this.url, {credentials: 'omit', mode: 'cors', cache: 'no-store',
           referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(10000)});
         if (!response.ok) throw new Error('Rating lookup failed');
-        this.value = parseRating(await response.json(), this.username);
+        this.value = parseRating(await response.json(), this.username, this.format);
         this.checkedAt = this.now();
         this.status = this.value ? 'ready' : 'unrated';
       } catch { this.status = 'error'; }

@@ -5,6 +5,7 @@ import {ShowdownAuth} from './auth.mjs';
 import {availableChoices, isDoublesRoom, isVgcFormat} from './protocol.mjs';
 import {createDoublesView} from './doubles-view.js';
 import {shortFormatName} from './teams.mjs';
+import championsData from './champions-moves.json';
 import {startController, navigate} from './controller.mjs';
 import {PlayerRating} from './rating.mjs';
 import {readRecord, recordElo, resetRecord, sinceLabel} from './record.mjs';
@@ -185,7 +186,8 @@ function showMenu() {
   showModal('Menu', `<div class="menu-grid">${btn('stats', 'Ladder stats', 'menu-1')}${btn('controls', 'Controls', 'menu-1')}${btn('errors', 'Errors', 'menu-1')}
     ${btn('setup', 'Setup', 'menu-2')}${btn('diagnostics', 'Controller check', 'menu-2')}${btn('github', 'GitHub', 'menu-2')}
     ${btn('typechart', 'Type chart', 'menu-3')}${btn('options', 'Options', 'menu-3')}</div>`, 'menu');
-  $('stats').onclick = () => showStats();
+  // Ladder stats opens on the format the Start menu is set to.
+  $('stats').onclick = () => { statsFormat = playFormat(); showStats(); };
   $('controls').onclick = showControls;
   $('errors').onclick = showErrors;
   $('typechart').onclick = showTypeChart;
@@ -234,23 +236,42 @@ function showTypeChart() {
 // Start (9) opens the battle menu: sign in / find a battle / cancel the search, challenge a user / cancel the
 // challenge, and Forfeit.
 // Connecting or signing in from the menu opens it again once Showdown confirms the login, with the cursor on
-// Find Random Battle. Nothing is searched for until a button is pressed.
+// Find Battle. Nothing is searched for until a button is pressed.
 let menuAfterLogin = false;
 // The user whose challenge is waiting for an answer. It shows the moment it arrives, during a battle too, over the
-// whole screen, and nothing else can be done until it is answered. Each answer takes two presses: A (accept) or
-// B (decline) picks one, then A confirms it and B goes back to the two answers. Accepting during a battle forfeits
-// that battle. `challengeStep` holds the answer picked for the challenger on screen ('' until one is picked).
+// whole screen, and nothing else can be done until it is answered. It has two buttons, Accept and Decline; the d-pad
+// moves between them and A presses the one under the cursor, which starts on Accept. Either answer is then asked
+// once more, with Yes and No and the cursor on Yes; No (or B) goes back to Accept and Decline. Accepting during a
+// battle forfeits that battle, and the question says so. `challengeStep` holds the answer picked for the challenger
+// on screen ('' until one is picked).
 const incomingChallenger = () => !fixture && state.authenticated ? state.challengers?.[0] || '' : '';
-let challengeStep = {name: '', choice: ''};
+let challengeStep = {name: '', choice: ''}, challengeDrawn = '', challengeReturn = '', challengeRestore = '';
+// Puts the cursor back where it was before the challenge appeared. It runs after the screen is redrawn, because the
+// redraw replaces the buttons.
+function restoreAfterChallenge() {
+  if (!challengeRestore) return;
+  const back = $(challengeRestore); challengeRestore = '';
+  const active = document.activeElement;
+  if (!modal.open && back && !back.disabled && (!active || active === document.body || $('challenge-incoming').contains(active))) back.focus({preventScroll: true});
+}
 function drawChallenge() {
   const challenger = incomingChallenger();
   if (challengeStep.name !== challenger) challengeStep = {name: challenger, choice: ''};
   $('challenge-incoming').hidden = !challenger;
   const inBattle = !!state.room && !state.ended;
-  $('challenge-question').textContent = !challenger ? '' : challengeStep.choice === 'accept' ? (inBattle ? `Forfeit this battle and accept ${challenger}?` : `Accept ${challenger}'s challenge?`)
-    : challengeStep.choice === 'decline' ? `Decline ${challenger}'s challenge?` : `${challenger} challenges you`;
+  // A challenge in another format than Gen 9 Random Battle names its format.
+  const vgc = !!challenger && isVgcFormat(state.challengeFormats?.[challenger.toLowerCase().replace(/[^a-z0-9]/g, '')]);
+  $('challenge-question').textContent = !challenger ? '' : challengeStep.choice === 'accept' ? (inBattle ? 'Are you sure you want to leave and forfeit the current game?' : `Accept ${challenger}'s challenge?`)
+    : challengeStep.choice === 'decline' ? `Decline ${challenger}'s challenge?` : `${challenger} challenges you${vgc ? ` · ${formatLabel('vgc')}` : ''}`;
   $('challenge-a-label').textContent = challengeStep.choice ? 'Yes' : 'Accept';
-  $('challenge-b-label').textContent = challengeStep.choice ? 'Back' : 'Decline';
+  $('challenge-b-label').textContent = challengeStep.choice ? 'No' : 'Decline';
+  // The cursor goes to the first button each time the question changes, and stays where the d-pad put it otherwise.
+  // Where the cursor was is remembered when the challenge appears, and it goes back there once it is answered.
+  const drawn = challenger ? `${challenger}|${challengeStep.choice}` : '';
+  if (drawn && !challengeDrawn) challengeReturn = document.activeElement?.id || '';
+  if (drawn && drawn !== challengeDrawn && !modal.open) $('challenge-a').focus({preventScroll: true});
+  if (!drawn && challengeDrawn) challengeRestore = challengeReturn;
+  challengeDrawn = drawn;
 }
 function pressChallenge(button) {
   const challenger = incomingChallenger();
@@ -262,7 +283,7 @@ function pressChallenge(button) {
     challengeStep = {name: '', choice: ''};
     safe(() => accept ? session.acceptChallenge(challenger) : session.rejectChallenge(challenger));
   }
-  drawChallenge();
+  drawChallenge(); restoreAfterChallenge();
 }
 $('challenge-a').onclick = () => pressChallenge('a');
 $('challenge-b').onclick = () => pressChallenge('b');
@@ -271,43 +292,65 @@ function showBattleMenu() {
   // Opening the menu puts away the last answer about a challenge (user not found, challenge rejected).
   if (!reopen && !fixture) { challengeError = ''; session.clearChallengeNotice(); }
   const inBattle = fixture || !!state.room && !state.ended;
-  const primaryLabel = fixture || session?.stopped ? 'Connect to Showdown' : !state.authenticated ? 'Sign in with Showdown' : state.searching ? 'Cancel search' : 'Find Random Battle';
+  const primaryLabel = fixture || session?.stopped ? 'Connect to Showdown' : !state.authenticated ? 'Sign in with Showdown' : state.searching ? 'Cancel search' : 'Find Battle';
   const live = !fixture && !session?.stopped && state.authenticated;
   const primaryDisabled = !fixture && !session?.stopped && (!state.authenticated ? !state.challenge : !!state.room && !state.ended || !!state.challengeTo);
   // The second button challenges a named user. While a challenge is waiting for its answer, it cancels that challenge.
   const challenging = live && !!state.challengeTo;
-  // The second row is VGC doubles: search with the chosen team, and choose that team from the account's uploaded ones.
-  // The format's name comes from the server's own list, so a new regulation shows up here by itself.
-  const vgc = live ? state.vgc : null, vgcTeam = readVgcTeam();
-  const vgcSearching = live && state.searching && searchFormat === 'vgc';
-  const vgcDisabled = vgcSearching ? false : !vgc || !vgcTeam || !session.canStartBattle() || !!state.challengeTo;
-  showModal('Battle', `<div class="menu-grid battle-grid">${btn('primary', primaryLabel, 'menu-1', primaryDisabled, 'class="primary"')}${btn('challenge', challenging ? 'Cancel challenge' : 'Challenge a User', 'menu-1', !challenging && !(live && session.canStartBattle()))}${btn('forfeit', 'Forfeit…', 'menu-1', !inBattle || !fixture && !state.authenticated)}</div>
-    <div class="vgc-grid">${btn('vgc', vgcSearching ? 'Cancel search' : `Find ${vgc ? shortFormatName(vgc.name) : 'VGC'} Battle`, 'menu-2', vgcDisabled)}${btn('vgc-team', vgcTeam ? `Team: ${escape(vgcTeam.title)}` : 'Choose VGC Team', 'menu-2', !live)}</div>`, 'battle');
-  $('vgc').onclick = () => safe(() => {
-    localNotice = ''; closeModal();
-    if (state.searching) session.cancelSearch();
-    else { searchFormat = 'vgc'; session.searchVgc(readVgcTeam()?.id); }
-  });
-  $('vgc-team').onclick = () => showTeams();
+  // The Format button on top says which format the three buttons under it are for, and opens the list of formats.
+  // A VGC search and a VGC challenge both need a team, so in VGC the team button sits beside Format; it reads
+  // "Pick a team" until one is picked and the team's name after. In Random Battle there is no team button.
+  const vgcMode = live && playFormat() === 'vgc', vgcTeam = vgcMode ? readVgcTeam() : null;
+  const needsTeam = vgcMode && !vgcTeam;
+  const formatLocked = !live || state.searching || !!state.challengeTo || !!state.room && !state.ended;
+  showModal('Battle', `<div class="format-grid">${btn('format', `Format: ${escape(formatLabel(live ? playFormat() : 'random'))}`, 'menu-0', formatLocked)}${vgcMode ? btn('vgc-team', vgcTeam ? `Team: ${escape(vgcTeam.title)}` : 'Pick a team', 'menu-0', formatLocked) : ''}</div>
+    <div class="menu-grid battle-grid">${btn('primary', primaryLabel, 'menu-1', primaryDisabled || live && !state.searching && needsTeam, 'class="primary"')}${btn('challenge', challenging ? 'Cancel challenge' : 'Challenge a User', 'menu-1', !challenging && (!(live && session.canStartBattle()) || needsTeam))}${btn('forfeit', 'Forfeit…', 'menu-1', !inBattle || !fixture && !state.authenticated)}</div>`, 'battle');
+  $('format').onclick = () => showFormats('battle');
+  if ($('vgc-team')) $('vgc-team').onclick = () => showTeams();
   $('primary').onclick = () => safe(() => {
     localNotice = ''; closeModal();
     if (fixture || session.stopped) { menuAfterLogin = true; startLive(); return; }
     if (!state.authenticated) { if (!auth.clientId) setup(); else { menuAfterLogin = true; void session.login(true); } }
     else if (state.searching) session.cancelSearch();
-    else { searchFormat = 'random'; session.search(); }
+    else if (playFormat() === 'vgc') session.searchVgc(readVgcTeam()?.id);
+    else session.search();
   });
   $('challenge').onclick = () => safe(() => { if (state.challengeTo) { session.cancelChallenge(); closeModal(); } else showChallenge(); });
   $('forfeit').onclick = forfeit;
-  // Focus the first button that can be pressed: Find Random Battle is disabled mid-battle, so Forfeit takes the cursor then.
+  // Focus the first button that can be pressed: Find Battle is disabled mid-battle, so Forfeit takes the cursor then.
   if (!reopen) (document.querySelector('.battle-grid button:not([disabled])') || $('modal-close')).focus({preventScroll: true});
 }
 
 // VGC team: the teams uploaded to the Showdown account, newest first, 2 columns of 5 like the recent users. The
 // teambuilder runs in its own tab on Showdown's site; a team built there reaches this app once it is uploaded to the
-// account. A on a team makes it the team every VGC search uses. Only its number and name are kept in this browser:
-// each search reads the team itself from the account again, so an edit made in the teambuilder is never missed.
+// account. A on a team marks it as the team every VGC battle uses, and B goes back to the Start menu, where the
+// team's name now sits. Only its number and name are kept in this browser: each search, challenge and accept reads
+// the team itself from the account again, so an edit made in the teambuilder is never missed.
 const VGC_TEAM_KEY = 'ps-mve-vgc-team', TEAM_CELLS = 10;
-let searchFormat = 'random'; // which button started the search that is running
+// The format the Start menu plays: 'random' or 'vgc'. It is remembered in this browser. VGC can be the format only
+// while the server lists a VGC regulation that can be searched for.
+const FORMAT_KEY = 'ps-mve-format';
+const playFormat = () => localStorage.getItem(FORMAT_KEY) === 'vgc' && state.vgc ? 'vgc' : 'random';
+const formatLabel = key => key === 'vgc' && state.vgc ? shortFormatName(state.vgc.name) : 'Random Battle';
+const formatKeys = () => !fixture && state.vgc ? ['random', 'vgc'] : ['random'];
+// Format: the list of formats, in the same ten cells as the team list. A marks a format and B goes back to the view
+// the list was opened from, which then shows that format. The Start menu's format is the one battles use; the Ladder
+// stats view has its own, so looking at another format's stats never changes what Find Battle searches for.
+let formatsFor = 'battle', statsFormat = 'random';
+function showFormats(target = formatsFor) {
+  const reopen = modal.open && modal.dataset.view === 'formats';
+  formatsFor = target;
+  const keys = formatKeys(), chosen = target === 'stats' ? statsFormat : playFormat();
+  const focusId = reopen ? document.activeElement?.id : '';
+  showModal('Format', `<div id="format-list" class="recent-users" aria-label="Formats">${Array.from({length: TEAM_CELLS}, (_, at) => keys[at]
+    ? btn(`format-${at + 1}`, escape(formatLabel(keys[at])), `format-${at % 5 + 1}`, false, `data-chosen="${keys[at] === chosen}"`)
+    : `<button class="recent-empty" disabled aria-hidden="true"></button>`).join('')}</div>`, 'formats');
+  keys.forEach((key, at) => { $(`format-${at + 1}`).onclick = () => {
+    if (target === 'stats') statsFormat = key; else localStorage.setItem(FORMAT_KEY, key);
+    showFormats(target);
+  }; });
+  ($(focusId) || $(`format-${Math.max(1, keys.indexOf(chosen) + 1)}`))?.focus({preventScroll: true});
+}
 function readVgcTeam() {
   try { const team = JSON.parse(localStorage.getItem(VGC_TEAM_KEY)); return Number.isInteger(team?.id) && typeof team.title === 'string' ? team : null; } catch { return null; }
 }
@@ -326,7 +369,7 @@ function showTeams(load = true) {
     <p class="small">Upload a team in Showdown's teambuilder to see it here.</p>`, 'teams');
   teams.forEach((team, at) => { $(`team-${at + 1}`).onclick = () => {
     localStorage.setItem(VGC_TEAM_KEY, JSON.stringify({id: team.id, title: team.title, format: team.format}));
-    showBattleMenu(); $('vgc')?.focus({preventScroll: true});
+    showTeams(false);
   }; });
   const listed = $(`team-${Math.max(1, teams.findIndex(team => team.id === chosen?.id) + 1)}`);
   const target = !teamsCursorPlaced && listed ? listed : $(focusId);
@@ -349,7 +392,7 @@ let challengeError = '';
 function showChallenge() {
   const reopen = modal.open && modal.dataset.view === 'challenge';
   if (!reopen) {
-    showModal('Challenge a user', `<form id="challenge-form" class="challenge-form"><input id="challenge-name" type="text" maxlength="18" aria-label="User name" placeholder="Tap to type a user name" enterkeyhint="go" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">${btn('send-challenge', 'Challenge', 'challenge-send')}</form>
+    showModal(playFormat() === 'vgc' ? `Challenge a user · ${formatLabel('vgc')}` : 'Challenge a user', `<form id="challenge-form" class="challenge-form"><input id="challenge-name" type="text" maxlength="18" aria-label="User name" placeholder="Tap to type a user name" enterkeyhint="go" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">${btn('send-challenge', 'Challenge', 'challenge-send')}</form>
       <p id="challenge-notice" class="challenge-notice" role="status"></p><div id="recent-users" class="recent-users" aria-label="Recent users, most recent first"></div>`, 'challenge');
     $('challenge-form').onsubmit = event => { event.preventDefault(); sendChallenge($('challenge-name').value); };
   }
@@ -371,7 +414,7 @@ function showChallenge() {
 }
 function sendChallenge(name) {
   challengeError = '';
-  try { session.challenge(name); } catch (error) { challengeError = error.message; }
+  try { session.challenge(name, playFormat() === 'vgc'); } catch (error) { challengeError = error.message; }
   if (modal.open && modal.dataset.view === 'challenge') showChallenge();
 }
 
@@ -458,24 +501,36 @@ function refreshMoveHints() {
 // wins and losses and the last 10 results; it keeps the peak. Opening the view looks the rating up, so the peak is
 // known before the first rated battle. There is no Refresh button: closing and opening the view looks it up again.
 // The last row of the view is the last 10 results, oldest on the left, newest on the right.
+// The Format button on top opens the list of formats; B there comes back here with the picked format's stats. Each
+// format has its own rating, peak, wins, losses and last 10, and Reset clears only the shown format's.
+const ratings = new Map();
+function ratingFor(key) {
+  if (key !== 'vgc' || !state.vgc) return rating;
+  if (!ratings.has(state.vgc.id)) ratings.set(state.vgc.id, new PlayerRating(config.username, {format: state.vgc.id}));
+  return ratings.get(state.vgc.id);
+}
 function showStats(load = true) {
-  if (load) void rating.load().then(() => {
-    if (rating.status === 'ready') recordElo(localStorage, Math.round(rating.value.elo));
+  const key = statsFormat === 'vgc' && formatKeys().includes('vgc') ? 'vgc' : 'random';
+  const shown = ratingFor(key), format = key === 'vgc' ? state.vgc.id : undefined, name = key === 'vgc' ? formatLabel('vgc') : 'Gen 9 Random Battle';
+  if (load) void shown.load().then(() => {
+    if (shown.status === 'ready') recordElo(localStorage, Math.round(shown.value.elo), format);
     if (modal.open && modal.dataset.view === 'stats') showStats(false);
   });
-  const value = rating.status === 'ready' ? rating.value : null, record = readRecord(localStorage);
-  const status = rating.status === 'loading' ? 'Loading your public ladder rating…' :
-    rating.status === 'error' ? 'Could not load your rating. Open Ladder stats again to retry.' :
-    rating.status === 'unrated' ? 'No Gen 9 Random Battle rating was returned for this account.' : '';
-  showModal('Ladder stats', `<p class="info-kicker">${escape(config.username)} · Gen 9 Random Battle${status ? ` · ${escape(status)}` : ''}</p>
+  const value = shown.status === 'ready' ? shown.value : null, record = readRecord(localStorage, format);
+  const status = shown.status === 'loading' ? 'Loading your public ladder rating…' :
+    shown.status === 'error' ? 'Could not load your rating. Open Ladder stats again to retry.' :
+    shown.status === 'unrated' ? `No ${name} rating was returned for this account.` : '';
+  showModal('Ladder stats', `<div class="format-grid">${btn('stats-format', `Format: ${escape(formatLabel(key))}`, 'stats-format')}</div>
+    <p class="info-kicker">${escape(config.username)} · ${escape(name)}${status ? ` · ${escape(status)}` : ''}</p>
     ${facts([['GXE', value ? value.gxe === null ? 'Unknown' : `${value.gxe}%` : '—'], ['Elo', value ? Math.round(value.elo) : '—'], ['Peak Elo', record.peak ?? '—']])}
     <div class="stats-columns"><div><h3>All time</h3>${facts([['Wins', value ? value.wins ?? 'Unknown' : '—'], ['Losses', value ? value.losses ?? 'Unknown' : '—']])}</div>
       <div><h3 id="record-since">${escape(sinceLabel(record.since))}</h3>${facts([['Wins', record.wins], ['Losses', record.losses]])}</div></div>
-    ${rating.checkedAt ? `<p class="small">Last successful check: ${escape(new Date(rating.checkedAt).toLocaleString())}.</p>` : ''}
+    ${shown.checkedAt ? `<p class="small">Last successful check: ${escape(new Date(shown.checkedAt).toLocaleString())}.</p>` : ''}
     <div class="modal-actions">${btn('reset-record', 'Reset wins and losses', 'rating-actions')}</div>
     <p id="recent-results" class="recent-results" aria-label="Last 10 games, newest on the right">${record.recent.map(result => `<span data-result="${result}">${result}</span>`).join('')}</p>`, 'stats');
   // The view opens with the cursor on the close button (showModal's default), so a stray A never resets.
-  $('reset-record').onclick = () => { resetRecord(localStorage); showStats(false); };
+  $('reset-record').onclick = () => { resetRecord(localStorage, Date.now(), format); showStats(false); };
+  $('stats-format').onclick = () => showFormats('stats');
 }
 
 function showInfo(page) {
@@ -483,7 +538,8 @@ function showInfo(page) {
   let title, banner = '', pages, roles = null, extra = [];
   if (page.kind === 'move') {
     const current = doublesMode() ? doublesView.moveEntry(page.id) : currentRequest()?.active?.[0]?.moves?.find(m => m.id === page.id);
-    const move = moveInformation(page.id, current);
+    // A VGC battle is played with Pokémon Champions' numbers; a random battle with plain Gen 9's.
+    const move = moveInformation(page.id, current, doublesMode() ? championsData.moves[page.id] || null : null);
     title = move.name;
     const categoryEmoji = {Physical: '⚔️', Special: '✨', Status: '🌀'}[move.category] || '';
     banner = `<div class="inspection-banner move-banner">${typeBadges([move.type])}<strong>${categoryEmoji} ${escape(move.category)}</strong></div>`;
@@ -956,6 +1012,7 @@ function finishRender(focusId) {
   if (modal.open && modal.dataset.view === 'menu') showMenu();
   if (modal.open && modal.dataset.view === 'battle') showBattleMenu();
   if (modal.open && modal.dataset.view === 'teams') showTeams(false);
+  if (modal.open && modal.dataset.view === 'formats') showFormats();
   // The challenge view closes once the server confirms the challenge; the field then shows who is being waited for.
   if (modal.open && modal.dataset.view === 'challenge') { if (state.challengeSent) closeModal(); else showChallenge(); }
   // A chat message that arrives while the chat is open joins the shown turn; the shown turn never moves.
@@ -966,6 +1023,7 @@ function finishRender(focusId) {
   // Redrawing drops the cursor; put it back where it was. A redraw nested inside this one (the automatic timer
   // request answers at once) may already have placed the cursor, and that placement stands.
   } else if (focusId && !modal.open && (!document.activeElement || document.activeElement === document.body)) { const target = $(focusId); if (target && !target.disabled) target.focus({preventScroll: true}); }
+  restoreAfterChallenge();
 }
 
 // A doubles battle: the shared parts of render() around the controls doubles-view.js draws.
@@ -1129,7 +1187,13 @@ async function init() {
   }, action(action) {
     // An incoming challenge takes every button until it is answered: A and B answer it and the rest do nothing.
     // Only the error view, which stays open over it, keeps its own B.
-    if (!modal.open && incomingChallenger()) { if (action === 'confirm') pressChallenge('a'); if (action === 'cancel') pressChallenge('b'); return; }
+    if (!modal.open && incomingChallenger()) {
+      const onSecond = document.activeElement === $('challenge-b');
+      if (action === 'left' || action === 'right') $(onSecond ? 'challenge-a' : 'challenge-b').focus({preventScroll: true});
+      else if (action === 'confirm') pressChallenge(onSecond ? 'b' : 'a');
+      else if (action === 'cancel' && challengeStep.choice) pressChallenge('b');
+      return;
+    }
     if (['up', 'down', 'left', 'right'].includes(action)) {
       if (modal.open && infoPage) { navigateInfo(action); return; }
       if (modal.open && modal.dataset.view === 'chat') { if (action === 'up') showChat(-1); if (action === 'down') showChat(1); return; }
@@ -1146,6 +1210,8 @@ async function init() {
       else if (modal.open && ['stats', 'controls', 'errors', 'setup', 'typechart', 'options'].includes(modal.dataset.view)) showMenu();
       // The challenge view goes back to the Start menu the same way.
       else if (modal.open && ['challenge', 'teams'].includes(modal.dataset.view)) showBattleMenu();
+      // The format list goes back to the view it was opened from, which now shows the picked format.
+      else if (modal.open && modal.dataset.view === 'formats') { if (formatsFor === 'stats') showStats(); else showBattleMenu(); }
       else if (modal.open) closeModal();
       // A doubles battle has its own B: take back the sent choice, or one step of the choice being made.
       else if (doublesMode()) doublesView.cancel();

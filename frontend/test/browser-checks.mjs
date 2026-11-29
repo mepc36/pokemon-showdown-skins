@@ -605,10 +605,10 @@ try {
   const fieldBox = () => lobby.evaluate(() => { const box = document.querySelector('#arena-wrap').getBoundingClientRect(); return [box.left, box.top, box.width, box.height].join(','); });
   const modalBox = () => lobby.evaluate(() => { const box = document.querySelector('#modal').getBoundingClientRect(); return [box.left, box.top, box.width, box.height].join(','); });
   await lobby.keyboard.press('Space'); await lobby.locator('#primary').click();
-  // Connecting no longer searches: the Start menu comes back with the cursor on Find Random Battle.
-  await lobby.waitForFunction(() => document.querySelector('#modal').open && document.querySelector('#primary')?.textContent === 'Find Random Battle');
-  check(!(await commands()).some(line => line.includes('/search')) && (await lobby.locator('.menu-grid button').allInnerTexts()).join(',') === 'Find Random Battle,Challenge a User,Forfeit…' && await lobby.evaluate(() => document.activeElement.id) === 'primary' && await lobby.locator('#challenge').isEnabled() && await lobby.locator('#forfeit').isDisabled(),
-    'Connect to Showdown signs in, searches for nothing, and opens the Start menu on Find Random Battle beside Challenge a User');
+  // Connecting no longer searches: the Start menu comes back with the cursor on Find Battle.
+  await lobby.waitForFunction(() => document.querySelector('#modal').open && document.querySelector('#primary')?.textContent === 'Find Battle');
+  check(!(await commands()).some(line => line.includes('/search')) && (await lobby.locator('.menu-grid button').allInnerTexts()).join(',') === 'Find Battle,Challenge a User,Forfeit…' && await lobby.evaluate(() => document.activeElement.id) === 'primary' && await lobby.locator('#challenge').isEnabled() && await lobby.locator('#forfeit').isDisabled(),
+    'Connect to Showdown signs in, searches for nothing, and opens the Start menu on Find Battle beside Challenge a User');
   const idleField = await fieldBox();
   // Challenge view: a text box, a line for the server's answer, and 10 cells for the recent users.
   await lobby.locator('#challenge').click();
@@ -633,9 +633,9 @@ try {
   await privately(' mepc36363636', ' Rival', challengeLine);
   check(await lobby.locator('dialog[open]').count() === 0 && await lobby.locator('#challenge-overlay').isVisible() && await lobby.locator('#challenge-status').innerText() === 'Waiting for Rival' && await lobby.evaluate(() => getComputedStyle(document.querySelector('#challenge-overlay .dots')).visibility) === 'visible' && (await recentUsers()).join() === 'Rival' && await fieldBox() === idleField,
     'Once the server confirms the challenge the view closes, the field shows who is being waited for without resizing, and the name is saved');
-  // While the challenge waits, the Start menu offers to cancel it and Find Random Battle is off.
+  // While the challenge waits, the Start menu offers to cancel it and Find Battle is off.
   await lobby.keyboard.press('Space');
-  check((await lobby.locator('.menu-grid button').allInnerTexts()).join(',') === 'Find Random Battle,Cancel challenge,Forfeit…' && await lobby.locator('#primary').isDisabled() && await lobby.evaluate(() => document.activeElement.id) === 'challenge', 'A waiting challenge turns the button into Cancel challenge and turns Find Random Battle off');
+  check((await lobby.locator('.menu-grid button').allInnerTexts()).join(',') === 'Find Battle,Cancel challenge,Forfeit…' && await lobby.locator('#primary').isDisabled() && await lobby.evaluate(() => document.activeElement.id) === 'challenge', 'A waiting challenge turns the button into Cancel challenge and turns Find Battle off');
   await lobby.keyboard.press('Enter');
   check((await commands()).at(-1) === '|/cancelchallenge Rival' && await lobby.locator('#challenge-overlay').isHidden() && await lobby.locator('dialog[open]').count() === 0, 'Cancel challenge tells the server and clears the field');
   await privately(' mepc36363636', ' Rival', '/log mepc36363636 cancelled the challenge.\n|pm| mepc36363636| Rival|/challenge');
@@ -665,22 +665,31 @@ try {
   await lobby.keyboard.press('Escape'); await lobby.keyboard.press('Escape');
   await lobby.evaluate(() => localStorage.setItem('ps-mve-recent-users', JSON.stringify(['Rival'])));
   // An incoming challenge covers the whole screen the moment it arrives and takes every button until it is answered.
-  // Each answer takes two presses: A or B picks it, then A confirms it and B goes back.
+  // It has two buttons, Accept and Decline: the d-pad moves between them and A presses the one under the cursor.
+  // Each answer is then asked once more with Yes and No; B there goes back.
   const incoming = () => lobby.evaluate(() => { const box = document.querySelector('#challenge-incoming').getBoundingClientRect(); return {shown: !document.querySelector('#challenge-incoming').hidden, question: document.querySelector('#challenge-question').textContent,
     buttons: [...document.querySelectorAll('.challenge-answers button')].map(button => button.textContent.replace(/\s+/g, ' ').trim()).join(','), cover: [box.left, box.top, box.width, box.height].join(',')}; });
   const sent = async text => (await commands()).filter(line => line.includes(text)).length;
   await privately(' Friend', ' mepc36363636', challengeLine);
   let asked = await incoming();
-  check(asked.shown && asked.question === 'Friend challenges you' && asked.buttons === 'A Accept,B Decline' && asked.cover === '0,0,1000,622' && await fieldBox() === idleField,
-    `An incoming challenge names the challenger over the whole screen with Accept and Decline, and the field keeps its size: ${JSON.stringify(asked)}`);
+  check(asked.shown && asked.question === 'Friend challenges you' && asked.buttons === 'Accept,Decline' && asked.cover === '0,0,1000,622' && await fieldBox() === idleField && await lobby.evaluate(() => document.activeElement.id) === 'challenge-a',
+    `An incoming challenge names the challenger over the whole screen with Accept and Decline, the cursor starts on Accept, and the field keeps its size: ${JSON.stringify(asked)}`);
   await lobby.keyboard.press('Space'); await lobby.keyboard.press('Tab'); await lobby.keyboard.press('c');
   check(await lobby.locator('dialog[open]').count() === 0 && (await incoming()).shown, 'While a challenge waits for its answer, no other button opens anything');
   await lobby.keyboard.press('Escape'); asked = await incoming();
-  check(asked.shown && asked.question === "Decline Friend's challenge?" && asked.buttons === 'A Yes,B Back' && await sent('/reject') === 0, `B asks whether to decline and sends nothing yet: ${JSON.stringify(asked)}`);
+  check(asked.question === 'Friend challenges you' && await sent('/reject') === 0 && await lobby.evaluate(() => document.activeElement.id) === 'challenge-a', 'B on Accept and Decline does nothing');
+  await lobby.keyboard.press('ArrowRight');
+  const onDecline = await lobby.evaluate(() => document.activeElement.id);
+  await lobby.keyboard.press('ArrowRight'); await lobby.keyboard.press('ArrowLeft');
+  check(onDecline === 'challenge-b' && await lobby.evaluate(() => document.activeElement.id) === 'challenge-b', 'The d-pad moves the cursor between Accept and Decline');
+  await lobby.keyboard.press('Enter'); asked = await incoming();
+  check(asked.shown && asked.question === "Decline Friend's challenge?" && asked.buttons === 'Yes,No' && await sent('/reject') === 0 && await lobby.evaluate(() => document.activeElement.id) === 'challenge-a', `A on Decline asks whether to decline, with the cursor on Yes, and sends nothing yet: ${JSON.stringify(asked)}`);
   await lobby.keyboard.press('Escape'); asked = await incoming();
-  check(asked.shown && asked.question === 'Friend challenges you' && asked.buttons === 'A Accept,B Decline' && await sent('/reject') === 0, 'B on the confirmation goes back to Accept and Decline; the challenge stays up');
-  await lobby.keyboard.press('Escape'); await lobby.keyboard.press('Enter');
-  check((await commands()).at(-1) === '|/reject Friend' && await lobby.locator('#challenge-incoming').isHidden(), 'B and then A declines the challenge');
+  check(asked.shown && asked.question === 'Friend challenges you' && asked.buttons === 'Accept,Decline' && await sent('/reject') === 0, 'B on the confirmation goes back to Accept and Decline; the challenge stays up');
+  await lobby.keyboard.press('ArrowRight'); await lobby.keyboard.press('Enter'); await lobby.keyboard.press('ArrowRight'); await lobby.keyboard.press('Enter'); asked = await incoming();
+  check(asked.question === 'Friend challenges you' && await sent('/reject') === 0, 'No on the confirmation goes back as well');
+  await lobby.keyboard.press('ArrowRight'); await lobby.keyboard.press('Enter'); await lobby.keyboard.press('Enter');
+  check((await commands()).at(-1) === '|/reject Friend' && await lobby.locator('#challenge-incoming').isHidden(), 'Decline and then Yes declines the challenge');
   await privately(' Friend', ' mepc36363636', '/challenge');
   // A challenge that lands while a view is open closes that view.
   await lobby.keyboard.press('Space');
@@ -688,7 +697,7 @@ try {
   await privately(' Friend', ' mepc36363636', challengeLine);
   check(menuOpen === 1 && await lobby.locator('dialog[open]').count() === 0 && (await incoming()).shown, 'A challenge that arrives while a view is open closes the view and shows at once');
   await pad(lobby, 1); asked = await incoming();
-  check(asked.shown && asked.question === "Accept Friend's challenge?" && asked.buttons === 'A Yes,B Back' && await sent('/accept') === 0, `A asks whether to accept and sends nothing yet: ${JSON.stringify(asked)}`);
+  check(asked.shown && asked.question === "Accept Friend's challenge?" && asked.buttons === 'Yes,No' && await sent('/accept') === 0, `A asks whether to accept and sends nothing yet: ${JSON.stringify(asked)}`);
   await pad(lobby, 0);
   check((await incoming()).question === 'Friend challenges you' && await sent('/accept') === 0, 'B goes back from the accept confirmation too');
   await pad(lobby, 1); await pad(lobby, 1);
@@ -703,11 +712,12 @@ try {
   await lobby.waitForFunction(() => document.activeElement?.id === 'move-1');
   // A challenge that arrives during a battle shows the same way. Declining it keeps the battle.
   await privately(' Later', ' mepc36363636', challengeLine);
-  await lobby.keyboard.press('ArrowRight'); await lobby.keyboard.press('c'); asked = await incoming();
-  check(asked.shown && asked.question === 'Later challenges you' && asked.cover === '0,0,1000,622' && await lobby.evaluate(() => document.activeElement.id) === 'move-1' && await lobby.locator('dialog[open]').count() === 0 && await sent('/choose') === 0,
-    `A challenge during a battle shows at once over the whole screen, and the cursor and the battle are left alone: ${JSON.stringify(asked)}`);
-  await lobby.keyboard.press('Escape'); await lobby.keyboard.press('Enter');
-  check((await commands()).at(-1) === '|/reject Later' && await lobby.locator('#challenge-incoming').isHidden() && await sent('/forfeit') === 0 && await lobby.evaluate(() => document.querySelector('#arena-wrap').dataset.room.includes('12345')), 'Declining during a battle keeps the battle going');
+  await lobby.keyboard.press('c'); asked = await incoming();
+  check(asked.shown && asked.question === 'Later challenges you' && asked.cover === '0,0,1000,622' && await lobby.evaluate(() => document.activeElement.id) === 'challenge-a' && await lobby.locator('dialog[open]').count() === 0 && await sent('/choose') === 0,
+    `A challenge during a battle shows at once over the whole screen with the cursor on Accept, and the battle is left alone: ${JSON.stringify(asked)}`);
+  await lobby.keyboard.press('ArrowRight'); await lobby.keyboard.press('Enter'); await lobby.keyboard.press('Enter');
+  check((await commands()).at(-1) === '|/reject Later' && await lobby.locator('#challenge-incoming').isHidden() && await sent('/forfeit') === 0 && await lobby.evaluate(() => document.querySelector('#arena-wrap').dataset.room.includes('12345')) && await lobby.evaluate(() => document.activeElement.id) === 'move-1',
+    'Declining during a battle keeps the battle going, and the cursor returns to where it was');
   await privately(' Later', ' mepc36363636', '/challenge');
   // Chat: what the two players write joins the chat screen as plain text, and an unread mark shows over the field.
   const battleField = await fieldBox();
@@ -772,7 +782,7 @@ try {
   // Accepting during a battle asks about the forfeit. The battle is forfeited only once the new battle has started.
   await privately(' Rematch', ' mepc36363636', challengeLine);
   await lobby.keyboard.press('Enter'); asked = await incoming();
-  check(asked.question === 'Forfeit this battle and accept Rematch?' && asked.buttons === 'A Yes,B Back' && await sent('/accept Rematch') === 0, `Accepting during a battle asks about the forfeit first: ${JSON.stringify(asked)}`);
+  check(asked.question === 'Are you sure you want to leave and forfeit the current game?' && asked.buttons === 'Yes,No' && await sent('/accept Rematch') === 0, `Accepting during a battle asks about the forfeit first: ${JSON.stringify(asked)}`);
   await lobby.keyboard.press('Enter');
   check((await commands()).slice(-2).join(' ') === '|/utm null |/accept Rematch' && await sent('/forfeit') === 0 && await lobby.locator('#challenge-incoming').isHidden() && await lobby.evaluate(() => document.querySelector('#arena-wrap').dataset.room.includes('12345')), 'Confirming sends the accept and forfeits nothing while the old battle is still the only one');
   await lobby.evaluate(async () => {
@@ -798,14 +808,14 @@ try {
   check((await optionState()).checked === 'true' && (await optionState()).mark === '✓', 'After the page loads again the option is still on');
   await lobby.close();
 
-  // Find Random Battle still searches, from a fresh sign-in.
+  // Find Battle still searches, from a fresh sign-in.
   const lobby2 = await browser.newPage(); await gamepad(lobby2);
   await lobby2.goto(`${base}/test/cancel.html?lobby`); await lobby2.waitForSelector('#switch-1');
   await lobby2.keyboard.press('Space'); await lobby2.locator('#primary').click();
-  await lobby2.waitForFunction(() => document.querySelector('#modal').open && document.querySelector('#primary')?.textContent === 'Find Random Battle');
+  await lobby2.waitForFunction(() => document.querySelector('#modal').open && document.querySelector('#primary')?.textContent === 'Find Battle');
   await lobby2.keyboard.press('Enter');
   await lobby2.waitForFunction(() => document.querySelector('#arena-wrap').dataset.room.includes('12345'));
-  check((await lobby2.locator('#test-commands').innerText()).match(/\/search gen9randombattle/g).length === 1 && await lobby2.locator('dialog[open]').count() === 0, 'Find Random Battle searches once and closes the menu');
+  check((await lobby2.locator('#test-commands').innerText()).match(/\/search gen9randombattle/g).length === 1 && await lobby2.locator('dialog[open]').count() === 0, 'Find Battle searches once and closes the menu');
   await lobby2.close();
 
   const cancel = await browser.newPage(); await gamepad(cancel);
@@ -842,7 +852,7 @@ try {
   check(fieldSpot.count > 0 && await cancel.locator('#tooltipwrapper .tooltip, .tooltipinner').count() === 0, 'Hovering, pressing or touching a Pokémon on the field opens no Showdown tooltip');
   await cancel.mouse.move(5, 5);
   check((await cancel.locator('#test-commands').innerText()).match(/\/timer on/g).length === 1 && await cancel.locator('#timer-toggle').count() === 0, 'The timer starts itself once when the battle starts');
-  check(await cancel.locator('dialog[open]').count() === 0, 'Find Random Battle closes the menu');
+  check(await cancel.locator('dialog[open]').count() === 0, 'Find Battle closes the menu');
   await cancel.locator('#switch-2').focus(); await cancel.keyboard.press('i'); await cancel.keyboard.press('ArrowRight'); await cancel.keyboard.press('ArrowDown'); await cancel.keyboard.press('i');
   check(!(await cancel.locator('#test-commands').innerText()).includes('/choose'), 'Flat information navigation never sends a battle choice');
   await cancel.locator('#switch-2').focus(); await cancel.keyboard.press('i');
@@ -937,7 +947,7 @@ try {
     return {role: panel.querySelector('.matchup-role').textContent, name: panel.querySelector('.matchup-names span').textContent, text, own: document.querySelector('#matchup-own .matchup-role').textContent}; });
   check(knownPanel.role && knownPanel.role !== 'Role Unidentified' && knownPanel.text.includes('👀') && knownPanel.text.includes('🔮'), `With the cursor on an opponent whose role is identified, their panel shows the role and marks the role's other moves 🔮: ${JSON.stringify(knownPanel)}`);
   await cancel.keyboard.press('Space');
-  check(await cancel.evaluate(() => document.activeElement.id) === 'forfeit' && await cancel.locator('#primary').isDisabled(), 'Mid-battle the Start menu opens on Forfeit because Find Random Battle is disabled');
+  check(await cancel.evaluate(() => document.activeElement.id) === 'forfeit' && await cancel.locator('#primary').isDisabled(), 'Mid-battle the Start menu opens on Forfeit because Find Battle is disabled');
   await cancel.locator('#forfeit').click();
   check(await cancel.evaluate(() => document.activeElement.id) === 'keep-playing' && await cancel.locator('#modal-title').innerText() === 'Forfeit battle?' && await cancel.locator('#confirm-forfeit').innerText() === 'Forfeit' && await cancel.evaluate(() => { const [left, right] = document.querySelectorAll('.modal-actions button'); return left.id === 'keep-playing' && right.id === 'confirm-forfeit' && getComputedStyle(left.parentElement).justifyContent === 'center'; }), 'The forfeit dialog is titled Forfeit battle?, opens on Keep playing (left) with Forfeit on the right, buttons centered');
   await cancel.locator('#keep-playing').click();
@@ -1277,51 +1287,70 @@ try {
   {
     const doubles = await browser.newPage({viewport: {width: 1180, height: 820}}); await gamepad(doubles);
     const doublesErrors = []; doubles.on('pageerror', error => doublesErrors.push(String(error)));
-    // Where the shared parts of the battle screen sit: the field, the move row and its cells, the team row and its first cell.
-    const places = () => doubles.evaluate(() => Object.fromEntries(['#arena-wrap', '#choices .moves', '#choices .team-row:not([hidden])', '#app-version', '#tera', '#choices .moves > button:nth-child(1)', '#choices .moves > button:nth-child(4)', '#choices .team-row:not([hidden]) .team > button:nth-child(1)', '#choices .team-row:not([hidden]) .team > button:nth-child(4)']
+    await doubles.route('**/users/mepc36363636.json', route => route.fulfill({json: {userid: 'mepc36363636', ratings: {gen9randombattle: {elo: 1375.16, gxe: 54.5, w: 228, l: 244}, gen9championsvgc2026regmc: {elo: 1288.4, gxe: 61.2, w: 31, l: 22}}}}));
+    // Where the shared parts of the battle screen sit: the field, the move row and its cells, and the team row.
+    const places = () => doubles.evaluate(() => Object.fromEntries(['#arena-wrap', '#choices .moves', '#choices .team-row:not([hidden])', '#app-version', '#tera', '#choices .moves > button:nth-child(1)', '#choices .moves > button:nth-child(4)']
       .map(selector => { const box = document.querySelector(selector)?.getBoundingClientRect(); return [selector, box ? [box.x, box.y, box.width, box.height].map(value => Math.round(value)).join(',') : 'missing']; })));
+    // The team row's buttons, each as "x,y,width,height".
+    const teamCells = () => doubles.evaluate(() => [...document.querySelectorAll('#choices .team-row:not([hidden]) .team > button')].map(button => { const box = button.getBoundingClientRect(); return [box.x, box.y, box.width, box.height].map(value => Math.round(value)).join(','); }));
     const timerPlace = () => doubles.evaluate(() => { const box = document.querySelector('#battle-timer').getBoundingClientRect(); return [Math.round(box.x), Math.round(box.bottom), Math.round(box.height)].join(','); });
     const sent = () => doubles.evaluate(() => document.querySelector('#test-commands').textContent.trim().split('\n'));
     const row = () => doubles.evaluate(() => ({step: document.querySelector('#choices .moves')?.dataset.step, focus: document.activeElement?.id,
       cells: [...document.querySelectorAll('#choices .moves > button')].map(button => `${button.id}${button.disabled ? '(off)' : ''}:${button.querySelector('strong')?.textContent || button.textContent.trim()}`),
       own: [...document.querySelectorAll('#roster button')].map(button => `${button.querySelector('.mon-name')?.textContent}:${button.dataset.active === 'true' ? 'A' : ''}${button.dataset.fainted === 'true' ? 'F' : ''}${button.dataset.turn === 'true' ? 'T' : ''}${button.dataset.unavailable === 'false' ? 'u' : ''}${button.querySelector('.pick-badge')?.textContent || ''}`),
       foe: [...document.querySelectorAll('#opponent-roster button')].map(button => button.querySelector('.mon-name')?.textContent)}));
+    const menu = () => doubles.evaluate(() => ({title: document.querySelector('#modal-title').textContent, focus: document.activeElement?.id, top: [...document.querySelectorAll('.format-grid button')].map(button => `${button.textContent}${button.disabled ? '(off)' : ''}`).join(),
+      buttons: [...document.querySelectorAll('.battle-grid button')].map(button => `${button.textContent}${button.disabled ? '(off)' : ''}`).join()}));
     const press = async (...keys) => { for (const key of keys) await doubles.keyboard.press(key); };
     const stepIs = name => doubles.waitForFunction(wanted => document.querySelector('#choices .moves')?.dataset.step === wanted, name);
+    const startMenu = async () => { await press('Space'); await doubles.waitForFunction(() => document.querySelector('#modal').open && document.querySelector('#modal-title').textContent === 'Battle'); };
     await doubles.goto(`${base}/`); await doubles.waitForSelector('#move-1');
-    const randomPlaces = await places(), randomTimer = await timerPlace();
+    const randomPlaces = await places(), randomTimer = await timerPlace(), randomCells = await teamCells();
     await doubles.goto(`${base}/test/doubles.html?reject`); await doubles.waitForSelector('#switch-1');
     await press('Space'); await doubles.locator('#primary').click();
-    await doubles.waitForFunction(() => document.querySelector('#modal').open && document.querySelector('#primary')?.textContent === 'Find Random Battle');
-    check((await doubles.locator('.menu-grid button').allInnerTexts()).join(',') === 'Find Random Battle,Challenge a User,Forfeit…' && (await doubles.locator('.vgc-grid button').allInnerTexts()).join(',') === 'Find VGC Reg M-C Battle,Choose VGC Team'
-      && await doubles.locator('#vgc').isDisabled() && await doubles.locator('#vgc-team').isEnabled() && await doubles.evaluate(() => document.activeElement.id) === 'primary',
-      'The Start menu keeps its random-battle row and adds a VGC row; the VGC search is named after the regulation the server lists and waits for a team');
+    await doubles.waitForFunction(() => document.querySelector('#modal').open && document.querySelector('#primary')?.textContent === 'Find Battle');
+    let shownMenu = await menu();
+    check(shownMenu.top === 'Format: Random Battle' && shownMenu.buttons === 'Find Battle,Challenge a User,Forfeit…(off)' && shownMenu.focus === 'primary' && await doubles.locator('#vgc-team').count() === 0,
+      `The Start menu has a Format button over Find Battle, Challenge a User and Forfeit, and no team button in Random Battle: ${JSON.stringify(shownMenu)}`);
+    await doubles.locator('#format').click(); await doubles.waitForSelector('#format-1');
+    check(await doubles.locator('#modal-title').innerText() === 'Format' && (await doubles.locator('#format-list button:not(.recent-empty)').allInnerTexts()).join() === 'Random Battle,VGC Reg M-C' && await doubles.locator('#format-list button').count() === 10
+      && await doubles.evaluate(() => document.activeElement.id === 'format-1' && document.querySelector('#format-1').dataset.chosen === 'true') && !(await fit(doubles)).length,
+      'A on Format opens the list of formats in ten fixed cells: Random Battle and the VGC regulation the server lists, with the cursor on the current one');
+    await press('ArrowDown', 'Enter');
+    check(await doubles.locator('#modal-title').innerText() === 'Format' && await doubles.evaluate(() => document.activeElement.id === 'format-2' && document.querySelector('#format-2').dataset.chosen === 'true' && document.querySelector('#format-1').dataset.chosen === 'false' && localStorage.getItem('ps-mve-format') === 'vgc'),
+      'A marks a format and stays in the list');
+    await press('Escape'); shownMenu = await menu();
+    check(shownMenu.title === 'Battle' && shownMenu.top === 'Format: VGC Reg M-C,Pick a team' && shownMenu.buttons === 'Find Battle(off),Challenge a User(off),Forfeit…(off)',
+      `B goes back to the Start menu, now for VGC: a Pick a team button, and Find Battle and Challenge a User wait for a team: ${JSON.stringify(shownMenu)}`);
     await doubles.locator('#vgc-team').click(); await doubles.waitForSelector('#team-1');
     check(await doubles.locator('#modal-title').innerText() === 'VGC team' && (await doubles.locator('#team-list button:not(.recent-empty) .team-title').allInnerTexts()).join('|') === "Rilla & Starmie's team|old reg team"
       && await doubles.locator('#team-list button').count() === 10 && await doubles.evaluate(() => document.activeElement.id) === 'team-1' && (await sent()).includes('|/join view-teams-all-mepc36363636-30') && !(await fit(doubles)).length,
-      'The VGC team view lists the account\'s uploaded VGC teams, newest first, in ten fixed cells, with the cursor on the first');
+      'Pick a team lists the account\'s uploaded VGC teams, newest first, in ten fixed cells, with the cursor on the first');
     await press('Enter');
-    check(await doubles.locator('#modal-title').innerText() === 'Battle' && await doubles.evaluate(() => document.activeElement.id) === 'vgc' && await doubles.locator('#vgc').isEnabled()
-      && await doubles.locator('#vgc-team').innerText() === "Team: Rilla & Starmie's team", 'A on a team chooses it and returns to the Start menu with the cursor on the VGC search');
+    check(await doubles.locator('#modal-title').innerText() === 'VGC team' && await doubles.evaluate(() => document.activeElement.id === 'team-1' && document.querySelector('#team-1').dataset.chosen === 'true'), 'A marks a team and stays in the list');
+    await press('Escape'); shownMenu = await menu();
+    check(shownMenu.title === 'Battle' && shownMenu.top === "Format: VGC Reg M-C,Team: Rilla & Starmie's team" && shownMenu.buttons === 'Find Battle,Challenge a User,Forfeit…(off)' && shownMenu.focus === 'primary',
+      `B goes back to the Start menu, where the team's name sits in place of Pick a team and both buttons are live: ${JSON.stringify(shownMenu)}`);
     await press('Enter'); await doubles.waitForFunction(() => document.querySelector('#modal-title')?.textContent === 'Team not accepted');
     let commands = await sent();
     check(commands.at(-1) === '|/search gen9championsvgc2026regmc' && /^\|\/utm Rillaboom\|\|MiracleSeed\|GrassySurge\|/.test(commands.at(-2)) && commands.includes('|/join view-team-2097516')
       && (await doubles.locator('.team-problems li').allInnerTexts()).join('|') === 'Starmie has more than 32 Stat Points in HP.|You are limited to 1 of each item by Item Clause.' && await doubles.locator('#search-overlay').isHidden(),
-      'A VGC search reads the team from the account, sends it packed, and shows the server\'s reasons when the server rejects it');
-    await press('Escape', 'Space'); await doubles.locator('#vgc').click(); await stepIs('team');
+      'Find Battle in VGC reads the team from the account, sends it packed, and shows the server\'s reasons when the server rejects it');
+    await press('Escape'); await startMenu(); await doubles.locator('#primary').click(); await stepIs('team');
     let shown = await row();
     check(shown.cells.join() === 'pick-1:—,pick-2:—,pick-3:—,pick-4:—,tera(off):Start' && shown.own.join() === 'Rillaboom:u,Wyrdeer:u,Hawlucha:u,Feraligatr:u,Infernape:u,Starmie:u' && shown.focus === 'switch-1'
-      && (await sent()).filter(line => line.endsWith('|/rejectopenteamsheets')).length === 1, 'Team preview shows your six in the team row and four empty picks in the move row, and open team sheets are declined once');
-    check(JSON.stringify(await places()) === JSON.stringify(randomPlaces) && await timerPlace() === randomTimer && await doubles.locator('#matchup-own').isHidden() && await doubles.locator('#matchup-foe').isHidden() && !(await fit(doubles)).length,
-      'At team preview the field, move row, team row, timer and version badge sit exactly where a random battle has them, with no side panels');
+      && (await sent()).filter(line => line.endsWith('|/rejectopenteamsheets')).length === 1 && (await sent()).filter(line => line.startsWith('|/join view-team-2097516')).length === 2,
+      'Team preview shows your six in the team row and Start in the fifth cell; open team sheets are declined once, and the team was read from the account again for this search');
+    check(JSON.stringify(await places()) === JSON.stringify(randomPlaces) && JSON.stringify(await teamCells()) === JSON.stringify(randomCells) && await timerPlace() === randomTimer && await doubles.locator('#matchup-own').isHidden() && await doubles.locator('#matchup-foe').isHidden() && !(await fit(doubles)).length,
+      'At team preview the field, move row, team row with its six cells, timer and version badge sit exactly where a random battle has them, with no side panels');
     await press('2'); shown = await row();
     check(shown.foe.join() === 'Inteleon,Sandaconda,Farfetch’d,Rampardos,Malamar,Wyrdeer' && shown.focus === 'opponent-1', 'The top right bumper shows their six Pokémon at team preview');
     await press('1', 'Enter', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'Enter', 'ArrowLeft', 'ArrowLeft', 'Enter');
     await press('Escape'); shown = await row();
-    check(shown.cells.join() === 'pick-1:Rillaboom,pick-2:Starmie,pick-3:—,pick-4:—,tera(off):Start' && shown.own.join() === 'Rillaboom:u1,Wyrdeer:u,Hawlucha:u,Feraligatr:u,Infernape:u,Starmie:u2' && shown.focus === 'switch-1',
-      'Picks fill the move row in order and number their team buttons; B takes the last pick back');
+    check(shown.cells.join() === 'pick-1:—,pick-2:—,pick-3:—,pick-4:—,tera(off):Start' && shown.own.join() === 'Rillaboom:u1,Wyrdeer:u,Hawlucha:u,Feraligatr:u,Infernape:u,Starmie:u2' && shown.focus === 'switch-1',
+      'Each pick numbers its team button and the move cells stay empty; B takes the last pick back');
     await press('ArrowRight', 'ArrowRight', 'ArrowRight', 'Enter', 'ArrowLeft', 'ArrowLeft', 'Enter'); shown = await row();
-    check(shown.cells.join() === 'pick-1:Rillaboom,pick-2:Starmie,pick-3:Feraligatr,pick-4:Wyrdeer,tera:Start' && shown.focus === 'tera' && JSON.stringify(await places()) === JSON.stringify(randomPlaces),
+    check(shown.own.join() === 'Rillaboom:u1,Wyrdeer:u4,Hawlucha:u,Feraligatr:u3,Infernape:u,Starmie:u2' && shown.cells.at(-1) === 'tera:Start' && shown.focus === 'tera' && JSON.stringify(await places()) === JSON.stringify(randomPlaces),
       'The fourth pick enables Start and moves the cursor onto it, and nothing on the screen has moved');
     await press('Enter'); await stepIs('move');
     shown = await row(); commands = await sent();
@@ -1330,6 +1359,7 @@ try {
     const battlePlaces = JSON.stringify(await places());
     check(battlePlaces === JSON.stringify(randomPlaces) && await timerPlace() === randomTimer && await doubles.locator('#app-version').innerText() === appVersion,
       'In the battle the move row, team row, timer and version badge sit exactly where a random battle has them');
+    check(JSON.stringify(await teamCells()) === JSON.stringify(randomCells.slice(1, 5)), 'Your four Pokémon sit in the middle four of the team row\'s six cells, each exactly where a random battle has a cell');
     await press('ArrowRight', 'Enter'); shown = await row();
     check(shown.step === 'target' && shown.cells.join() === 'target-1:Sandaconda,target-2:Inteleon,target-3:Starmie,target-4(off):Rillaboom,tera(off):Mega' && shown.focus === 'target-1' && JSON.stringify(await places()) === battlePlaces,
       'Picking a move turns the four move cells into its targets, in place: foe on the left, foe on the right, partner, and the user switched off');
@@ -1337,6 +1367,9 @@ try {
     await press('Escape'); await press('Enter'); shown = await row();
     check(shown.step === 'move' && shown.cells.join() === 'move-1:Zen Headbutt,move-2:Ice Spinner,move-3:Liquidation,move-4:Protect,tera:Mega' && shown.own.join() === 'Rillaboom:A,Starmie:AT,Wyrdeer:u,Feraligatr:u' && shown.focus === 'move-1',
       'Y on a target opens that Pokémon\'s page; picking the target moves on to the right Pokémon, whose Mega button is live');
+    await press('ArrowRight', 'ArrowRight', 'ArrowRight', 'i'); await doubles.waitForFunction(() => document.querySelector('dialog[open] #modal-title')?.textContent === 'Protect');
+    check(/5 base PP|\/ 8/.test(await doubles.locator('#info-content').innerText()) && !/10 base PP/.test(await doubles.locator('#info-content').innerText()), 'A move page in a VGC battle shows Pokémon Champions\' numbers: Protect has 8 PP, not Gen 9\'s');
+    await press('Escape', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft');
     await press('ArrowLeft', 'Enter');
     check(await doubles.evaluate(() => document.activeElement.id === 'tera' && document.querySelector('#tera').getAttribute('aria-pressed') === 'true') && JSON.stringify(await places()) === battlePlaces, 'A on Mega switches it on and keeps the cursor there');
     await press('ArrowRight', 'ArrowRight', 'Enter');
@@ -1373,14 +1406,51 @@ try {
     }
     await doubles.waitForSelector('.replay-row');
     check(await doubles.locator('.replay-row button').count() === 7 && (await sent()).at(-1).endsWith('|/savereplay') && await doubles.evaluate(() => !localStorage.getItem('ps-mve-record')) && !doublesErrors.length
-      && await doubles.evaluate(() => !document.querySelector('dialog[open] .error-entry')), 'The battle plays to its end with no error, saves its replay, and stays out of the random battle wins and losses');
-    await press('Space');
-    check(await doubles.locator('#primary').innerText() === 'Find Random Battle' && await doubles.locator('#primary').isEnabled() && await doubles.locator('#vgc').isEnabled(), 'After a VGC battle both searches are offered again');
-    // Battle 2: both own Pokémon faint at once and are replaced; later one faints with nobody left to replace it.
+      && await doubles.evaluate(() => !document.querySelector('dialog[open] .error-entry')), 'The battle plays to its end with no error, saves its replay, and leaves the random battle wins and losses alone');
+    // Ladder stats: one view, one format at a time. It opens on the Start menu's format.
+    await doubles.evaluate(() => localStorage.setItem('ps-mve-record:gen9championsvgc2026regmc', JSON.stringify({wins: 2, losses: 1, peak: 1301, counted: [], recent: ['W', 'W', 'L'], since: null})));
+    await press('Tab'); await doubles.locator('#stats').click(); await doubles.waitForFunction(() => /1288/.test(document.querySelector('#modal-body')?.textContent || ''));
+    const statsText = () => doubles.evaluate(() => ({format: document.querySelector('#stats-format').textContent, kicker: document.querySelector('.info-kicker').textContent, body: document.querySelector('#modal-body').textContent.replace(/\s+/g, ' '), recent: document.querySelector('#recent-results').textContent, focus: document.activeElement.id}));
+    let stats = await statsText();
+    check(stats.format === 'Format: VGC Reg M-C' && stats.kicker.startsWith('mepc36363636 · VGC Reg M-C') && /Elo\s*1288/.test(stats.body) && /Peak Elo\s*1301/.test(stats.body) && /All time\s*Wins\s*31\s*Losses\s*22/.test(stats.body) && stats.recent === 'WWL' && stats.focus === 'modal-close' && !(await fit(doubles)).length,
+      `Ladder stats opens on the Start menu's format and shows that format's rating, peak, wins, losses and last games: ${JSON.stringify({...stats, body: ''})}`);
+    await doubles.locator('#reset-record').click(); stats = await statsText();
+    check(stats.recent === '' && await doubles.evaluate(() => { const record = JSON.parse(localStorage.getItem('ps-mve-record:gen9championsvgc2026regmc')); return record.wins === 0 && record.losses === 0 && record.peak === 1301 && !localStorage.getItem('ps-mve-record'); }),
+      'Reset clears the shown format\'s wins, losses and last games, keeps its peak, and touches no other format');
+    await doubles.locator('#stats-format').click(); await doubles.waitForSelector('#format-1');
+    check(await doubles.evaluate(() => document.activeElement.id === 'format-2' && document.querySelector('#format-2').dataset.chosen === 'true'), 'The Format button in Ladder stats opens the same list, with the cursor on the shown format');
+    await press('ArrowUp', 'Enter', 'Escape'); await doubles.waitForFunction(() => /1375/.test(document.querySelector('#modal-body')?.textContent || ''));
+    stats = await statsText();
+    check(stats.format === 'Format: Random Battle' && stats.kicker.startsWith('mepc36363636 · Gen 9 Random Battle') && /All time\s*Wins\s*228\s*Losses\s*244/.test(stats.body) && await doubles.evaluate(() => localStorage.getItem('ps-mve-format')) === 'vgc',
+      'Picking Random Battle there and pressing B shows the random battle stats, and the Start menu\'s format stays VGC');
+    await press('Escape'); check(await doubles.locator('#modal-title').innerText() === 'Menu', 'B in Ladder stats returns to the Select menu');
+    await press('Escape');
+    // Battle 2 starts from a challenge. First this account challenges a user in VGC, then it accepts one.
     await doubles.goto(`${base}/test/doubles.html?battle=2`); await doubles.waitForSelector('#switch-1');
     await press('Space'); await doubles.locator('#primary').click();
-    await doubles.waitForFunction(() => document.querySelector('#modal').open && document.querySelector('#primary')?.textContent === 'Find Random Battle');
-    await doubles.locator('#vgc').click(); await stepIs('team');
+    await doubles.waitForFunction(() => document.querySelector('#modal').open && document.querySelector('#primary')?.textContent === 'Find Battle');
+    shownMenu = await menu();
+    check(shownMenu.top === "Format: VGC Reg M-C,Team: Rilla & Starmie's team" && shownMenu.buttons === 'Find Battle,Challenge a User,Forfeit…(off)', 'The format and the team are remembered when the page loads again');
+    await doubles.locator('#challenge').click();
+    check(await doubles.locator('#modal-title').innerText() === 'Challenge a user · VGC Reg M-C', 'Challenge a User in VGC opens the same view, named after the format');
+    await doubles.locator('#challenge-name').click(); await doubles.keyboard.type('Rival'); await press('Enter');
+    await doubles.waitForFunction(() => /\/challenge Rival/.test(document.querySelector('#test-commands').textContent));
+    commands = await sent();
+    check(commands.at(-1) === '|/challenge Rival, gen9championsvgc2026regmc' && /^\|\/utm Rillaboom\|\|/.test(commands.at(-2)) && commands.at(-3) === '|/join view-team-2097516', 'A VGC challenge reads the team from the account, sends it packed, and challenges in the VGC format');
+    await doubles.evaluate(() => window.testSocket.onmessage({data: '|pm| mepc36363636| Rival|/challenge gen9championsvgc2026regmc|gen9championsvgc2026regmc|||'}));
+    await doubles.waitForFunction(() => !document.querySelector('#challenge-overlay').hidden);
+    await startMenu(); await doubles.locator('#challenge').click();
+    check((await sent()).at(-1) === '|/cancelchallenge Rival', 'Cancel challenge takes the VGC challenge back');
+    await doubles.evaluate(() => window.testSocket.onmessage({data: '|pm| mepc36363636| Rival|/challenge'}));
+    await doubles.evaluate(() => window.testSocket.onmessage({data: '|pm| Rival| mepc36363636|/challenge gen9ou|gen9ou|||'}));
+    check(await doubles.locator('#challenge-incoming').isHidden(), 'A challenge in a format this app does not play is left unanswered');
+    await doubles.evaluate(() => window.testSocket.onmessage({data: '|pm| Rival| mepc36363636|/challenge gen9championsvgc2026regmc|gen9championsvgc2026regmc|||'}));
+    await doubles.waitForFunction(() => !document.querySelector('#challenge-incoming').hidden);
+    check(await doubles.locator('#challenge-question').innerText() === 'Rival challenges you · VGC Reg M-C' && (await doubles.locator('.challenge-answers button').allInnerTexts()).join() === 'Accept,Decline' && await doubles.evaluate(() => document.activeElement.id) === 'challenge-a',
+      'An incoming VGC challenge names its format, with the cursor on Accept');
+    await press('Enter'); await press('Enter'); await stepIs('team');
+    commands = await sent();
+    check(commands.includes('|/accept Rival') && /^\|\/utm Rillaboom\|\|/.test(commands[commands.indexOf('|/accept Rival') - 1]) && commands[commands.indexOf('|/accept Rival') - 2] === '|/join view-team-2097516', 'Accept and then Yes reads the team from the account, sends it packed, and accepts');
     await press('Enter', 'ArrowRight', 'Enter', 'ArrowRight', 'Enter', 'ArrowRight', 'Enter', 'Enter'); await stepIs('move');
     const room2 = 'battle-gen9championsvgc2026regmc-67890';
     check((await sent()).includes(`${room2}|/choose team 1234|2`), 'A format that sets no number brings the whole team');
@@ -1396,7 +1466,7 @@ try {
     check((await sent()).includes(`${room2}|/choose switch 3, switch 4|10`), 'Both replacements go out in one line');
     for (let turn = 0; turn < 8 && !(await doubles.locator('.replay-row').count()); turn++) { const before = (await sent()).length; await press('Enter', 'Enter', 'Enter', 'Enter'); await doubles.waitForFunction(count => document.querySelector('#test-commands').textContent.trim().split('\n').length > count || document.querySelector('.replay-row'), before); await doubles.waitForTimeout(50); }
     await doubles.waitForSelector('.replay-row'); commands = await sent();
-    check(commands.some(line => /\|\/choose move 1 \d, pass\|1[46]$/.test(line)) && !doublesErrors.length && await doubles.evaluate(() => !document.querySelector('dialog[open] .error-entry')) && JSON.stringify(await places()) !== 'null',
+    check(commands.some(line => /\|\/choose move 1 \d, pass\|1[46]$/.test(line)) && !doublesErrors.length && await doubles.evaluate(() => !document.querySelector('dialog[open] .error-entry')),
       'With one Pokémon left the other slot is passed, and the battle plays to its end with no error');
     await doubles.close();
   }

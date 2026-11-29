@@ -15,7 +15,7 @@
     </main>
     <footer>Independent frontend · Official battle visuals · Chat hidden · Registered bots blocked in live searches</footer>
   </div>
-  <div id="challenge-incoming" role="alertdialog" aria-labelledby="challenge-question" hidden><div id="challenge-question"></div><div class="challenge-answers"><button id="challenge-a" type="button"><kbd>A</kbd> <span id="challenge-a-label"></span></button><button id="challenge-b" type="button"><kbd>B</kbd> <span id="challenge-b-label"></span></button></div></div>
+  <div id="challenge-incoming" role="alertdialog" aria-labelledby="challenge-question" hidden><div id="challenge-question"></div><div class="challenge-answers"><button id="challenge-a" type="button"><span id="challenge-a-label"></span></button><button id="challenge-b" type="button"><span id="challenge-b-label"></span></button></div></div>
   <dialog id="modal" aria-labelledby="modal-title"><div class="modal-header"><h2 id="modal-title"></h2><button id="modal-close" data-nav data-row="modal-header" aria-label="Close dialog">×</button></div><div id="modal-body"></div></dialog>
   <script src="./vendor/html-sanitizer-minified.js"></script><script src="./vendor/html-css-sanitizer-minified.js"></script><script src="./vendor/battle-log-misc.js"></script>
   <script type="module">
@@ -56,6 +56,8 @@ window.WebSocket = class {
       const packets = script[step++];
       if (window.holdAnswer) { window.holdAnswer = false; window.releaseAnswer = () => this.deliver(packets); } else later(() => this.deliver(packets));
     }
+    // An accepted challenge starts the battle the same way a search does.
+    else if (message.startsWith('|/accept ')) later(() => { this.onmessage?.({data: '|pm| mepc36363636| Rival|/challenge'}); step = 0; this.deliver(script[step++]); })
     else if (message.endsWith('|/timer on')) later(() => this.onmessage?.({data: `>${room}\n|inactive|Time left: 45 sec this turn | 420 sec total`}));
   }
   close() { this.readyState = 3; }

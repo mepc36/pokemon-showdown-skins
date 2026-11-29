@@ -4,39 +4,42 @@
 // the peak. `recent` holds the last 10 results, oldest first ('W' or 'L'). `since` is the time (ms) the
 // wins and losses started counting from: the last Reset, or the first result on a record that had none. It is
 // null for a record saved before `since` existed, until the next Reset.
-const KEY = 'ps-mve-record';
+// Each format has its own record. Gen 9 Random Battle keeps the key it has always had; any other format's record
+// sits under that key with the format's id after it ("ps-mve-record:gen9championsvgc2026regmc").
+const KEY = 'ps-mve-record', RANDOM = 'gen9randombattle';
+const keyFor = format => !format || format === RANDOM ? KEY : `${KEY}:${format}`;
 const COUNTED_LIMIT = 200;
 const RECENT_LIMIT = 10;
 const count = value => Number.isInteger(value) && value >= 0 ? value : 0;
 
-export function readRecord(storage) {
+export function readRecord(storage, format = RANDOM) {
   let saved = null;
-  try { saved = JSON.parse(storage.getItem(KEY)); } catch {}
+  try { saved = JSON.parse(storage.getItem(keyFor(format))); } catch {}
   return {wins: count(saved?.wins), losses: count(saved?.losses),
     peak: Number.isFinite(saved?.peak) && saved.peak > 0 ? saved.peak : null,
     counted: Array.isArray(saved?.counted) ? saved.counted.filter(room => typeof room === 'string') : [],
     recent: Array.isArray(saved?.recent) ? saved.recent.filter(result => result === 'W' || result === 'L').slice(-RECENT_LIMIT) : [],
     since: Number.isFinite(saved?.since) && saved.since > 0 ? saved.since : null};
 }
-const write = (storage, record) => storage.setItem(KEY, JSON.stringify(record));
+const write = (storage, record, format) => storage.setItem(keyFor(format), JSON.stringify(record));
 
-export function recordResult(storage, room, won, now = Date.now()) {
-  const record = readRecord(storage);
+export function recordResult(storage, room, won, now = Date.now(), format = RANDOM) {
+  const record = readRecord(storage, format);
   if (record.counted.includes(room)) return;
   if (record.since === null && record.wins + record.losses === 0) record.since = now;
   if (won) record.wins += 1; else record.losses += 1;
   record.recent = [...record.recent, won ? 'W' : 'L'].slice(-RECENT_LIMIT);
   record.counted = [...record.counted, room].slice(-COUNTED_LIMIT);
-  write(storage, record);
+  write(storage, record, format);
 }
 // The highest Elo this browser has seen for the account.
-export function recordElo(storage, elo) {
-  const record = readRecord(storage);
+export function recordElo(storage, elo, format = RANDOM) {
+  const record = readRecord(storage, format);
   if (!Number.isFinite(elo) || elo <= 0 || record.peak !== null && elo <= record.peak) return;
-  write(storage, {...record, peak: elo});
+  write(storage, {...record, peak: elo}, format);
 }
-export function resetRecord(storage, now = Date.now()) {
-  write(storage, {...readRecord(storage), wins: 0, losses: 0, recent: [], since: now});
+export function resetRecord(storage, now = Date.now(), format = RANDOM) {
+  write(storage, {...readRecord(storage, format), wins: 0, losses: 0, recent: [], since: now}, format);
 }
 // "Since 10:15 AM on 11/26": the heading over the wins and losses, from the stored time, in the device's time zone.
 export function sinceLabel(since) {

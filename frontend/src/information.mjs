@@ -6,8 +6,11 @@ const targets = {normal: 'One adjacent Pokémon', self: 'User', allAdjacent: 'Al
   randomNormal: 'Random adjacent opponent', allies: 'User and allies', allyTeam: 'Your team', scripted: 'Depends on the move'};
 
 // These are reference values, not a damage calculator or predictions about hidden sets.
-export function moveInformation(id, currentMove) {
-  const move = Dex.moves.get(id);
+// `changes` holds the fields a format changes for this move (Pokémon Champions changes power, accuracy, PP or type
+// for some moves: src/champions-moves.json). Without it the move is plain Gen 9, as in a random battle.
+export function moveInformation(id, currentMove, changes = null) {
+  const plain = Dex.moves.get(id);
+  const move = changes ? {...plain, ...changes} : plain;
   const power = move.category === 'Status' ? '—' : move.damage === 'level' ? 'User’s level' :
     typeof move.damage === 'number' ? `${move.damage} damage` : move.ohko ? 'One-hit KO' :
     move.basePower || 'Variable';
