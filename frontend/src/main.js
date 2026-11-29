@@ -7,6 +7,7 @@ import {startController, navigate} from './controller.mjs';
 import {PlayerRating} from './rating.mjs';
 import {readRecord, recordElo, resetRecord, sinceLabel} from './record.mjs';
 import {readRecentUsers, RECENT_USERS_LIMIT} from './recent-users.mjs';
+import {readOptions, writeOption} from './options.mjs';
 import {Music, cryFile, musicActive, replayMusicOver, timerToneDue} from './music.js';
 import {PossibleSets, possibleSets, narrowSets} from './possible-sets.mjs';
 import {escapeHtml, facts, typeBadges, moveList, rolePages, roleSplit, movePages, abilityPage, fitMoveDescription, itemIcon, regionalForm} from './info-components.mjs';
@@ -107,21 +108,36 @@ function chatTurns() {
 // What the two players wrote, placed with the turn it was written in. The log is drawn as the animation plays, so a
 // message can be ahead of the log; until its turn has a heading it sits with the newest turn that has one.
 const turnNumber = turn => turn[0]?.tagName === 'H2' ? Number(turn[0].textContent.match(/\d+/)?.[0]) || 0 : 0;
+// The Options view's choices, read from local storage when the page loads and kept there when one changes.
+let options = readOptions(localStorage);
+// The chat as it is shown: both players' messages, or only your own while the other player's chat is hidden in
+// Options. Each message carries a key that stays the same when a reconnect reads the room's log again: its turn,
+// writer and text, and which one it is among messages with the same three.
+function shownChat() {
+  const seen = new Map();
+  return ((!fixture && state.chat) || []).map(message => {
+    const same = JSON.stringify([message.turn, message.name, message.text]), nth = (seen.get(same) || 0) + 1;
+    seen.set(same, nth);
+    return {...message, key: `${same}#${nth}`};
+  }).filter(message => message.own || !options.hideFoeChat);
+}
 function chatMessages(turns) {
   const numbers = turns.map(turnNumber), placed = turns.map(() => []);
-  for (const message of (!fixture && state.chat) || []) {
+  for (const message of shownChat()) {
     let at = numbers.lastIndexOf(message.turn);
     if (at < 0) at = numbers.findLastIndex(number => number <= message.turn);
     (placed[Math.max(0, at)] ||= []).push(message);
   }
   return placed;
 }
-// The unread mark on the field shows while the other player has written something the chat has not shown yet.
-let chatRead = {room: '', count: 0}, chatShown = -1;
-const foeMessages = () => ((!fixture && state.chat) || []).filter(message => !message.own).length;
+// The unread mark on the field shows while the other player has written something the chat has not shown yet. A
+// message counts as read only once the chat has shown the turn it sits in; opening the chat on another turn leaves
+// the mark up. `chatRead.keys` holds the read messages of the current battle room.
+let chatRead = {room: '', keys: new Set()}, chatShown = '';
+const chatStamp = () => `${(state.chat || []).length}|${options.hideFoeChat}`;
 function updateChatUnread() {
-  if (chatRead.room !== (state.room || '')) chatRead = {room: state.room || '', count: 0};
-  $('chat-unread').hidden = fixture || foeMessages() <= chatRead.count;
+  if (chatRead.room !== (state.room || '')) chatRead = {room: state.room || '', keys: new Set()};
+  $('chat-unread').hidden = !shownChat().some(message => !message.own && !chatRead.keys.has(message.key));
 }
 function showChat(step = 0) {
   const turns = chatTurns(), messages = chatMessages(turns);
@@ -138,8 +154,10 @@ function showChat(step = 0) {
   const lines = turn.filter(node => node.tagName !== 'H2').map(node => node.outerHTML).join('') +
     (messages[index] || []).map(message => `<div class="chat chat-message" data-own="${message.own}"><strong>${escape(message.name)}:</strong> ${escape(message.text)}</div>`).join('');
   showModal(title, `<div class="chat-turn">${lines || '<p class="small">Nothing happened yet.</p>'}</div>`, 'chat');
-  chatShown = (state.chat || []).length;
-  chatRead = {room: state.room || '', count: foeMessages()}; updateChatUnread();
+  chatShown = chatStamp();
+  if (chatRead.room !== (state.room || '')) chatRead = {room: state.room || '', keys: new Set()};
+  for (const message of messages[index] || []) if (!message.own) chatRead.keys.add(message.key);
+  updateChatUnread();
 }
 // New log lines while the chat is open re-render the shown turn but never move it. Showdown
 // appends lines as the animation plays, after the arena callback, so the log element is watched.
@@ -154,19 +172,29 @@ new MutationObserver(refreshChat).observe($('hidden-log'), {childList: true, sub
 function showMenu() {
   const reopen = modal.open && modal.dataset.view === 'menu';
   // Three buttons on each of the first two rows, so the d-pad moves between rows instead of jumping to the close
-  // button. Type chart sits alone on the third row.
+  // button. Type chart and Options share the third row.
   // Chat is not here: X on the controller and C on the keyboard open it.
   showModal('Menu', `<div class="menu-grid">${btn('stats', 'Ladder stats', 'menu-1')}${btn('controls', 'Controls', 'menu-1')}${btn('errors', 'Errors', 'menu-1')}
     ${btn('setup', 'Setup', 'menu-2')}${btn('diagnostics', 'Controller check', 'menu-2')}${btn('github', 'GitHub', 'menu-2')}
-    ${btn('typechart', 'Type chart', 'menu-3')}</div>`, 'menu');
+    ${btn('typechart', 'Type chart', 'menu-3')}${btn('options', 'Options', 'menu-3')}</div>`, 'menu');
   $('stats').onclick = () => showStats();
   $('controls').onclick = showControls;
   $('errors').onclick = showErrors;
   $('typechart').onclick = showTypeChart;
+  $('options').onclick = () => showOptions();
   $('setup').onclick = setup; $('diagnostics').onclick = diagnostics;
   // GitHub opens the repository in a new tab. The source archive the build still makes is no longer linked from here.
   $('github').onclick = () => window.open('https://github.com/mepc36/pokemon-showdown-skins', '_blank', 'noopener');
   if (!reopen) $('stats').focus({preventScroll: true});
+}
+// Options: one row per choice. Each row is a button that A switches on or off; a check mark shows which it is, and the
+// button's words never change, so nothing in the view moves. A choice is saved at once and read again on the next visit.
+const OPTIONS = [['hideFoeChat', 'Hide chat messages from the other player']];
+function showOptions(focusId = '') {
+  showModal('Options', `<div class="options-list">${OPTIONS.map(([name, label]) =>
+    btn(`option-${name}`, `<span class="option-check" aria-hidden="true">${options[name] ? '✓' : ''}</span><span>${escape(label)}</span>`, `option-${name}`, false, `role="switch" aria-checked="${!!options[name]}"`)).join('')}</div>`, 'options');
+  for (const [name] of OPTIONS) $(`option-${name}`).onclick = () => { options = writeOption(localStorage, name, !options[name]); showOptions(`option-${name}`); render(); };
+  $(focusId || `option-${OPTIONS[0][0]}`).focus({preventScroll: true});
 }
 // Controls: what each controller button and keyboard key does, one row per action. Keep it in step with BUTTONS and
 // the keys in controller.mjs.
@@ -892,7 +920,7 @@ function render() {
   // The challenge view closes once the server confirms the challenge; the field then shows who is being waited for.
   if (modal.open && modal.dataset.view === 'challenge') { if (state.challengeSent) closeModal(); else showChallenge(); }
   // A chat message that arrives while the chat is open joins the shown turn; the shown turn never moves.
-  if (modal.open && modal.dataset.view === 'chat' && chatShown !== (state.chat || []).length) showChat();
+  if (modal.open && modal.dataset.view === 'chat' && chatShown !== chatStamp()) showChat();
   if (landOnFirstMove && !modal.open && document.querySelector('#choices .moves > button[id^="move-"]')) {
     landOnFirstMove = false;
     if (shownTeam !== 'own') showTeam('own'); else focusFirstMove();
@@ -986,7 +1014,7 @@ async function init() {
       // B closes a move or Pokémon page and the chat too; Y (or I) and X (or C) also close the one they opened.
       if (modal.open && modal.dataset.view === 'diagnostics') return;
       // A view opened from the Select menu goes back to that menu; a second B closes the menu.
-      else if (modal.open && ['stats', 'controls', 'errors', 'setup', 'typechart'].includes(modal.dataset.view)) showMenu();
+      else if (modal.open && ['stats', 'controls', 'errors', 'setup', 'typechart', 'options'].includes(modal.dataset.view)) showMenu();
       // The challenge view goes back to the Start menu the same way.
       else if (modal.open && modal.dataset.view === 'challenge') showBattleMenu();
       else if (modal.open) closeModal();
