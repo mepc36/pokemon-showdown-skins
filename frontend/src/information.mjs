@@ -181,12 +181,43 @@ export function opponentSlots(side) {
 // the HP it left with until it comes back in and its switch line gives the real number. Until then its bench HP
 // is shown with the heal added: a third of max HP, capped at full. This is done only when Regenerator is known:
 // revealed, or (inferredAbility) the only ability the sets that still fit allow. A different revealed ability
-// means no heal.
+// means no heal. The caller leaves out a Pokémon that left with its ability switched off (leftWithAbilityOff).
 export function regeneratorEstimate(slot, inferredAbility = '') {
   if (!slot.revealed || slot.active || slot.fainted || slot.transformed || slot.percent === null || slot.percent >= 100) return slot;
   if (Dex.abilities.get(slot.ability || inferredAbility).id !== 'regenerator') return slot;
   const percent = Math.min(100, slot.percent + 100 / 3);
   return {...slot, percent, health: `~${Math.round(percent)}% HP`};
+}
+
+// Regenerator does nothing when its holder leaves the field with its ability switched off. Two things do that, and
+// the server reports both in the battle's own lines (data/moves.ts gastroacid, data/abilities.ts neutralizinggas):
+//   |-endability|p2a: Alomomola                     Gastro Acid (and anything else that ends an ability) hit it
+//   |-ability|p1a: Weezing|Neutralizing Gas         a Pokémon with Neutralizing Gas came in, on either side
+//   |-end|p1a: Weezing|ability: Neutralizing Gas    that Pokémon left or lost the ability
+// Given the lines played so far, this returns the idents ("p2: Alomomola") of the Pokémon whose last switch-out
+// happened with the ability off. A Pokémon that leaves again later, with its ability working, drops out of the set.
+export function leftWithAbilityOff(lines) {
+  const occupant = new Map(); // field position ("p2a") -> ident of the Pokémon standing there
+  const ended = new Set(); // positions whose Pokémon had its ability ended since it came in
+  const gas = new Set(); // positions whose Pokémon's Neutralizing Gas is in effect
+  const off = new Set();
+  for (const line of lines) {
+    const [, type, who = '', detail = ''] = String(line).split('|');
+    const position = who.match(/^(p\d[a-z]): /)?.[1];
+    if (!position) continue;
+    if (type === 'switch' || type === 'drag') {
+      const leaving = occupant.get(position);
+      // The heal is decided as the Pokémon leaves, which is before the line that brings its replacement in.
+      if (leaving) { if (ended.has(position) || gas.size) off.add(leaving); else off.delete(leaving); }
+      // Baton Pass hands Gastro Acid on to the Pokémon that comes in.
+      if (!/\[from\] (?:move: )?Baton Pass/i.test(line)) ended.delete(position);
+      gas.delete(position);
+      occupant.set(position, `${position.slice(0, 2)}: ${who.slice(who.indexOf(': ') + 2)}`);
+    } else if (type === '-endability') ended.add(position);
+    else if (type === '-ability' && detail === 'Neutralizing Gas') gas.add(position);
+    else if (type === '-end' && detail === 'ability: Neutralizing Gas' || type === 'faint') gas.delete(position);
+  }
+  return off;
 }
 
 // Left-to-right order of both team rows: the Pokémon on the field (also one that just fainted there, until its
