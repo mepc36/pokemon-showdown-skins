@@ -49,7 +49,7 @@ export class ShowdownSession {
     Object.assign(this.state, {status: 'Connecting…', authenticated: false, challenge: '', request: null,
       pending: false, searching: false, recovering: !!this.state.room, notice: '',
       challengeTo: '', challengeSent: false, challengers: []});
-    this.awaitingChallengeReply = false;
+    this.awaitingChallengeReply = false; this.forfeitOnStart = '';
     this.emit();
     const socket = this.socket = new this.Socket(this.url);
     socket.onopen = () => {
@@ -112,9 +112,18 @@ export class ShowdownSession {
     const snapshot = lines.includes('|init|battle');
     if (snapshot && isBattleRoom(room)) {
       // A snapshot for another room is ignored only while the remembered room is still a live game on the server.
-      if (this.state.room && this.state.room !== room && !this.state.ended && this.games.includes(this.state.room)) return;
+      // The one exception is the battle of a challenge accepted during that battle (see acceptChallenge).
+      const forfeiting = !!this.forfeitOnStart && this.forfeitOnStart === this.state.room && this.state.room !== room && !this.state.ended;
+      if (!forfeiting && this.state.room && this.state.room !== room && !this.state.ended && this.games.includes(this.state.room)) return;
+      if (forfeiting) {
+        // The accepted challenge's battle has really started, so the battle that was running is given up now and not
+        // a moment sooner. A forfeit is a loss; it is counted here because this room's result line is never read.
+        this.send('/forfeit', this.state.room);
+        if (this.rated) recordResult(this.storage, this.state.room, false);
+        this.send('/leave', this.state.room);
       // A battle that starts from a challenge arrives while the last finished battle's room is still open; leave that room.
-      if (this.state.room && this.state.room !== room && this.state.ended) this.send('/leave', this.state.room);
+      } else if (this.state.room && this.state.room !== room && this.state.ended) this.send('/leave', this.state.room);
+      this.forfeitOnStart = '';
       Object.assign(this.state, {room, ended: false, request: null, pending: false, recovering: true, searching: false, timer: '',
         timerOn: false, timerPending: false, timerSeconds: null, timerRunning: false, foeTimerSeconds: null, teraSides: [],
         challengeNotice: '', chat: []});
@@ -144,7 +153,8 @@ export class ShowdownSession {
         } else if (type === 'popup' && this.awaitingChallengeReply) {
           // The server refuses a challenge or an accept with a popup: the user was not found, is not accepting
           // challenges, cancelled first, and so on. Its text is shown as it is.
-          this.awaitingChallengeReply = false;
+          // A refused accept starts no battle, so the battle that is running is kept.
+          this.awaitingChallengeReply = false; this.forfeitOnStart = '';
           Object.assign(this.state, {challengeTo: '', challengeSent: false, challengeNotice: value.replace(/\|+/g, ' ').trim()});
         } else if (type === 'pm') {
           this.receivePrivateMessage(value);
@@ -306,7 +316,10 @@ export class ShowdownSession {
   }
   acceptChallenge(name) {
     const challenger = this.state.challengers.find(other => toID(other) === toID(name));
-    if (!challenger || !this.state.authenticated || (this.state.room && !this.state.ended)) throw new Error('That challenge cannot be accepted right now.');
+    if (!challenger || !this.state.authenticated) throw new Error('That challenge cannot be accepted right now.');
+    // Accepting during a battle gives that battle up. The forfeit is sent when the new battle's room opens, not here:
+    // if the challenger cancelled a moment ago, the server refuses the accept and the running battle goes on.
+    this.forfeitOnStart = this.state.room && !this.state.ended ? this.state.room : '';
     // One battle at a time: a running search and a challenge this account sent are both cancelled first.
     if (this.state.searching) { this.send('/cancelsearch'); this.state.searching = false; }
     if (this.state.challengeTo) { this.send(`/cancelchallenge ${this.state.challengeTo}`); Object.assign(this.state, {challengeTo: '', challengeSent: false}); }

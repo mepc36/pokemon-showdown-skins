@@ -664,27 +664,51 @@ try {
   check(downTo === 'recent-2' && rightTo === 'recent-7' && upTo === 'send-challenge', `The cursor moves down a column, across to the other column, and up to the Challenge button: ${downTo}, ${rightTo}, ${upTo}`);
   await lobby.keyboard.press('Escape'); await lobby.keyboard.press('Escape');
   await lobby.evaluate(() => localStorage.setItem('ps-mve-recent-users', JSON.stringify(['Rival'])));
-  // An incoming challenge shows on the field: B declines it, A accepts it.
+  // An incoming challenge covers the whole screen the moment it arrives and takes every button until it is answered.
+  // Each answer takes two presses: A or B picks it, then A confirms it and B goes back.
+  const incoming = () => lobby.evaluate(() => { const box = document.querySelector('#challenge-incoming').getBoundingClientRect(); return {shown: !document.querySelector('#challenge-incoming').hidden, question: document.querySelector('#challenge-question').textContent,
+    buttons: [...document.querySelectorAll('.challenge-answers button')].map(button => button.textContent.replace(/\s+/g, ' ').trim()).join(','), cover: [box.left, box.top, box.width, box.height].join(',')}; });
+  const sent = async text => (await commands()).filter(line => line.includes(text)).length;
   await privately(' Friend', ' mepc36363636', challengeLine);
-  check(await lobby.locator('#challenge-incoming').isVisible() && await lobby.locator('#challenger-name').innerText() === 'Friend' && (await lobby.locator('.challenge-answers button').allInnerTexts()).map(text => text.replace(/\s+/g, ' ')).join(',') === 'A Accept,B Decline' && await fieldBox() === idleField,
-    'An incoming challenge names the challenger over the field with Accept and Decline, and the field keeps its size');
-  await lobby.keyboard.press('Space'); await lobby.keyboard.press('Escape');
-  check(await lobby.locator('#challenge-incoming').isVisible() && !(await commands()).some(line => line.includes('/reject')), 'With a view open, B closes that view and the challenge keeps waiting');
-  await lobby.keyboard.press('Escape');
-  check((await commands()).at(-1) === '|/reject Friend' && await lobby.locator('#challenge-incoming').isHidden(), 'B declines the challenge');
+  let asked = await incoming();
+  check(asked.shown && asked.question === 'Friend challenges you' && asked.buttons === 'A Accept,B Decline' && asked.cover === '0,0,1000,622' && await fieldBox() === idleField,
+    `An incoming challenge names the challenger over the whole screen with Accept and Decline, and the field keeps its size: ${JSON.stringify(asked)}`);
+  await lobby.keyboard.press('Space'); await lobby.keyboard.press('Tab'); await lobby.keyboard.press('c');
+  check(await lobby.locator('dialog[open]').count() === 0 && (await incoming()).shown, 'While a challenge waits for its answer, no other button opens anything');
+  await lobby.keyboard.press('Escape'); asked = await incoming();
+  check(asked.shown && asked.question === "Decline Friend's challenge?" && asked.buttons === 'A Yes,B Back' && await sent('/reject') === 0, `B asks whether to decline and sends nothing yet: ${JSON.stringify(asked)}`);
+  await lobby.keyboard.press('Escape'); asked = await incoming();
+  check(asked.shown && asked.question === 'Friend challenges you' && asked.buttons === 'A Accept,B Decline' && await sent('/reject') === 0, 'B on the confirmation goes back to Accept and Decline; the challenge stays up');
+  await lobby.keyboard.press('Escape'); await lobby.keyboard.press('Enter');
+  check((await commands()).at(-1) === '|/reject Friend' && await lobby.locator('#challenge-incoming').isHidden(), 'B and then A declines the challenge');
   await privately(' Friend', ' mepc36363636', '/challenge');
+  // A challenge that lands while a view is open closes that view.
+  await lobby.keyboard.press('Space');
+  const menuOpen = await lobby.locator('dialog[open]').count();
   await privately(' Friend', ' mepc36363636', challengeLine);
-  await pad(lobby, 1);
-  check((await commands()).slice(-2).join(' ') === '|/utm null |/accept Friend' && await lobby.locator('#challenge-incoming').isHidden() && (await recentUsers()).join() === 'Friend,Rival', 'A accepts the challenge with no team, and the challenger goes to the top of the recent users');
-  // The battle that follows is not rated. A challenge that arrives during it waits until it ends.
+  check(menuOpen === 1 && await lobby.locator('dialog[open]').count() === 0 && (await incoming()).shown, 'A challenge that arrives while a view is open closes the view and shows at once');
+  await pad(lobby, 1); asked = await incoming();
+  check(asked.shown && asked.question === "Accept Friend's challenge?" && asked.buttons === 'A Yes,B Back' && await sent('/accept') === 0, `A asks whether to accept and sends nothing yet: ${JSON.stringify(asked)}`);
+  await pad(lobby, 0);
+  check((await incoming()).question === 'Friend challenges you' && await sent('/accept') === 0, 'B goes back from the accept confirmation too');
+  await pad(lobby, 1); await pad(lobby, 1);
+  check((await commands()).slice(-2).join(' ') === '|/utm null |/accept Friend' && await lobby.locator('#challenge-incoming').isHidden() && (await recentUsers()).join() === 'Friend,Rival', 'A and then A accepts the challenge with no team, and the challenger goes to the top of the recent users');
+  // The battle that follows is not rated.
   await lobby.evaluate(async () => {
     const {demoLines, demoRequest} = await import('/src/demo.mjs');
     window.testSocket.onmessage({data: '|pm| Friend| mepc36363636|/challenge'});
     window.testSocket.onmessage({data: `>battle-gen9randombattle-12345\n|init|battle\n${demoLines.join('\n')}\n|request|${JSON.stringify(demoRequest)}`});
   });
   await lobby.waitForFunction(() => document.querySelector('#arena-wrap').dataset.room.includes('12345'));
+  await lobby.waitForFunction(() => document.activeElement?.id === 'move-1');
+  // A challenge that arrives during a battle shows the same way. Declining it keeps the battle.
   await privately(' Later', ' mepc36363636', challengeLine);
-  check(await lobby.locator('#challenge-incoming').isHidden(), 'A challenge that arrives during a battle does not show');
+  await lobby.keyboard.press('ArrowRight'); await lobby.keyboard.press('c'); asked = await incoming();
+  check(asked.shown && asked.question === 'Later challenges you' && asked.cover === '0,0,1000,622' && await lobby.evaluate(() => document.activeElement.id) === 'move-1' && await lobby.locator('dialog[open]').count() === 0 && await sent('/choose') === 0,
+    `A challenge during a battle shows at once over the whole screen, and the cursor and the battle are left alone: ${JSON.stringify(asked)}`);
+  await lobby.keyboard.press('Escape'); await lobby.keyboard.press('Enter');
+  check((await commands()).at(-1) === '|/reject Later' && await lobby.locator('#challenge-incoming').isHidden() && await sent('/forfeit') === 0 && await lobby.evaluate(() => document.querySelector('#arena-wrap').dataset.room.includes('12345')), 'Declining during a battle keeps the battle going');
+  await privately(' Later', ' mepc36363636', '/challenge');
   // Chat: what the two players write joins the chat screen as plain text, and an unread mark shows over the field.
   const battleField = await fieldBox();
   check(await lobby.locator('#chat-unread').isHidden(), 'No unread mark before anyone writes');
@@ -745,11 +769,28 @@ try {
   await lobby.keyboard.press('c');
   check(await chatLines() === 'Offline preview: late hello / Offline preview: hidden one / mepc36363636: mine' && await lobby.evaluate(() => document.querySelector('#chat-unread').hidden), `The chat shows both players again: ${await chatLines()}`);
   await lobby.keyboard.press('c');
-  // When the battle ends, the waiting challenge shows.
-  await server('>battle-gen9randombattle-12345\n|win|mepc36363636');
-  check(await lobby.locator('#challenge-incoming').isVisible() && await lobby.locator('#challenger-name').innerText() === 'Later' && await lobby.evaluate(() => !JSON.parse(localStorage.getItem('ps-mve-record') || '{}').wins), 'After the battle the waiting challenge shows, and a battle from a challenge is not counted as a ladder win');
-  await lobby.locator('#reject-challenge').click();
-  check((await commands()).at(-1) === '|/reject Later' && await lobby.locator('#challenge-incoming').isHidden(), 'Tapping Decline declines the challenge');
+  // Accepting during a battle asks about the forfeit. The battle is forfeited only once the new battle has started.
+  await privately(' Rematch', ' mepc36363636', challengeLine);
+  await lobby.keyboard.press('Enter'); asked = await incoming();
+  check(asked.question === 'Forfeit this battle and accept Rematch?' && asked.buttons === 'A Yes,B Back' && await sent('/accept Rematch') === 0, `Accepting during a battle asks about the forfeit first: ${JSON.stringify(asked)}`);
+  await lobby.keyboard.press('Enter');
+  check((await commands()).slice(-2).join(' ') === '|/utm null |/accept Rematch' && await sent('/forfeit') === 0 && await lobby.locator('#challenge-incoming').isHidden() && await lobby.evaluate(() => document.querySelector('#arena-wrap').dataset.room.includes('12345')), 'Confirming sends the accept and forfeits nothing while the old battle is still the only one');
+  await lobby.evaluate(async () => {
+    const {demoLines, demoRequest} = await import('/src/demo.mjs');
+    window.testSocket.onmessage({data: '|pm| Rematch| mepc36363636|/challenge'});
+    window.testSocket.onmessage({data: `>battle-gen9randombattle-777\n|init|battle\n${demoLines.join('\n')}\n|request|${JSON.stringify(demoRequest)}`});
+  });
+  await lobby.waitForFunction(() => document.querySelector('#arena-wrap').dataset.room.includes('777'));
+  const afterAccept = await commands();
+  check(afterAccept.indexOf('battle-gen9randombattle-12345|/forfeit') > afterAccept.indexOf('|/accept Rematch') && afterAccept.includes('battle-gen9randombattle-12345|/leave') && (await recentUsers())[0] === 'Rematch', 'Once the new battle starts, the old battle is forfeited and left, and the app is in the new battle');
+  // Between battles the challenge shows the same way, and the buttons can be tapped.
+  await server('>battle-gen9randombattle-777\n|win|mepc36363636');
+  await privately(' Later', ' mepc36363636', challengeLine);
+  check((await incoming()).question === 'Later challenges you' && await lobby.evaluate(() => !JSON.parse(localStorage.getItem('ps-mve-record') || '{}').wins), 'A battle from a challenge is not counted as a ladder win');
+  await lobby.locator('#challenge-b').click(); asked = await incoming();
+  check(asked.question === "Decline Later's challenge?" && await sent('/reject Later') === 1, 'Tapping Decline asks first');
+  await lobby.locator('#challenge-a').click();
+  check(await sent('/reject Later') === 2 && await lobby.locator('#challenge-incoming').isHidden(), 'Tapping Yes declines the challenge');
   // The option lasts across the tab being closed and opened: it is read from local storage when the page loads.
   await lobby.keyboard.press('Tab'); await lobby.locator('#options').click(); await lobby.keyboard.press('Enter');
   await lobby.reload(); await lobby.waitForSelector('#switch-1');

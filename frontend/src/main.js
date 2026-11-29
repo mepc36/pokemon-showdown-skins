@@ -202,7 +202,7 @@ const CONTROLS = [
   ['Move the cursor, page inside a view', 'D-pad or left stick', 'Arrow keys'],
   ['Press the button under the cursor', 'A', 'Enter'],
   ['Close a view, undo a choice, go to your first move', 'B', 'Escape'],
-  ['Accept or decline a challenge shown on the field', 'A or B', 'Enter or Escape'],
+  ['Accept or decline a challenge, then A again to confirm', 'A or B', 'Enter or Escape'],
   ['Go to your active Pokémon\'s first move', 'Top left bumper', '1'],
   ['Go to their active Pokémon', 'Top right bumper', '2'],
   ['Open or close a move or Pokémon page', 'Y', 'I'],
@@ -228,9 +228,36 @@ function showTypeChart() {
 // Connecting or signing in from the menu opens it again once Showdown confirms the login, with the cursor on
 // Find Random Battle. Nothing is searched for until a button is pressed.
 let menuAfterLogin = false;
-// The user whose challenge is waiting for an answer. It shows only between battles; one that arrives during a
-// battle waits until that battle ends.
-const incomingChallenger = () => !fixture && state.authenticated && !(state.room && !state.ended) ? state.challengers?.[0] || '' : '';
+// The user whose challenge is waiting for an answer. It shows the moment it arrives, during a battle too, over the
+// whole screen, and nothing else can be done until it is answered. Each answer takes two presses: A (accept) or
+// B (decline) picks one, then A confirms it and B goes back to the two answers. Accepting during a battle forfeits
+// that battle. `challengeStep` holds the answer picked for the challenger on screen ('' until one is picked).
+const incomingChallenger = () => !fixture && state.authenticated ? state.challengers?.[0] || '' : '';
+let challengeStep = {name: '', choice: ''};
+function drawChallenge() {
+  const challenger = incomingChallenger();
+  if (challengeStep.name !== challenger) challengeStep = {name: challenger, choice: ''};
+  $('challenge-incoming').hidden = !challenger;
+  const inBattle = !!state.room && !state.ended;
+  $('challenge-question').textContent = !challenger ? '' : challengeStep.choice === 'accept' ? (inBattle ? `Forfeit this battle and accept ${challenger}?` : `Accept ${challenger}'s challenge?`)
+    : challengeStep.choice === 'decline' ? `Decline ${challenger}'s challenge?` : `${challenger} challenges you`;
+  $('challenge-a-label').textContent = challengeStep.choice ? 'Yes' : 'Accept';
+  $('challenge-b-label').textContent = challengeStep.choice ? 'Back' : 'Decline';
+}
+function pressChallenge(button) {
+  const challenger = incomingChallenger();
+  if (!challenger) return;
+  if (!challengeStep.choice) challengeStep = {name: challenger, choice: button === 'a' ? 'accept' : 'decline'};
+  else if (button === 'b') challengeStep = {name: challenger, choice: ''};
+  else {
+    const accept = challengeStep.choice === 'accept';
+    challengeStep = {name: '', choice: ''};
+    safe(() => accept ? session.acceptChallenge(challenger) : session.rejectChallenge(challenger));
+  }
+  drawChallenge();
+}
+$('challenge-a').onclick = () => pressChallenge('a');
+$('challenge-b').onclick = () => pressChallenge('b');
 function showBattleMenu() {
   const reopen = modal.open && modal.dataset.view === 'battle';
   // Opening the menu puts away the last answer about a challenge (user not found, challenge rejected).
@@ -863,9 +890,13 @@ function render() {
   // An incoming challenge, a sent challenge that waits for its answer, and the server's last answer about a challenge
   // show the same way. The incoming challenge covers the other two while it waits.
   const challenger = incomingChallenger();
-  $('challenge-incoming').hidden = !challenger; $('challenger-name').textContent = challenger;
+  // An incoming challenge must be answered first, so whatever view is open closes. The error view stays: it is
+  // read and closed with B, and the challenge is there once it closes.
+  if (challenger && modal.open && modal.dataset.view !== 'error') closeModal();
+  drawChallenge();
   const waitingFor = !fixture && state.challengeSent ? state.challengeTo : '';
-  const challengeStatus = waitingFor ? `Waiting for ${waitingFor}` : (!fixture && !state.challengeTo && state.challengeNotice) || '';
+  // The server's last answer about a challenge shows between battles only; it never covers a battle in progress.
+  const challengeStatus = waitingFor ? `Waiting for ${waitingFor}` : (!fixture && !state.challengeTo && !(state.room && !state.ended) && state.challengeNotice) || '';
   $('challenge-status').textContent = challengeStatus; $('challenge-overlay').dataset.waiting = String(!!waitingFor);
   $('challenge-overlay').hidden = !challengeStatus || !!challenger;
   $('search-overlay').hidden = fixture || !state.searching || !!challenger;
@@ -929,13 +960,6 @@ function render() {
   } else if (focusId && !modal.open && (!document.activeElement || document.activeElement === document.body)) { const target = $(focusId); if (target && !target.disabled) target.focus({preventScroll: true}); }
 }
 
-function answerChallenge(accept) {
-  const challenger = incomingChallenger();
-  if (challenger) safe(() => accept ? session.acceptChallenge(challenger) : session.rejectChallenge(challenger));
-}
-$('accept-challenge').onclick = () => answerChallenge(true);
-$('reject-challenge').onclick = () => answerChallenge(false);
-
 function startLive() {
   fixture = false; localNotice = ''; lastRequest = null; lastMovesRequest = null; lastMovesByPokemon.clear(); ownOrder = []; selectedMoveId = '';
   arena.reset('battle-gen9randombattle-0');
@@ -998,14 +1022,14 @@ async function init() {
     diagnosticLines = [...diagnosticLines.slice(-2), line];
     if ($('input-log')) $('input-log').textContent = diagnosticLines.join('\n');
   }, action(action) {
+    // An incoming challenge takes every button until it is answered: A and B answer it and the rest do nothing.
+    // Only the error view, which stays open over it, keeps its own B.
+    if (!modal.open && incomingChallenger()) { if (action === 'confirm') pressChallenge('a'); if (action === 'cancel') pressChallenge('b'); return; }
     if (['up', 'down', 'left', 'right'].includes(action)) {
       if (modal.open && infoPage) { navigateInfo(action); return; }
       if (modal.open && modal.dataset.view === 'chat') { if (action === 'up') showChat(-1); if (action === 'down') showChat(1); return; }
       navigate(action); return;
     }
-    // An incoming challenge on the field is answered first: A accepts it and B declines it. With a view open, A and
-    // B belong to that view.
-    if (!modal.open && incomingChallenger() && (action === 'confirm' || action === 'cancel')) { answerChallenge(action === 'confirm'); return; }
     if (action === 'cancel') {
       // B on the battle screen undoes: a pending choice (and its Tera), or a Tera that is switched on with no
       // choice sent yet. From either team row it then returns to the own row with the cursor on the active
