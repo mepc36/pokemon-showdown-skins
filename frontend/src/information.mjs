@@ -69,8 +69,8 @@ export function stableOwnOrder(team, previousOrder = []) {
 // shown yet is at full health with no status, never the server's end state.
 // Exact HP with its percentage to one decimal place, like "75/301 (24.9%)". A fainted Pokémon reads
 // "0/301 (0%)" once the battle has shown its full HP.
-export function ownExactHealth(battle, pokemon, replaying = false) {
-  const health = ownDisplayedHealth(battle, pokemon, replaying);
+export function ownExactHealth(battle, pokemon, replaying = false, requestCurrent = true) {
+  const health = ownDisplayedHealth(battle, pokemon, replaying, requestCurrent);
   const shown = health.condition.match(/^(\d+)\/(\d+)/);
   if (!shown && !health.fainted) return '—';
   const client = battle?.mySide?.pokemon?.find(p => p.ident === pokemon?.ident);
@@ -78,9 +78,18 @@ export function ownExactHealth(battle, pokemon, replaying = false) {
   const hp = shown ? Number(shown[1]) : 0;
   return maxhp ? `${hp}/${maxhp} (${Math.round(hp / maxhp * 1000) / 10}%)` : '0 (0%)';
 }
-export function ownDisplayedHealth(battle, pokemon, replaying = false) {
+// A benched Pokémon's HP and status can change with no line in the battle log: Regenerator heals a third of max HP
+// at the switch-out (data/abilities.ts calls pokemon.heal(), which writes nothing), and Natural Cure cures a status
+// the same way. The renderer's copy never learns of it; the request does. So a Pokémon that is on the bench in both
+// the renderer and the request reads the request, once the renderer has played every line it was given. While
+// lines are still playing, the renderer's copy stays in charge, so nothing shows before its animation.
+// requestCurrent: false once the battle has ended. The server sends no request after the last turn, so the last
+// request is one turn old by then and the renderer's copy is the only record of how the battle ended.
+export function ownDisplayedHealth(battle, pokemon, replaying = false, requestCurrent = true) {
   const client = battle?.mySide?.pokemon?.find(p => p.ident === pokemon?.ident);
-  if (client && Number.isFinite(client.hp) && client.maxhp > 0) {
+  const benched = !!client && !replaying && requestCurrent && battle.atQueueEnd === true && !pokemon?.active &&
+    !battle.mySide.active?.includes(client) && /^\d+\/\d+/.test(pokemon?.condition || '');
+  if (client && !benched && Number.isFinite(client.hp) && client.maxhp > 0) {
     return {percent: client.fainted ? 0 : Math.max(0, Math.min(100, client.hp / client.maxhp * 100)),
       fainted: !!client.fainted, condition: client.fainted ? '0 fnt' : `${client.hp}/${client.maxhp}${client.status ? ` ${client.status}` : ''}`};
   }
@@ -166,6 +175,18 @@ export function opponentSlots(side) {
       moves: (pokemon.moveTrack || []).map(([name]) => ({id: Dex.moves.get(name.replace(/^\*/, '')).id,
         name: Dex.moves.get(name.replace(/^\*/, '')).name, copied: name.startsWith('*')}))};
   });
+}
+
+// Regenerator on the opponent's side. The heal at the switch-out reaches no client, so the opponent's Pokémon keeps
+// the HP it left with until it comes back in and its switch line gives the real number. Until then its bench HP
+// is shown with the heal added: a third of max HP, capped at full. This is done only when Regenerator is known:
+// revealed, or (inferredAbility) the only ability the sets that still fit allow. A different revealed ability
+// means no heal.
+export function regeneratorEstimate(slot, inferredAbility = '') {
+  if (!slot.revealed || slot.active || slot.fainted || slot.transformed || slot.percent === null || slot.percent >= 100) return slot;
+  if (Dex.abilities.get(slot.ability || inferredAbility).id !== 'regenerator') return slot;
+  const percent = Math.min(100, slot.percent + 100 / 3);
+  return {...slot, percent, health: `~${Math.round(percent)}% HP`};
 }
 
 // Left-to-right order of both team rows: the Pokémon on the field (also one that just fainted there, until its

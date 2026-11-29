@@ -229,3 +229,51 @@ test('the Foe row runs active, revealed and alive, revealed and fainted, then no
   assert.deepEqual(order(opponentSlots(side)), [4, 2, 1, 3, 5, 6]);
   assert.deepEqual(order(opponentSlots(null)), [1, 2, 3, 4, 5, 6]);
 });
+
+test('a benched own Pokémon reads the request once the renderer has caught up, so a Regenerator heal shows', async () => {
+  const {ownDisplayedHealth, ownExactHealth} = await import('../src/information.mjs');
+  // Amoonguss left the field at 100/336; Regenerator healed 112 at the switch-out, which no log line reports.
+  const amoonguss = {ident: 'p1: Amoonguss', hp: 100, maxhp: 336, status: ''}, grumpig = {ident: 'p1: Grumpig', hp: 297, maxhp: 297, status: ''};
+  const battle = {atQueueEnd: true, mySide: {pokemon: [amoonguss, grumpig], active: [grumpig]}};
+  const benched = {ident: 'p1: Amoonguss', condition: '212/336', active: false};
+  assert.deepEqual(ownDisplayedHealth(battle, benched), {percent: 212 / 336 * 100, fainted: false, condition: '212/336'});
+  assert.equal(ownExactHealth(battle, benched), '212/336 (63.1%)');
+  // While lines are still playing, the renderer's copy stays in charge: nothing shows before its animation.
+  battle.atQueueEnd = false;
+  assert.equal(ownDisplayedHealth(battle, benched).condition, '100/336');
+  battle.atQueueEnd = true;
+  // A replay never reads the request's end state.
+  assert.equal(ownDisplayedHealth(battle, benched, true).condition, '100/336');
+  // After the battle has ended the last request is a turn old, so the renderer's copy is read.
+  assert.equal(ownDisplayedHealth(battle, benched, false, false).condition, '100/336');
+  assert.equal(ownExactHealth(battle, benched, false, false), '100/336 (29.8%)');
+  // The request already has it on the bench but the renderer still shows it on the field: the switch has not played.
+  battle.mySide.active = [amoonguss];
+  assert.equal(ownDisplayedHealth(battle, benched).condition, '100/336');
+  // The renderer shows it on the bench but the request has it active: it is coming in, and its entry has not played.
+  battle.mySide.active = [grumpig];
+  assert.equal(ownDisplayedHealth(battle, {...benched, active: true}).condition, '100/336');
+  // The active Pokémon always reads the renderer's copy.
+  assert.equal(ownDisplayedHealth(battle, {ident: 'p1: Grumpig', condition: '50/297', active: true}).condition, '297/297');
+  // Natural Cure works the same way: the status is gone in the request with no line in the log.
+  amoonguss.status = 'par';
+  assert.equal(ownDisplayedHealth(battle, {...benched, condition: '100/336'}).condition, '100/336');
+  // A fainted Pokémon on the bench stays fainted.
+  amoonguss.hp = 0; amoonguss.fainted = true;
+  assert.deepEqual(ownDisplayedHealth(battle, {...benched, condition: '0 fnt'}), {percent: 0, fainted: true, condition: '0 fnt'});
+});
+test('a benched opponent known to have Regenerator shows the heal it got when it left', async () => {
+  const {regeneratorEstimate} = await import('../src/information.mjs');
+  const slot = {index: 2, revealed: true, active: false, fainted: false, transformed: false, percent: 40, health: '~40% HP', ability: '', name: 'Amoonguss'};
+  assert.equal(regeneratorEstimate(slot), slot, 'nothing is added while the ability is unknown');
+  const healed = regeneratorEstimate(slot, 'Regenerator');
+  assert.equal(Math.round(healed.percent * 10) / 10, 73.3); assert.equal(healed.health, '~73% HP');
+  assert.equal(regeneratorEstimate({...slot, ability: 'Regenerator'}).health, '~73% HP', 'a revealed Regenerator counts');
+  assert.equal(regeneratorEstimate({...slot, ability: 'Effect Spore'}, 'Regenerator').percent, 40, 'a different revealed ability means no heal');
+  assert.equal(regeneratorEstimate({...slot, percent: 80}, 'Regenerator').percent, 100, 'the heal stops at full HP');
+  assert.equal(regeneratorEstimate({...slot, percent: 80}, 'Regenerator').health, '~100% HP');
+  for (const other of [{active: true}, {fainted: true, percent: 0}, {percent: null}, {percent: 100}, {revealed: false}, {transformed: true}]) {
+    const untouched = {...slot, ...other};
+    assert.equal(regeneratorEstimate(untouched, 'Regenerator'), untouched);
+  }
+});

@@ -5,7 +5,7 @@ import {PokemonSprite} from '../vendor/pokemon-showdown/battle-animations';
 import {Dex} from '../vendor/pokemon-showdown/battle-dex';
 import {BattlePokemonIconIndexes, BattlePokemonIconIndexesLeft} from '../vendor/pokemon-showdown/battle-dex-data';
 import {isBattleEvent} from './protocol.mjs';
-import {opponentSlots, pokemonSpeed, ownPokemonStats, ownDisplayedHealth, ownExactHealth} from './information.mjs';
+import {opponentSlots, regeneratorEstimate, pokemonSpeed, ownPokemonStats, ownDisplayedHealth, ownExactHealth} from './information.mjs';
 import {narrowSets} from './possible-sets.mjs';
 import {moveCue, speedCue} from './battle-hints.mjs';
 import uiData from './showdown-ui-data.json';
@@ -44,6 +44,8 @@ export class Arena {
   constructor(frame, log, onUpdate = () => {}) {
     this.frame = frame; this.log = log;
     this.onUpdate = onUpdate;
+    // Returns the random-battle sets data once it has loaded (main.js sets this); null until then.
+    this.setsSnapshot = () => null;
     this.fit = 'wide';
     this.observer = new ResizeObserver(() => this.resize());
     this.observer.observe(frame.parentElement);
@@ -115,7 +117,15 @@ export class Arena {
       if (!this.battle || this.battle.atQueueEnd) { clearInterval(this.following); this.following = 0; }
     }, 250);
   }
-  opponents() { return opponentSlots(this.battle?.farSide); }
+  // The opponent's roster. A benched Pokémon known to have Regenerator shows the HP it left with plus the heal
+  // (see regeneratorEstimate). The sets data is read only for a Pokémon that could be affected and has revealed no ability.
+  opponents() {
+    return opponentSlots(this.battle?.farSide).map(slot => {
+      if (!slot.revealed || slot.active || slot.fainted || slot.percent === null || slot.percent >= 100) return slot;
+      const inferred = slot.ability ? '' : narrowSets(this.setsSnapshot(), slot.name, slot.level, slot).ability || '';
+      return regeneratorEstimate(slot, inferred);
+    });
+  }
   // Replaying = the battle ended and the renderer is behind its queue end. The renderer's own `ended`
   // flag is cleared whenever a replay seeks backwards, so the result seen in the log decides.
   get replaying() { return !!this.battle && this.finished && !this.battle.atQueueEnd; }
@@ -125,8 +135,9 @@ export class Arena {
     const client = this.battle?.mySide?.pokemon?.find(p => p.ident === pokemon?.ident);
     return !!client && this.battle.mySide.active.includes(client);
   }
-  ownHealth(pokemon) { return ownDisplayedHealth(this.battle, pokemon, this.replaying); }
-  ownExactHealth(pokemon) { return ownExactHealth(this.battle, pokemon, this.replaying); }
+  // Once the battle has a result there is no newer request, so the renderer's copy alone is read (see ownDisplayedHealth).
+  ownHealth(pokemon) { return ownDisplayedHealth(this.battle, pokemon, this.replaying, !this.finished); }
+  ownExactHealth(pokemon) { return ownExactHealth(this.battle, pokemon, this.replaying, !this.finished); }
   speed(side, index) { return pokemonSpeed(this.battle, side, index); }
   stats(index) { return ownPokemonStats(this.battle, index); }
   ownView(index, tera = false) {
