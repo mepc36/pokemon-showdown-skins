@@ -181,7 +181,7 @@ new MutationObserver(refreshChat).observe($('hidden-log'), {childList: true, sub
 function showMenu() {
   const reopen = modal.open && modal.dataset.view === 'menu';
   // Three buttons on each of the first two rows, so the d-pad moves between rows instead of jumping to the close
-  // button. Type chart and Options share the third row.
+  // button. Type chart and Options share the third row, the pair in the middle of it.
   // Chat is not here: X on the controller and C on the keyboard open it.
   showModal('Menu', `<div class="menu-grid">${btn('stats', 'Ladder stats', 'menu-1')}${btn('controls', 'Controls', 'menu-1')}${btn('errors', 'Errors', 'menu-1')}
     ${btn('setup', 'Setup', 'menu-2')}${btn('diagnostics', 'Controller check', 'menu-2')}${btn('github', 'GitHub', 'menu-2')}
@@ -306,11 +306,11 @@ function showBattleMenu() {
   const formatLocked = !live || state.searching || !!state.challengeTo || !!state.room && !state.ended;
   // Until the app is connected and signed in, the menu is the one button that does that. Signed in, it is rows of
   // two buttons, each as wide as a Select menu button, the pair centered: Find Battle and Challenge User on top, then
-  // Format and the team under them, then Forfeit during a battle. In Random Battle the team's place stays empty, so
-  // no button changes its place when the format changes.
-  const teamButton = vgcMode ? btn('vgc-team', escape(vgcTeam ? vgcTeam.title : 'Pick a team'), 'menu-2', formatLocked, vgcTeam ? `aria-label="Team: ${escape(vgcTeam.title)}"` : '') : '<span aria-hidden="true"></span>';
+  // Format and the team under them, then Forfeit during a battle. A button that is alone on its row sits in the
+  // middle of the row: Forfeit always, and Format in Random Battle, where there is no team button.
+  const teamButton = vgcMode ? btn('vgc-team', escape(vgcTeam ? vgcTeam.title : 'Pick a team'), 'menu-2', formatLocked, vgcTeam ? `aria-label="Team: ${escape(vgcTeam.title)}"` : '') : '';
   const others = live ? `${btn('challenge', challenging ? 'Cancel challenge' : 'Challenge User', 'menu-1', !challenging && (!session.canStartBattle() || needsTeam))}
-    ${btn('format', `Format: ${escape(formatLabel(playFormat()))}`, 'menu-2', formatLocked)}${teamButton}${inBattle ? btn('forfeit', 'Forfeit…', 'menu-3') : ''}` : '';
+    ${btn('format', `Format: ${escape(formatLabel(playFormat()))}`, 'menu-2', formatLocked, vgcMode ? '' : 'class="alone"')}${teamButton}${inBattle ? btn('forfeit', 'Forfeit…', 'menu-3', false, 'class="alone"') : ''}` : '';
   showModal('Battle', `<div class="menu-grid start-grid">${btn('primary', primaryLabel, 'menu-1', primaryDisabled || live && !state.searching && needsTeam, 'class="primary"')}${others}</div>`, 'battle');
   if (live) $('format').onclick = () => showFormats('battle');
   if ($('vgc-team')) $('vgc-team').onclick = () => showTeams();
