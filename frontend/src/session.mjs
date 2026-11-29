@@ -1,4 +1,5 @@
-import {parsePacket, splitLine, toID, isBattleRoom, choiceCommand, userName} from './protocol.mjs';
+import {parsePacket, splitLine, toID, isBattleRoom, roomFormat, choiceCommand, userName} from './protocol.mjs';
+import {pickVgcFormat, parseTeamList, parseTeamPage, teamProblems} from './teams.mjs';
 import {recordResult, recordElo, ratingChange} from './record.mjs';
 import {useRecentUser, cleanUserName} from './recent-users.mjs';
 
@@ -7,8 +8,9 @@ const FORMAT = 'gen9randombattle';
 const CHAT_LIMIT = 200;
 
 export class ShowdownSession {
-  constructor({url, username, auth, storage, Socket = WebSocket, schedule = (fn, ms) => setTimeout(fn, ms), cancel = id => clearTimeout(id), onState = () => {}, onBattle = () => {}}) {
-    Object.assign(this, {url, expectedUser: username, auth, storage, Socket, schedule, cancel, onState, onBattle});
+  // packTeam turns a team's export text into the packed line "/utm" takes (main.js passes Showdown's own packer).
+  constructor({url, username, auth, storage, Socket = WebSocket, schedule = (fn, ms) => setTimeout(fn, ms), cancel = id => clearTimeout(id), onState = () => {}, onBattle = () => {}, packTeam = () => ''}) {
+    Object.assign(this, {url, expectedUser: username, auth, storage, Socket, schedule, cancel, onState, onBattle, packTeam});
     this.epoch = 0;
     this.attempt = 0;
     this.stopped = true;
@@ -21,7 +23,18 @@ export class ShowdownSession {
       // challengers: users whose Gen 9 Random Battle challenge is waiting for an answer, oldest first.
       // challengeNotice: the server's last answer about a challenge (user not found, challenge rejected).
       // chat: what the two players wrote in this battle's room, as {turn, name, text, own}.
-      challengeTo: '', challengeSent: false, challengers: [], challengeNotice: '', chat: []};
+      challengeTo: '', challengeSent: false, challengers: [], challengeNotice: '', chat: [],
+      // vgc: the Champions VGC format the server offers now, as {id, name}; null until the server has listed its formats.
+      // teams: the account's uploaded teams, as [{id, title, format, formatName}]; null until they have been asked for.
+      // teamsStatus: '' | 'loading' | 'ready' | the server's words when the teams could not be read.
+      // teamView: one team being looked at, {id, status, title, text}; status is 'loading', 'ready' or the reason it could not be read.
+      // teamProblems: the server's reasons for rejecting the team of the last VGC search; null when there are none.
+      // sent: the choice the server holds for this turn, as it was sent (doubles reads it; '' when there is none).
+      // challengeFormats: the format of each waiting incoming challenge, by the challenger's id.
+      vgc: null, teams: null, teamsStatus: '', teamView: null, teamProblems: null, sent: '', challengeFormats: {}};
+    // Whatever waits for a team to be read from the account: {team, kind: 'search' | 'challenge' | 'accept', …}.
+    // A VGC search, a VGC challenge and the answer to one all send the team as it is saved right now.
+    this.pendingSearch = null;
     this.players = []; // ids of the two players of the current battle, from its |player| lines
     this.rated = false; // whether the current battle is a rated (ladder) battle, from its |rated| line
     const room = storage.getItem('ps-mve-room');
@@ -49,7 +62,7 @@ export class ShowdownSession {
     Object.assign(this.state, {status: 'Connecting…', authenticated: false, challenge: '', request: null,
       pending: false, searching: false, recovering: !!this.state.room, notice: '',
       challengeTo: '', challengeSent: false, challengers: []});
-    this.awaitingChallengeReply = false; this.forfeitOnStart = '';
+    this.awaitingChallengeReply = false; this.forfeitOnStart = ''; this.pendingSearch = null;
     this.emit();
     const socket = this.socket = new this.Socket(this.url);
     socket.onopen = () => {
@@ -108,6 +121,8 @@ export class ShowdownSession {
   }
   receive(packet) {
     const {room, lines} = parsePacket(packet);
+    // The account's teams arrive as pages: "view-teams-all-…" is the list and "view-team-NUMBER" is one team.
+    if (/^view-teams?-/.test(room)) { this.receiveTeamPage(room, lines); this.emit(); return; }
     const battleLines = [];
     const snapshot = lines.includes('|init|battle');
     if (snapshot && isBattleRoom(room)) {
@@ -119,14 +134,14 @@ export class ShowdownSession {
         // The accepted challenge's battle has really started, so the battle that was running is given up now and not
         // a moment sooner. A forfeit is a loss; it is counted here because this room's result line is never read.
         this.send('/forfeit', this.state.room);
-        if (this.rated) recordResult(this.storage, this.state.room, false);
+        if (this.rated) recordResult(this.storage, this.state.room, false, Date.now(), roomFormat(this.state.room));
         this.send('/leave', this.state.room);
       // A battle that starts from a challenge arrives while the last finished battle's room is still open; leave that room.
       } else if (this.state.room && this.state.room !== room && this.state.ended) this.send('/leave', this.state.room);
       this.forfeitOnStart = '';
       Object.assign(this.state, {room, ended: false, request: null, pending: false, recovering: true, searching: false, timer: '',
         timerOn: false, timerPending: false, timerSeconds: null, timerRunning: false, foeTimerSeconds: null, teraSides: [],
-        challengeNotice: '', chat: []});
+        challengeNotice: '', chat: [], sent: ''});
       this.storage.setItem('ps-mve-room', room); this.turn = 0;
       // The snapshot repeats the room's whole log, so the players, the rated line and the chat are read again from it.
       this.players = []; this.rated = false; this.awaitingChallengeReply = false;
@@ -147,6 +162,13 @@ export class ShowdownSession {
             if (this.state.room && !this.state.ended) this.send(`/join ${this.state.room}`);
           }
           if (!authenticated) this.state.authenticated = false;
+        } else if (type === 'formats') {
+          this.state.vgc = pickVgcFormat(value);
+        } else if (type === 'popup' && this.awaitingTeamCheck) {
+          // The server checks the team when a search starts and refuses an illegal one with its reasons. Any other
+          // refusal of that search arrives the same way and is shown in the server's own words.
+          this.awaitingTeamCheck = false;
+          Object.assign(this.state, {searching: false, teamProblems: teamProblems(value) || [value.replace(/\|+/g, ' ').trim()]});
         } else if (type === 'popup' && /replay\.pokemonshowdown\.com\//.test(value)) {
           // The server uploads the replay itself and answers /savereplay with a popup holding the link.
           this.state.replayUrl = value.match(/https:\/\/replay\.pokemonshowdown\.com\/[\w-]+/)[0];
@@ -154,8 +176,9 @@ export class ShowdownSession {
           // The server refuses a challenge or an accept with a popup: the user was not found, is not accepting
           // challenges, cancelled first, and so on. Its text is shown as it is.
           // A refused accept starts no battle, so the battle that is running is kept.
+          // A VGC challenge or accept whose team the server rejects gets the server's reasons instead.
           this.awaitingChallengeReply = false; this.forfeitOnStart = '';
-          Object.assign(this.state, {challengeTo: '', challengeSent: false, challengeNotice: value.replace(/\|+/g, ' ').trim()});
+          Object.assign(this.state, {challengeTo: '', challengeSent: false, ...(teamProblems(value) ? {teamProblems: teamProblems(value)} : {challengeNotice: value.replace(/\|+/g, ' ').trim()})});
         } else if (type === 'pm') {
           this.receivePrivateMessage(value);
         } else if (type === 'nametaken' || type === 'error' || type === 'popup') {
@@ -166,7 +189,8 @@ export class ShowdownSession {
         } else if (type === 'updatesearch') {
           try {
             const data = JSON.parse(value);
-            this.state.searching = !!data.searching?.length;
+            this.state.searching = !!data.searching?.length || this.pendingSearch?.kind === 'search';
+            if (data.searching?.length || Object.keys(data.games || {}).length) this.awaitingTeamCheck = false;
             this.games = Object.keys(data.games || {}).filter(isBattleRoom);
             // The server's game list is the truth. If the remembered room is not a live game but another battle is,
             // switch to that battle instead of waiting on the stale room forever.
@@ -186,10 +210,10 @@ export class ShowdownSession {
         if (type === 'request') {
           try {
             this.state.request = value ? JSON.parse(value) : null;
-            this.state.pending = false; this.state.recovering = false;
+            this.state.pending = false; this.state.recovering = false; this.state.sent = '';
           } catch { this.state.request = null; this.state.notice = 'Unreadable battle request. Reconnect to recover.'; }
         } else if (type === 'sentchoice') {
-          this.state.pending = !!value;
+          this.state.pending = !!value; this.state.sent = String(value || '');
           // After a reconnect the server repeats the choice it holds: "switch 4", and a move as it was sent
           // ("move 2 terastallize") or by its id ("move thunderbolt"); see getChoice() in sim/side.ts.
           const sent = String(value || '').match(/^(move|switch) (\S+)/);
@@ -199,6 +223,14 @@ export class ShowdownSession {
           this.cancel(this.timerReply);
           this.state.timerPending = false;
           if (/\[(Invalid|Unavailable) choice\]/i.test(value)) this.state.pending = false;
+        } else if (type === 'uhtml' && value.startsWith('otsrequest|') && value.includes('/rejectopenteamsheets') && this.otsRoom !== room) {
+          // VGC asks both players at team preview whether to show each other their team sheets. This app always
+          // says no, once per battle; reading the sheets is not built yet.
+          // After a reload the server repeats the battle's whole log, question included; the question is over once
+          // the battle has started, and the server answers a late "no" with an error.
+          this.otsRoom = room;
+          const over = lines.some(other => other === '|start' || other.startsWith('|turn|') || other.startsWith('|uhtmlchange|otsrequest|'));
+          if (this.state.authenticated && !over) this.send('/rejectopenteamsheets', room);
         } else if (type === 'player') {
           // |player|p1|Name|avatar|rating; a player who leaves is sent again with an empty name, which changes nothing.
           const [, name] = value.split('|');
@@ -233,14 +265,15 @@ export class ShowdownSession {
           this.state.recovering = false; this.state.notice = type === 'win' ? `${value} won the battle.` : 'The battle ended in a tie.';
           // Wins and losses are counted once per battle room; a tie counts as neither. Only rated battles count:
           // a battle from a challenge is not a ladder game, so it stays out of the ladder stats.
-          if (type === 'win' && this.rated) recordResult(this.storage, room, toID(value) === toID(this.expectedUser));
+          // Each format keeps its own wins and losses (record.mjs).
+          if (type === 'win' && this.rated) recordResult(this.storage, room, toID(value) === toID(this.expectedUser), Date.now(), roomFormat(room));
           this.storage.removeItem('ps-mve-room');
           // Save the replay right away; the replay row's Open replay button enables once the upload finishes.
           this.state.replayUrl = ''; this.roomCommand('/savereplay');
         } else if (type === 'raw' && isBattleRoom(room) && ratingChange(value)) {
-          // The own rating line after a rated battle feeds the peak Elo.
+          // The own rating line after a rated battle feeds that format's peak Elo.
           const change = ratingChange(value);
-          if (toID(change.name) === toID(this.expectedUser)) { recordElo(this.storage, change.before); recordElo(this.storage, change.after); }
+          if (toID(change.name) === toID(this.expectedUser)) { recordElo(this.storage, change.before, roomFormat(room)); recordElo(this.storage, change.after, roomFormat(room)); }
         } else if (type === 'noinit' || type === 'deinit') {
           this.state.notice = 'This battle is no longer available on the server.';
           this.state.room = ''; this.state.request = null; this.state.recovering = false;
@@ -288,9 +321,11 @@ export class ShowdownSession {
         this.awaitingChallengeReply = false;
         Object.assign(this.state, {challengeTo: receiver, challengeSent: true, challengeNotice: ''});
         useRecentUser(this.storage, receiver);
-      } else if (toID(format) === FORMAT) {
-        // Challenges in any other format are left unanswered: this app only plays Gen 9 Random Battle.
+      } else if (toID(format) === FORMAT || toID(format) === this.state.vgc?.id && this.vgcTeam()) {
+        // A Gen 9 Random Battle challenge, or one in the VGC format the server offers now while a VGC team is chosen
+        // to answer it with. Challenges in any other format are left unanswered.
         this.state.challengers = [...without(), sender];
+        this.state.challengeFormats = {...this.state.challengeFormats, [toID(sender)]: toID(format)};
       }
     } else if (toID(other) === toID(this.state.challengeTo)) {
       // "/nonotify NAME rejected the challenge." and "/text Challenge cancelled because REASON." arrive just before
@@ -300,17 +335,30 @@ export class ShowdownSession {
     }
   }
   canStartBattle() { return this.state.authenticated && !this.state.searching && !(this.state.room && !this.state.ended); }
-  challenge(name) {
+  // The VGC team chosen in the Start menu, as {id, title}; null when none is chosen. main.js saves it.
+  vgcTeam() {
+    try { const team = JSON.parse(this.storage.getItem('ps-mve-vgc-team')); return Number.isInteger(team?.id) ? team : null; } catch { return null; }
+  }
+  // With `vgc` false this is a Gen 9 Random Battle challenge, sent at once. A VGC challenge reads the chosen team
+  // from the account first and is sent when the team's page arrives (receiveTeamPage).
+  challenge(name, vgc = false) {
     const user = cleanUserName(name);
     if (!toID(user)) throw new Error('Type a user name first.');
     if (!this.canStartBattle() || this.state.challengeTo) throw new Error('Finish the current battle, search or challenge before challenging a user.');
-    this.send('/utm null'); this.send(`/challenge ${user}, ${FORMAT}`);
+    if (vgc) {
+      if (!this.state.vgc) throw new Error('The server has not listed a VGC format.');
+      if (!this.vgcTeam()) throw new Error('Pick a team first.');
+      this.pendingSearch = {kind: 'challenge', format: this.state.vgc.id, team: this.vgcTeam().id, user};
+      this.send(`/join view-team-${this.pendingSearch.team}`);
+    } else { this.send('/utm null'); this.send(`/challenge ${user}, ${FORMAT}`); }
     this.awaitingChallengeReply = true;
-    Object.assign(this.state, {challengeTo: user, challengeSent: false, challengeNotice: ''}); this.emit();
+    Object.assign(this.state, {challengeTo: user, challengeSent: false, challengeNotice: '', teamProblems: null}); this.emit();
   }
   cancelChallenge() {
     if (!this.state.challengeTo) return;
-    this.send(`/cancelchallenge ${this.state.challengeTo}`);
+    // A VGC challenge that still waits for its team has not reached the server yet.
+    if (this.pendingSearch?.kind === 'challenge') this.pendingSearch = null;
+    else this.send(`/cancelchallenge ${this.state.challengeTo}`);
     this.awaitingChallengeReply = false;
     Object.assign(this.state, {challengeTo: '', challengeSent: false}); this.emit();
   }
@@ -323,7 +371,13 @@ export class ShowdownSession {
     // One battle at a time: a running search and a challenge this account sent are both cancelled first.
     if (this.state.searching) { this.send('/cancelsearch'); this.state.searching = false; }
     if (this.state.challengeTo) { this.send(`/cancelchallenge ${this.state.challengeTo}`); Object.assign(this.state, {challengeTo: '', challengeSent: false}); }
-    this.send('/utm null'); this.send(`/accept ${challenger}`);
+    // A VGC challenge is answered with the chosen team, read from the account first (receiveTeamPage).
+    const format = this.state.challengeFormats[toID(challenger)] || FORMAT;
+    if (format !== FORMAT) {
+      if (!this.vgcTeam()) throw new Error('Pick a team first.');
+      this.pendingSearch = {kind: 'accept', format, team: this.vgcTeam().id, user: challenger};
+      this.send(`/join view-team-${this.pendingSearch.team}`);
+    } else { this.send('/utm null'); this.send(`/accept ${challenger}`); }
     this.awaitingChallengeReply = true;
     useRecentUser(this.storage, challenger);
     this.state.challengers = this.state.challengers.filter(other => other !== challenger);
@@ -336,16 +390,78 @@ export class ShowdownSession {
     this.state.challengers = this.state.challengers.filter(other => other !== challenger); this.emit();
   }
   clearChallengeNotice() { if (this.state.challengeNotice) { this.state.challengeNotice = ''; this.emit(); } }
-  search() {
+  // With no arguments this searches for a Gen 9 Random Battle, which needs no team. A VGC search names its format
+  // and sends the packed team first; the server checks that team and refuses the search if it is not legal.
+  search(format = FORMAT, team = '') {
     if (!this.canStartBattle() || this.state.challengeTo) throw new Error('Finish the current battle or sign in before searching.');
     if (this.state.ended) { this.send('/leave', this.state.room); this.state.room = ''; }
     this.state.replayUrl = '';
     this.state.ended = false; this.state.request = null; this.state.pending = false;
-    Object.assign(this.state, {timer: '', timerOn: false, timerPending: false, timerSeconds: null, timerRunning: false, foeTimerSeconds: null, teraSides: []});
-    this.send('/noreply /blockbots'); this.send('/utm null'); this.send('/search gen9randombattle');
+    Object.assign(this.state, {timer: '', timerOn: false, timerPending: false, timerSeconds: null, timerRunning: false, foeTimerSeconds: null, teraSides: [], teamProblems: null});
+    this.awaitingTeamCheck = !!team;
+    this.send('/noreply /blockbots'); this.send(`/utm ${team || 'null'}`); this.send(`/search ${format}`);
     this.state.searching = true; this.state.notice = ''; this.emit();
   }
-  cancelSearch() { this.send('/cancelsearch'); this.state.searching = false; this.emit(); }
+  cancelSearch() { if (this.pendingSearch?.kind === 'search') this.pendingSearch = null; this.send('/cancelsearch'); this.state.searching = false; this.emit(); }
+  // The account's uploaded teams (server/chat-plugins/teams.ts). The server answers with a page that is read as text.
+  loadTeams() {
+    if (!this.state.authenticated) throw new Error('Sign in before reading your teams.');
+    this.state.teamsStatus = 'loading';
+    // 200 is the most the server lists (MAX_TEAMS_VIEW in server/chat-plugins/teams.ts).
+    this.send(`/join view-teams-all-${toID(this.expectedUser)}-200`); this.emit();
+  }
+  // Reads one team to look at it. Nothing is sent to a battle; the text arrives in receiveTeamPage.
+  viewTeam(teamId) {
+    if (!this.state.authenticated) throw new Error('Sign in before reading your teams.');
+    if (!Number.isInteger(teamId)) throw new Error('Choose a team first.');
+    this.state.teamView = {id: teamId, status: 'loading', title: '', text: ''};
+    this.send(`/join view-team-${teamId}`); this.emit();
+  }
+  // A VGC search reads the chosen team from the account first, so the battle uses the team as it is saved right now.
+  // The search itself starts when the team's page arrives (receiveTeamPage).
+  searchVgc(teamId) {
+    if (!this.state.vgc) throw new Error('The server has not listed a VGC format.');
+    if (!Number.isInteger(teamId)) throw new Error('Choose a team first.');
+    if (!this.canStartBattle() || this.state.challengeTo) throw new Error('Finish the current battle or sign in before searching.');
+    this.pendingSearch = {kind: 'search', format: this.state.vgc.id, team: teamId};
+    Object.assign(this.state, {searching: true, teamProblems: null, notice: ''});
+    this.send(`/join view-team-${teamId}`); this.emit();
+  }
+  receiveTeamPage(room, lines) {
+    // "|noinit|" is the server refusing the page (the name is not signed in yet, for example).
+    const refused = lines.find(line => line.startsWith('|noinit|'));
+    const html = lines.find(line => line.startsWith('|pagehtml|'))?.slice('|pagehtml|'.length) ?? (refused ? '<p>The server did not open that page. Sign in again, then retry.</p>' : undefined);
+    if (html === undefined) return;
+    if (room.startsWith('view-teams-all')) {
+      const teams = parseTeamList(html);
+      // A page with no teams and no heading for them is the server saying why (the teams database is off, say).
+      const listed = teams.length || /'s last \d+ teams?</.test(html);
+      Object.assign(this.state, {teams: listed ? teams : this.state.teams, teamsStatus: listed ? 'ready' : parseTeamPage(html).error || 'Your teams could not be read.'});
+      return;
+    }
+    const id = Number(room.match(/^view-team-(\d+)/)?.[1]);
+    // The same page answers a team being looked at and a team a battle waits for.
+    if (this.state.teamView?.id === id && this.state.teamView.status === 'loading') {
+      const page = parseTeamPage(html);
+      this.state.teamView = {id, status: page.text ? 'ready' : page.error || 'This team could not be read from your account.', title: page.title, text: page.text};
+    }
+    const search = this.pendingSearch;
+    if (!search || search.team !== id) return;
+    this.pendingSearch = null;
+    const page = parseTeamPage(html);
+    let packed = '';
+    try { packed = page.text ? this.packTeam(page.text) : ''; } catch { packed = ''; }
+    if (!packed) {
+      Object.assign(this.state, {searching: false, teamProblems: [page.error || 'This team could not be read from your account.']});
+      if (search.kind !== 'search') { this.awaitingChallengeReply = false; this.forfeitOnStart = ''; Object.assign(this.state, {challengeTo: '', challengeSent: false}); }
+      return;
+    }
+    if (search.kind === 'challenge') { this.send(`/utm ${packed}`); this.send(`/challenge ${search.user}, ${search.format}`); return; }
+    if (search.kind === 'accept') { this.send(`/utm ${packed}`); this.send(`/accept ${search.user}`); return; }
+    this.state.searching = false;
+    try { this.search(search.format, packed); } catch (error) { this.state.teamProblems = [error.message]; }
+  }
+  clearTeamProblems() { if (this.state.teamProblems) { this.state.teamProblems = null; this.emit(); } }
   toggleTimer() {
     if (!this.state.authenticated || !this.state.room || this.state.ended || this.state.recovering || this.state.timerPending) return;
     this.roomCommand(`/timer ${this.state.timerOn ? 'off' : 'on'}`);
@@ -364,6 +480,14 @@ export class ShowdownSession {
     if (!this.state.authenticated || !this.state.room || this.state.pending || this.state.recovering || this.state.ended) throw new Error('Wait for the current battle request.');
     this.send(choiceCommand(this.state.request, kind, index, tera), this.state.room);
     this.state.pending = true; this.state.chosen = {kind, index}; this.state.notice = 'Choice sent. Waiting for the server.'; this.emit();
+  }
+  // Doubles and team preview answer with one whole line ("move 2 2, move 1 1", "team 3152"); doubles.mjs builds it.
+  chooseLine(line) {
+    if (!this.state.authenticated || !this.state.room || this.state.pending || this.state.recovering || this.state.ended) throw new Error('Wait for the current battle request.');
+    if (!Number.isSafeInteger(this.state.request?.rqid)) throw new Error('Waiting for a fresh server request.');
+    if (!line || /[|\n\r]/.test(line)) throw new Error('That choice cannot be sent.');
+    this.send(`/choose ${line}|${this.state.request.rqid}`, this.state.room);
+    Object.assign(this.state, {pending: true, chosen: null, sent: line, notice: 'Choice sent. Waiting for the server.'}); this.emit();
   }
   undo() {
     if (!this.state.authenticated || !this.state.pending || !this.state.request || this.state.request.noCancel) return;

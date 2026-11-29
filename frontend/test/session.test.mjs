@@ -220,7 +220,7 @@ test('a finished remembered battle still listed by the server does not block a n
   assert.equal(f.session.state.ended, false);
 });
 
-test('a remembered battle the server lists no game for is forgotten, so Find Random Battle works', () => {
+test('a remembered battle the server lists no game for is forgotten, so Find Battle works', () => {
   const f = fixture(); f.session.state.room = 'battle-gen9randombattle-111';
   f.session.connect(); const socket = f.sockets.at(-1); socket.open(); socket.receive('|challstr|4|challenge');
   socket.receive('|updateuser|mepc36363636|1|1');
@@ -408,4 +408,162 @@ test('the two players\' chat is kept as plain text with its turn; everything els
   // A reconnect repeats the room's log from the start, so the chat is read again and not doubled.
   f.battle('\n|c|☆Opponent|glhf');
   assert.deepEqual(f.session.state.chat, [{turn: 0, name: 'Opponent', text: 'glhf', own: false}]);
+});
+
+// VGC doubles. The messages are the ones a Showdown server sent on 2026-11-29.
+const vgcRoom = 'battle-gen9championsvgc2026regmc-2472123';
+const FORMATS = '|formats|,1|S/V Singles|[Gen 9] Random Battle,4f|,1|Champions|[Gen 9 Champions] VGC 2026 Reg M-C,5e|[Gen 9 Champions] VGC 2026 Reg M-C (Bo3),1e|[Gen 9 Champions] VGC 2026 Reg M-B,5c';
+const teamPage = id => `>view-team-${id}\n|init|html\n|title|[Team] ${id}\n|pagehtml|<div class="ladder pad"><strong>round-team (Private)</strong><br /><small>Format: [Gen 9 Champions] VGC 2026 Reg M-C</small><br /><hr /><psicon pokemon="Greninja" /> <br />Greninja @ Focus Sash <psicon item="Focus Sash" />  <br />Ability: Protean  <br />- Round  <br /></div>`;
+test('a random battle search is sent exactly as before', () => {
+  const f = fixture(); f.authenticate(); f.socket.sent.length = 0;
+  f.session.search();
+  assert.deepEqual(f.socket.sent, ['|/noreply /blockbots', '|/utm null', '|/search gen9randombattle']);
+});
+test('the VGC format comes from the server\'s list of formats', () => {
+  const f = fixture(); f.authenticate();
+  assert.equal(f.session.state.vgc, null);
+  f.socket.receive(FORMATS);
+  assert.deepEqual(f.session.state.vgc, {id: 'gen9championsvgc2026regmc', name: '[Gen 9 Champions] VGC 2026 Reg M-C'});
+});
+test('a VGC search reads the chosen team from the account, packs it, and searches the server\'s VGC format', () => {
+  const packed = [];
+  const f = fixture({packTeam: text => { packed.push(text); return 'Greninja||focussash|protean|round|||||||'; }}); f.authenticate(); f.socket.receive(FORMATS);
+  f.socket.sent.length = 0;
+  f.session.searchVgc(1931733);
+  assert.deepEqual(f.socket.sent, ['|/join view-team-1931733']); assert.equal(f.session.state.searching, true);
+  f.socket.receive('|updatesearch|{"searching":[],"games":null}');
+  assert.equal(f.session.state.searching, true, 'the search still counts as running while the team is being read');
+  f.socket.receive(teamPage(1931733));
+  assert.deepEqual(packed, ['Greninja @ Focus Sash\nAbility: Protean\n- Round']);
+  assert.deepEqual(f.socket.sent.slice(1), ['|/noreply /blockbots', '|/utm Greninja||focussash|protean|round|||||||', '|/search gen9championsvgc2026regmc']);
+  f.socket.receive('|updatesearch|{"searching":["gen9championsvgc2026regmc"],"games":null}');
+  assert.equal(f.session.state.searching, true); assert.equal(f.session.state.teamProblems, null);
+});
+test('a team the server rejects ends the search and keeps the server\'s reasons', () => {
+  const f = fixture({packTeam: () => 'packed'}); f.authenticate(); f.socket.receive(FORMATS);
+  f.session.searchVgc(5); f.socket.receive(teamPage(5));
+  f.socket.receive('|popup|Your team was rejected for the following reasons:||||- You must bring at least 6 Pokémon (your team has 1).||- Greninja has more than 32 Stat Points in HP.');
+  assert.equal(f.session.state.searching, false);
+  assert.deepEqual(f.session.state.teamProblems, ['You must bring at least 6 Pokémon (your team has 1).', 'Greninja has more than 32 Stat Points in HP.']);
+  f.session.clearTeamProblems(); assert.equal(f.session.state.teamProblems, null);
+});
+test('a team that cannot be read, a missing format and a missing team each stop the VGC search with a reason', () => {
+  const f = fixture({packTeam: () => ''}); f.authenticate();
+  assert.throws(() => f.session.searchVgc(5), /VGC format/);
+  f.socket.receive(FORMATS);
+  assert.throws(() => f.session.searchVgc(undefined), /Choose a team/);
+  f.session.searchVgc(5);
+  f.socket.receive('>view-team-5\n|init|html\n|pagehtml|<div class="pad"><p class="message-error">No team with the ID 5 was found.</p></div>');
+  assert.equal(f.session.state.searching, false); assert.deepEqual(f.session.state.teamProblems, ['No team with the ID 5 was found.']);
+  assert.ok(!f.socket.sent.some(line => line.startsWith('|/search')));
+  f.session.searchVgc(5); f.session.cancelSearch(); f.socket.receive(teamPage(5));
+  assert.ok(!f.socket.sent.some(line => line.startsWith('|/search')), 'a cancelled search does not start when its team arrives');
+});
+test('the account\'s teams are listed from the server\'s page', () => {
+  const f = fixture(); f.authenticate();
+  f.session.loadTeams();
+  assert.equal(f.socket.sent.at(-1), '|/join view-teams-all-mepc36363636-200'); assert.equal(f.session.state.teamsStatus, 'loading');
+  f.socket.receive(`>view-teams-all-mepc36363636-200\n|init|html\n|pagehtml|<div class="ladder pad"><h2>mepc36363636's last 30 teams</h2><hr /><strong>round-team (Private)</strong><br /><small>Format: [Gen 9 Champions] VGC 2026 Reg M-B</small><br /><a class="subtle" href="/view-team-1931733-abcdefghij0123456789">x</a><hr />`);
+  assert.deepEqual(f.session.state.teams, [{id: 1931733, title: 'round-team', format: 'gen9championsvgc2026regmb', formatName: '[Gen 9 Champions] VGC 2026 Reg M-B'}]);
+  assert.equal(f.session.state.teamsStatus, 'ready');
+  f.session.loadTeams();
+  f.socket.receive('>view-teams-all-mepc36363636-200\n|init|html\n|pagehtml|<div class="pad"><p class="message-error">The teams database is currently disabled.</p></div>');
+  assert.equal(f.session.state.teamsStatus, 'The teams database is currently disabled.'); assert.equal(f.session.state.teams.length, 1, 'the last list read is kept');
+});
+test('a VGC battle is joined, its choices are sent as whole lines, and open team sheets are declined once', () => {
+  const f = fixture(); f.authenticate(); f.socket.sent.length = 0;
+  const preview = {teamPreview: true, maxChosenTeamSize: 4, rqid: 2, side: {id: 'p1', pokemon: []}};
+  f.socket.receive(`>${vgcRoom}\n|init|battle\n|player|p1|mepc36363636|1|\n|player|p2|Opponent|2|\n|rated|Rated battle\n|teampreview|4\n|uhtml|otsrequest|<button name="send" value="/acceptopenteamsheets">Accept</button><button name="send" value="/rejectopenteamsheets">Deny</button>\n|request|${JSON.stringify(preview)}`);
+  assert.equal(f.session.state.room, vgcRoom);
+  assert.deepEqual(f.socket.sent, [`${vgcRoom}|/rejectopenteamsheets`]);
+  f.socket.receive(`>${vgcRoom}\n|uhtml|otsrequest|<button name="send" value="/rejectopenteamsheets">Deny</button>`);
+  assert.equal(f.socket.sent.length, 1, 'the same battle is not answered twice');
+  f.session.chooseLine('team 3152');
+  assert.equal(f.socket.sent.at(-1), `${vgcRoom}|/choose team 3152|2`); assert.equal(f.session.state.pending, true); assert.equal(f.session.state.sent, 'team 3152');
+  assert.throws(() => f.session.chooseLine('team 1234'), /Wait for the current battle request/);
+  f.socket.receive(`>${vgcRoom}\n|request|${JSON.stringify({rqid: 4, active: [{moves: []}, {moves: []}], side: {id: 'p1', pokemon: []}})}`);
+  assert.equal(f.session.state.pending, false); assert.equal(f.session.state.sent, '');
+  assert.throws(() => f.session.chooseLine('move 1|9'), /cannot be sent/);
+  f.session.chooseLine('move 2 2, move 1 1 mega');
+  assert.equal(f.socket.sent.at(-1), `${vgcRoom}|/choose move 2 2, move 1 1 mega|4`);
+  f.socket.receive(`>${vgcRoom}\n|sentchoice|move 2 2, move 1 1 mega`);
+  assert.equal(f.session.state.sent, 'move 2 2, move 1 1 mega');
+});
+test('a VGC ladder battle stays out of the Gen 9 Random Battle wins and losses', () => {
+  const f = fixture(); f.authenticate();
+  f.socket.receive(`>${vgcRoom}\n|init|battle\n|player|p1|mepc36363636|1|\n|player|p2|Opponent|2|\n|rated|Rated battle\n|win|mepc36363636`);
+  assert.equal(f.session.state.ended, true);
+  assert.equal(f.values.get('ps-mve-record'), undefined);
+  f.battle('\n|win|mepc36363636', {id: 'battle-gen9randombattle-777'});
+  assert.ok(f.values.get('ps-mve-record'), 'a random ladder battle is still counted');
+});
+
+const VGC = 'gen9championsvgc2026regmc';
+const withTeam = f => f.values.set('ps-mve-vgc-team', JSON.stringify({id: 7, title: 'round-team'}));
+test('a VGC challenge reads the team from the account, sends it, and then challenges in the VGC format', () => {
+  const f = fixture({packTeam: () => 'packed'}); f.authenticate(); f.socket.receive(FORMATS);
+  assert.throws(() => f.session.challenge('Rival', true), /Pick a team/);
+  withTeam(f); f.socket.sent.length = 0;
+  f.session.challenge('Rival', true);
+  assert.deepEqual(f.socket.sent, ['|/join view-team-7']); assert.equal(f.session.state.challengeTo, 'Rival');
+  f.socket.receive(teamPage(7));
+  assert.deepEqual(f.socket.sent.slice(1), ['|/utm packed', `|/challenge Rival, ${VGC}`]);
+  f.socket.receive('|popup|Your team was rejected for the following reasons:||||- Greninja is banned.');
+  assert.equal(f.session.state.challengeTo, ''); assert.deepEqual(f.session.state.teamProblems, ['Greninja is banned.']);
+  assert.equal(f.session.state.challengeNotice, '');
+});
+test('a VGC challenge cancelled before its team arrives is never sent', () => {
+  const f = fixture({packTeam: () => 'packed'}); f.authenticate(); f.socket.receive(FORMATS); withTeam(f);
+  f.session.challenge('Rival', true); f.session.cancelChallenge(); f.socket.receive(teamPage(7));
+  assert.ok(!f.socket.sent.some(line => line.startsWith('|/challenge') || line.startsWith('|/cancelchallenge')));
+  assert.equal(f.session.state.challengeTo, '');
+});
+test('a random battle challenge is unchanged by the VGC format and team', () => {
+  const f = fixture({packTeam: () => 'packed'}); f.authenticate(); f.socket.receive(FORMATS); withTeam(f); f.socket.sent.length = 0;
+  f.session.challenge('Rival');
+  assert.deepEqual(f.socket.sent, ['|/utm null', '|/challenge Rival, gen9randombattle']);
+});
+test('an incoming VGC challenge shows only for the current regulation and only with a team picked', () => {
+  const f = fixture({packTeam: () => 'packed'}); f.authenticate(); f.socket.receive(FORMATS);
+  f.socket.receive(pm(' Rival', ' mepc36363636', `/challenge ${VGC}|${VGC}|||`));
+  assert.deepEqual(f.session.state.challengers, [], 'no team is picked, so there is nothing to answer with');
+  withTeam(f);
+  f.socket.receive(pm(' Old Reg', ' mepc36363636', '/challenge gen9championsvgc2026regmb|gen9championsvgc2026regmb|||'));
+  f.socket.receive(pm(' Rival', ' mepc36363636', `/challenge ${VGC}|${VGC}|||`));
+  assert.deepEqual(f.session.state.challengers, ['Rival']); assert.equal(f.session.state.challengeFormats.rival, VGC);
+});
+test('accepting a VGC challenge reads the team from the account again and sends it before accepting', () => {
+  const f = fixture({packTeam: () => 'packed'}); f.authenticate(); f.socket.receive(FORMATS); withTeam(f);
+  f.socket.receive(pm(' Rival', ' mepc36363636', `/challenge ${VGC}|${VGC}|||`)); f.socket.sent.length = 0;
+  f.session.acceptChallenge('Rival');
+  assert.deepEqual(f.socket.sent, ['|/join view-team-7']);
+  f.socket.receive(teamPage(7));
+  assert.deepEqual(f.socket.sent.slice(1), ['|/utm packed', '|/accept Rival']);
+  f.socket.receive(pm(' Friend', ' mepc36363636', '/challenge gen9randombattle|gen9randombattle|||')); f.socket.sent.length = 0;
+  f.session.acceptChallenge('Friend');
+  assert.deepEqual(f.socket.sent, ['|/utm null', '|/accept Friend'], 'a random battle challenge is accepted at once, with no team');
+});
+test('a VGC battle\'s result is kept apart from the random battle record', () => {
+  const f = fixture(); f.authenticate(); const vgcRoom = `battle-${VGC}-777`;
+  f.battle('', {id: vgcRoom}); f.socket.receive(`>${vgcRoom}\n|win|mepc36363636`);
+  f.socket.receive(`>${vgcRoom}\n|raw|mepc36363636's rating: 1200 &rarr; <strong>1224</strong><br />(+24 for winning)`);
+  assert.equal(f.values.has('ps-mve-record'), false);
+  const saved = JSON.parse(f.values.get(`ps-mve-record:${VGC}`));
+  assert.equal(saved.wins, 1); assert.equal(saved.losses, 0); assert.equal(saved.peak, 1224); assert.deepEqual(saved.recent, ['W']);
+});
+test('a battle restored after team preview does not answer the open team sheets question again', () => {
+  const f = fixture(); f.authenticate(); const vgcRoom = `battle-${VGC}-888`; f.socket.sent.length = 0;
+  f.socket.receive(`>${vgcRoom}\n|init|battle\n|player|p1|mepc36363636|1|\n|player|p2|Opponent|2|\n|teampreview|4\n|uhtml|otsrequest|<button name="send" value="/rejectopenteamsheets">Deny</button>\n|uhtmlchange|otsrequest|\n|start\n|turn|1\n|request|${JSON.stringify(request())}`);
+  assert.ok(!f.socket.sent.some(line => line.includes('rejectopenteamsheets')));
+});
+test('a team can be read to look at it, without starting a search or a challenge', () => {
+  const f = fixture({packTeam: () => 'packed'}); f.authenticate(); f.socket.receive(FORMATS); f.socket.sent.length = 0;
+  f.session.viewTeam(7);
+  assert.deepEqual(f.socket.sent, ['|/join view-team-7']); assert.equal(f.session.state.teamView.status, 'loading');
+  f.socket.receive(teamPage(7));
+  assert.deepEqual(f.session.state.teamView, {id: 7, status: 'ready', title: 'round-team', text: 'Greninja @ Focus Sash\nAbility: Protean\n- Round'});
+  assert.deepEqual(f.socket.sent, ['|/join view-team-7'], 'nothing else is sent'); assert.equal(f.session.state.searching, false);
+  f.session.viewTeam(8);
+  f.socket.receive('>view-team-8\n|init|html\n|pagehtml|<div class="pad"><p class="message-error">No team with the ID 8 was found.</p></div>');
+  assert.equal(f.session.state.teamView.status, 'No team with the ID 8 was found.');
 });

@@ -520,3 +520,45 @@ dialog[data-view=typechart] #modal-body{flex:1;min-height:0;display:flex}
    can be pressed until it is answered. It is an overlay: nothing under it moves. */
 #challenge-incoming{position:fixed;inset:0;z-index:50;padding:0 12%;background:#1f2731e6}
 #challenge-incoming .challenge-answers button{min-width:190px}
+
+/* VGC doubles (v1.40.0). Every rule here is tied to a doubles room or to an element only a doubles battle draws,
+   so a Gen 9 Random Battle is drawn exactly as before. The doubles controls reuse the random battle's move row, team
+   rows, timer and version badge, so those sit in the same places in both formats. */
+/* No side panels in doubles: they compare one Pokémon against one. The field under them shows instead. */
+#arena-wrap[data-room^="battle-gen9championsvgc"] .matchup{display:none}
+/* A target cell is a move cell. One that a move reaches several of spans their cells; the row keeps its five columns. */
+.moves[data-doubles="true"] .target-cell strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.moves[data-doubles="true"] .target-cell .form-tag{margin-left:3px}
+/* A foe's cell carries the picked move's effectiveness against that foe: green above 1x, yellow at 1x or for a status
+   move, red when it cannot hit. */
+#choices .moves[data-doubles="true"] .target-cell[data-cue]:not([data-cue=""]){border-color:var(--cue-color);box-shadow:inset 0 0 0 3px var(--cue-color);background:linear-gradient(#fff 35%,var(--cue-tint))}
+/* Team preview: each picked team button carries its number; the move cells stay empty. */
+.pick-badge{position:absolute;top:3px;right:3px;min-width:24px;height:24px;padding:0 4px;box-sizing:border-box;border-radius:6px;background:#1d4e89;color:#fff;font-size:15px;font-weight:700;line-height:24px;text-align:center;pointer-events:none}
+/* The ring marks the active Pokémon whose turn it is to choose. It is drawn inside the button, so nothing moves. */
+#choices .team button[data-turn="true"]{box-shadow:inset 0 0 0 4px #1d4e89}
+/* Their Pokémon that stayed home: shown at team preview, never brought. */
+#opponent-roster button[data-home="true"]{background:#e7ebef;border-color:#c6cdd4}#opponent-roster button[data-home="true"] strong{color:#7b838d}
+#opponent-roster button[data-home="true"] .picon{filter:grayscale(1);opacity:.4}
+/* Start menu and Ladder stats: the Format button on top, and in VGC the team button beside it. */
+.format-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:8px}.format-grid button{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.format-grid #vgc-team{grid-column:span 2}
+#format-list button[data-chosen="true"]{border-color:#1d4e89;box-shadow:inset 0 0 0 2px #1d4e89}
+/* Four Pokémon sit in the middle four of the team row's six cells, three or two in the middle as well. */
+#roster[data-count="4"]>button:first-child,#roster[data-count="3"]>button:first-child{grid-column-start:2}
+#roster[data-count="2"]>button:first-child,#roster[data-count="1"]>button:first-child{grid-column-start:3}
+/* VGC team view: the list uses the recent users' two columns of five. */
+#team-list button{display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:left}
+#team-list .team-title{min-width:0;overflow:hidden;text-overflow:ellipsis}#team-list small{flex-shrink:0;font-size:13px;color:var(--muted)}
+#team-list button[data-chosen="true"]{border-color:#1d4e89;box-shadow:inset 0 0 0 2px #1d4e89}
+.team-problems{margin:0;padding-left:20px;line-height:1.5;font-size:17px}
+/* The team list's status line says which page is showing; that is no warning, so it is drawn quietly. */
+#modal-body .challenge-notice[data-quiet="true"]{color:var(--muted)}
+/* One team's six Pokémon: three columns and two rows of cells that never change size. */
+.team-sets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(2,206px);gap:8px}
+.team-set{display:flex;flex-direction:column;gap:2px;min-width:0;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:#fff;overflow:hidden}
+.team-set-empty{border-style:dashed;background:transparent;opacity:.45}
+.team-set strong,.team-set span,.team-set small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.team-set strong{font-size:19px}.team-set span{font-size:15px}.team-set b{font-weight:600;color:var(--muted)}.team-set small{font-size:13px;color:var(--muted)}
+.team-moves{list-style:none;flex-shrink:0;margin:auto 0 0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,30px);gap:4px}
+#modal-body .team-moves li{margin:0;padding:0 8px;border:1px solid var(--type-border,#c2cbd3);border-radius:5px;background:linear-gradient(100deg,#fff,var(--type-tint,#edf1f5));font-size:14px;font-weight:600;line-height:28px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.team-moves .team-move-empty{border-style:dashed;background:transparent}

@@ -54,3 +54,10 @@ test('HTTP errors and malformed JSON do not masquerade as an unrated account', a
     assert.equal(rating.status, 'error'); assert.equal(rating.value, null);
   }
 });
+
+test('a rating is read for the named format, and Gen 9 Random Battle when none is named', () => {
+  const data = {userid: 'mepc36363636', ratings: {gen9randombattle: {elo: 1375, gxe: 54, w: 5, l: 4}, gen9championsvgc2026regmc: {elo: 1288, gxe: 61, w: 3, l: 2}}};
+  assert.equal(parseRating(data, 'mepc36363636').elo, 1375);
+  assert.deepEqual(parseRating(data, 'mepc36363636', 'gen9championsvgc2026regmc'), {elo: 1288, gxe: 61, wins: 3, losses: 2});
+  assert.equal(parseRating(data, 'mepc36363636', 'gen9championsvgc2026regmd'), null);
+});

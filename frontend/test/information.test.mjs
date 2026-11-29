@@ -307,3 +307,11 @@ test('a Pokémon that leaves under Gastro Acid or Neutralizing Gas is known to h
   // Each side is kept apart, and lines that name no field position are skipped.
   assert.deepEqual([...leftWithAbilityOff(['|turn|4', '|-weather|RainDance', '|-endability|p1a: Grumpig', '|switch|p2a: Landorus|Landorus, L76, M|100/100', '|switch|p2a: Alomomola|Alomomola, L88|100/100'])], []);
 });
+
+test('a format\'s move changes replace the Gen 9 numbers only when they are passed in', async () => {
+  const champions = JSON.parse(await (await import('node:fs/promises')).readFile(new URL('../src/champions-moves.json', import.meta.url), 'utf8'));
+  assert.equal(moveInformation('protect').pp, '10 base PP');
+  assert.equal(moveInformation('protect', null, champions.moves.protect).pp, `${champions.moves.protect.pp} base PP`);
+  assert.notEqual(champions.moves.protect.pp, 10);
+  assert.equal(moveInformation('protect', null, null).pp, '10 base PP', 'a random battle passes no changes');
+});
