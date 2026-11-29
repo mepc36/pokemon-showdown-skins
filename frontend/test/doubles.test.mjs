@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {requestKind, startChoice, currentStep, slotMoves, pickMove, toggleMega, targetCells, pickTarget, pickSwitch, pickTeam, stepBack, isComplete, choiceLine,
+import {megaState, targetOrder, requestKind, startChoice, currentStep, slotMoves, pickMove, toggleMega, targetCells, pickTarget, pickSwitch, pickTeam, stepBack, isComplete, choiceLine,
   switchTargets, teamSize, sentParts, standing} from '../src/doubles.mjs';
 
 // Requests as a Showdown server sent them in a [Gen 9 Champions] VGC 2026 Reg M-C battle on 2026-11-29, cut down to
@@ -40,22 +40,23 @@ test('a turn: left Pokémon picks a move and a target, then the right one, and t
   assert.deepEqual(currentStep(choice), {kind: 'target', slot: 0, move: 2, mega: false});
   const cells = targetCells(choice, everyone);
   assert.equal(cells.group, false);
-  // The far side is mirrored on the screen: the foe drawn on the left is target 2, the one on the right is target 1.
-  assert.deepEqual(cells.cells.map(cell => [cell.cell, cell.loc, cell.enabled]), [['foeLeft', 2, true], ['foeRight', 1, true], ['partner', -2, true], ['self', -1, false]]);
+  // The cells go round the field as it is drawn: your left Pokémon (the user here), your right one, their right one,
+  // their left one. The far side is mirrored: the foe drawn on the right is target 1, the one on the left is target 2.
+  assert.deepEqual(cells.cells.map(cell => [cell.cell, cell.loc, cell.enabled]), [['self', -1, false], ['partner', -2, true], ['foeRight', 1, true], ['foeLeft', 2, true]]);
   choice = pickTarget(choice, 'foeLeft', everyone);
   assert.deepEqual(currentStep(choice), {kind: 'move', slot: 1, mega: false, canMega: true});
   choice = toggleMega(choice); assert.equal(currentStep(choice).mega, true);
   choice = pickMove(choice, 1);
   // A spread move is still confirmed: one group over both foes, and no target number is sent.
   const spread = targetCells(choice, everyone);
-  assert.equal(spread.group, true); assert.deepEqual(spread.cells.filter(cell => cell.hit).map(cell => cell.cell), ['foeLeft', 'foeRight']);
+  assert.equal(spread.group, true); assert.deepEqual(spread.cells.map(cell => [cell.cell, cell.hit]), [['partner', false], ['self', false], ['foeRight', true], ['foeLeft', true]]);
   choice = pickTarget(choice, 'foeLeft', everyone);
   assert.ok(isComplete(choice)); assert.equal(choiceLine(choice), 'move 2 2, move 1 mega');
 });
 test('what each kind of move lands on', () => {
   const hit = index => { const cells = targetCells(pickMove(pickTarget(pickMove(startChoice(moveRequest()), 1), 'foeRight', everyone), index), everyone); return [cells.group, cells.cells.filter(cell => cell.hit).map(cell => cell.cell).join()]; };
-  assert.deepEqual(hit(1), [true, 'foeLeft,foeRight']);          // Rock Slide: both foes
-  assert.deepEqual(hit(2), [true, 'foeLeft,foeRight,partner']);  // Earthquake: everyone next to the user
+  assert.deepEqual(hit(1), [true, 'foeRight,foeLeft']);          // Rock Slide: both foes
+  assert.deepEqual(hit(2), [true, 'partner,foeRight,foeLeft']);  // Earthquake from your right Pokémon: everyone next to it, and the user's own cell lies between
   assert.deepEqual(hit(3), [false, 'partner']);                   // Helping Hand: the partner, as a picked target
   assert.deepEqual(hit(4), [true, 'self']);                       // Protect: the user
   const right = pickMove(pickTarget(pickMove(startChoice(moveRequest()), 1), 'foeRight', everyone), 3);
@@ -63,10 +64,10 @@ test('what each kind of move lands on', () => {
 });
 test('a target has to be standing; when none is, every one can still be picked so the turn can be completed', () => {
   const aiming = pickMove(startChoice(moveRequest()), 1);
-  assert.deepEqual(targetCells(aiming, {foeLeft: false, foeRight: true, partner: true}).cells.map(cell => cell.enabled), [false, true, true, false]);
+  assert.deepEqual(targetCells(aiming, {foeLeft: false, foeRight: true, partner: true}).cells.map(cell => cell.enabled), [false, true, true, false]);  // itself, partner, their right, their left
   assert.throws(() => pickTarget(aiming, 'foeLeft', {foeLeft: false, foeRight: true, partner: true}), /not available/);
   const alone = moveRequest(); alone.active[0].moves[0] = move('Helping Hand', 'adjacentAlly');
-  assert.deepEqual(targetCells(pickMove(startChoice(alone), 1), {foeLeft: true, foeRight: true, partner: false}).cells.map(cell => cell.enabled), [false, false, true, false]);
+  assert.deepEqual(targetCells(pickMove(startChoice(alone), 1), {foeLeft: true, foeRight: true, partner: false}).cells.map(cell => cell.enabled), [false, true, false, false]);
 });
 test('Mega Evolution: once per turn, and only for a Pokémon the request allows', () => {
   const both = moveRequest(); both.active[0].canMegaEvo = true;
@@ -136,4 +137,22 @@ test('who stands where is read from the battle\'s messages, not from what has be
   assert.deepEqual(standing([...lines, '|detailschange|p2b: Sandaconda|Sandaconda-Gmax, L50, M'], 'p2')[1], {name: 'Sandaconda', species: 'Sandaconda-Gmax'});
   assert.deepEqual(standing([...lines, '|swap|p2a: Inteleon|1'], 'p2').map(slot => slot.species), ['Sandaconda', 'Inteleon'], 'Ally Switch trades the two slots');
   assert.deepEqual(standing(lines, 'p1'), [{name: 'Rillaboom', species: 'Rillaboom'}, null]);
+});
+
+test('the target cells follow the field: your left, your right, their right, their left', () => {
+  assert.deepEqual(targetOrder(true), ['self', 'partner', 'foeRight', 'foeLeft']);
+  assert.deepEqual(targetOrder(false), ['partner', 'self', 'foeRight', 'foeLeft']);
+});
+test('Mega Evolution has three states for a Pokémon with a Mega, and none for one without', () => {
+  const held = (name, item, active = true, extra = {}) => mon(name, '100/100', active, {item, ...extra});
+  const request = {active: [{moves: []}, {moves: [], canMegaEvo: true}], side: {id: 'p1', pokemon: [held('Rillaboom', 'miracleseed'), held('Altaria', 'altarianite'), held('Excadrill', 'excadrite', false)]}};
+  assert.equal(megaState(request, 0), '', 'Rillaboom holds no Mega Stone');
+  assert.equal(megaState(request, 1), 'ready');
+  assert.equal(megaState(request, 1, ['move 1 2 mega']), 'spent', 'its partner takes the Mega Evolution this turn');
+  assert.equal(megaState(request, 1, ['move 1 2', 'move 1 1 mega']), 'ready', 'its own choice does not spend it');
+  const after = {active: [{moves: []}, {moves: []}], side: {id: 'p1', pokemon: [held('Excadrill', 'excadrite'), {...held('Altaria', 'altarianite'), details: 'Altaria-Mega, L50'}]}};
+  assert.equal(megaState(after, 1), 'used', 'this Pokémon is Mega Evolved');
+  assert.equal(megaState(after, 0), 'spent', 'Excadrill holds its stone, but the team has Mega Evolved');
+  assert.equal(megaState({active: [{moves: []}], side: {pokemon: [held('Altaria', 'excadrite')]}}, 0), '', 'a stone of another species gives no Mega');
+  assert.equal(megaState({active: [{moves: []}], side: {pokemon: [{...held('Altaria', 'altarianite'), condition: '0 fnt'}]}}, 0), '');
 });

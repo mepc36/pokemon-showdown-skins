@@ -9,6 +9,8 @@
 // facing the left slot is 2. On the screen the far side is mirrored, so the foe drawn on the left is 2 and the foe
 // drawn on the right is 1. The own left slot is -1 and the own right slot is -2.
 
+import {holdsMegaStone, isMegaForm} from './information.mjs';
+
 // Moves whose one target is picked by the player. Every other move hits what its kind says, and no number is sent.
 const CHOOSABLE = {
   normal: ['foeLeft', 'foeRight', 'partner'], any: ['foeLeft', 'foeRight', 'partner'], adjacentFoe: ['foeLeft', 'foeRight'],
@@ -20,9 +22,11 @@ const GROUPS = {
   scripted: ['foeLeft', 'foeRight'], allAdjacent: ['foeLeft', 'foeRight', 'partner'], all: ['foeLeft', 'foeRight', 'partner', 'self'],
   allySide: ['partner', 'self'], allies: ['partner', 'self'], allyTeam: ['partner', 'self'],
 };
-// The target cells sit in the four move cells in this order, whatever the move is.
-export const TARGET_CELLS = ['foeLeft', 'foeRight', 'partner', 'self'];
+// The target cells sit in the four move cells in the order the Pokémon stand on the screen, going round the field:
+// your left Pokémon, your right Pokémon, their right Pokémon, their left Pokémon. `left` says the user is your left one.
+export const targetOrder = left => left ? ['self', 'partner', 'foeRight', 'foeLeft'] : ['partner', 'self', 'foeRight', 'foeLeft'];
 const isFainted = pokemon => !pokemon || /\bfnt\b/.test(pokemon.condition || '');
+const speciesOf = pokemon => pokemon?.details?.split(',')[0] || '';
 
 export function requestKind(request) {
   if (!request) return 'none';
@@ -83,6 +87,18 @@ export function currentStep(builder) {
   const canMega = !!builder.request.active[slot].canMegaEvo && !megaTaken;
   return builder.move ? {kind: 'target', slot, move: builder.move, mega: builder.mega && canMega} : {kind: 'move', slot, mega: builder.mega && canMega, canMega};
 }
+// Mega Evolution for the own Pokémon in a slot of the request, in three states like Tera. '' means it has no Mega.
+//   ready   it can Mega Evolve with its next move
+//   used    this Pokémon is Mega Evolved
+//   spent   it holds its Mega Stone, but the team's one Mega Evolution is gone, or is picked for its partner this turn
+// `parts` are the choices of this turn so far, by slot ("move 1 2 mega").
+export function megaState(request, slot, parts = []) {
+  const pokemon = request?.side?.pokemon?.[slot];
+  if (!pokemon || isFainted(pokemon)) return '';
+  if (isMegaForm(speciesOf(pokemon))) return 'used';
+  if (request.active?.[slot]?.canMegaEvo) return parts.some((part, at) => at !== slot && / mega$/.test(part || '')) ? 'spent' : 'ready';
+  return holdsMegaStone(pokemon.item, speciesOf(pokemon)) ? 'spent' : '';
+}
 export const slotMoves = (builder, slot) => (builder.request?.active?.[slot]?.moves || []).map((move, at) => ({...move, index: at + 1, enabled: !move.disabled}));
 
 export function pickMove(builder, index) {
@@ -96,9 +112,10 @@ export function toggleMega(builder) {
   if (step.kind !== 'move' || !step.canMega) return builder;
   return {...builder, mega: !builder.mega};
 }
-// The four target cells for the move being aimed. `occupied` says which cells hold a Pokémon that has not fainted:
-// {foeLeft, foeRight, partner}. Each cell: {cell, loc, hit, enabled}. `group` is true when the move's targets are not
-// picked: then the cells with hit: true are confirmed together and no target number is sent.
+// The four target cells for the move being aimed, in targetOrder. `occupied` says which cells hold a Pokémon that has
+// not fainted: {foeLeft, foeRight, partner}. Each cell: {cell, loc, hit, enabled}; only the enabled ones are drawn.
+// `group` is true when the move's targets are not picked: then the cells with hit: true are confirmed together and no
+// target number is sent.
 // A picked target has to be standing. When none of a move's targets is, every one of them can be picked, so the turn
 // can always be completed (the server then lets the move fail or aims it again by its own rules).
 export function targetCells(builder, occupied = {}) {
@@ -110,11 +127,11 @@ export function targetCells(builder, occupied = {}) {
   const choosable = CHOOSABLE[move?.target];
   if (!choosable) {
     const hit = GROUPS[move?.target] || ['self'];
-    return {group: true, cells: TARGET_CELLS.map(cell => ({cell, loc: 0, hit: hit.includes(cell), enabled: hit.includes(cell)}))};
+    return {group: true, cells: targetOrder(left).map(cell => ({cell, loc: 0, hit: hit.includes(cell), enabled: hit.includes(cell)}))};
   }
   const standing = choosable.filter(cell => present[cell]);
   const enabled = standing.length ? standing : choosable;
-  return {group: false, cells: TARGET_CELLS.map(cell => ({cell, loc: locs[cell], hit: enabled.includes(cell), enabled: enabled.includes(cell)}))};
+  return {group: false, cells: targetOrder(left).map(cell => ({cell, loc: locs[cell], hit: enabled.includes(cell), enabled: enabled.includes(cell)}))};
 }
 export function pickTarget(builder, cell, occupied = {}) {
   const step = currentStep(builder), targets = targetCells(builder, occupied);

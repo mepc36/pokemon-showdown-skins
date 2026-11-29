@@ -526,14 +526,27 @@ dialog[data-view=typechart] #modal-body{flex:1;min-height:0;display:flex}
    rows, timer and version badge, so those sit in the same places in both formats. */
 /* No side panels in doubles: they compare one Pokémon against one. The field under them shows instead. */
 #arena-wrap[data-room^="battle-gen9championsvgc"] .matchup{display:none}
-/* A target cell is a move cell. One that a move reaches several of spans their cells; the row keeps its five columns. */
+/* A target cell is a move cell. A move that hits several Pokémon is one button over their cells; the row keeps its five columns. */
 .moves[data-doubles="true"] .target-cell strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .moves[data-doubles="true"] .target-cell .form-tag{margin-left:3px}
 /* A foe's cell carries the picked move's effectiveness against that foe: green above 1x, yellow at 1x or for a status
    move, red when it cannot hit. */
 #choices .moves[data-doubles="true"] .target-cell[data-cue]:not([data-cue=""]){border-color:var(--cue-color);box-shadow:inset 0 0 0 3px var(--cue-color);background:linear-gradient(#fff 35%,var(--cue-tint))}
-/* Team preview: each picked team button carries its number; the move cells stay empty. */
-.pick-badge{position:absolute;top:3px;right:3px;min-width:24px;height:24px;padding:0 4px;box-sizing:border-box;border-radius:6px;background:#1d4e89;color:#fff;font-size:15px;font-weight:700;line-height:24px;text-align:center;pointer-events:none}
+/* A cell no target sits in is empty. The second part of a button whose Pokémon do not stand side by side shows the
+   cursor's ring together with the first part. */
+.moves[data-doubles="true"] .target-cell:focus~.target-linked{outline:4px solid var(--accent);outline-offset:-2px;position:relative;z-index:2}
+/* Mega Evolution sits where Tera sits and shows three states like Tera: ready is the plain button, used (this Pokémon
+   is Mega Evolved) is bold with a dark ring, and spent (the team's Mega Evolution is gone) is gray and struck through. */
+.moves[data-doubles="true"] #tera[data-mega="used"]{color:#27303b;font-weight:800;border-color:#27303b;box-shadow:inset 0 0 0 2px #27303b}
+/* Team preview: there is no move to choose, so the move row is not drawn. It keeps its room, so the team row stays
+   where it is. Start is the seventh cell of your team row, and the team buttons of both rows carry no color yet. */
+.moves[data-doubles="true"][data-step="team"]{visibility:hidden}
+#roster[data-preview="true"]{grid-template-columns:repeat(7,minmax(0,1fr))}
+#roster button.start-cell{display:flex;align-items:center;justify-content:center;padding:4px;font-size:clamp(16px,2vw,22px);font-weight:600;text-align:center}
+#roster[data-preview="true"] button:not([data-active=true]):not(:has(.unknown-pokemon)),#opponent-roster[data-preview="true"] button:not([data-active=true]):not(:has(.unknown-pokemon)){background:linear-gradient(#fff,#e7ebef);border-color:#b9c2cb}
+#choices[data-pending="true"] #roster[data-preview="true"] button:not([data-active=true]):not([data-chosen="true"]):not(:has(.unknown-pokemon)){background:#e7ebef;border-color:#c6cdd4}
+/* Team preview: each picked team button carries its number, in the bottom right corner above the HP bar, clear of the name. */
+.pick-badge{position:absolute;bottom:22px;right:4px;min-width:24px;height:24px;padding:0 4px;box-sizing:border-box;border-radius:6px;background:#1d4e89;color:#fff;font-size:15px;font-weight:700;line-height:24px;text-align:center;pointer-events:none}
 /* The ring marks the active Pokémon whose turn it is to choose. It is drawn inside the button, so nothing moves. */
 #choices .team button[data-turn="true"]{box-shadow:inset 0 0 0 4px #1d4e89}
 /* Their Pokémon that stayed home: shown at team preview, never brought. */
