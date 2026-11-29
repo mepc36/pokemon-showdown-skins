@@ -11,17 +11,15 @@ await mkdir('test-results', {recursive: true});
 const appVersion = `v${JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')).version}`;
 let passed = 0; const failures = [];
 const check = (condition, message) => { if (condition) { console.log(`PASS: ${message}`); passed++; } else { failures.push(message); console.error(`FAIL: ${message}`); } };
-// The Start menu's buttons are all one size and every row sits in the middle of the menu: Find Battle and Challenge
-// User as a pair on top; then Format and the team as a pair, or Format alone in the middle; then Forfeit alone in the middle.
+// The Start menu's buttons are all one size and fill rows of two from the top, so only the last row can hold one
+// button. Every row sits in the middle of the menu, whether it holds two buttons or one.
 const startLayout = page => page.evaluate(() => {
-  const box = id => document.getElementById(id)?.getBoundingClientRect(), body = document.querySelector('#modal-body').getBoundingClientRect();
-  const first = box('primary'), second = box('challenge'), format = box('format'), team = box('vgc-team'), forfeit = box('forfeit');
+  const body = document.querySelector('#modal-body').getBoundingClientRect(), boxes = [...document.querySelectorAll('.start-grid > button')].map(button => button.getBoundingClientRect());
   const same = (one, other) => Math.abs(one.width - other.width) < 1 && Math.abs(one.height - other.height) < 1;
-  const centered = (left, right) => Math.abs((left.left - body.left) - (body.right - right.right)) < 2;
-  return same(first, second) && same(first, format) && (!team || same(first, team)) && (!forfeit || same(first, forfeit))
-    && Math.abs(first.top - second.top) < 1 && second.left - first.right >= 8 && centered(first, second) && first.left - body.left > 40
-    && format.top > first.bottom && (team ? Math.abs(format.left - first.left) < 1 && Math.abs(team.left - second.left) < 1 && Math.abs(team.top - format.top) < 1 : centered(format, format))
-    && (!forfeit || centered(forfeit, forfeit) && forfeit.top > format.bottom);
+  const rows = []; for (let at = 0; at < boxes.length; at += 2) rows.push(boxes.slice(at, at + 2));
+  return boxes.length >= 1 && boxes.every(box => same(box, boxes[0])) && boxes[0].left - body.left > 40
+    && rows.every((row, at) => row.every(box => Math.abs(box.top - row[0].top) < 1) && (row.length === 2 || at === rows.length - 1) && Math.abs((row[0].left - body.left) - (body.right - row.at(-1).right)) < 2
+      && (row.length === 1 || row[1].left - row[0].right >= 8) && (at === 0 || row[0].top > rows[at - 1][0].bottom));
 });
 // A row of buttons, or one button, sits in the middle of the open menu: as far from its left edge as from its right edge.
 const rowCentered = (page, firstId, lastId = firstId) => page.evaluate(([first, last]) => { const body = document.querySelector('#modal-body').getBoundingClientRect(), left = document.getElementById(first).getBoundingClientRect(), right = document.getElementById(last).getBoundingClientRect();
@@ -985,8 +983,9 @@ try {
   const marked = await cancel.evaluate(() => [...document.querySelectorAll('#matchup-foe .move-line')].map(line => line.textContent.trim()).filter(text => /👀|🔮/.test(text)));
   check(marked.length >= 2 && marked.every(text => /^(👀|🔮) \S/.test(text)), `In their panel 👀 and 🔮 stand in front of the move's name, not after it: ${marked.join(' / ')}`);
   await cancel.keyboard.press('Space');
-  check(await cancel.evaluate(() => document.activeElement.id) === 'forfeit' && await cancel.locator('#primary').isDisabled() && (await cancel.locator('#primary, #challenge, #forfeit').allInnerTexts()).join(',') === 'Find Battle,Challenge User,Forfeit…' && await startLayout(cancel),
-    'Mid-battle the Start menu shows Forfeit under Format and opens on it because Find Battle is disabled; every button is the same size and the rows are centered');
+  check(await cancel.evaluate(() => document.activeElement.id) === 'forfeit' && await cancel.locator('#primary').isDisabled() && (await cancel.locator('.start-grid > button').allInnerTexts()).join(',') === 'Find Battle,Challenge User,Format: Random Battle,Forfeit…' && await startLayout(cancel)
+    && await cancel.evaluate(() => { const box = id => document.getElementById(id).getBoundingClientRect(); return Math.abs(box('format').top - box('forfeit').top) < 1 && box('format').top > box('primary').bottom && Math.abs(box('format').left - box('primary').left) < 1 && Math.abs(box('forfeit').left - box('challenge').left) < 1; }),
+    'Mid-battle the Start menu shows Forfeit and opens on it because Find Battle is disabled; the four buttons fill two rows of two, Forfeit beside Format');
   await cancel.locator('#forfeit').click();
   check(await cancel.evaluate(() => document.activeElement.id) === 'keep-playing' && await cancel.locator('#modal-title').innerText() === 'Forfeit battle?' && await cancel.locator('#confirm-forfeit').innerText() === 'Forfeit' && await cancel.evaluate(() => { const [left, right] = document.querySelectorAll('.modal-actions button'); return left.id === 'keep-playing' && right.id === 'confirm-forfeit' && getComputedStyle(left.parentElement).justifyContent === 'center'; }), 'The forfeit dialog is titled Forfeit battle?, opens on Keep playing (left) with Forfeit on the right, buttons centered');
   await cancel.locator('#keep-playing').click();
