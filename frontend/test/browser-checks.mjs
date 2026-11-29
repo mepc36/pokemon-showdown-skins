@@ -11,6 +11,12 @@ await mkdir('test-results', {recursive: true});
 const appVersion = `v${JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')).version}`;
 let passed = 0; const failures = [];
 const check = (condition, message) => { if (condition) { console.log(`PASS: ${message}`); passed++; } else { failures.push(message); console.error(`FAIL: ${message}`); } };
+// Find Battle and Challenge a User each take a third of the Start menu's row, with or without Forfeit beside them.
+const thirds = page => page.evaluate(() => {
+  const box = selector => document.querySelector(selector).getBoundingClientRect(), row = box('.battle-grid'), first = box('#primary'), second = box('#challenge');
+  const third = (row.width - 16) / 3;
+  return Math.abs(first.width - third) < 1 && Math.abs(second.width - third) < 1 && Math.abs(first.left - row.left) < 1 && Math.abs(second.left - (row.left + third + 8)) < 1;
+});
 const fit = async page => page.evaluate(() => {
   const root = document.documentElement, modal = document.querySelector('dialog[open]');
   const targets = modal ? [modal, document.querySelector('#modal-body'), document.querySelector('#info-content')].filter(Boolean) : [root, document.querySelector('#app')];
@@ -279,7 +285,7 @@ try {
     await pad(page, 0);
     check(await page.locator('#modal-title').innerText() === 'Menu', 'B on the Type chart goes back to the Select menu');
     await pad(page, 0); await pad(page, 9);
-    check(await page.locator('dialog[open]').count() === 1 && await page.locator('#modal-title').innerText() === 'Battle' && (await page.locator('.menu-grid button').allInnerTexts()).join(',') === 'Connect to Showdown,Challenge a User,Forfeit…' && await page.locator('#challenge').isDisabled() && await page.evaluate(() => document.activeElement.id) === 'primary', 'Start opens the battle menu with the primary button, Challenge a User (off until signed in) and Forfeit, primary focused');
+    check(await page.locator('dialog[open]').count() === 1 && await page.locator('#modal-title').innerText() === 'Battle' && (await page.locator('#modal-body button').allInnerTexts()).join(',') === 'Connect to Showdown' && await page.evaluate(() => document.activeElement.id) === 'primary', 'Before the app is connected, Start opens a menu with one button, Connect to Showdown, with the cursor on it: no Format, no Challenge a User, no Forfeit');
     await pad(page, 0);
     check(await page.locator('dialog[open]').count() === 0, 'B closes the battle menu');
     await pad(page, 9); await pad(page, 9);
@@ -607,7 +613,7 @@ try {
   await lobby.keyboard.press('Space'); await lobby.locator('#primary').click();
   // Connecting no longer searches: the Start menu comes back with the cursor on Find Battle.
   await lobby.waitForFunction(() => document.querySelector('#modal').open && document.querySelector('#primary')?.textContent === 'Find Battle');
-  check(!(await commands()).some(line => line.includes('/search')) && (await lobby.locator('.menu-grid button').allInnerTexts()).join(',') === 'Find Battle,Challenge a User,Forfeit…' && await lobby.evaluate(() => document.activeElement.id) === 'primary' && await lobby.locator('#challenge').isEnabled() && await lobby.locator('#forfeit').isDisabled(),
+  check(!(await commands()).some(line => line.includes('/search')) && (await lobby.locator('.menu-grid button').allInnerTexts()).join(',') === 'Find Battle,Challenge a User' && await lobby.evaluate(() => document.activeElement.id) === 'primary' && await lobby.locator('#challenge').isEnabled() && await lobby.locator('#forfeit').count() === 0 && await thirds(lobby),
     'Connect to Showdown signs in, searches for nothing, and opens the Start menu on Find Battle beside Challenge a User');
   const idleField = await fieldBox();
   // Challenge view: a text box, a line for the server's answer, and 10 cells for the recent users.
@@ -635,7 +641,7 @@ try {
     'Once the server confirms the challenge the view closes, the field shows who is being waited for without resizing, and the name is saved');
   // While the challenge waits, the Start menu offers to cancel it and Find Battle is off.
   await lobby.keyboard.press('Space');
-  check((await lobby.locator('.menu-grid button').allInnerTexts()).join(',') === 'Find Battle,Cancel challenge,Forfeit…' && await lobby.locator('#primary').isDisabled() && await lobby.evaluate(() => document.activeElement.id) === 'challenge', 'A waiting challenge turns the button into Cancel challenge and turns Find Battle off');
+  check((await lobby.locator('.menu-grid button').allInnerTexts()).join(',') === 'Find Battle,Cancel challenge' && await lobby.locator('#primary').isDisabled() && await lobby.evaluate(() => document.activeElement.id) === 'challenge', 'A waiting challenge turns the button into Cancel challenge and turns Find Battle off');
   await lobby.keyboard.press('Enter');
   check((await commands()).at(-1) === '|/cancelchallenge Rival' && await lobby.locator('#challenge-overlay').isHidden() && await lobby.locator('dialog[open]').count() === 0, 'Cancel challenge tells the server and clears the field');
   await privately(' mepc36363636', ' Rival', '/log mepc36363636 cancelled the challenge.\n|pm| mepc36363636| Rival|/challenge');
@@ -947,7 +953,8 @@ try {
     return {role: panel.querySelector('.matchup-role').textContent, name: panel.querySelector('.matchup-names span').textContent, text, own: document.querySelector('#matchup-own .matchup-role').textContent}; });
   check(knownPanel.role && knownPanel.role !== 'Role Unidentified' && knownPanel.text.includes('👀') && knownPanel.text.includes('🔮'), `With the cursor on an opponent whose role is identified, their panel shows the role and marks the role's other moves 🔮: ${JSON.stringify(knownPanel)}`);
   await cancel.keyboard.press('Space');
-  check(await cancel.evaluate(() => document.activeElement.id) === 'forfeit' && await cancel.locator('#primary').isDisabled(), 'Mid-battle the Start menu opens on Forfeit because Find Battle is disabled');
+  check(await cancel.evaluate(() => document.activeElement.id) === 'forfeit' && await cancel.locator('#primary').isDisabled() && (await cancel.locator('.menu-grid button').allInnerTexts()).join(',') === 'Find Battle,Challenge a User,Forfeit…' && await thirds(cancel),
+    'Mid-battle the Start menu shows Forfeit and opens on it because Find Battle is disabled, and the other two buttons sit where they sit without it');
   await cancel.locator('#forfeit').click();
   check(await cancel.evaluate(() => document.activeElement.id) === 'keep-playing' && await cancel.locator('#modal-title').innerText() === 'Forfeit battle?' && await cancel.locator('#confirm-forfeit').innerText() === 'Forfeit' && await cancel.evaluate(() => { const [left, right] = document.querySelectorAll('.modal-actions button'); return left.id === 'keep-playing' && right.id === 'confirm-forfeit' && getComputedStyle(left.parentElement).justifyContent === 'center'; }), 'The forfeit dialog is titled Forfeit battle?, opens on Keep playing (left) with Forfeit on the right, buttons centered');
   await cancel.locator('#keep-playing').click();
@@ -1310,8 +1317,8 @@ try {
     await press('Space'); await doubles.locator('#primary').click();
     await doubles.waitForFunction(() => document.querySelector('#modal').open && document.querySelector('#primary')?.textContent === 'Find Battle');
     let shownMenu = await menu();
-    check(shownMenu.top === 'Format: Random Battle' && shownMenu.buttons === 'Find Battle,Challenge a User,Forfeit…(off)' && shownMenu.focus === 'primary' && await doubles.locator('#vgc-team').count() === 0,
-      `The Start menu has a Format button over Find Battle, Challenge a User and Forfeit, and no team button in Random Battle: ${JSON.stringify(shownMenu)}`);
+    check(shownMenu.top === 'Format: Random Battle' && shownMenu.buttons === 'Find Battle,Challenge a User' && shownMenu.focus === 'primary' && await doubles.locator('#vgc-team').count() === 0,
+      `The Start menu has a Format button over Find Battle and Challenge a User, no Forfeit outside a battle, and no team button in Random Battle: ${JSON.stringify(shownMenu)}`);
     await doubles.locator('#format').click(); await doubles.waitForSelector('#format-1');
     check(await doubles.locator('#modal-title').innerText() === 'Format' && (await doubles.locator('#format-list button:not(.recent-empty)').allInnerTexts()).join() === 'Random Battle,VGC Reg M-C' && await doubles.locator('#format-list button').count() === 10
       && await doubles.evaluate(() => document.activeElement.id === 'format-1' && document.querySelector('#format-1').dataset.chosen === 'true') && !(await fit(doubles)).length,
@@ -1320,7 +1327,7 @@ try {
     check(await doubles.locator('#modal-title').innerText() === 'Format' && await doubles.evaluate(() => document.activeElement.id === 'format-2' && document.querySelector('#format-2').dataset.chosen === 'true' && document.querySelector('#format-1').dataset.chosen === 'false' && localStorage.getItem('ps-mve-format') === 'vgc'),
       'A marks a format and stays in the list');
     await press('Escape'); shownMenu = await menu();
-    check(shownMenu.title === 'Battle' && shownMenu.top === 'Format: VGC Reg M-C,Pick a team' && shownMenu.buttons === 'Find Battle(off),Challenge a User(off),Forfeit…(off)',
+    check(shownMenu.title === 'Battle' && shownMenu.top === 'Format: VGC Reg M-C,Pick a team' && shownMenu.buttons === 'Find Battle(off),Challenge a User(off)',
       `B goes back to the Start menu, now for VGC: a Pick a team button, and Find Battle and Challenge a User wait for a team: ${JSON.stringify(shownMenu)}`);
     await doubles.locator('#vgc-team').click(); await doubles.waitForSelector('#team-1');
     check(await doubles.locator('#modal-title').innerText() === 'VGC team' && (await doubles.locator('#team-list button:not(.recent-empty) .team-title').allInnerTexts()).join('|') === "Rilla & Starmie's team|old reg team"
@@ -1329,7 +1336,7 @@ try {
     await press('Enter');
     check(await doubles.locator('#modal-title').innerText() === 'VGC team' && await doubles.evaluate(() => document.activeElement.id === 'team-1' && document.querySelector('#team-1').dataset.chosen === 'true'), 'A marks a team and stays in the list');
     await press('Escape'); shownMenu = await menu();
-    check(shownMenu.title === 'Battle' && shownMenu.top === "Format: VGC Reg M-C,Team: Rilla & Starmie's team" && shownMenu.buttons === 'Find Battle,Challenge a User,Forfeit…(off)' && shownMenu.focus === 'primary',
+    check(shownMenu.title === 'Battle' && shownMenu.top === "Format: VGC Reg M-C,Team: Rilla & Starmie's team" && shownMenu.buttons === 'Find Battle,Challenge a User' && shownMenu.focus === 'primary',
       `B goes back to the Start menu, where the team's name sits in place of Pick a team and both buttons are live: ${JSON.stringify(shownMenu)}`);
     await press('Enter'); await doubles.waitForFunction(() => document.querySelector('#modal-title')?.textContent === 'Team not accepted');
     let commands = await sent();
@@ -1430,7 +1437,7 @@ try {
     await press('Space'); await doubles.locator('#primary').click();
     await doubles.waitForFunction(() => document.querySelector('#modal').open && document.querySelector('#primary')?.textContent === 'Find Battle');
     shownMenu = await menu();
-    check(shownMenu.top === "Format: VGC Reg M-C,Team: Rilla & Starmie's team" && shownMenu.buttons === 'Find Battle,Challenge a User,Forfeit…(off)', 'The format and the team are remembered when the page loads again');
+    check(shownMenu.top === "Format: VGC Reg M-C,Team: Rilla & Starmie's team" && shownMenu.buttons === 'Find Battle,Challenge a User', 'The format and the team are remembered when the page loads again');
     await doubles.locator('#challenge').click();
     check(await doubles.locator('#modal-title').innerText() === 'Challenge a user · VGC Reg M-C', 'Challenge a User in VGC opens the same view, named after the format');
     await doubles.locator('#challenge-name').click(); await doubles.keyboard.type('Rival'); await press('Enter');
