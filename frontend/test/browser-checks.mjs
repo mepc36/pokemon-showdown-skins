@@ -87,7 +87,9 @@ try {
           const box = label.getBoundingClientRect(), icon = label.querySelector('.group-icon')?.getBoundingClientRect();
           return {group: el.dataset.group, align: css.textAlign, color: css.color, background: css.backgroundColor, centered: Math.abs((box.left + box.right) / 2 - (list.getBoundingClientRect().left + list.getBoundingClientRect().right) / 2) < 1.5, above: box.bottom <= el.querySelector('.move-line').getBoundingClientRect().top + 1, height: Math.round(box.height), text: label.textContent,
             iconInside: icon ? icon.top >= box.top - 1 && icon.bottom <= box.bottom + 1 && icon.left >= box.left && icon.right <= box.right : null}; }),
-        tera: (row => ({state: row.dataset.state, type: row.querySelector('.tera-type')?.textContent, gem: row.querySelector('img.tera-gem')?.getAttribute('src') || '',
+        tera: (row => ({state: row.dataset.state, type: row.querySelector('.tera-type')?.textContent, gem: row.querySelector('img.tera-gem')?.getAttribute('src') || '', text: row.textContent.trim(),
+          gems: [...row.querySelectorAll('img.tera-gem')].map(gem => gem.getAttribute('src')), gemsInside: [...row.querySelectorAll('img.tera-gem')].every(gem => { const box = gem.getBoundingClientRect(), outer = row.getBoundingClientRect(); return box.width >= 10 && box.left >= outer.left && box.right <= outer.right + 0.5 && box.top >= outer.top && box.bottom <= outer.bottom + 0.5; }),
+          allLoaded: [...row.querySelectorAll('img.tera-gem')].every(gem => gem.complete && gem.naturalWidth > 0),
           loaded: row.querySelector('img.tera-gem') ? row.querySelector('img.tera-gem').complete && row.querySelector('img.tera-gem').naturalWidth > 0 : true, spot: spot(row),
           under: row.getBoundingClientRect().top >= list.getBoundingClientRect().bottom, insidePanel: row.getBoundingClientRect().bottom <= (side === 'own' ? document.querySelector('#app-version').getBoundingClientRect().top : panel.getBoundingClientRect().bottom)}))(panel.querySelector('.matchup-tera')),
         font: getComputedStyle(list).fontSize, compact: list.dataset.compact, fits: list.scrollHeight <= list.clientHeight, list: spot(list), stats: [...panel.querySelectorAll('.stat-pair')].map(spot).join('|'),
@@ -112,8 +114,17 @@ try {
     // The green of a Pokémon on the field and the red of a fainted one, with the type chart's text colors for those tints.
     const green = 'rgb(20, 107, 54) on rgb(201, 237, 214)', red = 'rgb(156, 30, 38) on rgb(243, 196, 196)';
     check(JSON.stringify(labelColors) === JSON.stringify({own: {'4x': green, '2x': green, '.5x': red, '.25x': red, Immune: red}, foe: {'4x': red, '2x': red, '.5x': green, '.25x': green, Immune: green}}), `4x and 2x are green on your side and red on theirs; .5x, .25x and Immune are red on your side and green on theirs: ${JSON.stringify(labelColors)}`);
-    check(panels.own.tera.state === 'open' && panels.own.tera.type === 'Psychic' && panels.own.tera.gem === './tera/TeraPsychic.png' && panels.own.tera.loaded && panels.foe.tera.state === 'open' && panels.foe.tera.type === 'Unknown' && panels.foe.tera.gem === './tera/TeraStellar.png' && panels.foe.tera.loaded
-      && ['own', 'foe'].every(side => panels[side].tera.under && panels[side].tera.insidePanel), `The Tera row sits under the moves: your type's gem from the repository in color, and the rainbow gem with the word Unknown while theirs is not known: ${JSON.stringify([panels.own.tera, panels.foe.tera])}`);
+    check(panels.own.tera.state === 'open' && panels.own.tera.type === 'Psychic' && panels.own.tera.gem === './tera/TeraPsychic.png' && panels.own.tera.loaded && ['own', 'foe'].every(side => panels[side].tera.under && panels[side].tera.insidePanel), `The Tera row sits under the moves, with your type's gem from the repository in color and the type's name: ${JSON.stringify(panels.own.tera)}`);
+    check(panels.foe.tera.state === 'open' && panels.foe.tera.gems.length >= 1 && new Set(panels.foe.tera.gems).size === panels.foe.tera.gems.length && panels.foe.tera.gems.every(gem => /^\.\/tera\/Tera[A-Z][a-z]+\.png$/.test(gem) && !gem.includes('Stellar'))
+      && panels.foe.tera.text === '' && panels.foe.tera.allLoaded && panels.foe.tera.gemsInside,
+      `While their Tera type is not known, their Tera row holds the gem of every type their remaining sets allow, side by side, with no rainbow gem and no words: ${JSON.stringify(panels.foe.tera.gems)}`);
+    // The most types any Pokémon's sets allow is nine (Gothitelle). Nine gems still fit the row.
+    const nineGems = await page.evaluate(() => { const row = document.querySelector('#matchup-foe .matchup-tera'), kept = row.innerHTML, outer = row.getBoundingClientRect();
+      row.innerHTML = ['Bug', 'Dark', 'Dragon', 'Electric', 'Fairy', 'Fighting', 'Fire', 'Ghost', 'Grass'].map(type => `<img class="tera-gem" src="./tera/Tera${type}.png" alt="" width="22" height="22">`).join('');
+      const boxes = [...row.querySelectorAll('img')].map(gem => gem.getBoundingClientRect()), after = row.getBoundingClientRect();
+      const result = {fits: boxes.every(box => box.right <= after.right + 0.5 && box.bottom <= after.bottom + 0.5 && box.width >= 10), sameRow: Math.round(after.height) === Math.round(outer.height) && Math.round(after.top) === Math.round(outer.top), width: Math.round(boxes[0].width)};
+      row.innerHTML = kept; return result; });
+    check(nineGems.fits && nineGems.sameRow, `Nine possible Tera types still fit their Tera row, each gem a little smaller, and the row keeps its size and place: ${JSON.stringify(nineGems)}`);
     // The smallest screen leaves less room, so its lists may already have stepped down; the other two show the full 14px.
     const fullSize = viewport.height > 540;
     check(['own', 'foe'].every(side => panels[side].fits && (fullSize ? panels[side].font === '14px' && panels[side].compact === 'false' : parseFloat(panels[side].font) >= 8 && parseFloat(panels[side].font) <= 14)) && panels.own.clear,
