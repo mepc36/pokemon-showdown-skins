@@ -551,3 +551,14 @@ dialog[data-view=typechart] #modal-body{flex:1;min-height:0;display:flex}
 #team-list .team-title{min-width:0;overflow:hidden;text-overflow:ellipsis}#team-list small{flex-shrink:0;font-size:13px;color:var(--muted)}
 #team-list button[data-chosen="true"]{border-color:#1d4e89;box-shadow:inset 0 0 0 2px #1d4e89}
 .team-problems{margin:0;padding-left:20px;line-height:1.5;font-size:17px}
+/* The team list's status line says which page is showing; that is no warning, so it is drawn quietly. */
+#modal-body .challenge-notice[data-quiet="true"]{color:var(--muted)}
+/* One team's six Pokémon: three columns and two rows of cells that never change size. */
+.team-sets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(2,206px);gap:8px}
+.team-set{display:flex;flex-direction:column;gap:2px;min-width:0;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:#fff;overflow:hidden}
+.team-set-empty{border-style:dashed;background:transparent;opacity:.45}
+.team-set strong,.team-set span,.team-set small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.team-set strong{font-size:19px}.team-set span{font-size:15px}.team-set b{font-weight:600;color:var(--muted)}.team-set small{font-size:13px;color:var(--muted)}
+.team-moves{list-style:none;flex-shrink:0;margin:auto 0 0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,30px);gap:4px}
+#modal-body .team-moves li{margin:0;padding:0 8px;border:1px solid var(--type-border,#c2cbd3);border-radius:5px;background:linear-gradient(100deg,#fff,var(--type-tint,#edf1f5));font-size:14px;font-weight:600;line-height:28px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.team-moves .team-move-empty{border-style:dashed;background:transparent}

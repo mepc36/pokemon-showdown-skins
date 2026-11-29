@@ -4,7 +4,7 @@ import {ShowdownSession} from './session.mjs';
 import {ShowdownAuth} from './auth.mjs';
 import {availableChoices, isDoublesRoom, isVgcFormat} from './protocol.mjs';
 import {createDoublesView} from './doubles-view.js';
-import {shortFormatName} from './teams.mjs';
+import {shortFormatName, parseSets} from './teams.mjs';
 import championsData from './champions-moves.json';
 import {startController, navigate} from './controller.mjs';
 import {PlayerRating} from './rating.mjs';
@@ -354,29 +354,74 @@ function showFormats(target = formatsFor) {
 function readVgcTeam() {
   try { const team = JSON.parse(localStorage.getItem(VGC_TEAM_KEY)); return Number.isInteger(team?.id) && typeof team.title === 'string' ? team : null; } catch { return null; }
 }
-let teamsCursorPlaced = false; // the cursor goes to the chosen team once, when the list first shows
-function showTeams(load = true) {
+// The list holds ten teams a page. Down on the last row shows the next ten and up on the first row the ten before;
+// the status line says which page is showing. `teamsPage` is the page on screen.
+let teamsCursorPlaced = false, teamsPage = 0; // the cursor goes to the chosen team once, when the list first shows
+const vgcTeams = () => (state.teams || []).filter(team => isVgcFormat(team.format));
+// `focusTeam` is the number of a team to put the cursor on: the one whose Pokémon were just looked at.
+function showTeams(load = true, focusTeam = null) {
   const reopen = modal.open && modal.dataset.view === 'teams';
   if (!reopen) teamsCursorPlaced = false;
-  const teams = (state.teams || []).filter(team => isVgcFormat(team.format)).slice(0, TEAM_CELLS), chosen = readVgcTeam();
-  const status = state.teamsStatus === 'loading' && !state.teams ? 'Reading your teams…' : state.teamsStatus && !['loading', 'ready'].includes(state.teamsStatus) ? state.teamsStatus
-    : state.teams && !teams.length ? 'No VGC team is uploaded to this account yet.' : '';
+  const all = vgcTeams(), chosen = readVgcTeam(), pages = Math.max(1, Math.ceil(all.length / TEAM_CELLS));
+  const wantedAt = all.findIndex(team => team.id === (focusTeam ?? (teamsCursorPlaced ? null : chosen?.id)));
+  if (wantedAt >= 0) teamsPage = Math.floor(wantedAt / TEAM_CELLS); else if (!teamsCursorPlaced) teamsPage = 0;
+  teamsPage = Math.min(teamsPage, pages - 1);
+  const teams = all.slice(teamsPage * TEAM_CELLS, (teamsPage + 1) * TEAM_CELLS);
+  const problem = state.teamsStatus === 'loading' && !state.teams ? 'Reading your teams…' : state.teamsStatus && !['loading', 'ready'].includes(state.teamsStatus) ? state.teamsStatus
+    : state.teams && !all.length ? 'No VGC team is uploaded to this account yet.' : '';
+  const status = problem || (pages > 1 ? `Page ${teamsPage + 1} of ${pages}` : '');
   const focusId = reopen ? document.activeElement?.id : '';
-  showModal('VGC team', `<p id="teams-status" class="challenge-notice" role="status">${escape(status)}</p>
+  showModal('VGC team', `<p id="teams-status" class="challenge-notice" role="status" data-quiet="${!problem}">${escape(status)}</p>
     <div id="team-list" class="recent-users" aria-label="Your uploaded VGC teams, newest first">${Array.from({length: TEAM_CELLS}, (_, at) => teams[at]
       ? btn(`team-${at + 1}`, `<span class="team-title">${escape(teams[at].title)}</span><small>${escape(shortFormatName(teams[at].formatName).replace(/^VGC /, ''))}</small>`, `team-${at % 5 + 1}`, false, `data-chosen="${teams[at].id === chosen?.id}"`)
       : `<button class="recent-empty" disabled aria-hidden="true"></button>`).join('')}</div>
-    <p class="small">Upload a team in Showdown's teambuilder to see it here.</p>`, 'teams');
+    <p class="small">Y shows a team's Pokémon. Upload a team in Showdown's teambuilder to see it here.</p>`, 'teams');
   teams.forEach((team, at) => { $(`team-${at + 1}`).onclick = () => {
     localStorage.setItem(VGC_TEAM_KEY, JSON.stringify({id: team.id, title: team.title, format: team.format}));
     showTeams(false);
   }; });
-  const listed = $(`team-${Math.max(1, teams.findIndex(team => team.id === chosen?.id) + 1)}`);
-  const target = !teamsCursorPlaced && listed ? listed : $(focusId);
-  if (listed) teamsCursorPlaced = true;
+  const listed = wantedAt >= 0 ? $(`team-${wantedAt % TEAM_CELLS + 1}`) : teamsCursorPlaced ? null : $('team-1');
+  const target = listed || $(focusId);
+  if (all.length) teamsCursorPlaced = true;
   if (target && !target.disabled) target.focus({preventScroll: true});
   // Asked for after the view is up, so the list that arrives is drawn into this view.
   if (load) safe(() => session.loadTeams());
+}
+// Up on the first row or down on the last row of the team list turns its page, and the cursor stays in its column.
+// It answers false when there is no page that way, and the d-pad then moves as in any other view.
+function turnTeamsPage(direction) {
+  const cell = Number(document.activeElement?.id.match(/^team-(\d+)$/)?.[1]);
+  if (!cell) return false;
+  const row = (cell - 1) % 5, column = Math.floor((cell - 1) / 5), pages = Math.ceil(vgcTeams().length / TEAM_CELLS);
+  if (direction === 'down' && row === 4 && teamsPage < pages - 1) teamsPage++;
+  else if (direction === 'up' && row === 0 && teamsPage > 0) teamsPage--;
+  else return false;
+  showTeams(false);
+  ($(`team-${column * 5 + (direction === 'down' ? 1 : 5)}`) || $('team-1'))?.focus({preventScroll: true});
+  return true;
+}
+// Y on a team in the list shows its six Pokémon: item, ability, nature, spread and the four moves. The team is
+// read from the account when the view opens. B or Y goes back to the list, with the cursor on the same team.
+let teamDetail = null;
+function openTeamDetail() {
+  const cell = Number(document.activeElement?.id.match(/^team-(\d+)$/)?.[1]);
+  const team = cell ? vgcTeams()[teamsPage * TEAM_CELLS + cell - 1] : null;
+  if (!team) return;
+  teamDetail = {id: team.id, title: team.title, formatName: team.formatName};
+  showTeamDetail(); safe(() => session.viewTeam(team.id));
+}
+function showTeamDetail() {
+  const view = state.teamView?.id === teamDetail.id ? state.teamView : null;
+  const sets = view?.status === 'ready' ? parseSets(view.text).slice(0, 6) : [];
+  const problem = !view || view.status === 'loading' ? 'Reading the team…' : view.status !== 'ready' ? view.status : '';
+  const moveType = name => { const move = moveInformation(name); return championsData.moves[move.id]?.type || move.type || ''; };
+  // Six cells that never change size: a cell is empty until its Pokémon is read.
+  showModal(teamDetail.title, `<p id="team-detail-status" class="challenge-notice" role="status" data-quiet="${!problem}">${escape(problem || shortFormatName(teamDetail.formatName))}</p>
+    <div id="team-detail" class="team-sets">${Array.from({length: 6}, (_, at) => sets[at] ? `<div class="team-set"><strong>${escape(sets[at].species)}</strong>
+      <span><b>Item</b> ${escape(sets[at].item || '—')}</span><span><b>Ability</b> ${escape(sets[at].ability || '—')}</span>
+      <small>${escape(sets[at].nature ? `${sets[at].nature} Nature` : '—')}</small><small>${escape(sets[at].spread || '—')}</small>
+      <ul class="team-moves">${Array.from({length: 4}, (_, move) => sets[at].moves[move] ? `<li data-type="${escape(moveType(sets[at].moves[move]))}">${escape(sets[at].moves[move])}</li>` : '<li class="team-move-empty"></li>').join('')}</ul></div>`
+      : '<div class="team-set team-set-empty" aria-hidden="true"></div>').join('')}</div>`, 'teamdetail');
 }
 // The server's reasons for refusing the team of a VGC search, in its own words. They stay up until B closes them.
 function showTeamProblems(problems) {
@@ -1012,6 +1057,7 @@ function finishRender(focusId) {
   if (modal.open && modal.dataset.view === 'menu') showMenu();
   if (modal.open && modal.dataset.view === 'battle') showBattleMenu();
   if (modal.open && modal.dataset.view === 'teams') showTeams(false);
+  if (modal.open && modal.dataset.view === 'teamdetail') showTeamDetail();
   if (modal.open && modal.dataset.view === 'formats') showFormats();
   // The challenge view closes once the server confirms the challenge; the field then shows who is being waited for.
   if (modal.open && modal.dataset.view === 'challenge') { if (state.challengeSent) closeModal(); else showChallenge(); }
@@ -1197,6 +1243,7 @@ async function init() {
     if (['up', 'down', 'left', 'right'].includes(action)) {
       if (modal.open && infoPage) { navigateInfo(action); return; }
       if (modal.open && modal.dataset.view === 'chat') { if (action === 'up') showChat(-1); if (action === 'down') showChat(1); return; }
+      if (modal.open && modal.dataset.view === 'teams' && turnTeamsPage(action)) return;
       navigate(action); return;
     }
     if (action === 'cancel') {
@@ -1211,6 +1258,8 @@ async function init() {
       // The challenge view goes back to the Start menu the same way.
       else if (modal.open && ['challenge', 'teams'].includes(modal.dataset.view)) showBattleMenu();
       // The format list goes back to the view it was opened from, which now shows the picked format.
+      // A team's Pokémon go back to the team list, with the cursor on that team.
+      else if (modal.open && modal.dataset.view === 'teamdetail') showTeams(false, teamDetail.id);
       else if (modal.open && modal.dataset.view === 'formats') { if (formatsFor === 'stats') showStats(); else showBattleMenu(); }
       else if (modal.open) closeModal();
       // A doubles battle has its own B: take back the sent choice, or one step of the choice being made.
@@ -1235,6 +1284,9 @@ async function init() {
     // Y and the keyboard key I close the Pokémon or move page they opened, from any of its pages.
     if (action === 'infoToggle') action = 'info';
     if (action === 'info' && modal.open && infoPage) { closeModal(); return; }
+    // In the team list Y shows the team under the cursor, and Y again goes back to the list.
+    if (action === 'info' && modal.open && modal.dataset.view === 'teams') { openTeamDetail(); return; }
+    if (action === 'info' && modal.open && modal.dataset.view === 'teamdetail') { showTeams(false, teamDetail.id); return; }
     if (modal.open) return;
     // The top left bumper shows the own row and puts the cursor on the own active Pokémon's first move.
     // The top right bumper shows the opponent row and puts the cursor on their active Pokémon's roster button.

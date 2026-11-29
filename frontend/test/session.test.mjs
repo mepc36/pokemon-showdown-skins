@@ -462,12 +462,12 @@ test('a team that cannot be read, a missing format and a missing team each stop 
 test('the account\'s teams are listed from the server\'s page', () => {
   const f = fixture(); f.authenticate();
   f.session.loadTeams();
-  assert.equal(f.socket.sent.at(-1), '|/join view-teams-all-mepc36363636-30'); assert.equal(f.session.state.teamsStatus, 'loading');
-  f.socket.receive(`>view-teams-all-mepc36363636-30\n|init|html\n|pagehtml|<div class="ladder pad"><h2>mepc36363636's last 30 teams</h2><hr /><strong>round-team (Private)</strong><br /><small>Format: [Gen 9 Champions] VGC 2026 Reg M-B</small><br /><a class="subtle" href="/view-team-1931733-abcdefghij0123456789">x</a><hr />`);
+  assert.equal(f.socket.sent.at(-1), '|/join view-teams-all-mepc36363636-200'); assert.equal(f.session.state.teamsStatus, 'loading');
+  f.socket.receive(`>view-teams-all-mepc36363636-200\n|init|html\n|pagehtml|<div class="ladder pad"><h2>mepc36363636's last 30 teams</h2><hr /><strong>round-team (Private)</strong><br /><small>Format: [Gen 9 Champions] VGC 2026 Reg M-B</small><br /><a class="subtle" href="/view-team-1931733-abcdefghij0123456789">x</a><hr />`);
   assert.deepEqual(f.session.state.teams, [{id: 1931733, title: 'round-team', format: 'gen9championsvgc2026regmb', formatName: '[Gen 9 Champions] VGC 2026 Reg M-B'}]);
   assert.equal(f.session.state.teamsStatus, 'ready');
   f.session.loadTeams();
-  f.socket.receive('>view-teams-all-mepc36363636-30\n|init|html\n|pagehtml|<div class="pad"><p class="message-error">The teams database is currently disabled.</p></div>');
+  f.socket.receive('>view-teams-all-mepc36363636-200\n|init|html\n|pagehtml|<div class="pad"><p class="message-error">The teams database is currently disabled.</p></div>');
   assert.equal(f.session.state.teamsStatus, 'The teams database is currently disabled.'); assert.equal(f.session.state.teams.length, 1, 'the last list read is kept');
 });
 test('a VGC battle is joined, its choices are sent as whole lines, and open team sheets are declined once', () => {
@@ -555,4 +555,15 @@ test('a battle restored after team preview does not answer the open team sheets 
   const f = fixture(); f.authenticate(); const vgcRoom = `battle-${VGC}-888`; f.socket.sent.length = 0;
   f.socket.receive(`>${vgcRoom}\n|init|battle\n|player|p1|mepc36363636|1|\n|player|p2|Opponent|2|\n|teampreview|4\n|uhtml|otsrequest|<button name="send" value="/rejectopenteamsheets">Deny</button>\n|uhtmlchange|otsrequest|\n|start\n|turn|1\n|request|${JSON.stringify(request())}`);
   assert.ok(!f.socket.sent.some(line => line.includes('rejectopenteamsheets')));
+});
+test('a team can be read to look at it, without starting a search or a challenge', () => {
+  const f = fixture({packTeam: () => 'packed'}); f.authenticate(); f.socket.receive(FORMATS); f.socket.sent.length = 0;
+  f.session.viewTeam(7);
+  assert.deepEqual(f.socket.sent, ['|/join view-team-7']); assert.equal(f.session.state.teamView.status, 'loading');
+  f.socket.receive(teamPage(7));
+  assert.deepEqual(f.session.state.teamView, {id: 7, status: 'ready', title: 'round-team', text: 'Greninja @ Focus Sash\nAbility: Protean\n- Round'});
+  assert.deepEqual(f.socket.sent, ['|/join view-team-7'], 'nothing else is sent'); assert.equal(f.session.state.searching, false);
+  f.session.viewTeam(8);
+  f.socket.receive('>view-team-8\n|init|html\n|pagehtml|<div class="pad"><p class="message-error">No team with the ID 8 was found.</p></div>');
+  assert.equal(f.session.state.teamView.status, 'No team with the ID 8 was found.');
 });

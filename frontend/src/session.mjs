@@ -27,10 +27,11 @@ export class ShowdownSession {
       // vgc: the Champions VGC format the server offers now, as {id, name}; null until the server has listed its formats.
       // teams: the account's uploaded teams, as [{id, title, format, formatName}]; null until they have been asked for.
       // teamsStatus: '' | 'loading' | 'ready' | the server's words when the teams could not be read.
+      // teamView: one team being looked at, {id, status, title, text}; status is 'loading', 'ready' or the reason it could not be read.
       // teamProblems: the server's reasons for rejecting the team of the last VGC search; null when there are none.
       // sent: the choice the server holds for this turn, as it was sent (doubles reads it; '' when there is none).
       // challengeFormats: the format of each waiting incoming challenge, by the challenger's id.
-      vgc: null, teams: null, teamsStatus: '', teamProblems: null, sent: '', challengeFormats: {}};
+      vgc: null, teams: null, teamsStatus: '', teamView: null, teamProblems: null, sent: '', challengeFormats: {}};
     // Whatever waits for a team to be read from the account: {team, kind: 'search' | 'challenge' | 'accept', …}.
     // A VGC search, a VGC challenge and the answer to one all send the team as it is saved right now.
     this.pendingSearch = null;
@@ -406,7 +407,15 @@ export class ShowdownSession {
   loadTeams() {
     if (!this.state.authenticated) throw new Error('Sign in before reading your teams.');
     this.state.teamsStatus = 'loading';
-    this.send(`/join view-teams-all-${toID(this.expectedUser)}-30`); this.emit();
+    // 200 is the most the server lists (MAX_TEAMS_VIEW in server/chat-plugins/teams.ts).
+    this.send(`/join view-teams-all-${toID(this.expectedUser)}-200`); this.emit();
+  }
+  // Reads one team to look at it. Nothing is sent to a battle; the text arrives in receiveTeamPage.
+  viewTeam(teamId) {
+    if (!this.state.authenticated) throw new Error('Sign in before reading your teams.');
+    if (!Number.isInteger(teamId)) throw new Error('Choose a team first.');
+    this.state.teamView = {id: teamId, status: 'loading', title: '', text: ''};
+    this.send(`/join view-team-${teamId}`); this.emit();
   }
   // A VGC search reads the chosen team from the account first, so the battle uses the team as it is saved right now.
   // The search itself starts when the team's page arrives (receiveTeamPage).
@@ -431,6 +440,11 @@ export class ShowdownSession {
       return;
     }
     const id = Number(room.match(/^view-team-(\d+)/)?.[1]);
+    // The same page answers a team being looked at and a team a battle waits for.
+    if (this.state.teamView?.id === id && this.state.teamView.status === 'loading') {
+      const page = parseTeamPage(html);
+      this.state.teamView = {id, status: page.text ? 'ready' : page.error || 'This team could not be read from your account.', title: page.title, text: page.text};
+    }
     const search = this.pendingSearch;
     if (!search || search.team !== id) return;
     this.pendingSearch = null;

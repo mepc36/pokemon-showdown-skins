@@ -1324,7 +1324,7 @@ try {
       `B goes back to the Start menu, now for VGC: a Pick a team button, and Find Battle and Challenge a User wait for a team: ${JSON.stringify(shownMenu)}`);
     await doubles.locator('#vgc-team').click(); await doubles.waitForSelector('#team-1');
     check(await doubles.locator('#modal-title').innerText() === 'VGC team' && (await doubles.locator('#team-list button:not(.recent-empty) .team-title').allInnerTexts()).join('|') === "Rilla & Starmie's team|old reg team"
-      && await doubles.locator('#team-list button').count() === 10 && await doubles.evaluate(() => document.activeElement.id) === 'team-1' && (await sent()).includes('|/join view-teams-all-mepc36363636-30') && !(await fit(doubles)).length,
+      && await doubles.locator('#team-list button').count() === 10 && await doubles.evaluate(() => document.activeElement.id) === 'team-1' && (await sent()).includes('|/join view-teams-all-mepc36363636-200') && !(await fit(doubles)).length,
       'Pick a team lists the account\'s uploaded VGC teams, newest first, in ten fixed cells, with the cursor on the first');
     await press('Enter');
     check(await doubles.locator('#modal-title').innerText() === 'VGC team' && await doubles.evaluate(() => document.activeElement.id === 'team-1' && document.querySelector('#team-1').dataset.chosen === 'true'), 'A marks a team and stays in the list');
@@ -1468,6 +1468,53 @@ try {
     await doubles.waitForSelector('.replay-row'); commands = await sent();
     check(commands.some(line => /\|\/choose move 1 \d, pass\|1[46]$/.test(line)) && !doublesErrors.length && await doubles.evaluate(() => !document.querySelector('dialog[open] .error-entry')),
       'With one Pokémon left the other slot is passed, and the battle plays to its end with no error');
+    // The team list has pages of ten, and Y on a team shows its Pokémon. "?teams=23" gives the account 23 VGC teams.
+    await doubles.goto(`${base}/test/doubles.html?teams=23`); await doubles.waitForSelector('#switch-1');
+    await press('Space'); await doubles.locator('#primary').click();
+    await doubles.waitForFunction(() => document.querySelector('#modal').open && document.querySelector('#primary')?.textContent === 'Find Battle');
+    await doubles.locator('#vgc-team').click(); await doubles.waitForFunction(() => document.querySelector('#teams-status')?.textContent === 'Page 1 of 3');
+    const teamList = () => doubles.evaluate(() => ({title: document.querySelector('#modal-title').textContent, status: document.querySelector('#teams-status')?.textContent, focus: document.activeElement?.id,
+      names: [...document.querySelectorAll('#team-list button')].map(button => button.disabled ? '' : button.querySelector('.team-title').textContent).filter(Boolean).join(), cells: document.querySelectorAll('#team-list button').length,
+      chosen: document.querySelector('#team-list button[data-chosen="true"] .team-title')?.textContent || '',
+      box: ['#modal', '#team-list'].map(selector => { const box = document.querySelector(selector).getBoundingClientRect(); return [box.x, box.y, box.width, box.height].map(Math.round).join(); }).join(' ')}));
+    let listed = await teamList(); const listBox = listed.box;
+    check(listed.focus === 'team-1' && listed.names === "Rilla & Starmie's team,old reg team,Team 03,Team 04,Team 05,Team 06,Team 07,Team 08,Team 09,Team 10" && (await sent()).includes('|/join view-teams-all-mepc36363636-200') && !(await fit(doubles)).length,
+      `With more than ten teams the list shows the first ten and says "Page 1 of 3": ${JSON.stringify(listed)}`);
+    await press('ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown'); listed = await teamList();
+    check(listed.focus === 'team-5' && listed.status === 'Page 1 of 3', 'The d-pad moves inside a page as before');
+    await press('ArrowDown'); listed = await teamList();
+    check(listed.status === 'Page 2 of 3' && listed.focus === 'team-1' && listed.names === 'Team 11,Team 12,Team 13,Team 14,Team 15,Team 16,Team 17,Team 18,Team 19,Team 20' && listed.cells === 10 && listed.box === listBox,
+      `Down on the last row shows the next ten, with the cursor on the first row of the same column, and nothing moves: ${JSON.stringify(listed)}`);
+    await press('ArrowRight', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown'); listed = await teamList();
+    check(listed.status === 'Page 3 of 3' && listed.focus === 'team-1' && listed.names === 'Team 21,Team 22,Team 23' && listed.cells === 10 && listed.box === listBox && !(await fit(doubles)).length,
+      'The last page keeps its ten cells, seven of them empty, and the cursor goes to the first team when its column is empty');
+    await press('ArrowDown', 'ArrowDown', 'ArrowDown'); check((await teamList()).status === 'Page 3 of 3', 'Down on the last page turns no page');
+    await doubles.locator('#team-1').focus(); await press('ArrowUp'); listed = await teamList();
+    check(listed.status === 'Page 2 of 3' && listed.focus === 'team-5' && listed.box === listBox, 'Up on the first row shows the ten before, with the cursor on the last row');
+    await press('ArrowUp', 'ArrowUp', 'ArrowUp', 'Enter'); listed = await teamList();
+    check(listed.focus === 'team-2' && listed.chosen === 'Team 12' && listed.status === 'Page 2 of 3', 'A marks a team on a later page and stays there');
+    const commandsBefore = (await sent()).length;
+    await press('i'); await doubles.waitForSelector('.team-set strong');
+    const detail = () => doubles.evaluate(() => ({title: document.querySelector('#modal-title').textContent, status: document.querySelector('#team-detail-status').textContent, cells: document.querySelectorAll('#team-detail .team-set').length,
+      first: document.querySelector('.team-set').innerText.replace(/\s*\n\s*/g, '|'), species: [...document.querySelectorAll('.team-set strong')].map(node => node.textContent).join(), types: [...document.querySelectorAll('.team-set:first-child .team-moves li')].map(node => node.dataset.type).join()}));
+    let shownTeam = await detail(); commands = await sent();
+    check(shownTeam.title === 'Team 12' && shownTeam.status === 'VGC Reg M-C' && shownTeam.cells === 6 && shownTeam.species === 'Rillaboom,Wyrdeer,Hawlucha,Feraligatr,Infernape,Starmie'
+      && shownTeam.first.startsWith('Rillaboom|Item Miracle Seed|Ability Grassy Surge|') && shownTeam.first.endsWith('|Grassy Glide|Fake Out|Wood Hammer|U-turn') && shownTeam.types === 'Grass,Normal,Grass,Bug'
+      && commands.length === commandsBefore + 1 && commands.at(-1) === '|/join view-team-3012' && !(await fit(doubles)).length,
+      `Y on a team reads it from the account and shows its six Pokémon with item, ability, nature, spread and moves, and sends nothing else: ${JSON.stringify(shownTeam)}`);
+    await doubles.setViewportSize({width: 1000, height: 622});
+    check(!(await fit(doubles)).length && await doubles.evaluate(() => { const box = document.querySelector('#modal').getBoundingClientRect(); return box.top >= 0 && box.bottom <= innerHeight && document.querySelector('#team-detail').getBoundingClientRect().bottom <= box.bottom; }), 'The six Pokémon fit a small screen too');
+    await doubles.setViewportSize({width: 1180, height: 820});
+    await press('i'); listed = await teamList();
+    check(listed.title === 'VGC team' && listed.status === 'Page 2 of 3' && listed.focus === 'team-2' && listed.box === listBox, 'Y again goes back to the list, on the same page with the cursor on the same team');
+    await press('ArrowDown', 'i'); await doubles.waitForFunction(() => document.querySelector('#modal-title').textContent === 'Team 13');
+    await press('Escape'); listed = await teamList();
+    check(listed.title === 'VGC team' && listed.focus === 'team-3' && listed.chosen === 'Team 12', 'B goes back to the list the same way, and looking at a team does not mark it');
+    await press('Escape'); shownMenu = await menu();
+    check(shownMenu.title === 'Battle' && shownMenu.top === 'Format: VGC Reg M-C,Team: Team 12', 'B from the list returns to the Start menu with the marked team\'s name');
+    await doubles.locator('#vgc-team').click(); await doubles.waitForFunction(() => document.activeElement?.id === 'team-2'); listed = await teamList();
+    check(listed.status === 'Page 2 of 3' && listed.chosen === 'Team 12', 'The list opens on the page of the marked team, with the cursor on it');
+    check(!doublesErrors.length, `The team list and the team view raise no error: ${doublesErrors.join(' ; ')}`);
     await doubles.close();
   }
   const audio = await browser.newPage();

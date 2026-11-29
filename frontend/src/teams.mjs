@@ -51,6 +51,18 @@ export function parseTeamPage(html) {
   return {title: title ? plain(title[1]).replace(/ \(Private\)$/, '').trim() : '', format: format ? toID(plain(format[1])) : '',
     text: title && format ? sets.join('\n\n') : '', error: title && format ? '' : plain(String(html || '').replace(/<br\s*\/?>/g, ' ')).trim().slice(0, 200)};
 }
+// A team's export text becomes one entry per Pokémon, for the view that shows a team. The first line of a block is
+//   Species @ Item        or        Nickname (Species) (F) @ Item
+// and the lines after it are "Ability: …", "EVs: …", "Timid Nature" and one "- Move" per move.
+export function parseSets(text) {
+  return String(text || '').split(/\n\s*\n/).map(block => block.split('\n').map(line => line.trim()).filter(Boolean)).filter(lines => lines.length).map(([first, ...rest]) => {
+    const [left, item = ''] = first.split(' @ ');
+    const named = left.replace(/ \((?:M|F)\)$/, '').trim();
+    const value = label => rest.find(line => line.startsWith(`${label}: `))?.slice(label.length + 2).trim() || '';
+    return {species: named.match(/\(([^()]+)\)$/)?.[1].trim() || named, item: item.trim(), ability: value('Ability'), spread: value('EVs'),
+      nature: rest.find(line => / Nature$/.test(line))?.replace(/ Nature$/, '') || '', moves: rest.filter(line => line.startsWith('- ')).map(line => line.slice(2).trim())};
+  });
+}
 // "Your team was rejected for the following reasons:||||- REASON||- REASON" becomes its list of reasons.
 export function teamProblems(popup) {
   if (!/^Your team was rejected/.test(popup || '')) return null;

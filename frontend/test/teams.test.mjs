@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {pickVgcFormat, shortFormatName, parseTeamList, parseTeamPage, teamProblems} from '../src/teams.mjs';
+import {pickVgcFormat, shortFormatName, parseTeamList, parseTeamPage, teamProblems, parseSets} from '../src/teams.mjs';
 import {isBattleRoom, isRandomRoom, isDoublesRoom, isVgcFormat, roomFormat} from '../src/protocol.mjs';
 
 // The Champions section of the list a Showdown server sent on 2026-11-29 (config/formats.ts at 118e8f7).
@@ -47,4 +47,12 @@ test('a rejected team gives the server\'s reasons, one per line', () => {
   assert.deepEqual(teamProblems('Your team was rejected for the following reasons:||||- You must bring at least 6 Pokémon (your team has 1).||- Ho-Oh is tagged Restricted Legendary, which is banned by Flat Rules.'),
     ['You must bring at least 6 Pokémon (your team has 1).', 'Ho-Oh is tagged Restricted Legendary, which is banned by Flat Rules.']);
   assert.equal(teamProblems("The user 'Rival' was not found."), null);
+});
+
+test('a team\'s export text becomes one entry per Pokémon, with nicknames and genders set aside', () => {
+  const sets = parseSets('Rillaboom @ Miracle Seed\nAbility: Grassy Surge\nLevel: 50\nEVs: 2 HP / 32 Atk / 32 Spe\nAdamant Nature\n- Grassy Glide\n- Fake Out\n- Wood Hammer\n- U-turn\n\nStar (Starmie) (F) @ Starminite\nAbility: Natural Cure\n- Protect\n\nDitto');
+  assert.deepEqual(sets[0], {species: 'Rillaboom', item: 'Miracle Seed', ability: 'Grassy Surge', spread: '2 HP / 32 Atk / 32 Spe', nature: 'Adamant', moves: ['Grassy Glide', 'Fake Out', 'Wood Hammer', 'U-turn']});
+  assert.deepEqual(sets[1], {species: 'Starmie', item: 'Starminite', ability: 'Natural Cure', spread: '', nature: '', moves: ['Protect']});
+  assert.deepEqual(sets[2], {species: 'Ditto', item: '', ability: '', spread: '', nature: '', moves: []});
+  assert.deepEqual(parseSets(''), []);
 });
