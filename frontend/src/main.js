@@ -291,21 +291,25 @@ function showBattleMenu() {
   const reopen = modal.open && modal.dataset.view === 'battle';
   // Opening the menu puts away the last answer about a challenge (user not found, challenge rejected).
   if (!reopen && !fixture) { challengeError = ''; session.clearChallengeNotice(); }
-  const inBattle = fixture || !!state.room && !state.ended;
   const primaryLabel = fixture || session?.stopped ? 'Connect to Showdown' : !state.authenticated ? 'Sign in with Showdown' : state.searching ? 'Cancel search' : 'Find Battle';
   const live = !fixture && !session?.stopped && state.authenticated;
+  // A battle this account is in and could give up. Forfeit shows only then.
+  const inBattle = live && !!state.room && !state.ended;
   const primaryDisabled = !fixture && !session?.stopped && (!state.authenticated ? !state.challenge : !!state.room && !state.ended || !!state.challengeTo);
   // The second button challenges a named user. While a challenge is waiting for its answer, it cancels that challenge.
   const challenging = live && !!state.challengeTo;
-  // The Format button on top says which format the three buttons under it are for, and opens the list of formats.
+  // The Format button on top says which format the buttons under it are for, and opens the list of formats.
   // A VGC search and a VGC challenge both need a team, so in VGC the team button sits beside Format; it reads
   // "Pick a team" until one is picked and the team's name after. In Random Battle there is no team button.
   const vgcMode = live && playFormat() === 'vgc', vgcTeam = vgcMode ? readVgcTeam() : null;
   const needsTeam = vgcMode && !vgcTeam;
   const formatLocked = !live || state.searching || !!state.challengeTo || !!state.room && !state.ended;
-  showModal('Battle', `<div class="format-grid">${btn('format', `Format: ${escape(formatLabel(live ? playFormat() : 'random'))}`, 'menu-0', formatLocked)}${vgcMode ? btn('vgc-team', vgcTeam ? `Team: ${escape(vgcTeam.title)}` : 'Pick a team', 'menu-0', formatLocked) : ''}</div>
-    <div class="menu-grid battle-grid">${btn('primary', primaryLabel, 'menu-1', primaryDisabled || live && !state.searching && needsTeam, 'class="primary"')}${btn('challenge', challenging ? 'Cancel challenge' : 'Challenge a User', 'menu-1', !challenging && (!(live && session.canStartBattle()) || needsTeam))}${btn('forfeit', 'Forfeit…', 'menu-1', !inBattle || !fixture && !state.authenticated)}</div>`, 'battle');
-  $('format').onclick = () => showFormats('battle');
+  // Until the app is connected and signed in, the menu is the one button that does that. The Format row and
+  // Challenge a User show once it is. Find Battle and Challenge a User keep their places when Forfeit comes and goes.
+  const formatRow = live ? `<div class="format-grid">${btn('format', `Format: ${escape(formatLabel(playFormat()))}`, 'menu-0', formatLocked)}${vgcMode ? btn('vgc-team', vgcTeam ? `Team: ${escape(vgcTeam.title)}` : 'Pick a team', 'menu-0', formatLocked) : ''}</div>` : '';
+  const others = live ? `${btn('challenge', challenging ? 'Cancel challenge' : 'Challenge a User', 'menu-1', !challenging && (!session.canStartBattle() || needsTeam))}${inBattle ? btn('forfeit', 'Forfeit…', 'menu-1') : ''}` : '';
+  showModal('Battle', `${formatRow}<div class="menu-grid battle-grid">${btn('primary', primaryLabel, 'menu-1', primaryDisabled || live && !state.searching && needsTeam, 'class="primary"')}${others}</div>`, 'battle');
+  if (live) $('format').onclick = () => showFormats('battle');
   if ($('vgc-team')) $('vgc-team').onclick = () => showTeams();
   $('primary').onclick = () => safe(() => {
     localNotice = ''; closeModal();
@@ -315,8 +319,8 @@ function showBattleMenu() {
     else if (playFormat() === 'vgc') session.searchVgc(readVgcTeam()?.id);
     else session.search();
   });
-  $('challenge').onclick = () => safe(() => { if (state.challengeTo) { session.cancelChallenge(); closeModal(); } else showChallenge(); });
-  $('forfeit').onclick = forfeit;
+  if (live) $('challenge').onclick = () => safe(() => { if (state.challengeTo) { session.cancelChallenge(); closeModal(); } else showChallenge(); });
+  if (inBattle) $('forfeit').onclick = forfeit;
   // Focus the first button that can be pressed: Find Battle is disabled mid-battle, so Forfeit takes the cursor then.
   if (!reopen) (document.querySelector('.battle-grid button:not([disabled])') || $('modal-close')).focus({preventScroll: true});
 }
@@ -992,7 +996,6 @@ function showTeam(side) {
 }
 
 function forfeit() {
-  if (fixture) { localNotice = 'Forfeit opens a confirmation during a live battle.'; render(); return; }
   if (!state.room || state.ended) return;
   showModal('Forfeit battle?', `<p>This counts as a loss on Showdown.</p><div class="modal-actions">${btn('keep-playing', 'Keep playing', 'modal-actions')}${btn('confirm-forfeit', 'Forfeit', 'modal-actions', false, 'class="danger"')}</div>`);
   $('keep-playing').onclick = () => closeModal();
