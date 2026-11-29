@@ -251,7 +251,7 @@ try {
     await page.screenshot({path: `test-results/${engineName}-battle-${viewport.width}-${viewport.height}.png`});
     check(!(await fit(page)).length, `Battle and header controls fit ${viewport.width}×${viewport.height}: ${await fit(page)}`);
     await page.locator('#switch-1').focus(); await pad(page, 8);
-    check(await page.locator('dialog[open]').count() === 1 && await page.locator('#modal-title').innerText() === 'Menu' && await page.locator('#modal #stats, #modal #controls, #modal #errors, #modal #setup, #modal #diagnostics, #modal #github, #modal #typechart').count() === 7 && await page.locator('#modal #chat, #modal #source').count() === 0 && await page.locator('#modal #rating, #modal #record').count() === 0 && await page.locator('#modal #open-replay').count() === 0 && await page.locator('#modal #primary, #modal #forfeit').count() === 0 && (await page.locator('.menu-grid button').allInnerTexts()).join(',') === 'Ladder stats,Controls,Errors,Setup,Controller check,GitHub,Type chart' && await page.evaluate(() => { const box = id => document.querySelector(id).getBoundingClientRect(); return ['#controls', '#errors'].every(id => box(id).top === box('#stats').top) && box('#stats').left < box('#controls').left && box('#controls').left < box('#errors').left && box('#setup').top > box('#stats').top && box('#setup').left === box('#stats').left && ['#diagnostics', '#github'].every(id => box(id).top === box('#setup').top) && box('#diagnostics').left === box('#controls').left && box('#github').left === box('#errors').left && box('#typechart').top > box('#setup').top && box('#typechart').left === box('#setup').left && box('#typechart').width === box('#setup').width; }), 'Select opens a menu modal with Ladder stats, Controls, Errors on the first row, Setup, Controller check, GitHub on the second and Type chart alone on the third, and no Chat, Source, battle buttons or Open replay');
+    check(await page.locator('dialog[open]').count() === 1 && await page.locator('#modal-title').innerText() === 'Menu' && await page.locator('#modal #stats, #modal #controls, #modal #errors, #modal #setup, #modal #diagnostics, #modal #github, #modal #typechart, #modal #options').count() === 8 && await page.locator('#modal #chat, #modal #source').count() === 0 && await page.locator('#modal #rating, #modal #record').count() === 0 && await page.locator('#modal #open-replay').count() === 0 && await page.locator('#modal #primary, #modal #forfeit').count() === 0 && (await page.locator('.menu-grid button').allInnerTexts()).join(',') === 'Ladder stats,Controls,Errors,Setup,Controller check,GitHub,Type chart,Options' && await page.evaluate(() => { const box = id => document.querySelector(id).getBoundingClientRect(); return ['#controls', '#errors'].every(id => box(id).top === box('#stats').top) && box('#stats').left < box('#controls').left && box('#controls').left < box('#errors').left && box('#setup').top > box('#stats').top && box('#setup').left === box('#stats').left && ['#diagnostics', '#github'].every(id => box(id).top === box('#setup').top) && box('#diagnostics').left === box('#controls').left && box('#github').left === box('#errors').left && box('#typechart').top > box('#setup').top && box('#typechart').left === box('#setup').left && box('#typechart').width === box('#setup').width; }), 'Select opens a menu modal with Ladder stats, Controls, Errors on the first row, Setup, Controller check, GitHub on the second and Type chart alone on the third, and no Chat, Source, battle buttons or Open replay');
     const popup = page.waitForEvent('popup', {timeout: 5000});
     await page.locator('#github').focus(); await pad(page, 1);
     const opened = await popup;
@@ -700,11 +700,61 @@ try {
   check(await lobby.locator('#chat-unread').isHidden(), 'Your own message never shows the unread mark');
   await server('>battle-gen9randombattle-12345\n|c|☆Offline preview|nice one');
   check(await lobby.locator('#chat-unread').isVisible(), 'A new message after the chat closed shows the unread mark again');
+  // The unread mark clears only once the chat has shown the turn that holds the message. The room's log is sent again
+  // with one message before the first turn and one in the newest turn; the chat opens on the newest turn.
+  await lobby.keyboard.press('c'); await lobby.keyboard.press('c');
+  check(await lobby.locator('#chat-unread').isHidden() && await lobby.locator('dialog[open]').count() === 0, 'Opening the chat on the turn that holds the new message clears the unread mark');
+  await lobby.evaluate(async () => {
+    const {demoLines, demoRequest} = await import('/src/demo.mjs');
+    const at = demoLines.findIndex(line => line.startsWith('|player|p2')) + 1;
+    const lines = [...demoLines.slice(0, at), '|c|☆Offline preview|early hello', ...demoLines.slice(at), '|c|☆Offline preview|late hello'];
+    window.testSocket.onmessage({data: `>battle-gen9randombattle-12345\n|init|battle\n${lines.join('\n')}\n|request|${JSON.stringify(demoRequest)}`});
+  });
+  await lobby.waitForFunction(() => !document.querySelector('#chat-unread').hidden);
+  await lobby.keyboard.press('c');
+  check(await lobby.locator('#modal-title').innerText() === 'Turn 16' && await chatLines() === 'Offline preview: late hello' && await lobby.evaluate(() => !document.querySelector('#chat-unread').hidden), `The chat opens on the newest turn, and the unread mark stays for the message in an earlier turn: ${await chatLines()}`);
+  await lobby.keyboard.press('c');
+  check(await lobby.locator('#chat-unread').isVisible() && await fieldBox() === battleField, 'Closing the chat without reaching that turn leaves the unread mark up');
+  await lobby.keyboard.press('c'); await lobby.keyboard.press('ArrowDown');
+  check(await lobby.locator('#modal-title').innerText() === 'Battle start' && await chatLines() === 'Offline preview: early hello' && await lobby.evaluate(() => document.querySelector('#chat-unread').hidden), `Turning to the turn that holds the message clears the unread mark: ${await chatLines()}`);
+  await lobby.keyboard.press('c');
+  // Options, from the Select menu: the first option hides what the other player writes. It is off by default.
+  const optionState = () => lobby.evaluate(() => ({checked: document.querySelector('#option-hideFoeChat').getAttribute('aria-checked'), mark: document.querySelector('#option-hideFoeChat .option-check').textContent, saved: localStorage.getItem('ps-mve-options'), focus: document.activeElement.id}));
+  await lobby.keyboard.press('Tab'); await lobby.locator('#options').click();
+  const optionsBox = await modalBox(), optionOff = await optionState();
+  const checkBox = () => lobby.evaluate(() => { const box = document.querySelector('.option-check').getBoundingClientRect(), button = document.querySelector('#option-hideFoeChat').getBoundingClientRect(); return [box.left, box.top, box.width, box.height, button.width, button.height].join(','); });
+  const checkOff = await checkBox();
+  check(await lobby.locator('#modal-title').innerText() === 'Options' && (await lobby.locator('#option-hideFoeChat').innerText()).trim() === 'Hide chat messages from the other player' && optionOff.checked === 'false' && optionOff.mark === '' && optionOff.saved === null && optionOff.focus === 'option-hideFoeChat' && (await fit(lobby)).length === 0,
+    `Options opens from the Select menu on its first option, which is off by default with nothing saved: ${JSON.stringify(optionOff)}`);
+  await lobby.keyboard.press('Enter');
+  const optionOn = await optionState();
+  check(optionOn.checked === 'true' && optionOn.mark === '✓' && optionOn.saved === '{"hideFoeChat":true}' && optionOn.focus === 'option-hideFoeChat' && await modalBox() === optionsBox && await checkBox() === checkOff,
+    `A switches the option on, saves it, keeps the cursor on it, and moves nothing: ${JSON.stringify(optionOn)}`);
+  await lobby.keyboard.press('Escape');
+  check(await lobby.locator('#modal-title').innerText() === 'Menu', 'B in Options returns to the Select menu');
+  await lobby.keyboard.press('Escape');
+  await server('>battle-gen9randombattle-12345\n|c|☆Offline preview|hidden one\n|c|☆mepc36363636|mine');
+  check(await lobby.locator('#chat-unread').isHidden(), 'With the other player\'s chat hidden, their message shows no unread mark');
+  await lobby.keyboard.press('c');
+  check(await chatLines() === 'mepc36363636: mine', `With the other player's chat hidden, the chat shows only your own messages: ${await chatLines()}`);
+  await lobby.keyboard.press('c');
+  await lobby.keyboard.press('Tab'); await lobby.locator('#options').click(); await lobby.keyboard.press('Enter');
+  check((await optionState()).saved === '{"hideFoeChat":false}', 'Switching the option off saves that too');
+  await lobby.keyboard.press('Escape'); await lobby.keyboard.press('Escape');
+  check(await lobby.locator('#chat-unread').isVisible(), 'Showing the other player\'s chat again brings back the unread mark for the message that was never shown');
+  await lobby.keyboard.press('c');
+  check(await chatLines() === 'Offline preview: late hello / Offline preview: hidden one / mepc36363636: mine' && await lobby.evaluate(() => document.querySelector('#chat-unread').hidden), `The chat shows both players again: ${await chatLines()}`);
+  await lobby.keyboard.press('c');
   // When the battle ends, the waiting challenge shows.
   await server('>battle-gen9randombattle-12345\n|win|mepc36363636');
   check(await lobby.locator('#challenge-incoming').isVisible() && await lobby.locator('#challenger-name').innerText() === 'Later' && await lobby.evaluate(() => !JSON.parse(localStorage.getItem('ps-mve-record') || '{}').wins), 'After the battle the waiting challenge shows, and a battle from a challenge is not counted as a ladder win');
   await lobby.locator('#reject-challenge').click();
   check((await commands()).at(-1) === '|/reject Later' && await lobby.locator('#challenge-incoming').isHidden(), 'Tapping Decline declines the challenge');
+  // The option lasts across the tab being closed and opened: it is read from local storage when the page loads.
+  await lobby.keyboard.press('Tab'); await lobby.locator('#options').click(); await lobby.keyboard.press('Enter');
+  await lobby.reload(); await lobby.waitForSelector('#switch-1');
+  await lobby.keyboard.press('Tab'); await lobby.locator('#options').click();
+  check((await optionState()).checked === 'true' && (await optionState()).mark === '✓', 'After the page loads again the option is still on');
   await lobby.close();
 
   // Find Random Battle still searches, from a fresh sign-in.
