@@ -11,17 +11,21 @@ await mkdir('test-results', {recursive: true});
 const appVersion = `v${JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')).version}`;
 let passed = 0; const failures = [];
 const check = (condition, message) => { if (condition) { console.log(`PASS: ${message}`); passed++; } else { failures.push(message); console.error(`FAIL: ${message}`); } };
-// The Start menu's buttons are all one size, two to a row with the pair centered in the menu: Find Battle and
-// Challenge User on top, Format under Find Battle, the team under Challenge User, Forfeit under Format.
+// The Start menu's buttons are all one size and every row sits in the middle of the menu: Find Battle and Challenge
+// User as a pair on top; then Format and the team as a pair, or Format alone in the middle; then Forfeit alone in the middle.
 const startLayout = page => page.evaluate(() => {
   const box = id => document.getElementById(id)?.getBoundingClientRect(), body = document.querySelector('#modal-body').getBoundingClientRect();
   const first = box('primary'), second = box('challenge'), format = box('format'), team = box('vgc-team'), forfeit = box('forfeit');
   const same = (one, other) => Math.abs(one.width - other.width) < 1 && Math.abs(one.height - other.height) < 1;
+  const centered = (left, right) => Math.abs((left.left - body.left) - (body.right - right.right)) < 2;
   return same(first, second) && same(first, format) && (!team || same(first, team)) && (!forfeit || same(first, forfeit))
-    && Math.abs(first.top - second.top) < 1 && second.left - first.right >= 8 && Math.abs((first.left - body.left) - (body.right - second.right)) < 2 && first.left - body.left > 40
-    && Math.abs(format.left - first.left) < 1 && format.top > first.bottom && (!team || Math.abs(team.left - second.left) < 1 && Math.abs(team.top - format.top) < 1)
-    && (!forfeit || Math.abs(forfeit.left - first.left) < 1 && forfeit.top > format.bottom);
+    && Math.abs(first.top - second.top) < 1 && second.left - first.right >= 8 && centered(first, second) && first.left - body.left > 40
+    && format.top > first.bottom && (team ? Math.abs(format.left - first.left) < 1 && Math.abs(team.left - second.left) < 1 && Math.abs(team.top - format.top) < 1 : centered(format, format))
+    && (!forfeit || centered(forfeit, forfeit) && forfeit.top > format.bottom);
 });
+// A row of buttons, or one button, sits in the middle of the open menu: as far from its left edge as from its right edge.
+const rowCentered = (page, firstId, lastId = firstId) => page.evaluate(([first, last]) => { const body = document.querySelector('#modal-body').getBoundingClientRect(), left = document.getElementById(first).getBoundingClientRect(), right = document.getElementById(last).getBoundingClientRect();
+  return Math.abs((left.left - body.left) - (body.right - right.right)) < 2 && Math.abs(left.top - right.top) < 1; }, [firstId, lastId]);
 const fit = async page => page.evaluate(() => {
   const root = document.documentElement, modal = document.querySelector('dialog[open]');
   const targets = modal ? [modal, document.querySelector('#modal-body'), document.querySelector('#info-content')].filter(Boolean) : [root, document.querySelector('#app')];
@@ -262,7 +266,9 @@ try {
     await page.screenshot({path: `test-results/${engineName}-battle-${viewport.width}-${viewport.height}.png`});
     check(!(await fit(page)).length, `Battle and header controls fit ${viewport.width}×${viewport.height}: ${await fit(page)}`);
     await page.locator('#switch-1').focus(); await pad(page, 8);
-    check(await page.locator('dialog[open]').count() === 1 && await page.locator('#modal-title').innerText() === 'Menu' && await page.locator('#modal #stats, #modal #controls, #modal #errors, #modal #setup, #modal #diagnostics, #modal #github, #modal #typechart, #modal #options').count() === 8 && await page.locator('#modal #chat, #modal #source').count() === 0 && await page.locator('#modal #rating, #modal #record').count() === 0 && await page.locator('#modal #open-replay').count() === 0 && await page.locator('#modal #primary, #modal #forfeit').count() === 0 && (await page.locator('.menu-grid button').allInnerTexts()).join(',') === 'Ladder stats,Controls,Errors,Setup,Controller check,GitHub,Type chart,Options' && await page.evaluate(() => { const box = id => document.querySelector(id).getBoundingClientRect(); return ['#controls', '#errors'].every(id => box(id).top === box('#stats').top) && box('#stats').left < box('#controls').left && box('#controls').left < box('#errors').left && box('#setup').top > box('#stats').top && box('#setup').left === box('#stats').left && ['#diagnostics', '#github'].every(id => box(id).top === box('#setup').top) && box('#diagnostics').left === box('#controls').left && box('#github').left === box('#errors').left && box('#typechart').top > box('#setup').top && box('#typechart').left === box('#setup').left && box('#typechart').width === box('#setup').width; }), 'Select opens a menu modal with Ladder stats, Controls, Errors on the first row, Setup, Controller check, GitHub on the second and Type chart alone on the third, and no Chat, Source, battle buttons or Open replay');
+    check(await page.locator('dialog[open]').count() === 1 && await page.locator('#modal-title').innerText() === 'Menu' && await page.locator('#modal #stats, #modal #controls, #modal #errors, #modal #setup, #modal #diagnostics, #modal #github, #modal #typechart, #modal #options').count() === 8 && await page.locator('#modal #chat, #modal #source').count() === 0 && await page.locator('#modal #rating, #modal #record').count() === 0 && await page.locator('#modal #open-replay').count() === 0 && await page.locator('#modal #primary, #modal #forfeit').count() === 0 && (await page.locator('.menu-grid button').allInnerTexts()).join(',') === 'Ladder stats,Controls,Errors,Setup,Controller check,GitHub,Type chart,Options' && await page.evaluate(() => { const box = id => document.querySelector(id).getBoundingClientRect(); return ['#controls', '#errors'].every(id => box(id).top === box('#stats').top) && box('#stats').left < box('#controls').left && box('#controls').left < box('#errors').left && box('#setup').top > box('#stats').top && box('#setup').left === box('#stats').left && ['#diagnostics', '#github'].every(id => box(id).top === box('#setup').top) && box('#diagnostics').left === box('#controls').left && box('#github').left === box('#errors').left && box('#typechart').top > box('#setup').top && box('#options').top === box('#typechart').top && box('#typechart').left > box('#setup').left && box('#options').left > box('#typechart').left && box('#typechart').width === box('#setup').width; }), 'Select opens a menu modal with Ladder stats, Controls, Errors on the first row, Setup, Controller check, GitHub on the second, and Type chart and Options on the third, and no Chat, Source, battle buttons or Open replay');
+    check(await rowCentered(page, 'stats', 'errors') && await rowCentered(page, 'setup', 'github') && await rowCentered(page, 'typechart', 'options') && await page.evaluate(() => new Set([...document.querySelectorAll('.menu-grid button')].map(button => { const box = button.getBoundingClientRect(); return `${Math.round(box.width)}x${Math.round(box.height)}`; })).size) === 1,
+      'Every row of the Select menu sits in the middle of the menu, the last row of two included, and every button is the same size');
     const popup = page.waitForEvent('popup', {timeout: 5000});
     await page.locator('#github').focus(); await pad(page, 1);
     const opened = await popup;
@@ -1479,8 +1485,8 @@ try {
     await press('Tab'); await doubles.locator('#stats').click(); await doubles.waitForFunction(() => /1288/.test(document.querySelector('#modal-body')?.textContent || ''));
     const statsText = () => doubles.evaluate(() => ({format: document.querySelector('#stats-format').textContent, kicker: document.querySelector('.info-kicker').textContent, body: document.querySelector('#modal-body').textContent.replace(/\s+/g, ' '), recent: document.querySelector('#recent-results').textContent, focus: document.activeElement.id}));
     let stats = await statsText();
-    check(stats.format === 'Format: VGC Reg M-C' && stats.kicker.startsWith('mepc36363636 · VGC Reg M-C') && /Elo\s*1288/.test(stats.body) && /Peak Elo\s*1301/.test(stats.body) && /All time\s*Wins\s*31\s*Losses\s*22/.test(stats.body) && stats.recent === 'WWL' && stats.focus === 'modal-close' && !(await fit(doubles)).length,
-      `Ladder stats opens on the Start menu's format and shows that format's rating, peak, wins, losses and last games: ${JSON.stringify({...stats, body: ''})}`);
+    check(stats.format === 'Format: VGC Reg M-C' && stats.kicker.startsWith('mepc36363636 · VGC Reg M-C') && /Elo\s*1288/.test(stats.body) && /Peak Elo\s*1301/.test(stats.body) && /All time\s*Wins\s*31\s*Losses\s*22/.test(stats.body) && stats.recent === 'WWL' && stats.focus === 'modal-close' && !(await fit(doubles)).length && await rowCentered(doubles, 'stats-format'),
+      `Ladder stats opens on the Start menu's format, with the Format button in the middle of its row, and shows that format's rating, peak, wins, losses and last games: ${JSON.stringify({...stats, body: ''})}`);
     await doubles.locator('#reset-record').click(); stats = await statsText();
     check(stats.recent === '' && await doubles.evaluate(() => { const record = JSON.parse(localStorage.getItem('ps-mve-record:gen9championsvgc2026regmc')); return record.wins === 0 && record.losses === 0 && record.peak === 1301 && !localStorage.getItem('ps-mve-record'); }),
       'Reset clears the shown format\'s wins, losses and last games, keeps its peak, and touches no other format');
