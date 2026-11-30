@@ -146,20 +146,20 @@ export function factorLabel(factor) {
 
 // The rows of a side panel, top to bottom. entries: one per move, {id, name, cue, type, category, factor, blocked, uncertain}.
 // Damaging moves come first, one row per multiplier and type, from the highest multiplier down: two Fire moves that
-// are both 2x share the row "2x Fire". A row's cues are the cues of its moves, each once, 👀 before 🔮. A row is
-// uncertain when its moves are. Status moves follow, one row each, with their names and no cue; `blocked` marks a
+// are both 2x share the row "2x Fire". A row's cues are the cues of its moves, each once, ✅ before ❓. A row is
+// uncertain when its moves are. Status moves follow, one row each, with their names and their own cue; `blocked` marks a
 // status move the target is immune to or that fails against it.
 export function panelRows(entries) {
   const damaging = new Map(), status = [];
   for (const entry of entries) {
-    if (entry.category === 'Status') { status.push({kind: 'status', id: entry.id, name: entry.name, blocked: !!entry.blocked, uncertain: !!entry.uncertain}); continue; }
+    if (entry.category === 'Status') { status.push({kind: 'status', id: entry.id, name: entry.name, cue: entry.cue || '', blocked: !!entry.blocked, uncertain: !!entry.uncertain}); continue; }
     const key = `${entry.factor}|${entry.type}|${entry.uncertain ? '?' : ''}`;
     if (!damaging.has(key)) damaging.set(key, {kind: 'type', factor: entry.factor, label: factorLabel(entry.factor), type: entry.type, uncertain: !!entry.uncertain, cues: [], moves: []});
     const row = damaging.get(key);
     row.moves.push(entry.id);
     if (entry.cue && !row.cues.includes(entry.cue)) row.cues.push(entry.cue);
   }
-  const order = ['👀', '🔮'];
+  const order = ['✅', '❓'];
   const rows = [...damaging.values()].sort((first, second) => second.factor - first.factor);
   for (const row of rows) row.cues.sort((first, second) => order.indexOf(first) - order.indexOf(second));
   return [...rows, ...status];

@@ -788,7 +788,7 @@ function setFoeMovePreview(index) {
 // the remaining sets allow, before and after the role is identified (Martin, 2026-11-30). The row has four buttons.
 // When their Pokémon has more moves than that, the row shows four of them in a row and slides one move at a time
 // (slideFoeMoves): `offset` is how many moves are hidden to the left, `before` and `after` count the hidden moves on
-// each side. 👀 marks a move we know they have (seen, or in every remaining set); 🔮 marks a possible one (`candidate`).
+// each side. ✅ marks a move we know they have (seen, or in every remaining set); ❓ marks a possible one (`candidate`).
 function foeMoveSlots(slot, offset = 0) {
   const revealed = slot?.moves || [];
   const inference = slot?.revealed && sets.snapshot ? inferSets(slot) : null;
@@ -885,28 +885,29 @@ const names = (first, second) => `<h4 class="matchup-names"><span>${nameTag(firs
 const role = (present, inference, marked = false) => `<p class="matchup-role">${!present ? '' : `${marked ? `${inference?.identified ? '✅' : '❓'} ` : ''}${inference?.identified ? escape(inference.role) : 'Role Unknown'}`}</p>`;
 // Your moves against their Pokémon; every move their remaining sets allow against your Pokémon.
 // A damaging move is a row of three parts: the multiplier (green or red), the move's type as Showdown's type label
-// from public/types, drawn one and a half times its size, then the marks: 👀 for a type they are known to have a move of (seen, or in every remaining set), 🔮
+// from public/types, drawn one and a half times its size, then the marks: ✅ for a type they are known to have a move of (seen, or in every remaining set), ❓
 // for a type of a move they may have. Moves with the same multiplier and type share one row. A "?" after
 // the multiplier means their ability is not revealed and the abilities they can still have disagree.
 // A status move keeps its name, which starts where the type labels start. The status moves' icon 🌀 stands where the
 // multiplier would be. When the target is immune to the move, or the move fails against it, "0x" stands there instead,
 // colored like the 0x of a type row.
-// A status row carries no 👀 or 🔮: a name with a mark after it is wider than the panel (Martin took the marks off
-// every row on 2026-11-30 and asked for them back on the type rows the same day).
+// A status row carries the mark of its move after the name, by the same rule as a damaging move's type (Martin,
+// 2026-11-30); a name too wide for the row with its mark steps its own font down (fitMoveGroups).
 const TYPE_LABELS = new Set(['Normal', 'Fire', 'Water', 'Electric', 'Grass', 'Ice', 'Fighting', 'Poison', 'Ground', 'Flying', 'Psychic', 'Bug', 'Rock', 'Ghost', 'Dragon', 'Dark', 'Steel', 'Fairy', 'Stellar']);
 const typeLabel = type => TYPE_LABELS.has(type) ? `<img class="type-label" src="./types/${encodeURIComponent(type)}.png" alt="${escape(type)}" width="32" height="14">` : `<span class="type-label type-label-text">${escape(type)}</span>`;
 const groups = (entries, ally = false) => `<div class="matchup-moves">${panelRows(entries).map(row => row.kind === 'type'
   ? `<p class="move-line type-row"${ally ? ' data-ally="true"' : ''} data-factor="${row.label}" data-uncertain="${row.uncertain}" data-type="${escape(row.type)}"><b class="factor">${row.label}${row.uncertain ? '?' : ''}</b>${typeLabel(row.type)}<span class="row-cues">${row.cues.join('')}</span></p>`
-  : `<p class="move-line status-row"${ally ? ' data-ally="true"' : ''} data-blocked="${row.blocked}"${row.blocked ? ' data-factor="0x"' : ''} data-move="${escape(row.id)}"><b class="factor">${row.blocked ? '0x' : '<span class="status-icon" aria-hidden="true">🌀</span>'}</b><span class="status-name">${escape(row.name)}</span></p>`).join('')}</div>`;
+  : `<p class="move-line status-row"${ally ? ' data-ally="true"' : ''} data-blocked="${row.blocked}"${row.blocked ? ' data-factor="0x"' : ''} data-move="${escape(row.id)}"><b class="factor">${row.blocked ? '0x' : '<span class="status-icon" aria-hidden="true">🌀</span>'}</b><span class="status-name">${escape(row.name)}</span>${row.cue ? `<span class="row-cues">${row.cue}</span>` : ''}</p>`).join('')}</div>`;
 // The Tera row under the moves, for the panel's attacker. open: nobody on that side has Terastallized, so the gem shows in
-// color. used: this Pokémon has, so the row is tinted in its type. spent: another Pokémon on that side has, so the gem is
-// gray. The row shows the gem only, never the type's name (Martin, 2026-11-30); the name is the gem's title.
-// The row carries no 👀 (Martin, 2026-11-30): one gem already says the Tera type is known, several gems say it is not.
+// color. used: this Pokémon has, so the row is a box tinted in its type with the type's name in bold after the gem, on
+// both sides. spent: another Pokémon on that side has, so the gem is gray. Only the used state prints the type's name
+// (Martin, 2026-11-30); in the other states the name is the gem's title.
+// The row carries no ✅ (Martin, 2026-11-30): one gem already says the Tera type is known, several gems say it is not.
 const teraRow = (present, type, used, spent) => `<div class="matchup-tera" data-state="${!present ? 'none' : used ? 'used' : spent ? 'spent' : 'open'}" data-type="${escape(type || 'Unknown')}"${present ? ` role="img" aria-label="Tera type: ${escape(type || 'Unknown')}"` : ''}>${!present ? '' :
-  `<img class="tera-gem" src="./tera/Tera${encodeURIComponent(type || 'Stellar')}.png" alt="" title="${escape(type || 'Unknown')}" width="22" height="22">`}</div>`;
+  `<img class="tera-gem" src="./tera/Tera${encodeURIComponent(type || 'Stellar')}.png" alt="" title="${escape(type || 'Unknown')}" width="22" height="22">${used ? `<span class="tera-type">${escape(type || 'Unknown')}</span>` : ''}`}</div>`;
 // The item row, between the move rows and the Tera row, for the panel's attacker (Martin, 2026-11-30). It shows icons only,
 // never an item's name (Martin, 2026-11-30: "dont print names of items, just the item icon"); the name is the icon's title.
-// It carries no 👀 and no 🔮: one icon alone says the item is known, several icons say it is not.
+// It carries no ✅ and no ❓: one icon alone says the item is known, several icons say it is not.
 //   held      the item's icon: yours, or theirs once it is known, because the battle showed it or because their remaining
 //             sets allow only one
 //   lost      🚫 and the lost item's icon in gray: the Pokémon holds nothing now (Knock Off, a berry it ate)
@@ -978,12 +979,12 @@ function renderMatchup() {
       `<img class="tera-gem" src="./tera/Tera${encodeURIComponent(type)}.png" alt="" title="${escape(type)}" width="22" height="22">`).join('')}</div>`;
   const ownMoves = pokemon ? knownMoves('own', index).map(move => ({id: move.id, name: move.name})) : [];
   const seen = new Set((foeSlot?.moves || []).map(move => move.id));
-  // 👀 marks the type of a move we know they have: seen, or in every remaining set. 🔮 marks the type of every other
+  // ✅ marks the type of a move we know they have: seen, or in every remaining set. ❓ marks the type of every other
   // possible move, before and after the role is identified.
   const certainFoeMoves = certainMoves(sets.snapshot, foeInference);
   const candidates = foeInference ? foeInference.sets.flatMap(set => set.roles.flatMap(role => Object.keys(role.moves))).map(move => moveInformation(move)) : [];
-  const foeMoves = foeSlot ? [...(foeSlot.moves || []).map(move => ({id: move.id, name: move.name, cue: '👀'})),
-    ...[...new Map(candidates.filter(move => !seen.has(move.id)).map(move => [move.id, {id: move.id, name: move.name, cue: certainFoeMoves.has(move.id) ? '👀' : '🔮'}])).values()]] : [];
+  const foeMoves = foeSlot ? [...(foeSlot.moves || []).map(move => ({id: move.id, name: move.name, cue: '✅'})),
+    ...[...new Map(candidates.filter(move => !seen.has(move.id)).map(move => [move.id, {id: move.id, name: move.name, cue: certainFoeMoves.has(move.id) ? '✅' : '❓'}])).values()]] : [];
   // While their ability is not revealed, every ability their remaining sets allow is tried; with no sets data, every ability of the species.
   const foeAbilities = !foeSlot || foeSlot.ability ? [] : (found => found.length ? found : speciesInformation(foeSlot.name).abilities)([...new Set((foeInference?.sets || []).flatMap(set => set.roles.flatMap(role => Object.keys(role.abilities || {}))))]);
   const foeAt = foeSlot?.index || null;
@@ -991,7 +992,7 @@ function renderMatchup() {
   const foeEntries = !pokemon || !foeSlot ? [] : arena.panelEntries('foe', pokemon.serverIndex, foeAt, foeMoves, foeAbilities) || chartEntries(foeMoves, arena.ownTypes(pokemon));
   // The item rows. Yours: what the request says you hold, or the item the battle saw you lose. Theirs: the item once the
   // battle has shown it; the item it lost; otherwise every item its remaining sets allow. When they allow only one, the
-  // item is known, so the row shows that icon alone. No 👀 and no 🔮: one icon says the item is known, several say it is
+  // item is known, so the row shows that icon alone. No ✅ and no ❓: one icon says the item is known, several say it is
   // not (Martin, 2026-11-30).
   const ownItem = !pokemon ? itemRow() : pokemon.item ? itemRow({held: pokemon.item}) : itemRow({lost: arena.ownItemState(pokemon).previous});
   const foeItem = !foeSlot ? itemRow() : foeSlot.item ? itemRow({held: foeSlot.item}) : foeSlot.previousItem ? itemRow({lost: foeSlot.previousItem})
@@ -1133,13 +1134,12 @@ function renderRoster() {
       const ability = shown ? p.ability || inference?.ability || '' : '';
       // A Pokémon that holds nothing after losing its item (Knock Off, a berry it ate, a popped Air Balloon) shows 🚫
       // where the item's icon sat, and no guessed item. When the item comes back (Recycle, Harvest, Pickup) the icon
-      // returns. An item that came from another Pokémon (Trick, Switcheroo, Thief, Bestow) has a small 🔄 drawn over the
-      // corner of its icon, so the Tera badge beside the icon stays where it is.
+      // returns. An item that came from another Pokémon (Trick, Switcheroo, Thief, Bestow) shows its icon
+      // like any other item, with no mark (Martin, 2026-11-30: the item matters, not that it was switched).
       const itemLost = shown && !p.item && !!p.previousItem;
-      const itemSwapped = shown && !!p.item && ['tricked', 'stolen', 'bestowed'].includes(p.itemEffect);
       const itemName = shown && !itemLost ? p.item || inference?.item || '' : '';
       const held = itemLost ? `<span class="roster-item-mark roster-item-lost" title="Lost ${escape(p.previousItem)}">🚫</span>`
-        : itemName ? `<span class="roster-item-box">${itemIcon(itemName, `item-icon roster-item${itemInferred ? ' inferred' : ''}`)}${itemSwapped ? '<span class="roster-item-mark roster-item-swapped" title="Got this item from another Pokémon">🔄</span>' : ''}</span>` : '';
+        : itemName ? `<span class="roster-item-box">${itemIcon(itemName, `item-icon roster-item${itemInferred ? ' inferred' : ''}`)}</span>` : '';
       const teraType = shown ? p.teraType || inference?.teraType || '' : '';
       const teraBadge = teraType ? `<span class="type-badge roster-tera${!p.teraType && inference?.teraType ? ' inferred' : ''}" data-type="${escape(teraType)}" title="Tera ${escape(teraType)}">${escape(teraType)}</span>` : '';
       const details = ability || held || teraBadge ? `<span class="roster-details" aria-hidden="true"><small class="roster-ability${abilityInferred ? ' inferred' : ''}">${escape(ability)}</small><span class="roster-held">${held}${teraBadge}</span></span>` : '';
@@ -1410,7 +1410,8 @@ async function init() {
   doublesView = createDoublesView({session, arena, modal, state: () => state, active: doublesMode, ownTeam, safe, showInfo, replayRow: replayRowHtml, wireReplayRow, drawPanels: renderMatchup});
   render();
   setInterval(updateTimer, 1000);
-  void sets.load().then(() => { renderRoster(); refreshInformation(); });
+  // Their move row lists moves from the sets data (foeMoveSlots), so it is drawn again once that data has loaded.
+  void sets.load().then(() => { renderRoster(); if (!doublesMode()) renderMovePreview(); refreshInformation(); });
   startController({ignored: () => ignoreButtons, diagnostic(line) {
     diagnosticLines = [...diagnosticLines.slice(-2), line];
     if ($('input-log')) $('input-log').textContent = diagnosticLines.join('\n');
