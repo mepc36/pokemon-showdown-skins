@@ -342,10 +342,14 @@ dialog[data-view=chat] .chat-turn{flex:1;min-height:0;overflow:auto}
 /* Select menu: rows of three. */
 .menu-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
 
-/* Forfeit dialog buttons sit centered. Candidate foe moves are dashed; the +N more slot is plain text. */
+/* Forfeit dialog buttons sit centered. Candidate foe moves are dashed. */
 .modal-actions{justify-content:center}
-.move-preview[data-candidate="true"],.move-preview.more-moves{border-style:dashed}
-.move-preview.more-moves strong{color:var(--muted)}
+.move-preview[data-candidate="true"]{border-style:dashed}
+/* v1.49.0: their move row slides when their Pokémon has more than four moves. The first button counts the moves hidden to its left
+   (◀2) in front of its type, and the fourth counts the moves hidden to its right (+2▶) at the right of the same line. The marks sit
+   on the line the type is on, so no button changes size and no name moves. */
+.move-preview .more-mark{font-size:12px;line-height:10px;font-weight:700;color:#27303b;white-space:nowrap}
+.move-preview small .more-mark+.move-type{margin-right:auto}
 /* Foe move row marks: 👀 seen in battle, 🔮 inferred from the identified role. */
 .move-preview[data-seen="true"] strong::after{content:" 👀";font-size:12px}
 .move-preview[data-candidate="true"] strong::after{content:" 🔮";font-size:12px}
@@ -502,8 +506,8 @@ dialog[data-view=typechart] #modal-body{flex:1;min-height:0;display:flex}
 .roster-item-box{position:relative;flex:none;display:inline-block;width:24px;height:24px;line-height:0}
 .roster-item-swapped{position:absolute;right:-4px;bottom:-3px;font-size:11px;line-height:1;pointer-events:none}
 /* v1.49.0: the item row sits between the last move row and the Tera row and always has the Tera row's height. Yours shows the item's
-   icon and name. Theirs shows the icon of every item the remaining sets allow, side by side with no words; once the battle has shown
-   the item, its icon, its name and 👀. A Pokémon that lost its item shows 🚫 and the item's name struck through, in the gray of a spent
+   icon and name. Theirs shows the icon of every item the remaining sets allow, side by side with no words; once the item is known
+   (the battle showed it, or the sets allow only one), its icon, its name and 👀. A Pokémon that lost its item shows 🚫 and the item's name struck through, in the gray of a spent
    Tera type. Many icons are drawn smaller together and a long name steps its font down (fitItemRow in main.js), so the row never grows. */
 .matchup-item{flex:none;height:26px;display:flex;align-items:center;justify-content:flex-start;gap:4px;padding:0 6px 0 3px;border:1px solid transparent;font-size:14px;line-height:1;color:#27303b;white-space:nowrap;overflow:hidden}
 .matchup-item .item-icon,.matchup-item .item-seen,.matchup-item .item-lost{flex:none}
@@ -515,7 +519,7 @@ dialog[data-view=typechart] #modal-body{flex:1;min-height:0;display:flex}
 /* v1.35.0: the Tera row sits directly under the item row (v1.49.0) and always has the same height. open shows the gem in color; used tints the row in the
    type's color with the name in bold; spent grays the gem and strikes the name through. */
 .matchup-tera{flex:none;height:26px;display:flex;align-items:center;justify-content:flex-start;gap:6px;padding:0 6px 0 3px;border:1px solid transparent;border-radius:6px;font-size:14px;line-height:1;color:#27303b;white-space:nowrap;overflow:hidden}
-.matchup-tera .tera-gem{flex:none;width:22px;height:22px}
+.matchup-tera .tera-gem{flex:none;width:22px;height:22px}.matchup-tera .tera-seen{flex:none;font-size:12px}
 /* Their possible Tera types: gems side by side with no words. Many gems shrink together so the row never grows or spills. */
 .matchup-tera[data-possible="true"]{gap:3px;padding:0 2px 0 3px}
 .matchup-tera[data-possible="true"] .tera-gem{flex:0 1 22px;min-width:0;width:auto;height:auto;max-height:22px;aspect-ratio:1}

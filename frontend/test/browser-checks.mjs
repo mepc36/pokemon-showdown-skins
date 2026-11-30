@@ -761,7 +761,46 @@ try {
   const rowsBoots = await itemRows();
   check(['own', 'foe'].every(side => rowsBoots[side].text.startsWith('Heavy-Duty Boots') && !rowsBoots[side].cut && rowsBoots[side].font >= 10 && rowsBoots[side].font < 14 && rowsBoots[side].inside && rowsBoots[side].height === 26) && rowsBoots.foe.text.endsWith('👀') && !rowsBoots.own.text.includes('👀'),
     `A long item name gets a smaller font instead of being cut or growing the row: ${JSON.stringify(rowsBoots)}`);
+  // Their Pokémon whose sets allow a single item: the item is known without the battle showing it, so the row names it with 👀.
+  await send(['|switch|p2a: Ditto|Ditto, L87|100/100', '|turn|18'], 'heavydutyboots');
+  await items.waitForFunction(() => document.querySelector('#matchup-foe .matchup-item').textContent.includes('Choice Scarf'));
+  const rowsDitto = await itemRows();
+  check(rowsDitto.foe.state === 'held' && rowsDitto.foe.text === 'Choice Scarf👀' && rowsDitto.foe.icons.join() === 'Choice Scarf', `An item known because their sets allow only one is named with 👀, like an item the battle has shown: ${JSON.stringify(rowsDitto.foe)}`);
   await items.close();
+
+  // Their move row slides (v1.49.0). The demo's Corviknight has an identified role with five moves and one possible Tera type.
+  const slide = await browser.newPage({viewport: {width: 1000, height: 622}});
+  await slide.goto(base); await slide.waitForSelector('#switch-1'); await flip(slide);
+  await slide.locator('#opponent-2').focus();
+  await slide.waitForFunction(() => document.querySelectorAll('#choices .moves .move-preview[data-candidate]').length === 4);
+  const slideState = () => slide.evaluate(() => { const buttons = [...document.querySelectorAll('#choices .moves .move-preview')];
+    return {focus: document.activeElement.id, names: buttons.map(button => button.querySelector('strong')?.textContent || '—'), before: buttons[0].querySelector('.more-mark[data-side=before]')?.textContent || '', after: buttons[3].querySelector('.more-mark[data-side=after]')?.textContent || '',
+      marks: document.querySelectorAll('#choices .moves .more-mark').length, boxes: buttons.map(button => { const box = button.getBoundingClientRect(); return [box.left, box.top, box.width, box.height].map(Math.round).join(','); }).join('|'),
+      inside: [...document.querySelectorAll('#choices .moves .more-mark')].every(mark => { const box = mark.getBoundingClientRect(), outer = mark.closest('button').getBoundingClientRect(); return box.left >= outer.left && box.right <= outer.right && box.bottom <= outer.bottom; })}; });
+  const foeTeraKnown = await slide.evaluate(() => { const row = document.querySelector('#matchup-foe .matchup-tera'); return {text: row.textContent, gems: row.querySelectorAll('img.tera-gem').length, state: row.dataset.state}; });
+  check(foeTeraKnown.text === 'Dragon👀' && foeTeraKnown.gems === 1, `A Tera type known because their sets allow only one is named with 👀: ${JSON.stringify(foeTeraKnown)}`);
+  const press = async keys => { for (const key of keys) await slide.keyboard.press(key); return slideState(); };
+  const slideStart = await press(['ArrowUp', 'ArrowRight', 'ArrowRight', 'ArrowRight']);
+  check(slideStart.focus === 'preview-move-4' && slideStart.names.join() === 'Body Press,Brave Bird,Defog,Roost' && slideStart.before === '' && slideStart.after === '+1▶' && slideStart.marks === 1 && slideStart.inside,
+    `Their move row shows four moves, and the fourth button counts the move hidden to its right: ${JSON.stringify(slideStart)}`);
+  const slid = await press(['ArrowRight']);
+  check(slid.focus === 'preview-move-4' && slid.names.join() === 'Brave Bird,Defog,Roost,U-turn' && slid.before === '◀1' && slid.after === '' && slid.boxes === slideStart.boxes && slid.inside,
+    `Right on the fourth button slides their row one move, the cursor stays on the fourth button, the first button counts the move hidden to its left, and no button moves or changes size: ${JSON.stringify(slid)}`);
+  await slide.keyboard.press('i'); await slide.waitForSelector('dialog[open]');
+  const slidInfo = await slide.locator('#modal-title').innerText();
+  await slide.keyboard.press('i'); await slide.waitForFunction(() => !document.querySelector('dialog[open]'));
+  const afterInfo = await slideState();
+  check(slidInfo.includes('U-turn') && afterInfo.names.join() === slid.names.join() && afterInfo.focus === 'preview-move-4', `The move page opens for the move the row slid to, and the row stays where it was after the page closes: ${slidInfo.split('\n')[0]} / ${JSON.stringify(afterInfo.names)}`);
+  const round = await press(['ArrowRight']);
+  check(round.focus === 'preview-move-1' && round.names.join() === slideStart.names.join(), `Right past their last move goes round to their first move: ${JSON.stringify(round)}`);
+  const slidBack = await press(['ArrowLeft']);
+  const backOne = await press(['ArrowLeft', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft']);
+  check(slidBack.focus === 'preview-move-4' && slidBack.names.join() === slid.names.join() && backOne.focus === 'preview-move-1' && backOne.names.join() === slideStart.names.join(),
+    `Left past their first move goes round to their last move, and left on the first button slides the row back: ${JSON.stringify(slidBack.names)} / ${JSON.stringify(backOne.names)}`);
+  await press(['ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight']);
+  const left = await press(['ArrowDown', 'ArrowUp']);
+  check(left.focus === 'preview-move-1' && left.names.join() === slideStart.names.join(), `Their row returns to its first four moves once the cursor leaves it: ${JSON.stringify(left)}`);
+  await slide.close();
 
   const lobby = await browser.newPage(); await gamepad(lobby);
   await lobby.goto(`${base}/test/cancel.html?lobby`); await lobby.waitForSelector('#switch-1');
@@ -1109,8 +1148,8 @@ try {
   check(await cancel.evaluate(() => { const items = [...document.querySelectorAll('.role-group .compact-move[data-move]')]; const unseen = items.filter(li => li.dataset.revealed !== 'true'); return unseen.length >= 1 && unseen.every(li => li.dataset.candidate === 'true' && getComputedStyle(li.querySelector('strong'), '::after').content.includes('🔮')) && items.filter(li => li.dataset.revealed === 'true').every(li => li.dataset.candidate === 'false'); }), 'Once the role is identified, its unseen moves on the role page carry 🔮, as in the battle screen\'s move row');
   check(await cancel.evaluate(() => { const items = [...document.querySelectorAll('.compact-move:not(.unknown-move)')]; const firstUnseen = items.findIndex(li => li.dataset.revealed !== 'true'); return items[0]?.dataset.revealed === 'true' && items.slice(Math.max(firstUnseen, 0)).every(li => firstUnseen < 0 || li.dataset.revealed !== 'true'); }), 'Seen moves come first in the role page move list');
   await cancel.keyboard.press('i'); await cancel.locator('#opponent-3').focus(); await cancel.locator('#opponent-4').focus();
-  const foeRow = await cancel.evaluate(() => { const b = [...document.querySelectorAll('.move-preview')]; return {total: b.length, revealed: b.filter(x => !x.dataset.candidate && !x.classList.contains('more-moves') && !x.classList.contains('unknown-move')).length, candidates: b.filter(x => x.dataset.candidate).length, more: b.filter(x => x.classList.contains('more-moves')).map(x => x.textContent), blanks: b.filter(x => x.classList.contains('unknown-move')).length}; });
-  check(foeRow.total === 4 && foeRow.revealed === 1 && foeRow.blanks === 0 && foeRow.candidates + foeRow.more.length === 3 && (!foeRow.more.length || /^\+\d+ more$/.test(foeRow.more[0])), `An identified role fills the foe move row with candidates, no blanks: ${JSON.stringify(foeRow)}`);
+  const foeRow = await cancel.evaluate(() => { const b = [...document.querySelectorAll('.move-preview')]; return {total: b.length, revealed: b.filter(x => !x.dataset.candidate && !x.classList.contains('more-moves') && !x.classList.contains('unknown-move')).length, candidates: b.filter(x => x.dataset.candidate).length, more: b.filter(x => x.classList.contains('more-moves')).length, shown: b.map(x => x.querySelector('strong')?.textContent || ''), after: b[3]?.querySelector('.more-mark[data-side=after]')?.textContent || '', blanks: b.filter(x => x.classList.contains('unknown-move')).length}; });
+  check(foeRow.total === 4 && foeRow.revealed === 1 && foeRow.blanks === 0 && foeRow.candidates === 3 && !foeRow.more && new Set(foeRow.shown).size === 4 && (!foeRow.after || /^\+\d+▶$/.test(foeRow.after)), `An identified role fills the foe move row with four moves, no blanks and no slot that only counts moves: ${JSON.stringify(foeRow)}`);
   check(await cancel.evaluate(() => getComputedStyle(document.querySelector('.move-preview[data-seen="true"] strong'), '::after').content.includes('👀') && getComputedStyle(document.querySelector('.move-preview[data-candidate="true"] strong'), '::after').content.includes('🔮')), 'Foe move row marks seen moves 👀 and inferred candidates 🔮');
   const knownPanel = await cancel.evaluate(() => { const panel = document.querySelector('#matchup-foe'), text = [...panel.querySelectorAll('.move-line')].map(el => el.textContent).join(' / ');
     return {role: panel.querySelector('.matchup-role').textContent, name: panel.querySelector('.matchup-names span').textContent, text, own: document.querySelector('#matchup-own .matchup-role').textContent}; });
