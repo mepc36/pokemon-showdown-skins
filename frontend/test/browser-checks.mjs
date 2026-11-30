@@ -110,13 +110,17 @@ try {
         lineTops: [...list.querySelectorAll('.move-line')].map(line => Math.round(line.getBoundingClientRect().top)),
         // Every row's two parts: where the multiplier ends, where the type label (or the status move's name) starts, and the label's size.
         rows: [...list.querySelectorAll('.move-line')].map(line => { const factor = line.querySelector('.factor'), label = line.querySelector('.type-label'), name = line.querySelector('.status-name'), css = getComputedStyle(factor);
-          return {kind: label ? 'type' : 'status', factor: line.dataset.factor || '', factorRight: Math.round(box(factor).right), inside: box(line.lastElementChild).right <= box(list).right + 0.5, parts: line.children.length, marksLast: !label || line.lastElementChild.matches('.row-cues') && box(line.lastElementChild).left >= box(label).right - 0.5, second: Math.round(box(label || name).left), size: label ? `${Math.round(box(label).width)}x${Math.round(box(label).height)}` : '',
+          return {kind: label ? 'type' : 'status', factor: line.dataset.factor || '', factorLeft: Math.round(box(factor).left - box(list).left), inside: box(line.lastElementChild).right <= box(list).right + 0.5, parts: line.children.length, marksLast: !label || line.lastElementChild.matches('.row-cues') && box(line.lastElementChild).left >= box(label).right - 0.5, second: Math.round(box(label || name).left), size: label ? `${Math.round(box(label).width)}x${Math.round(box(label).height)}` : '',
             loaded: label ? label.complete && label.naturalWidth === 32 && label.naturalHeight === 14 : true, src: label?.getAttribute('src') || '', color: css.color, background: css.backgroundColor}; }),
         tera: (row => ({state: row.dataset.state, type: row.querySelector('.tera-type')?.textContent, gem: row.querySelector('img.tera-gem')?.getAttribute('src') || '', text: row.textContent.trim(),
           gems: [...row.querySelectorAll('img.tera-gem')].map(gem => gem.getAttribute('src')), gemsInside: [...row.querySelectorAll('img.tera-gem')].every(gem => { const box = gem.getBoundingClientRect(), outer = row.getBoundingClientRect(); return box.width >= 10 && box.left >= outer.left && box.right <= outer.right + 0.5 && box.top >= outer.top && box.bottom <= outer.bottom + 0.5; }),
           allLoaded: [...row.querySelectorAll('img.tera-gem')].every(gem => gem.complete && gem.naturalWidth > 0),
           loaded: row.querySelector('img.tera-gem') ? row.querySelector('img.tera-gem').complete && row.querySelector('img.tera-gem').naturalWidth > 0 : true, spot: spot(row),
-          under: row.getBoundingClientRect().top >= list.getBoundingClientRect().bottom, gap: Math.round(row.getBoundingClientRect().top - (list.lastElementChild || list).getBoundingClientRect().bottom), insidePanel: row.getBoundingClientRect().bottom <= (side === 'own' ? document.querySelector('#app-version').getBoundingClientRect().top : panel.getBoundingClientRect().bottom)}))(panel.querySelector('.matchup-tera')),
+          left: Math.round(row.firstElementChild.getBoundingClientRect().left - list.getBoundingClientRect().left),
+          under: row.getBoundingClientRect().top >= list.getBoundingClientRect().bottom, gap: Math.round(row.getBoundingClientRect().top - panel.querySelector('.matchup-item').getBoundingClientRect().bottom), insidePanel: row.getBoundingClientRect().bottom <= (side === 'own' ? document.querySelector('#app-version').getBoundingClientRect().top : panel.getBoundingClientRect().bottom)}))(panel.querySelector('.matchup-tera')),
+        // The item row: its state, its words, the item its icon names, where its first part starts, and how far under the last move row it sits.
+        item: (row => ({state: row.dataset.state, text: row.textContent, icon: row.querySelector('.item-icon')?.title || '', height: Math.round(box(row).height), left: Math.round(box(row.firstElementChild).left - box(list).left),
+          gap: Math.round(box(row).top - Math.max(box(list).top, ...[...list.children].map(line => box(line).bottom))), aboveTera: box(row).bottom <= box(panel.querySelector('.matchup-tera')).top, inside: [...row.children].every(part => box(part).right <= box(row).right + 0.5)}))(panel.querySelector('.matchup-item')),
         font: getComputedStyle(list).fontSize, compact: list.dataset.compact, fits: list.scrollHeight <= list.clientHeight, list: spot(list), stats: [...panel.querySelectorAll('.stat-pair')].map(spot).join('|'),
         clear: side === 'foe' || list.getBoundingClientRect().bottom <= document.querySelector('#app-version').getBoundingClientRect().top}]; })));
     const panels = await panelState();
@@ -126,14 +130,18 @@ try {
     check(panels.foe.groups[0] === '1x Ground 👀' && panels.foe.groups.includes('🌀 Stealth Rock') && panels.foe.groups.every(row => /^((4x|2x|1x|\.5x|\.25x|0x)\??) [A-Z][a-z]+( [👀🔮]+)?$|^(🌀|0x) [A-Z][A-Za-z' -]+$/u.test(row)) && !/👀|🔮/u.test(panels.own.html) && !panels.foe.groups.join().includes('🔮')
       && new Set(panels.foe.groups.filter(row => /^[.\d]/.test(row)).map(row => row.split(' ').slice(0, 2).join(' '))).size === panels.foe.groups.filter(row => /^[.\d]/.test(row)).length,
       `Their panel has one row per multiplier and type for every move their remaining sets allow, 👀 after the type of the move seen, no 🔮 before the role is identified, status moves by name after 🌀 with no mark, and no mark in your own panel: ${panels.foe.groups.join(' / ')}`);
-    check(panels.foe.lineTops.length >= 5 && new Set(panels.foe.lineTops).size === panels.foe.lineTops.length && panels.own.lineTops.length === 4 && new Set(panels.own.lineTops).size === 4, `Every row takes a line of its own on both sides: ${panels.own.lineTops} / ${panels.foe.lineTops}`);
-    // Uniform rows: in a panel every multiplier ends at the same place, every type label starts at the same place and is the same
+    // v1.49.0: the item row takes 30px of your panel. On the short test screen (540px tall) that leaves your four rows 50px, so your
+    // list is in its compact form there, two rows to a line. The checks of one row per line look at the sides that are not compact.
+    const rowSides = panels.own.compact === 'true' ? ['foe'] : ['own', 'foe'];
+    check(panels.foe.compact === 'false' && (panels.own.compact === 'true') === (viewport.height <= 540), `Only your list on the 540px screen is in its compact form: ${panels.own.compact} / ${panels.foe.compact} at ${viewport.width}×${viewport.height}`);
+    check(panels.foe.lineTops.length >= 5 && panels.own.lineTops.length === 4 && rowSides.every(side => new Set(panels[side].lineTops).size === panels[side].lineTops.length), `Every row takes a line of its own (${rowSides.join(' and ')}): ${panels.own.lineTops} / ${panels.foe.lineTops}`);
+    // Uniform rows: in a panel every multiplier starts at the list's left edge, every type label starts at the same place and is the same
     // size (Showdown's 32x14 picture from the repository, drawn one and a half times as big: 48x21 at the list's full 14px). A status move's 🌀
-    // ends where the multipliers end and its name starts where the type labels start. The marks are the last part of a type row.
-    const uniform = ['own', 'foe'].every(side => { const rows = panels[side].rows, types = rows.filter(row => row.kind === 'type');
-      return types.length >= 1 && rows.some(row => row.kind === 'status') && new Set(rows.map(row => row.factorRight)).size === 1 && new Set(rows.map(row => row.second)).size === 1 && new Set(types.map(row => row.size)).size === 1 && rows.every(row => row.inside)
+    // starts where the multipliers start and its name starts where the type labels start. The marks are the last part of a type row.
+    const uniform = rowSides.every(side => { const rows = panels[side].rows, types = rows.filter(row => row.kind === 'type');
+      return types.length >= 1 && rows.some(row => row.kind === 'status') && rows.every(row => row.factorLeft === 0) && new Set(rows.map(row => row.second)).size === 1 && new Set(types.map(row => row.size)).size === 1 && rows.every(row => row.inside)
         && types.every(row => row.loaded && /^\.\/types\/[A-Z][a-z]+\.png$/.test(row.src)) && rows.every(row => row.parts === (row.kind === 'type' ? 3 : 2) && row.marksLast); });
-    check(uniform && (viewport.height <= 540 || panels.own.rows[0].size === '48x21'), `In each panel the multipliers end at one line, the type labels start at one line and are all one size, a status move's name starts on that same line, the marks come after the type, and every row stays inside the panel: ${JSON.stringify(panels.foe.rows)}`);
+    check(uniform && (viewport.height <= 540 || panels.own.rows[0].size === '48x21'), `In each panel the multipliers start at the list's left edge, the type labels start at one line and are all one size, a status move's name starts on that same line, the marks come after the type, and every row stays inside the panel: ${JSON.stringify(panels.foe.rows)}`);
     const foeHalf = panels.foe.rows.find(row => row.factor === '.5x'), plain = [...panels.own.rows, ...panels.foe.rows].filter(row => row.factor === '1x');
     check(foeHalf.color === 'rgb(20, 107, 54)' && foeHalf.background === 'rgb(201, 237, 214)' && plain.length >= 4 && plain.every(row => row.color === 'rgb(39, 48, 59)' && row.background === 'rgba(0, 0, 0, 0)'),
       `.5x is green on their side, on the green of a Pokémon on the field, and 1x is black with no tint: ${JSON.stringify(foeHalf)}`);
@@ -145,11 +153,11 @@ try {
     const green = 'rgb(20, 107, 54) on rgb(201, 237, 214)', red = 'rgb(156, 30, 38) on rgb(243, 196, 196)';
     check(JSON.stringify(labelColors) === JSON.stringify({own: {'4x': green, '2x': green, '.5x': red, '.25x': red, '0x': red}, foe: {'4x': red, '2x': red, '.5x': green, '.25x': green, '0x': green}}), `4x and 2x are green on your side and red on theirs; .5x, .25x and 0x are red on your side and green on theirs: ${JSON.stringify(labelColors)}`);
     // A status move the target is immune to: "0x" stands where 🌀 was, in the colors of a 0x type row, and the name stays in place.
-    const blockedRow = await page.evaluate(() => Object.fromEntries(['own', 'foe'].map(side => { const row = document.querySelector(`#matchup-${side} .status-row`), kept = row.outerHTML, nameLeft = row.querySelector('.status-name').getBoundingClientRect().left, typeRight = document.querySelector(`#matchup-${side} .type-row .factor`).getBoundingClientRect().right;
+    const blockedRow = await page.evaluate(() => Object.fromEntries(['own', 'foe'].map(side => { const row = document.querySelector(`#matchup-${side} .status-row`), kept = row.outerHTML, nameLeft = row.querySelector('.status-name').getBoundingClientRect().left, typeLeft = document.querySelector(`#matchup-${side} .type-row .factor`).getBoundingClientRect().left;
       row.dataset.blocked = 'true'; row.dataset.factor = '0x'; row.querySelector('.factor').textContent = '0x';
-      const factor = row.querySelector('.factor'), css = getComputedStyle(factor), result = {colors: `${css.color} on ${css.backgroundColor}`, lined: Math.abs(factor.getBoundingClientRect().right - typeRight) < 1, still: row.querySelector('.status-name').getBoundingClientRect().left === nameLeft};
+      const factor = row.querySelector('.factor'), css = getComputedStyle(factor), result = {colors: `${css.color} on ${css.backgroundColor}`, lined: Math.abs(factor.getBoundingClientRect().left - typeLeft) < 1, still: row.querySelector('.status-name').getBoundingClientRect().left === nameLeft};
       row.outerHTML = kept; return [side, result]; })));
-    check(blockedRow.own.colors === red && blockedRow.foe.colors === green && ['own', 'foe'].every(side => blockedRow[side].lined && blockedRow[side].still), `A status move the target is immune to reads 0x in front of its name, red on your side and green on theirs, in line with the other multipliers, and the name does not move: ${JSON.stringify(blockedRow)}`);
+    check(blockedRow.own.colors === red && blockedRow.foe.colors === green && rowSides.every(side => blockedRow[side].lined && blockedRow[side].still), `A status move the target is immune to reads 0x in front of its name, red on your side and green on theirs, in line with the other multipliers, and the name does not move: ${JSON.stringify(blockedRow)}`);
     // A status move's name too wide for its row shrinks by itself until it fits; the rows around it keep their font size.
     const longName = await settled(page, () => { const panel = document.querySelector('#matchup-own'), list = panel.querySelector('.matchup-moves'), row = list.querySelector('.status-row'), name = row.querySelector('.status-name'), kept = name.textContent;
       const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -157,7 +165,7 @@ try {
       // The panel's own size has to change for the list to be fitted again: a pixel narrower, then back.
       const refit = async () => { panel.style.width = `${panel.getBoundingClientRect().width - 1}px`; await frame(); panel.style.width = ''; await frame(); };
       return (async () => { const before = look(); name.textContent = 'Clangorous Soul'; const tooWide = name.scrollWidth > name.clientWidth; await refit(); const long = {...look(), tooWide}; name.textContent = kept; await refit(); return {before, long, back: look()}; })(); });
-    check(longName.before.fits && longName.long.fits && (longName.long.tooWide ? longName.long.font < longName.before.font : longName.long.font === longName.before.font) && longName.long.font >= 9 && longName.long.left === longName.before.left && longName.long.list === longName.before.list && longName.long.rowTop === longName.before.rowTop && longName.back.font === longName.before.font,
+    check(longName.before.fits && longName.long.fits && (longName.long.tooWide ? longName.long.font < longName.before.font : longName.long.font === longName.before.font) && longName.long.font >= 9 && (rowSides.length === 1 || longName.long.left === longName.before.left && longName.long.rowTop === longName.before.rowTop) && longName.long.list === longName.before.list && longName.back.font === longName.before.font,
       `A status move's name too wide for its row (Clangorous Soul, where the panel is narrow enough) shrinks by itself until it fits, stays in place, leaves the list's font alone, and returns to full size: ${JSON.stringify(longName)}`);
     check(panels.own.tera.state === 'open' && panels.own.tera.type === 'Psychic' && panels.own.tera.gem === './tera/TeraPsychic.png' && panels.own.tera.loaded && ['own', 'foe'].every(side => panels[side].tera.under && panels[side].tera.insidePanel), `The Tera row sits under the moves, with your type's gem from the repository in color and the type's name: ${JSON.stringify(panels.own.tera)}`);
     check(panels.foe.tera.state === 'open' && panels.foe.tera.gems.length >= 1 && new Set(panels.foe.tera.gems).size === panels.foe.tera.gems.length && panels.foe.tera.gems.every(gem => /^\.\/tera\/Tera[A-Z][a-z]+\.png$/.test(gem) && !gem.includes('Stellar'))
@@ -174,14 +182,21 @@ try {
     const fullSize = viewport.height > 540;
     check(['own', 'foe'].every(side => panels[side].fits && (fullSize ? panels[side].font === '14px' && panels[side].compact === 'false' : parseFloat(panels[side].font) >= 8 && parseFloat(panels[side].font) <= 14)) && panels.own.clear,
       `The move lists fit their boxes${fullSize ? ' at 14px with one move per line on their side' : ', stepped down where needed'}, and yours stays clear of the version badge and the timer at ${viewport.width}×${viewport.height}: ${panels.own.font} / ${panels.foe.font}`);
-    // The Tera row sits directly under the last row of its list, with only the panel's own gap between them.
-    check(['own', 'foe'].every(side => panels[side].tera.under && panels[side].tera.gap >= 0 && panels[side].tera.gap <= 8), `In both panels the Tera row sits directly under the last move row, with no empty space between them: ${panels.own.tera.gap}px / ${panels.foe.tera.gap}px`);
+    // The item row sits directly under the last row of its list and the Tera row directly under the item row, with only the panel's own gap between them.
+    check(['own', 'foe'].every(side => panels[side].tera.under && panels[side].tera.gap >= 0 && panels[side].tera.gap <= 8 && panels[side].item.gap >= 0 && panels[side].item.gap <= 8 && panels[side].item.aboveTera && panels[side].item.height === 26),
+      `In both panels the item row sits directly under the last move row and the Tera row directly under the item row, with no empty space between them: ${panels.own.item.gap}px, ${panels.own.tera.gap}px / ${panels.foe.item.gap}px, ${panels.foe.tera.gap}px`);
+    // Items (v1.49.0): yours is the item's icon and name; theirs, once the battle has shown it, has 👀 after the name.
+    check(panels.own.item.state === 'held' && panels.own.item.text === 'Leftovers' && panels.own.item.icon === 'Leftovers' && panels.foe.item.state === 'held' && panels.foe.item.text === 'Life Orb👀' && panels.foe.item.icon === 'Life Orb' && panels.own.item.inside && panels.foe.item.inside,
+      `Your item row shows the item's icon and name, and theirs adds 👀 once the battle has shown the item: ${JSON.stringify(panels.own.item)} / ${JSON.stringify(panels.foe.item)}`);
+    // Moves, items and Tera types all start at the panel's left edge, on both sides.
+    check(rowSides.every(side => panels[side].rows.every(row => row.factorLeft === 0)) && ['own', 'foe'].every(side => panels[side].item.left >= 0 && panels[side].item.left <= 5 && panels[side].tera.left >= 0 && panels[side].tera.left <= 5),
+      `On both sides the move rows, the item and the Tera type start at the panel's left edge: ${JSON.stringify(['own', 'foe'].map(side => [panels[side].rows[0].factorLeft, panels[side].item.left, panels[side].tera.left]))}`);
     // The cursor on a bench Pokémon changes the rows; the stats stay exactly where they were, and each Tera row follows the end of its list.
     await page.locator('#roster button[data-active="false"][data-fainted="false"]').first().focus();
     await page.waitForFunction(before => document.querySelector('#matchup-own .matchup-moves').innerHTML !== before, panels.own.html);
     const benchPanels = await panelState();
-    check(['own', 'foe'].every(side => benchPanels[side].stats === panels[side].stats && benchPanels[side].list.split(',').slice(0, 3).join() === panels[side].list.split(',').slice(0, 3).join() && benchPanels[side].tera.gap === panels[side].tera.gap && benchPanels[side].tera.insidePanel)
-      && benchPanels.own.tera.spot !== panels.own.tera.spot, `Rows that appear or disappear move only the Tera row under them: the stats and the top of each list keep their place when the cursor goes to the bench, and the Tera row stays directly under the last row: ${benchPanels.own.groups.join(' / ')}`);
+    check(['own', 'foe'].every(side => benchPanels[side].stats === panels[side].stats && benchPanels[side].list.split(',').slice(0, 3).join() === panels[side].list.split(',').slice(0, 3).join() && benchPanels[side].tera.gap === panels[side].tera.gap && benchPanels[side].item.gap === panels[side].item.gap && benchPanels[side].tera.insidePanel)
+      && (rowSides.length === 1 || benchPanels.own.tera.spot !== panels.own.tera.spot), `Rows that appear or disappear move only the item row and the Tera row under them: the stats and the top of each list keep their place when the cursor goes to the bench, and the two rows stay directly under the last row: ${benchPanels.own.groups.join(' / ')}`);
     // Up from any roster cell lands on that Pokémon's first move, also from the last cell, which sits under the fourth move and Tera.
     await page.locator('#roster button').last().focus();
     await page.waitForFunction(() => document.querySelectorAll('#choices .moves .move-preview').length === 4);
@@ -705,12 +720,20 @@ try {
     window.testSocket.onmessage({data: `>battle-gen9randombattle-12345\n${lines.join('\n')}\n|request|${JSON.stringify(request)}`}); }, [lines, ownItem]);
   const held = (id, timeout = 5000) => items.evaluate(id => { const button = document.getElementById(id), cell = button.querySelector('.roster-held'), mark = cell?.querySelector('.roster-item-mark'), icon = cell?.querySelector('.roster-item'), box = button.getBoundingClientRect();
     return {mark: mark?.textContent || '', markSize: mark ? `${Math.round(mark.getBoundingClientRect().width)}x${Math.round(mark.getBoundingClientRect().height)}` : '', icon: icon?.title || '', markOverIcon: !!(mark && icon && mark.getBoundingClientRect().left < icon.getBoundingClientRect().right && mark.getBoundingClientRect().left > icon.getBoundingClientRect().left), heldWidth: cell ? cell.scrollWidth : 0, iconLeft: icon ? Math.round(icon.getBoundingClientRect().left) : null, size: `${Math.round(box.width)}x${Math.round(box.height)}`, label: button.getAttribute('aria-label')}; }, id);
+  // The side panels' item rows (v1.49.0) follow the same events.
+  const itemRows = () => items.evaluate(() => Object.fromEntries(['own', 'foe'].map(side => { const row = document.querySelector(`#matchup-${side} .matchup-item`), name = row.querySelector('.item-name'), outer = row.getBoundingClientRect(), icons = [...row.querySelectorAll('.item-icon')];
+    return [side, {state: row.dataset.state, text: row.textContent, icons: icons.map(icon => icon.title), height: Math.round(outer.height), font: name ? parseFloat(getComputedStyle(name).fontSize) : 0, cut: !!name && name.scrollWidth > name.clientWidth, strike: name ? getComputedStyle(name).textDecorationLine : '',
+      smallest: Math.min(...icons.map(icon => Math.round(icon.getBoundingClientRect().width))), inside: [...row.querySelectorAll('.item-icon,.item-name,.item-seen,.item-lost')].every(part => { const box = part.getBoundingClientRect(); return box.left >= outer.left - 0.5 && box.right <= outer.right + 0.5; })}]; })));
   const foeId = await items.evaluate(() => document.querySelector('#opponent-roster button[data-active="true"]').id);
   const start = {own: await held('switch-1')};
   await items.keyboard.press('2'); start.foe = await held(foeId); await items.keyboard.press('1');
   await send(['|-enditem|p1a: Grumpig|Leftovers|[from] move: Knock Off|[of] p2a: Landorus', '|-item|p2a: Landorus|Leftovers|[from] move: Trick'], '');
   await items.waitForFunction(id => document.querySelector(`#${id} .roster-item-swapped`) && document.querySelector('#switch-1 .roster-item-lost'), foeId);
   const swapped = {own: await held('switch-1')};
+  await items.waitForFunction(() => document.querySelector('#matchup-own .matchup-item').dataset.state === 'lost' && document.querySelector('#matchup-foe .matchup-item').textContent.includes('Leftovers'));
+  const rowsSwapped = await itemRows();
+  check(rowsSwapped.own.state === 'lost' && rowsSwapped.own.text === '🚫Leftovers' && rowsSwapped.own.strike === 'line-through' && !rowsSwapped.own.icons.length && rowsSwapped.own.height === 26 && rowsSwapped.foe.state === 'held' && rowsSwapped.foe.text === 'Leftovers👀' && rowsSwapped.foe.icons.join() === 'Leftovers',
+    `Your side panel's item row shows 🚫 and the lost item's name struck through, and theirs shows the item it took with 👀: ${JSON.stringify(rowsSwapped)}`);
   await items.keyboard.press('2'); swapped.foe = await held(foeId);
   check(start.own.icon === 'Leftovers' && !start.own.mark && swapped.own.mark === '🚫' && !swapped.own.icon && swapped.own.markSize === '24x24' && swapped.own.size === start.own.size && swapped.own.label.includes('Lost Leftovers.'),
     `Your Pokémon that lost its item to Knock Off shows 🚫 in the item icon's 24px square, and the roster button keeps its size: ${JSON.stringify(swapped.own)}`);
@@ -724,6 +747,20 @@ try {
   const back = {foe: await held(foeId)};
   await items.keyboard.press('1'); back.own = await held('switch-1');
   check(back.foe.icon === 'Leftovers' && !back.foe.mark && back.own.icon === 'Leftovers' && !back.own.mark && back.own.size === start.own.size, `An item that comes back (Recycle, Pickup) shows its icon again with no mark: ${JSON.stringify(back)}`);
+  // Their Pokémon whose item the battle has not shown: the icon of every item its remaining sets allow, on one row, with no words
+  // and no mark, at the size of Martin's iPad. Klawf's sets allow seven, the most of any Pokémon; all seven fit the row, each drawn a little smaller.
+  await items.setViewportSize({width: 1000, height: 622});
+  await send(['|switch|p2a: Klawf|Klawf, L90, M|100/100', '|turn|17'], 'heavydutyboots');
+  await items.waitForFunction(() => document.querySelectorAll('#matchup-foe .matchup-item[data-state=possible] .item-icon').length === 7 && document.querySelector('#matchup-own .matchup-item').textContent.includes('Boots'));
+  const rowsKlawf = await itemRows();
+  check(rowsKlawf.foe.state === 'possible' && rowsKlawf.foe.text === '' && rowsKlawf.foe.icons.includes('Life Orb') && rowsKlawf.foe.icons.includes('Sitrus Berry') && rowsKlawf.foe.inside && rowsKlawf.foe.smallest >= 16 && rowsKlawf.foe.height === 26,
+    `While their item is not known, their item row holds the icon of every item their remaining sets allow, with no words, no 👀 and no 🔮, and Klawf's seven fit the row: ${JSON.stringify(rowsKlawf.foe)}`);
+  // The longest item name steps its font down and is not cut, on your side and, with 👀 after it, on theirs.
+  await send(['|-item|p2a: Klawf|Heavy-Duty Boots|[from] ability: Frisk|[of] p1a: Grumpig'], 'heavydutyboots');
+  await items.waitForFunction(() => document.querySelector('#matchup-foe .matchup-item').dataset.state === 'held');
+  const rowsBoots = await itemRows();
+  check(['own', 'foe'].every(side => rowsBoots[side].text.startsWith('Heavy-Duty Boots') && !rowsBoots[side].cut && rowsBoots[side].font >= 10 && rowsBoots[side].font < 14 && rowsBoots[side].inside && rowsBoots[side].height === 26) && rowsBoots.foe.text.endsWith('👀') && !rowsBoots.own.text.includes('👀'),
+    `A long item name gets a smaller font instead of being cut or growing the row: ${JSON.stringify(rowsBoots)}`);
   await items.close();
 
   const lobby = await browser.newPage(); await gamepad(lobby);

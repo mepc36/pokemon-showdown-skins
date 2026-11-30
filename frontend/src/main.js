@@ -871,13 +871,33 @@ const groups = (entries, ally = false) => `<div class="matchup-moves">${panelRow
 // has, so the gem is gray and the name is struck through.
 const teraRow = (present, type, used, spent) => `<div class="matchup-tera" data-state="${!present ? 'none' : used ? 'used' : spent ? 'spent' : 'open'}" data-type="${escape(type || 'Unknown')}">${!present ? '' :
   `<img class="tera-gem" src="./tera/Tera${encodeURIComponent(type || 'Stellar')}.png" alt="" width="22" height="22"><span class="tera-type">${escape(type || 'Unknown')}</span>`}</div>`;
+// The item row, between the move rows and the Tera row, for the panel's attacker (Martin, 2026-11-30).
+//   held      the item's icon and name; `seen` adds 👀 after the name: the battle has shown which item their Pokémon holds
+//   lost      🚫 and the lost item's name struck through: the Pokémon holds nothing now (Knock Off, a berry it ate)
+//   possible  the icon of every item their remaining sets allow, side by side with no words, until the item is known
+//   none      an empty row of the same height
+const itemRow = ({held = '', lost = '', possible = [], seen = false} = {}) => held
+  ? `<div class="matchup-item" data-state="held" data-seen="${seen}">${itemIcon(held, 'item-icon panel-item')}<span class="item-name">${escape(effectName('items', held) || held)}</span>${seen ? '<span class="item-seen" title="Seen in battle">👀</span>' : ''}</div>`
+  : lost ? `<div class="matchup-item" data-state="lost"><span class="item-lost" aria-hidden="true">🚫</span><span class="item-name">${escape(effectName('items', lost) || lost)}</span></div>`
+  : possible.length ? `<div class="matchup-item" data-state="possible" role="img" aria-label="Possible items: ${escape(possible.join(', '))}"><span class="item-icons">${possible.map(name => itemIcon(name, 'item-icon panel-item')).join('')}</span></div>`
+  : '<div class="matchup-item" data-state="none"></div>';
+// The item row never grows or spills. Many possible items are drawn smaller together until they fit the row (seven for
+// Klawf), and an item name too wide for the row steps its own font down, to 9px at the lowest, like a status move's name.
+function fitItemRow(panel) {
+  const row = panel?.querySelector('.matchup-item');
+  if (!row) return;
+  const icons = row.querySelector('.item-icons'), name = row.querySelector('.item-name');
+  if (icons) { icons.style.zoom = ''; const css = getComputedStyle(row), room = row.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight), wide = icons.getBoundingClientRect().width;
+    if (wide > room && room > 0) icons.style.zoom = String(Math.floor(room / wide * 100) / 100); }
+  if (name) { name.style.fontSize = ''; for (let size = Math.floor(parseFloat(getComputedStyle(name).fontSize)) - 1; size >= 9 && name.scrollWidth > name.clientWidth; size--) name.style.fontSize = `${size}px`; }
+}
 // A panel is redrawn only when its content changes: the rosters re-render several times a second during animations,
 // and fitting the move list measures the layout.
 function drawPanels(panels) {
   for (const [side, panel] of [['own', $('matchup-own')], ['foe', $('matchup-foe')]]) {
     if (!panel || shownPanels[side] === panels[side] && panel.firstChild) continue;
     shownPanels[side] = panels[side]; panel.innerHTML = panels[side];
-    fitMoveGroups(panel.querySelector('.matchup-moves'));
+    fitItemRow(panel); fitMoveGroups(panel.querySelector('.matchup-moves'));
   }
 }
 // Side panels: left is the shown own Pokémon attacking their active one, right is
@@ -931,15 +951,22 @@ function renderMatchup() {
   const foeAt = foeSlot?.index || null;
   const ownEntries = !pokemon || !foeSlot ? [] : arena.panelEntries('own', pokemon.serverIndex, foeAt, ownMoves, foeAbilities) || chartEntries(ownMoves, foeSlot.types);
   const foeEntries = !pokemon || !foeSlot ? [] : arena.panelEntries('foe', pokemon.serverIndex, foeAt, foeMoves, foeAbilities) || chartEntries(foeMoves, arena.ownTypes(pokemon));
+  // The item rows. Yours: what the request says you hold, or the item the battle saw you lose. Theirs: the item once the
+  // battle has shown it, with 👀; the item it lost; otherwise every item its remaining sets allow. When they allow only one,
+  // the row names it like a known item, without 👀, as the roster does. No 🔮 anywhere: several icons already say the item
+  // is not known yet (Martin, 2026-11-30).
+  const ownItem = !pokemon ? itemRow() : pokemon.item ? itemRow({held: pokemon.item}) : itemRow({lost: arena.ownItemState(pokemon).previous});
+  const foeItem = !foeSlot ? itemRow() : foeSlot.item ? itemRow({held: foeSlot.item, seen: true}) : foeSlot.previousItem ? itemRow({lost: foeSlot.previousItem})
+    : (possible => possible.length === 1 ? itemRow({held: possible[0]}) : itemRow({possible}))([...new Set((foeInference?.sets || []).flatMap(set => set.roles.flatMap(role => Object.keys(role.items || {}))))]);
   const panels = {own: `${role(!!pokemon, ownInference)}${names(name, foeName)}${cols('⚔️', '🛡️')}
     <div class="stat-pair">${box('Atk', own.atk, false, ownAtk)}${box('Def', foe.def, true, foeDef)}</div>
     <div class="stat-pair">${box('SpA', own.spa, false, ownSpa)}${box('SpD', foe.spd, true, foeSpd)}</div>
-    <div class="stat-pair">${box('Spe', own.spe)}${data ? badge('own') : box('Spe', null)}</div>${groups(ownEntries)}${ownTera}`,
+    <div class="stat-pair">${box('Spe', own.spe)}${data ? badge('own') : box('Spe', null)}</div>${groups(ownEntries)}${ownItem}${ownTera}`,
   // The attacker is always the left column: their name, ⚔️ and attack stats; yours defend on the right.
     foe: `${role(!!foeSlot, foeInference, true)}${names(foeName, name)}${cols('⚔️', '🛡️')}
     <div class="stat-pair">${box('Atk', foe.atk, true, foeAtk)}${box('Def', own.def, false, ownDef)}</div>
     <div class="stat-pair">${box('SpA', foe.spa, true, foeSpa)}${box('SpD', own.spd, false, ownSpd)}</div>
-    <div class="stat-pair">${box('Spe', foe.spe, true)}${data ? badge('foe') : box('Spe', null)}</div>${groups(foeEntries)}${foeTera}`};
+    <div class="stat-pair">${box('Spe', foe.spe, true)}${data ? badge('foe') : box('Spe', null)}</div>${groups(foeEntries)}${foeItem}${foeTera}`};
   drawPanels(panels);
 }
 // Side panels in a doubles (VGC) battle. They show both panels at the size a random battle gives them, with dashes,
@@ -1015,7 +1042,7 @@ function fitMoveGroups(list) {
 }
 // A panel changes size with the window and when the battlefield is laid out, without its content changing, so each
 // panel's list is fitted again whenever the panel's own size changes.
-const panelSizes = new ResizeObserver(entries => { for (const entry of entries) fitMoveGroups(entry.target.querySelector('.matchup-moves')); });
+const panelSizes = new ResizeObserver(entries => { for (const entry of entries) { fitItemRow(entry.target); fitMoveGroups(entry.target.querySelector('.matchup-moves')); } });
 for (const panel of [$('matchup-own'), $('matchup-foe')]) if (panel) panelSizes.observe(panel);
 
 // Nothing can be chosen while signed out, recovering, after the battle, or without a request.
