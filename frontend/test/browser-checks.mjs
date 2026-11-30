@@ -961,6 +961,8 @@ try {
   check(await lobby.locator('#chat-unread').isHidden(), 'No unread mark before anyone writes');
   await server('>battle-gen9randombattle-12345\n|c|☆Offline preview|<img src=x onerror=alert(1)> gl hf\n|c|+Spectator|hello\n|c|☆Offline preview|/me waves');
   check(await lobby.locator('#chat-unread').isVisible() && await fieldBox() === battleField, 'A message from the other player shows the unread mark, and the field keeps its size');
+  const unreadMark = () => lobby.evaluate(() => { const mark = document.querySelector('#chat-unread'); return `${mark.textContent}|${mark.getAttribute('aria-label')}`; });
+  check(await unreadMark() === '💬16|New chat message on turn 16', `The unread mark names the turn that holds the message: ${await unreadMark()}`);
   await lobby.keyboard.press('c');
   const chatLines = async () => (await lobby.locator('.chat-turn .chat-message').allInnerTexts()).join(' / ');
   check(await chatLines() === 'Offline preview: <img src=x onerror=alert(1)> gl hf' && await lobby.locator('.chat-turn img').count() === 0 && await lobby.locator('#chat-unread').isHidden() && await lobby.locator('#modal-title').innerText() === 'Turn 16',
@@ -982,10 +984,11 @@ try {
     window.testSocket.onmessage({data: `>battle-gen9randombattle-12345\n|init|battle\n${lines.join('\n')}\n|request|${JSON.stringify(demoRequest)}`});
   });
   await lobby.waitForFunction(() => !document.querySelector('#chat-unread').hidden);
+  check(await unreadMark() === '💬Start|New chat message at the battle start', `With unread messages in two turns (before the first turn and turn 16), the mark names the earliest one: ${await unreadMark()}`);
   await lobby.keyboard.press('c');
   check(await lobby.locator('#modal-title').innerText() === 'Turn 16' && await chatLines() === 'Offline preview: late hello' && await lobby.evaluate(() => !document.querySelector('#chat-unread').hidden), `The chat opens on the newest turn, and the unread mark stays for the message in an earlier turn: ${await chatLines()}`);
   await lobby.keyboard.press('c');
-  check(await lobby.locator('#chat-unread').isVisible() && await fieldBox() === battleField, 'Closing the chat without reaching that turn leaves the unread mark up');
+  check(await lobby.locator('#chat-unread').isVisible() && await fieldBox() === battleField && (await unreadMark()).startsWith('💬Start|'), `Closing the chat without reaching that turn leaves the unread mark up, still naming that turn: ${await unreadMark()}`);
   await lobby.keyboard.press('c'); await lobby.keyboard.press('ArrowDown');
   check(await lobby.locator('#modal-title').innerText() === 'Battle start' && await chatLines() === 'Offline preview: early hello' && await lobby.evaluate(() => document.querySelector('#chat-unread').hidden), `Turning to the turn that holds the message clears the unread mark: ${await chatLines()}`);
   await lobby.keyboard.press('c');

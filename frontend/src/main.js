@@ -147,7 +147,16 @@ let chatRead = {room: '', keys: new Set()}, chatShown = '';
 const chatStamp = () => `${(state.chat || []).length}|${options.hideFoeChat}`;
 function updateChatUnread() {
   if (chatRead.room !== (state.room || '')) chatRead = {room: state.room || '', keys: new Set()};
-  $('chat-unread').hidden = !shownChat().some(message => !message.own && !chatRead.keys.has(message.key));
+  const unread = message => !message.own && !chatRead.keys.has(message.key), mark = $('chat-unread');
+  if (!shownChat().some(unread)) { mark.hidden = true; return; }
+  // The mark names the turn to go to: the earliest turn that holds an unread message (Martin, 2026-11-30). The chat opens
+  // on the newest turn and Up goes back a turn at a time, so the later unread turns are passed on the way there.
+  // A message written before the first turn sits under "Battle start", so the mark says Start.
+  const turns = chatTurns(), at = chatMessages(turns).findIndex(placed => placed?.some(unread));
+  const label = turns[at]?.[0]?.tagName === 'H2' ? String(turnNumber(turns[at])) : 'Start';
+  if (mark.dataset.turn !== label) { mark.dataset.turn = label; mark.innerHTML = `💬<strong>${escape(label)}</strong>`;
+    mark.setAttribute('aria-label', label === 'Start' ? 'New chat message at the battle start' : `New chat message on turn ${label}`); }
+  mark.hidden = false;
 }
 function showChat(step = 0) {
   const turns = chatTurns(), messages = chatMessages(turns);

@@ -549,6 +549,8 @@ dialog[data-view=typechart] #modal-body{flex:1;min-height:0;display:flex}
 /* The unread mark sits over the field's bottom right corner, beside the right panel, where no Pokémon stands. */
 #chat-unread{position:absolute;right:calc(16% + 10px);bottom:8px;z-index:3;padding:2px 10px;border:2px solid #1d4e89;border-radius:14px;background:#eef2f5e6;font-size:22px;line-height:1.2}
 #chat-unread[hidden]{display:none}
+/* v1.49.0: the mark names the turn to go to in the chat, after the bubble: the earliest turn that holds an unread message. */
+#chat-unread strong{margin-left:5px;font-size:18px;color:#1d4e89}
 
 /* v1.37.0: Options view. Each option is one wide button with a check box at its left; the box keeps its size
    whether it is checked or not, so switching an option moves nothing. */
