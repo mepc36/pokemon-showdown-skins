@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {ignoresTargetAbility, breakable, inflictedStatus, loweredStats, extraBlock, thousandArrowsFactor, flyingPressFactor, factorLabel, panelRows} from '../src/immunity.mjs';
+import {ignoresTargetAbility, breakable, inflictedStatus, loweredStats, hitsEachTarget, extraBlock, thousandArrowsFactor, flyingPressFactor, factorLabel, panelRows} from '../src/immunity.mjs';
 
 const blocked = situation => extraBlock({category: 'Status', ...situation});
 
@@ -139,6 +139,11 @@ test('Thousand Arrows and Flying Press have their own type rules', () => {
   assert.equal(thousandArrowsFactor(['Electric']), 2);
   assert.equal(flyingPressFactor(['Grass']), 2);
   assert.equal(flyingPressFactor(['Electric', 'Steel']), 0.25);
+});
+
+test('a move that hits several Pokémon each in its own right is told apart from a field or side move', () => {
+  for (const move of ['rockslide', 'earthquake', 'discharge', 'icywind', 'darkvoid']) assert.equal(hitsEachTarget(move), true, move);
+  for (const move of ['fakeout', 'protect', 'raindance', 'tailwind', 'stealthrock', 'helpinghand']) assert.equal(hitsEachTarget(move), false, move);
 });
 
 test('multipliers read the way the panel prints them', () => {

@@ -101,6 +101,12 @@ document.querySelector('#run').onclick = async () => {
     check(entry('foe', 'poltergeist').factor === 0 && entry('own', 'poltergeist').factor === 1, 'Poltergeist is 0x into your Pokémon that holds nothing, and not into theirs whose item is only unknown');
     grumpig.item = heldItem; grumpig.ability = 'Thick Fat';
     check(entry('foe', 'attract').blocked === false && entry('own', 'attract').blocked === false, 'Attract works between a male and a female Pokémon');
+    // Doubles (v1.48.0): a named Pokémon of theirs, a move type the format changes, and one of your Pokémon into another of yours.
+    check(arena.panelEntries('own', 1, null, [{id: 'icebeam'}], [], {foe: landorus})[0].factor === 4 && arena.panelEntries('own', 1, null, [{id: 'icebeam'}], [], {foe: landorus, typeOf: () => 'Electric'})[0].factor === 0
+      && arena.panelEntries('own', 1, null, [{id: 'icebeam'}], [], {foe: landorus, typeOf: () => 'Electric'})[0].type === 'Electric', 'A move whose type the format changes is rated by that type: Ice Beam made Electric is 0x into Landorus');
+    const ally = arena.allyEntries(1, 2, [{id: 'surf'}, {id: 'thunderbolt'}, {id: 'toxic'}]), itself = arena.allyEntries(1, 1, [{id: 'protect'}]);
+    check(ally[0].factor === 2 && ally[1].factor === 0 && ally[2].blocked === false && ally.every(entry => entry.uncertain === false) && itself[0].blocked === false && arena.allyEntries(1, 9, [{id: 'surf'}]) === null,
+      'One of your Pokémon into its partner: Surf is 2x into Palossand, Thunderbolt 0x, and nothing is uncertain; a move on itself is never blocked');
     check(arena.panelEntries('own', 9, null, [{id: 'tackle'}]) === null, 'With no such Pokémon the panel falls back to the type chart');
     const before = updates;
     arena.receive({room, lines: ['|switch|p2a: Dragonite|Dragonite, L80, M|70/100', '|move|p2a: Dragonite|Extreme Speed|p1a: Grumpig', '|-terastallize|p2a: Dragonite|Normal', '|turn|17']});

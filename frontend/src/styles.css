@@ -543,9 +543,6 @@ dialog[data-view=typechart] #modal-body{flex:1;min-height:0;display:flex}
 /* VGC doubles (v1.40.0). Every rule here is tied to a doubles room or to an element only a doubles battle draws,
    so a Gen 9 Random Battle is drawn exactly as before. The doubles controls reuse the random battle's move row, team
    rows, timer and version badge, so those sit in the same places in both formats. */
-/* A foe's cell carries the picked move's effectiveness against that foe: green above 1x, yellow at 1x or for a status
-   move, red when it cannot hit. */
-#targets .target-cell[data-cue]:not([data-cue=""]){border-color:var(--cue-color);box-shadow:inset 0 0 0 3px var(--cue-color);background:linear-gradient(#fff 35%,var(--cue-tint))}
 /* Targets: four places laid out like the field, their two Pokémon in a row on top and your two underneath. The
    buttons lie over the move row and the team rows, which keep their room (they are inert and not drawn), so the field
    above does not move. The buttons take the middle two thirds of the panel, under the Pokémon on the field. */
@@ -571,8 +568,18 @@ dialog[data-view=typechart] #modal-body{flex:1;min-height:0;display:flex}
 #choices[data-pending="true"] #roster[data-preview="true"] button:not([data-active=true]):not([data-chosen="true"]):not(:has(.unknown-pokemon)){background:#e7ebef;border-color:#c6cdd4}
 /* Team preview: each picked team button carries its number, in the bottom right corner above the HP bar, clear of the name. */
 .pick-badge{position:absolute;bottom:22px;right:4px;min-width:24px;height:24px;padding:0 4px;box-sizing:border-box;border-radius:6px;background:#1d4e89;color:#fff;font-size:15px;font-weight:700;line-height:24px;text-align:center;pointer-events:none}
-/* The ring marks the active Pokémon whose turn it is to choose. It is drawn inside the button, so nothing moves. */
-#choices .team button[data-turn="true"]{box-shadow:inset 0 0 0 4px #1d4e89}
+/* v1.48.0: the pressed look marks the active Pokémon whose turn it is to choose, with the colors of the sent choice in a random
+   battle (#5f9df0, #1f55ad). A sent choice and a Pokémon still choosing never show at the same time. Only colors change, so nothing
+   moves. While a target is picked the team row is covered, and the same look is on that Pokémon's place among the target buttons. */
+#choices .team button[data-turn="true"],#targets .target-cell[data-user="true"]{background:#5f9df0;border-color:#1f55ad;box-shadow:inset 0 3px 8px rgba(16,42,92,.5)}
+#choices .team button[data-turn="true"] strong,#targets .target-cell[data-user="true"] strong{font-weight:800;color:#0f1b2d}
+#choices .team button[data-turn="true"] .roster-ability,#targets .target-cell[data-user="true"] small{font-weight:700;color:#0f1b2d}
+/* The cell of the Pokémon that is choosing, when the move cannot be used on itself: shown, never pressed, never under the cursor. */
+#targets button.target-user:disabled{opacity:1}
+/* v1.48.0: doubles side panels. A row that hits your own partner has its colors turned round: 2x into your partner is red and 0x is
+   green. A row of a move that hits several Pokémon has that Pokémon's name where a type label would be. */
+#matchup-own .move-line[data-ally="true"]:is([data-factor="4x"],[data-factor="2x"]) .factor{color:#9c1e26;background:#f3c4c4}
+#matchup-own .move-line[data-ally="true"]:is([data-factor=".5x"],[data-factor=".25x"],[data-factor="0x"]) .factor{color:#146b36;background:#c9edd6}
 /* Their Pokémon that stayed home: shown at team preview, never brought. */
 #opponent-roster button[data-home="true"]{background:#e7ebef;border-color:#c6cdd4}#opponent-roster button[data-home="true"] strong{color:#7b838d}
 #opponent-roster button[data-home="true"] .picon{filter:grayscale(1);opacity:.4}
