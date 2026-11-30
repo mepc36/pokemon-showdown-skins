@@ -899,11 +899,11 @@ const groups = (entries, ally = false) => `<div class="matchup-moves">${panelRow
   ? `<p class="move-line type-row"${ally ? ' data-ally="true"' : ''} data-factor="${row.label}" data-uncertain="${row.uncertain}" data-type="${escape(row.type)}"><b class="factor">${row.label}${row.uncertain ? '?' : ''}</b>${typeLabel(row.type)}<span class="row-cues">${row.cues.join('')}</span></p>`
   : `<p class="move-line status-row"${ally ? ' data-ally="true"' : ''} data-blocked="${row.blocked}"${row.blocked ? ' data-factor="0x"' : ''} data-move="${escape(row.id)}"><b class="factor">${row.blocked ? '0x' : '<span class="status-icon" aria-hidden="true">🌀</span>'}</b><span class="status-name">${escape(row.name)}</span></p>`).join('')}</div>`;
 // The Tera row under the moves, for the panel's attacker. open: nobody on that side has Terastallized, so the gem shows in
-// color. used: this Pokémon has, so the row is tinted in its type with the name in bold. spent: another Pokémon on that side
-// has, so the gem is gray and the name is struck through.
-// The row carries no 👀 (Martin, 2026-11-30): one named gem already says the Tera type is known, several gems say it is not.
-const teraRow = (present, type, used, spent) => `<div class="matchup-tera" data-state="${!present ? 'none' : used ? 'used' : spent ? 'spent' : 'open'}" data-type="${escape(type || 'Unknown')}">${!present ? '' :
-  `<img class="tera-gem" src="./tera/Tera${encodeURIComponent(type || 'Stellar')}.png" alt="" width="22" height="22"><span class="tera-type">${escape(type || 'Unknown')}</span>`}</div>`;
+// color. used: this Pokémon has, so the row is tinted in its type. spent: another Pokémon on that side has, so the gem is
+// gray. The row shows the gem only, never the type's name (Martin, 2026-11-30); the name is the gem's title.
+// The row carries no 👀 (Martin, 2026-11-30): one gem already says the Tera type is known, several gems say it is not.
+const teraRow = (present, type, used, spent) => `<div class="matchup-tera" data-state="${!present ? 'none' : used ? 'used' : spent ? 'spent' : 'open'}" data-type="${escape(type || 'Unknown')}"${present ? ` role="img" aria-label="Tera type: ${escape(type || 'Unknown')}"` : ''}>${!present ? '' :
+  `<img class="tera-gem" src="./tera/Tera${encodeURIComponent(type || 'Stellar')}.png" alt="" title="${escape(type || 'Unknown')}" width="22" height="22">`}</div>`;
 // The item row, between the move rows and the Tera row, for the panel's attacker (Martin, 2026-11-30). It shows icons only,
 // never an item's name (Martin, 2026-11-30: "dont print names of items, just the item icon"); the name is the icon's title.
 // It carries no 👀 and no 🔮: one icon alone says the item is known, several icons say it is not.

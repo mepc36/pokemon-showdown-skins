@@ -112,7 +112,7 @@ try {
         rows: [...list.querySelectorAll('.move-line')].map(line => { const factor = line.querySelector('.factor'), label = line.querySelector('.type-label'), name = line.querySelector('.status-name'), css = getComputedStyle(factor);
           return {kind: label ? 'type' : 'status', factor: line.dataset.factor || '', factorLeft: Math.round(box(factor).left - box(list).left), inside: box(line.lastElementChild).right <= box(list).right + 0.5, parts: line.children.length, marksLast: !label || line.lastElementChild.matches('.row-cues') && box(line.lastElementChild).left >= box(label).right - 0.5, second: Math.round(box(label || name).left), size: label ? `${Math.round(box(label).width)}x${Math.round(box(label).height)}` : '',
             loaded: label ? label.complete && label.naturalWidth === 32 && label.naturalHeight === 14 : true, src: label?.getAttribute('src') || '', color: css.color, background: css.backgroundColor}; }),
-        tera: (row => ({state: row.dataset.state, type: row.querySelector('.tera-type')?.textContent, gem: row.querySelector('img.tera-gem')?.getAttribute('src') || '', text: row.textContent.trim(),
+        tera: (row => ({state: row.dataset.state, type: row.dataset.type, label: row.getAttribute('aria-label') || '', gem: row.querySelector('img.tera-gem')?.getAttribute('src') || '', text: row.textContent.trim(),
           gems: [...row.querySelectorAll('img.tera-gem')].map(gem => gem.getAttribute('src')), gemsInside: [...row.querySelectorAll('img.tera-gem')].every(gem => { const box = gem.getBoundingClientRect(), outer = row.getBoundingClientRect(); return box.width >= 10 && box.left >= outer.left && box.right <= outer.right + 0.5 && box.top >= outer.top && box.bottom <= outer.bottom + 0.5; }),
           allLoaded: [...row.querySelectorAll('img.tera-gem')].every(gem => gem.complete && gem.naturalWidth > 0),
           loaded: row.querySelector('img.tera-gem') ? row.querySelector('img.tera-gem').complete && row.querySelector('img.tera-gem').naturalWidth > 0 : true, spot: spot(row),
@@ -167,7 +167,7 @@ try {
       return (async () => { const before = look(); name.textContent = 'Clangorous Soul'; const tooWide = name.scrollWidth > name.clientWidth; await refit(); const long = {...look(), tooWide}; name.textContent = kept; await refit(); return {before, long, back: look()}; })(); });
     check(longName.before.fits && longName.long.fits && (longName.long.tooWide ? longName.long.font < longName.before.font : longName.long.font === longName.before.font) && longName.long.font >= 9 && (rowSides.length === 1 || longName.long.left === longName.before.left && longName.long.rowTop === longName.before.rowTop) && longName.long.list === longName.before.list && longName.back.font === longName.before.font,
       `A status move's name too wide for its row (Clangorous Soul, where the panel is narrow enough) shrinks by itself until it fits, stays in place, leaves the list's font alone, and returns to full size: ${JSON.stringify(longName)}`);
-    check(panels.own.tera.state === 'open' && panels.own.tera.type === 'Psychic' && panels.own.tera.gem === './tera/TeraPsychic.png' && panels.own.tera.loaded && ['own', 'foe'].every(side => panels[side].tera.under && panels[side].tera.insidePanel), `The Tera row sits under the moves, with your type's gem from the repository in color and the type's name: ${JSON.stringify(panels.own.tera)}`);
+    check(panels.own.tera.state === 'open' && panels.own.tera.type === 'Psychic' && panels.own.tera.text === '' && panels.own.tera.label === 'Tera type: Psychic' && panels.own.tera.gem === './tera/TeraPsychic.png' && panels.own.tera.loaded && ['own', 'foe'].every(side => panels[side].tera.under && panels[side].tera.insidePanel), `The Tera row sits under the moves, with your type's gem from the repository in color and no type name: ${JSON.stringify(panels.own.tera)}`);
     check(panels.foe.tera.state === 'open' && panels.foe.tera.gems.length >= 1 && new Set(panels.foe.tera.gems).size === panels.foe.tera.gems.length && panels.foe.tera.gems.every(gem => /^\.\/tera\/Tera[A-Z][a-z]+\.png$/.test(gem) && !gem.includes('Stellar'))
       && panels.foe.tera.text === '' && panels.foe.tera.allLoaded && panels.foe.tera.gemsInside,
       `While their Tera type is not known, their Tera row holds the gem of every type their remaining sets allow, side by side, with no rainbow gem and no words: ${JSON.stringify(panels.foe.tera.gems)}`);
@@ -792,8 +792,8 @@ try {
     return {focus: document.activeElement.id, names: buttons.map(button => button.querySelector('strong')?.textContent || '—'), before: buttons[0].querySelector('.more-mark[data-side=before]')?.textContent || '', after: buttons[3].querySelector('.more-mark[data-side=after]')?.textContent || '',
       marks: document.querySelectorAll('#choices .moves .more-mark').length, boxes: buttons.map(button => { const box = button.getBoundingClientRect(); return [box.left, box.top, box.width, box.height].map(Math.round).join(','); }).join('|'),
       inside: [...document.querySelectorAll('#choices .moves .more-mark')].every(mark => { const box = mark.getBoundingClientRect(), outer = mark.closest('button').getBoundingClientRect(); return box.left >= outer.left && box.right <= outer.right && box.bottom <= outer.bottom; })}; });
-  const foeTeraKnown = await slide.evaluate(() => { const row = document.querySelector('#matchup-foe .matchup-tera'); return {text: row.textContent, gems: row.querySelectorAll('img.tera-gem').length, state: row.dataset.state}; });
-  check(foeTeraKnown.text === 'Dragon' && foeTeraKnown.gems === 1, `A Tera type known because their sets allow only one is named beside its gem, with no 👀: ${JSON.stringify(foeTeraKnown)}`);
+  const foeTeraKnown = await slide.evaluate(() => { const row = document.querySelector('#matchup-foe .matchup-tera'); return {text: row.textContent, type: row.dataset.type, gems: row.querySelectorAll('img.tera-gem').length, state: row.dataset.state}; });
+  check(foeTeraKnown.text === '' && foeTeraKnown.type === 'Dragon' && foeTeraKnown.gems === 1, `A Tera type known because their sets allow only one is its gem alone, with no name and no 👀: ${JSON.stringify(foeTeraKnown)}`);
   const press = async keys => { for (const key of keys) await slide.keyboard.press(key); return slideState(); };
   const slideStart = await press(['ArrowUp', 'ArrowRight', 'ArrowRight', 'ArrowRight']);
   check(slideStart.focus === 'preview-move-4' && slideStart.names.join() === 'Brave Bird,Roost,Body Press,Defog' && slideStart.before === '' && slideStart.after === '+1▶' && slideStart.marks === 1 && slideStart.inside,
@@ -1255,14 +1255,14 @@ try {
   const teraSpent = await teraLook();
   check(teraSpent.image === 'none' && teraSpent.color === 'rgb(227, 230, 234)' && teraSpent.strike === 'line-through' && teraSpent.gem.includes('grayscale') && teraSpent.dot === 0 && await cancel.locator('#tera').isDisabled(), `Tera already used: gray button, type struck through, gray gem, no dot: ${JSON.stringify(teraSpent)}`);
   const teraRow = () => cancel.evaluate(() => { const row = document.querySelector('#matchup-own .matchup-tera'), css = getComputedStyle(row);
-    return {state: row.dataset.state, type: row.querySelector('.tera-type').textContent, tinted: css.backgroundColor !== 'rgba(0, 0, 0, 0)', weight: getComputedStyle(row.querySelector('.tera-type')).fontWeight,
-      strike: getComputedStyle(row.querySelector('.tera-type')).textDecorationLine, gem: getComputedStyle(row.querySelector('.tera-gem')).filter, size: `${row.getBoundingClientRect().width}x${row.getBoundingClientRect().height}`}; });
+    return {state: row.dataset.state, type: row.dataset.type, text: row.textContent, tinted: css.backgroundColor !== 'rgba(0, 0, 0, 0)',
+      gem: getComputedStyle(row.querySelector('.tera-gem')).filter, size: `${row.getBoundingClientRect().width}x${row.getBoundingClientRect().height}`}; });
   const rowUsed = await teraRow();
-  check(rowUsed.state === 'used' && rowUsed.type === 'Psychic' && rowUsed.tinted && rowUsed.weight === '800' && rowUsed.strike === 'none' && rowUsed.gem === 'none', `The Pokémon that Terastallized has a tinted Tera row with its type in bold: ${JSON.stringify(rowUsed)}`);
+  check(rowUsed.state === 'used' && rowUsed.type === 'Psychic' && rowUsed.text === '' && rowUsed.tinted && rowUsed.gem === 'none', `The Pokémon that Terastallized has a Tera row tinted in its type, with the gem in color and no name: ${JSON.stringify(rowUsed)}`);
   await cancel.locator('#switch-3').focus();
   await cancel.waitForFunction(() => document.querySelector('#matchup-own .matchup-tera').dataset.state === 'spent');
   const rowSpent = await teraRow();
-  check(rowSpent.state === 'spent' && !rowSpent.tinted && rowSpent.strike === 'line-through' && rowSpent.gem.includes('grayscale') && rowSpent.size === rowUsed.size, `A Pokémon whose teammate Terastallized has a gray gem and its type struck through, in a row of the same size: ${JSON.stringify(rowSpent)}`);
+  check(rowSpent.state === 'spent' && !rowSpent.tinted && rowSpent.text === '' && rowSpent.gem.includes('grayscale') && rowSpent.size === rowUsed.size, `A Pokémon whose teammate Terastallized has a gray gem and no name, in a row of the same size: ${JSON.stringify(rowSpent)}`);
   check((await teraLook()).used === 'true', 'A bench preview keeps the used look');
   await pad(cancel, 5); await pad(cancel, 4);
   await settled(cancel, async () => {
