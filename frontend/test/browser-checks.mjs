@@ -117,10 +117,10 @@ try {
           allLoaded: [...row.querySelectorAll('img.tera-gem')].every(gem => gem.complete && gem.naturalWidth > 0),
           loaded: row.querySelector('img.tera-gem') ? row.querySelector('img.tera-gem').complete && row.querySelector('img.tera-gem').naturalWidth > 0 : true, spot: spot(row),
           left: Math.round(row.firstElementChild.getBoundingClientRect().left - list.getBoundingClientRect().left),
-          under: row.getBoundingClientRect().top >= list.getBoundingClientRect().bottom, gap: Math.round(row.getBoundingClientRect().top - panel.querySelector('.matchup-item').getBoundingClientRect().bottom), insidePanel: row.getBoundingClientRect().bottom <= (side === 'own' ? document.querySelector('#app-version').getBoundingClientRect().top : panel.getBoundingClientRect().bottom)}))(panel.querySelector('.matchup-tera')),
-        // The item row: its state, its words, the item its icon names, where its first part starts, and how far under the last move row it sits.
+          above: row.getBoundingClientRect().bottom <= list.getBoundingClientRect().top, listGap: Math.round(list.getBoundingClientRect().top - row.getBoundingClientRect().bottom), top: Math.round(row.getBoundingClientRect().top), gap: Math.round(row.getBoundingClientRect().top - panel.querySelector('.matchup-item').getBoundingClientRect().bottom), insidePanel: row.getBoundingClientRect().bottom <= (side === 'own' ? document.querySelector('#app-version').getBoundingClientRect().top : panel.getBoundingClientRect().bottom)}))(panel.querySelector('.matchup-tera')),
+        // The item row: its state, its words, the item its icon names, where its first part starts, and how far under the last row of stats it sits.
         item: (row => ({state: row.dataset.state, text: row.textContent, icon: row.querySelector('.item-icon')?.title || '', height: Math.round(box(row).height), left: Math.round(box(row.firstElementChild).left - box(list).left),
-          gap: Math.round(box(row).top - Math.max(box(list).top, ...[...list.children].map(line => box(line).bottom))), aboveTera: box(row).bottom <= box(panel.querySelector('.matchup-tera')).top, inside: [...row.children].every(part => box(part).right <= box(row).right + 0.5)}))(panel.querySelector('.matchup-item')),
+          gap: Math.round(box(row).top - Math.max(...[...panel.querySelectorAll('.stat-pair')].map(pair => box(pair).bottom))), top: Math.round(box(row).top), spot: spot(row), aboveTera: box(row).bottom <= box(panel.querySelector('.matchup-tera')).top, inside: [...row.children].every(part => box(part).right <= box(row).right + 0.5)}))(panel.querySelector('.matchup-item')),
         font: getComputedStyle(list).fontSize, compact: list.dataset.compact, fits: list.scrollHeight <= list.clientHeight, list: spot(list), stats: [...panel.querySelectorAll('.stat-pair')].map(spot).join('|'),
         clear: side === 'foe' || list.getBoundingClientRect().bottom <= document.querySelector('#app-version').getBoundingClientRect().top}]; })));
     const panels = await panelState();
@@ -167,7 +167,7 @@ try {
       return (async () => { const before = look(); name.textContent = 'Clangorous Soul'; const tooWide = name.scrollWidth > name.clientWidth; await refit(); const long = {...look(), tooWide}; name.textContent = kept; await refit(); return {before, long, back: look()}; })(); });
     check(longName.before.fits && longName.long.fits && (longName.long.tooWide ? longName.long.font < longName.before.font : longName.long.font === longName.before.font) && longName.long.font >= 9 && (rowSides.length === 1 || longName.long.left === longName.before.left && longName.long.rowTop === longName.before.rowTop) && longName.long.list === longName.before.list && longName.back.font === longName.before.font,
       `A status move's name too wide for its row (Clangorous Soul, where the panel is narrow enough) shrinks by itself until it fits, stays in place, leaves the list's font alone, and returns to full size: ${JSON.stringify(longName)}`);
-    check(panels.own.tera.state === 'open' && panels.own.tera.type === 'Psychic' && panels.own.tera.text === '' && panels.own.tera.label === 'Tera type: Psychic' && panels.own.tera.gem === './tera/TeraPsychic.png' && panels.own.tera.loaded && ['own', 'foe'].every(side => panels[side].tera.under && panels[side].tera.insidePanel), `The Tera row sits under the moves, with your type's gem from the repository in color and no type name: ${JSON.stringify(panels.own.tera)}`);
+    check(panels.own.tera.state === 'open' && panels.own.tera.type === 'Psychic' && panels.own.tera.text === '' && panels.own.tera.label === 'Tera type: Psychic' && panels.own.tera.gem === './tera/TeraPsychic.png' && panels.own.tera.loaded && ['own', 'foe'].every(side => panels[side].tera.above && panels[side].tera.insidePanel), `The Tera row sits above the moves, with your type's gem from the repository in color and no type name: ${JSON.stringify(panels.own.tera)}`);
     check(panels.foe.tera.state === 'open' && panels.foe.tera.gems.length >= 1 && new Set(panels.foe.tera.gems).size === panels.foe.tera.gems.length && panels.foe.tera.gems.every(gem => /^\.\/tera\/Tera[A-Z][a-z]+\.png$/.test(gem) && !gem.includes('Stellar'))
       && panels.foe.tera.text === '' && panels.foe.tera.allLoaded && panels.foe.tera.gemsInside,
       `While their Tera type is not known, their Tera row holds the gem of every type their remaining sets allow, side by side, with no rainbow gem and no words: ${JSON.stringify(panels.foe.tera.gems)}`);
@@ -182,21 +182,24 @@ try {
     const fullSize = viewport.height > 540;
     check(['own', 'foe'].every(side => panels[side].fits && (fullSize ? panels[side].font === '14px' && panels[side].compact === 'false' : parseFloat(panels[side].font) >= 8 && parseFloat(panels[side].font) <= 14)) && panels.own.clear,
       `The move lists fit their boxes${fullSize ? ' at 14px with one move per line on their side' : ', stepped down where needed'}, and yours stays clear of the version badge and the timer at ${viewport.width}×${viewport.height}: ${panels.own.font} / ${panels.foe.font}`);
-    // The item row sits directly under the last row of its list and the Tera row directly under the item row, with only the panel's own gap between them.
-    check(['own', 'foe'].every(side => panels[side].tera.under && panels[side].tera.gap >= 0 && panels[side].tera.gap <= 8 && panels[side].item.gap >= 0 && panels[side].item.gap <= 8 && panels[side].item.aboveTera && panels[side].item.height === 26),
-      `In both panels the item row sits directly under the last move row and the Tera row directly under the item row, with no empty space between them: ${panels.own.item.gap}px, ${panels.own.tera.gap}px / ${panels.foe.item.gap}px, ${panels.foe.tera.gap}px`);
+    // v1.50.1: the item row sits directly under the stats, the Tera row directly under the item row and the move rows directly under the Tera row, with only the panel's own gap between them.
+    check(['own', 'foe'].every(side => panels[side].tera.above && panels[side].tera.gap >= 0 && panels[side].tera.gap <= 8 && panels[side].item.gap >= 0 && panels[side].item.gap <= 8 && panels[side].tera.listGap >= 0 && panels[side].tera.listGap <= 8 && panels[side].item.aboveTera && panels[side].item.height === 26),
+      `In both panels the item row sits directly under the stats, the Tera row directly under the item row and the move rows directly under the Tera row, with no empty space between them: ${panels.own.item.gap}px, ${panels.own.tera.gap}px, ${panels.own.tera.listGap}px / ${panels.foe.item.gap}px, ${panels.foe.tera.gap}px, ${panels.foe.tera.listGap}px`);
+    // The two panels have different numbers of move rows, and their item rows and Tera rows are still at the same height.
+    check(panels.own.groups.length !== panels.foe.groups.length && panels.own.item.top === panels.foe.item.top && panels.own.tera.top === panels.foe.tera.top,
+      `The item row and the Tera row are at the same height in both panels, with ${panels.own.groups.length} move rows on your side and ${panels.foe.groups.length} on theirs: item ${panels.own.item.top} / ${panels.foe.item.top}, Tera ${panels.own.tera.top} / ${panels.foe.tera.top}`);
     // Items (v1.49.0, v1.49.1): the row is the item's icon alone on both sides, with no name and no ✅.
     check(panels.own.item.state === 'held' && panels.own.item.text === '' && panels.own.item.icon === 'Leftovers' && panels.foe.item.state === 'held' && panels.foe.item.text === '' && panels.foe.item.icon === 'Life Orb' && panels.own.item.inside && panels.foe.item.inside,
       `Both item rows show the item's icon alone, with no name and no ✅: ${JSON.stringify(panels.own.item)} / ${JSON.stringify(panels.foe.item)}`);
     // Moves, items and Tera types all start at the panel's left edge, on both sides.
     check(rowSides.every(side => panels[side].rows.every(row => row.factorLeft === 0)) && ['own', 'foe'].every(side => panels[side].item.left >= 0 && panels[side].item.left <= 5 && panels[side].tera.left >= 0 && panels[side].tera.left <= 5),
       `On both sides the move rows, the item and the Tera type start at the panel's left edge: ${JSON.stringify(['own', 'foe'].map(side => [panels[side].rows[0].factorLeft, panels[side].item.left, panels[side].tera.left]))}`);
-    // The cursor on a bench Pokémon changes the rows; the stats stay exactly where they were, and each Tera row follows the end of its list.
+    // The cursor on a bench Pokémon changes the rows; the stats, the item row and the Tera row stay exactly where they were.
     await page.locator('#roster button[data-active="false"][data-fainted="false"]').first().focus();
     await page.waitForFunction(before => document.querySelector('#matchup-own .matchup-moves').innerHTML !== before, panels.own.html);
     const benchPanels = await panelState();
-    check(['own', 'foe'].every(side => benchPanels[side].stats === panels[side].stats && benchPanels[side].list.split(',').slice(0, 3).join() === panels[side].list.split(',').slice(0, 3).join() && benchPanels[side].tera.gap === panels[side].tera.gap && benchPanels[side].item.gap === panels[side].item.gap && benchPanels[side].tera.insidePanel)
-      && (rowSides.length === 1 || benchPanels.own.tera.spot !== panels.own.tera.spot), `Rows that appear or disappear move only the item row and the Tera row under them: the stats and the top of each list keep their place when the cursor goes to the bench, and the two rows stay directly under the last row: ${benchPanels.own.groups.join(' / ')}`);
+    check(['own', 'foe'].every(side => benchPanels[side].stats === panels[side].stats && benchPanels[side].list.split(',').slice(0, 3).join() === panels[side].list.split(',').slice(0, 3).join() && benchPanels[side].tera.spot === panels[side].tera.spot && benchPanels[side].item.spot === panels[side].item.spot && benchPanels[side].tera.insidePanel)
+      && benchPanels.own.html !== panels.own.html, `Rows that appear or disappear move nothing: the stats, the item row, the Tera row and the top of each list keep their place when the cursor goes to the bench: ${benchPanels.own.groups.join(' / ')}`);
     // Up from any roster cell lands on that Pokémon's first move, also from the last cell, which sits under the fourth move and Tera.
     await page.locator('#roster button').last().focus();
     await page.waitForFunction(() => document.querySelectorAll('#choices .moves .move-preview').length === 4);
@@ -227,8 +230,8 @@ try {
       const look = () => ({font: parseFloat(getComputedStyle(list).fontSize), compact: list.dataset.compact, fits: list.scrollHeight <= list.clientHeight, height: list.clientHeight,
         sameLine: (lines => lines.length > 1 && Math.abs(lines[0].getBoundingClientRect().top - lines[1].getBoundingClientRect().top) < 2)([...list.querySelectorAll('.move-line')])});
       return (async () => { const before = look();
-        // The room the list could take: its own height plus the empty space under the Tera row. All of it but 60px is taken away.
-        const css = getComputedStyle(panel), free = panel.getBoundingClientRect().bottom - parseFloat(css.paddingBottom) - panel.querySelector('.matchup-tera').getBoundingClientRect().bottom;
+        // The room the list could take: its own height plus the empty space under it (the list is the last thing in the panel). All of it but 60px is taken away.
+        const css = getComputedStyle(panel), free = panel.getBoundingClientRect().bottom - parseFloat(css.paddingBottom) - list.getBoundingClientRect().bottom;
         panel.style.width = `${panel.getBoundingClientRect().width - 1}px`; panel.style.paddingBottom = `${parseFloat(css.paddingBottom) + list.clientHeight + free - 60}px`; await frame();
         const small = look();
         panel.style.width = ''; panel.style.paddingBottom = ''; await frame();

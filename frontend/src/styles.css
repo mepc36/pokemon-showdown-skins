@@ -472,15 +472,15 @@ dialog[data-view=typechart] #modal-body{flex:1;min-height:0;display:flex}
 #choices[data-pending="true"] #roster button[data-fainted=true]:not([data-chosen="true"]):not(:has(.unknown-pokemon)){background:#eedfdf;border-color:#dfc8c8}
 #choices[data-pending="true"] #roster button:not([data-chosen="true"]) strong,#choices[data-pending="true"] #roster button:not([data-chosen="true"]) .roster-ability{color:#6b737c}
 #choices[data-pending="true"] #roster button:not([data-chosen="true"]):not([data-fainted=true]) .picon{filter:grayscale(1);opacity:.6}
-/* v1.35.0: side panels. The set label sits on its own line at the top: yours at the left, theirs at the right. The move rows start
-   under the stats (since v1.49.0 the list is as tall as its rows; see .matchup-moves below). The timer box sits at the
+/* v1.35.0: side panels. The set label sits on its own line at the top: yours at the left, theirs at the right. The item row and the Tera row sit
+   under the stats, and the move rows start under those two (v1.50.1; the list is as tall as its rows; see .matchup-moves below). The timer box sits at the
    bottom of your panel with the version badge right on top of it, and your panel's bottom padding keeps the list clear of both. */
 .matchup-role{margin:0;height:16px;font-size:13px;font-weight:700;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#27303b}
 #matchup-own .matchup-role{text-align:left}#matchup-foe .matchup-role{text-align:right}
-/* v1.49.0: the move list is as tall as its rows, and the Tera row sits directly under its last row, so the Tera row moves down as rows
-   appear and up as they go (Martin, 2026-11-30: "it should just expand down as more moves appear above them"). Nothing else in the
-   panel moves. The list can still shrink: when its rows need more room than the panel has left, it is cut to that room, and
-   fitMoveGroups then steps the font down until every row fits. */
+/* v1.50.1: the move list is the last thing in a panel, under the item row and the Tera row, so those two rows are at the same height
+   in both panels and never move as move rows appear or go (Martin, 2026-11-30; this replaces v1.49.0, where the two rows followed
+   the end of the list). The list is as tall as its rows. It can still shrink: when its rows need more room than the panel has
+   left, it is cut to that room, and fitMoveGroups then steps the font down until every row fits. */
 .matchup-moves{flex:0 1 auto;min-height:0;overflow:hidden;font-size:14px;line-height:1.2;text-align:left;overflow-wrap:anywhere}
 #battle-timer{left:8px;right:auto}#app-version{bottom:66px}
 #matchup-own{padding-bottom:88px}
@@ -510,7 +510,7 @@ dialog[data-view=typechart] #modal-body{flex:1;min-height:0;display:flex}
 .roster-item-mark{flex:none;display:inline-block;text-align:center}
 .roster-item-lost{width:24px;height:24px;line-height:24px;font-size:17px}
 .roster-item-box{position:relative;flex:none;display:inline-block;width:24px;height:24px;line-height:0}
-/* v1.49.0, v1.49.1: the item row sits between the last move row and the Tera row and always has the Tera row's height. It shows icons
+/* v1.49.0, v1.49.1, v1.50.1: the item row sits under the stats, above the Tera row, and always has the Tera row's height. It shows icons
    only, never an item's name. Yours shows your item's icon. Theirs shows the icon of every item the remaining sets allow, side by
    side; once the item is known (the battle showed it, or the sets allow only one), its icon alone, with no ✅. A Pokémon that lost its item shows
    🚫 and the item's icon in the gray of a spent Tera gem. Many icons are drawn smaller together (fitItemRow in main.js), so the row
@@ -520,7 +520,7 @@ dialog[data-view=typechart] #modal-body{flex:1;min-height:0;display:flex}
 .matchup-item .item-icons{flex:none;display:inline-flex;gap:3px}
 .matchup-item[data-state=possible]{padding:0 2px 0 3px}
 .matchup-item[data-state=lost] .item-icon{filter:grayscale(1);opacity:.55}
-/* v1.35.0: the Tera row sits directly under the item row (v1.49.0) and always has the same height. open shows the gem in color; used tints the row in the
+/* v1.35.0: the Tera row sits directly under the item row (v1.49.0) and above the move list (v1.50.1), and always has the same height. open shows the gem in color; used tints the row in the
    type's color and prints the type's name in bold after the gem; spent grays the gem. v1.49.1: the other states show gems only, never a type's name. */
 .matchup-tera{flex:none;height:26px;display:flex;align-items:center;justify-content:flex-start;gap:6px;padding:0 6px 0 3px;border:1px solid transparent;border-radius:6px;font-size:14px;line-height:1;color:#27303b;white-space:nowrap;overflow:hidden}
 .matchup-tera .tera-gem{flex:none;width:22px;height:22px}
