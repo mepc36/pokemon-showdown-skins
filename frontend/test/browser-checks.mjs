@@ -791,16 +791,45 @@ try {
   await slide.keyboard.press('i'); await slide.waitForFunction(() => !document.querySelector('dialog[open]'));
   const afterInfo = await slideState();
   check(slidInfo.includes('U-turn') && afterInfo.names.join() === slid.names.join() && afterInfo.focus === 'preview-move-4', `The move page opens for the move the row slid to, and the row stays where it was after the page closes: ${slidInfo.split('\n')[0]} / ${JSON.stringify(afterInfo.names)}`);
-  const round = await press(['ArrowRight']);
-  check(round.focus === 'preview-move-1' && round.names.join() === slideStart.names.join(), `Right past their last move goes round to their first move: ${JSON.stringify(round)}`);
+  // At either end the cursor stops: right at their last move and left at their first move do nothing.
+  const stopRight = await press(['ArrowRight']);
+  check(stopRight.focus === 'preview-move-4' && stopRight.names.join() === slid.names.join(), `Right at their last move does nothing: ${JSON.stringify(stopRight)}`);
+  const atFirst = await press(['ArrowLeft', 'ArrowLeft', 'ArrowLeft']);
   const slidBack = await press(['ArrowLeft']);
-  const backOne = await press(['ArrowLeft', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft']);
-  check(slidBack.focus === 'preview-move-4' && slidBack.names.join() === slid.names.join() && backOne.focus === 'preview-move-1' && backOne.names.join() === slideStart.names.join(),
-    `Left past their first move goes round to their last move, and left on the first button slides the row back: ${JSON.stringify(slidBack.names)} / ${JSON.stringify(backOne.names)}`);
-  await press(['ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight']);
+  const stopLeft = await press(['ArrowLeft']);
+  check(atFirst.focus === 'preview-move-1' && atFirst.names.join() === slid.names.join() && slidBack.focus === 'preview-move-1' && slidBack.names.join() === slideStart.names.join() && stopLeft.focus === 'preview-move-1' && stopLeft.names.join() === slideStart.names.join(),
+    `Left on the first button slides their row back, and left at their first move does nothing: ${JSON.stringify(slidBack.names)} / ${JSON.stringify(stopLeft)}`);
+  const slidAgain = await press(['ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight']);
   const left = await press(['ArrowDown', 'ArrowUp']);
-  check(left.focus === 'preview-move-1' && left.names.join() === slideStart.names.join(), `Their row returns to its first four moves once the cursor leaves it: ${JSON.stringify(left)}`);
+  check(slidAgain.names.join() === slid.names.join() && left.focus === 'preview-move-1' && left.names.join() === slideStart.names.join(), `Their row returns to its first four moves once the cursor leaves it: ${JSON.stringify(left)}`);
   await slide.close();
+
+  // A Terastallization on either side changes both panels at once (Martin, 2026-11-30), on the simulated server's battle.
+  // Their Raichu has used Thunder Wave, Tera Blast and Thunderbolt against your Grumpig (Psychic, Thick Fat).
+  const tera = await browser.newPage({viewport: {width: 1000, height: 622}});
+  await tera.goto(`${base}/test/cancel.html`); await tera.waitForSelector('#switch-1');
+  await tera.keyboard.press('Space'); await tera.locator('#primary').click();
+  await tera.waitForFunction(() => document.querySelector('#arena-wrap').dataset.room.includes('12345'));
+  await tera.waitForFunction(() => document.querySelector('#test-commands').textContent.includes('/timer on'));
+  const teraLines = lines => tera.evaluate(lines => window.testSocket.onmessage({data: `>battle-gen9randombattle-12345\n${lines.join('\n')}`}), lines);
+  // Waits until their panel holds every row in `wanted` (the animations take a few seconds), then returns both panels' rows.
+  const teraRows = async wanted => { const read = () => Object.fromEntries(['own', 'foe'].map(side => [side, [...document.querySelectorAll(`#matchup-${side} .move-line`)].map(line => `${line.querySelector('.factor').textContent.trim()} ${line.matches('.type-row') ? line.dataset.type : line.querySelector('.status-name').textContent}`)]));
+    await tera.waitForFunction(`(${read})().foe.join('|').includes(${JSON.stringify(wanted)})`, null, {timeout: 30000}).catch(() => {}); return tera.evaluate(read); };
+  await teraLines(['|switch|p2a: Raichu|Raichu, L88, M|100/100', '|move|p2a: Raichu|Thunder Wave|p1a: Grumpig|[miss]', '|move|p2a: Raichu|Tera Blast|p1a: Grumpig|[miss]', '|move|p2a: Raichu|Thunderbolt|p1a: Grumpig|[miss]', '|turn|17']);
+  const teraBefore = await teraRows('🌀 Thunder Wave');
+  await teraLines(['|-terastallize|p2a: Raichu|Ice']);
+  const teraTheirs = await teraRows('.5x Ice');
+  await teraLines(['|-terastallize|p1a: Grumpig|Ground']);
+  const teraYours = await teraRows('0x Thunder Wave');
+  check(teraBefore.foe.includes('1x Normal') && teraBefore.foe.includes('1x Electric') && teraBefore.foe.includes('🌀 Thunder Wave') && teraTheirs.foe.includes('.5x Ice') && !teraTheirs.foe.includes('1x Normal'),
+    `Once their Pokémon Terastallizes, their Tera Blast row takes the Tera type (Ice, halved by Thick Fat): ${JSON.stringify(teraBefore.foe)} / ${JSON.stringify(teraTheirs.foe)}`);
+  check(teraYours.foe.includes('0x Electric') && teraYours.foe.includes('0x Thunder Wave') && teraYours.foe.includes('1x Ice'),
+    `Once your Pokémon Terastallizes into Ground, their Electric moves and their Thunder Wave read 0x and their Ice move is recalculated: ${JSON.stringify(teraYours.foe)}`);
+  await teraLines(['|-terastallize|p2a: Raichu|Dark']);
+  await tera.waitForFunction(() => [...document.querySelectorAll('#matchup-own .type-row')].some(line => line.dataset.type === 'Psychic' && line.dataset.factor === '0x'), null, {timeout: 30000}).catch(() => {});
+  const teraOwn = await teraRows('0x Thunder Wave');
+  check(teraOwn.own.includes('0x Psychic') && teraOwn.own.includes('2x Fairy') && teraOwn.own.includes('.5x Ghost'), `Once their Pokémon Terastallizes into Dark, your Psychic move reads 0x and your other moves are recalculated: ${JSON.stringify(teraOwn.own)}`);
+  await tera.close();
 
   const lobby = await browser.newPage(); await gamepad(lobby);
   await lobby.goto(`${base}/test/cancel.html?lobby`); await lobby.waitForSelector('#switch-1');

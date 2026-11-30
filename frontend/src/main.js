@@ -794,7 +794,8 @@ let foeMoveOffset = 0;
 // Left and right at the ends of their move row (Martin, 2026-11-30: "pressing d pad to right on +3 move button brings
 // the others up"). Right on the fourth button slides the row one move while moves are hidden to the right, and the
 // cursor stays on the fourth button, which now holds the next move. Left on the first button slides back the same way.
-// Past the last move, right goes round to the first move; past the first move, left goes round to the last.
+// At their last move, right does nothing, and at their first move, left does nothing: the cursor stops there until it
+// goes back the other way (Martin, 2026-11-30: "just stop and dont go any further til they go back to left").
 // Returns false when the row has nothing to slide, so the cursor moves as usual.
 function slideFoeMoves(direction) {
   if (doublesMode() || !foeMoveIndex || direction !== 'left' && direction !== 'right') return false;
@@ -802,11 +803,10 @@ function slideFoeMoves(direction) {
   if (at !== (direction === 'right' ? 4 : 1)) return false;
   const foe = foeMoveSlots(arena?.opponents()[foeMoveIndex - 1], foeMoveOffset);
   if (foe.all.length <= 4) return false;
-  let focus = at;
-  if (direction === 'right') { if (foe.after) foeMoveOffset = foe.before + 1; else { foeMoveOffset = 0; focus = 1; } }
-  else if (foe.before) foeMoveOffset = foe.before - 1; else { foeMoveOffset = foe.all.length - 4; focus = 4; }
+  if (!(direction === 'right' ? foe.after : foe.before)) return true;
+  foeMoveOffset = foe.before + (direction === 'right' ? 1 : -1);
   renderMovePreview();
-  $(`preview-move-${focus}`)?.focus({preventScroll: true});
+  $(`preview-move-${at}`)?.focus({preventScroll: true});
   return true;
 }
 function setFoePreview(index) {
