@@ -304,6 +304,8 @@ export class Arena {
       ability: server.ability || client?.ability || server.baseAbility || '',
       item: Dex.items.get(server.item).name,
       status: onField ? client.status || '' : benchStatus,
+      // The request always says what your Pokémon holds, so an empty item means it holds nothing.
+      itemKnown: true,
       terastallized: client?.terastallized || (server.terastallized ? server.teraType : ''),
     });
     return {view, server};
@@ -335,7 +337,10 @@ export class Arena {
       targetAbility, targetTypes, targetStatus: target.status || '', grounded,
       electricTerrain: battle.hasPseudoWeather('Electric Terrain'), mistyTerrain: battle.hasPseudoWeather('Misty Terrain'),
       psychicTerrain: battle.hasPseudoWeather('Psychic Terrain'), grassyTerrain: battle.hasPseudoWeather('Grassy Terrain'),
-      safeguard: !!target.side?.sideConditions?.safeguard})) factor = 0;
+      safeguard: !!target.side?.sideConditions?.safeguard, mist: !!target.side?.sideConditions?.mist,
+      sourceLevel: attacker.level || 0, targetLevel: target.level || 0, sourceGender: attacker.gender || '', targetGender: target.gender || '',
+      // Their Pokémon is known to hold nothing only once the battle has shown it lose its item.
+      targetItemless: !target.item && (!!target.itemKnown || !!target.prevItem)})) factor = 0;
     if (category === 'Status') return {type, category, factor: factor === 0 ? 0 : 1};
     // Tera Shell: at full HP every hit that would do normal or super effective damage is resisted instead.
     if (targetAbility === 'Tera Shell' && target.maxhp > 0 && target.hp === target.maxhp && factor >= 1) factor = 0.5;

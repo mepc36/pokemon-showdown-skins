@@ -884,13 +884,14 @@ function renderMatchup() {
   // from public/types, then the marks. Moves with the same multiplier and type share one row. A "?" after the
   // multiplier means their ability is not revealed and the abilities they can still have disagree.
   // A status move keeps its name, which starts where the type labels start. The status moves' icon 🌀 stands where the
-  // multiplier would be. When the target is immune to the move, "0x" stands there instead, colored like the 0x of a type row. A status row carries no 👀 or 🔮:
-  // "Stealth Rock 👀" is wider than the panel (Martin, 2026-11-29: "just use the status icon instead").
+  // multiplier would be. When the target is immune to the move, "0x" stands there instead, colored like the 0x of a type row.
+  // 👀 or 🔮 comes after the name, as it comes after the type on the other rows (Martin, 2026-11-30). A name that
+  // leaves no room for its mark steps its own font down until both fit (fitMoveGroups).
   const TYPE_LABELS = new Set(['Normal', 'Fire', 'Water', 'Electric', 'Grass', 'Ice', 'Fighting', 'Poison', 'Ground', 'Flying', 'Psychic', 'Bug', 'Rock', 'Ghost', 'Dragon', 'Dark', 'Steel', 'Fairy', 'Stellar']);
   const typeLabel = type => TYPE_LABELS.has(type) ? `<img class="type-label" src="./types/${encodeURIComponent(type)}.png" alt="${escape(type)}" width="32" height="14">` : `<span class="type-label type-label-text">${escape(type)}</span>`;
   const groups = entries => `<div class="matchup-moves">${panelRows(entries).map(row => row.kind === 'type'
     ? `<p class="move-line type-row" data-factor="${row.label}" data-uncertain="${row.uncertain}" data-type="${escape(row.type)}"><b class="factor">${row.label}${row.uncertain ? '?' : ''}</b>${typeLabel(row.type)}<span class="row-cues">${row.cues.join('')}</span></p>`
-    : `<p class="move-line status-row" data-blocked="${row.blocked}"${row.blocked ? ' data-factor="0x"' : ''} data-move="${escape(row.id)}"><b class="factor">${row.blocked ? '0x' : '<span class="status-icon" aria-hidden="true">🌀</span>'}</b><span class="status-name">${escape(row.name)}</span></p>`).join('')}</div>`;
+    : `<p class="move-line status-row" data-blocked="${row.blocked}"${row.blocked ? ' data-factor="0x"' : ''} data-move="${escape(row.id)}"><b class="factor">${row.blocked ? '0x' : '<span class="status-icon" aria-hidden="true">🌀</span>'}</b><span class="status-name">${escape(row.name)}</span>${row.cue ? `<span class="row-cues">${row.cue}</span>` : ''}</p>`).join('')}</div>`;
   // The type chart alone, for the moments the full calculation has no Pokémon to read (see panelEntries in renderer.js).
   const FACTORS = {'4x': 4, '2x': 2, '1x': 1, '.5x': 0.5, '.25x': 0.25, Immune: 0};
   const chartEntries = (moves, types) => !types?.length ? [] : moves.flatMap(move => { const group = moveGroup(move.id, types), known = moveInformation(move.id);
@@ -945,9 +946,9 @@ function fitMoveGroups(list) {
   const step = lowest => { list.style.fontSize = ''; for (let size = 13; size >= lowest && list.scrollHeight > list.clientHeight; size--) list.style.fontSize = `${size}px`; };
   list.dataset.compact = 'false'; step(10);
   if (list.scrollHeight > list.clientHeight) { list.dataset.compact = 'true'; step(8); }
-  // A status move's name too wide for its row (Clangorous Soul, Burning Bulwark) steps its own font down a pixel at a
-  // time, to 9px at the lowest, so the whole name stays readable. Only that name shrinks; the rest of the list keeps
-  // its size. A name that still does not fit at 9px is cut with dots by the stylesheet.
+  // A status move's name too wide for its row (Clangorous Soul, or Stealth Rock with 👀 after it) steps its own font
+  // down a pixel at a time, to 9px at the lowest, so the whole name stays readable. Only that name shrinks; its mark
+  // and the rest of the list keep their size. A name that still does not fit at 9px is cut with dots by the stylesheet.
   for (const name of list.querySelectorAll('.status-name')) {
     name.style.fontSize = '';
     for (let size = Math.floor(parseFloat(getComputedStyle(name).fontSize)) - 1; size >= 9 && name.scrollWidth > name.clientWidth; size--) name.style.fontSize = `${size}px`;

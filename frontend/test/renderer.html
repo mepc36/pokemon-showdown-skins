@@ -89,6 +89,18 @@ document.querySelector('#run').onclick = async () => {
     landorus.status = 'par';
     check(entry('own', 'toxic').blocked === true, 'A Pokémon that already has a status cannot be poisoned');
     landorus.status = '';
+    // Moves that fail for a reason other than an immunity. Grumpig is level 92 and Landorus level 76.
+    check(entry('foe', 'sheercold').factor === 0 && entry('own', 'sheercold').factor === 1, 'A one-hit KO move is 0x into a Pokémon of a higher level and not the other way round');
+    grumpig.ability = 'Clear Body';
+    check(entry('foe', 'charm').blocked === true && entry('foe', 'toxic').blocked === false, 'Charm is blocked by Clear Body, and Toxic is not');
+    landorus.ability = 'Mold Breaker';
+    check(entry('foe', 'charm').blocked === false, 'Mold Breaker gets Charm past Clear Body');
+    landorus.ability = 'Sheer Force'; grumpig.ability = 'Sticky Hold';
+    check(entry('foe', 'trick').blocked === true && entry('foe', 'poltergeist').factor === 2, 'Trick is blocked by Sticky Hold; Poltergeist works on a Pokémon that holds an item');
+    const heldItem = grumpig.item; grumpig.item = '';
+    check(entry('foe', 'poltergeist').factor === 0 && entry('own', 'poltergeist').factor === 1, 'Poltergeist is 0x into your Pokémon that holds nothing, and not into theirs whose item is only unknown');
+    grumpig.item = heldItem; grumpig.ability = 'Thick Fat';
+    check(entry('foe', 'attract').blocked === false && entry('own', 'attract').blocked === false, 'Attract works between a male and a female Pokémon');
     check(arena.panelEntries('own', 9, null, [{id: 'tackle'}]) === null, 'With no such Pokémon the panel falls back to the type chart');
     const before = updates;
     arena.receive({room, lines: ['|switch|p2a: Dragonite|Dragonite, L80, M|70/100', '|move|p2a: Dragonite|Extreme Speed|p1a: Grumpig', '|-terastallize|p2a: Dragonite|Normal', '|turn|17']});

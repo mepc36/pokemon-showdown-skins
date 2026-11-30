@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {ignoresTargetAbility, breakable, inflictedStatus, extraBlock, thousandArrowsFactor, flyingPressFactor, factorLabel, panelRows} from '../src/immunity.mjs';
+import {ignoresTargetAbility, breakable, inflictedStatus, loweredStats, extraBlock, thousandArrowsFactor, flyingPressFactor, factorLabel, panelRows} from '../src/immunity.mjs';
 
 const blocked = situation => extraBlock({category: 'Status', ...situation});
 
@@ -90,6 +90,47 @@ test('the field and an existing status block a status move', () => {
   assert.equal(blocked({moveId: 'toxic', targetTypes: ['Water'], safeguard: true}), true);
   assert.equal(blocked({moveId: 'toxic', targetTypes: ['Water'], safeguard: true, sourceAbility: 'Infiltrator'}), false);
   assert.equal(blocked({moveId: 'taunt', targetTypes: ['Water'], safeguard: true}), false);
+});
+
+test('a move that only lowers stats names the stats', () => {
+  assert.deepEqual(loweredStats('charm'), ['atk']);
+  assert.deepEqual(loweredStats('tickle'), ['atk', 'def']);
+  assert.deepEqual(loweredStats('partingshot'), ['atk', 'spa']);
+  assert.deepEqual(loweredStats('sandattack'), ['accuracy']);
+  // Not a pure stat-lowering move: it does something else too, or raises a stat, or is a damaging move.
+  for (const move of ['toxicthread', 'defog', 'strengthsap', 'swagger', 'swordsdance', 'spicyextract', 'psychic', 'toxic']) assert.deepEqual(loweredStats(move), [], move);
+});
+
+test('moves that fail for a reason other than an immunity are blocked', () => {
+  const into = (moveId, targetAbility, more = {}) => blocked({moveId, targetAbility, targetTypes: ['Normal'], ...more});
+  assert.equal(into('trick', 'Sticky Hold'), true); assert.equal(into('switcheroo', 'Sticky Hold'), true); assert.equal(into('trick', 'Levitate'), false);
+  assert.equal(into('whirlwind', 'Suction Cups'), true); assert.equal(into('roar', 'Guard Dog'), true); assert.equal(into('roar', 'Levitate'), false);
+  // Stat drops: every stat, or only the one the ability protects.
+  for (const ability of ['Clear Body', 'White Smoke', 'Full Metal Body', 'Mirror Armor']) { assert.equal(into('charm', ability), true, ability); assert.equal(into('tickle', ability), true, ability); }
+  assert.equal(into('charm', 'Hyper Cutter'), true); assert.equal(into('tickle', 'Hyper Cutter'), false); assert.equal(into('screech', 'Hyper Cutter'), false);
+  assert.equal(into('screech', 'Big Pecks'), true); assert.equal(into('sandattack', 'Keen Eye'), true); assert.equal(into('sandattack', 'Illuminate'), true); assert.equal(into('charm', 'Keen Eye'), false);
+  assert.equal(into('partingshot', 'Clear Body'), true); assert.equal(into('partingshot', 'Mirror Armor'), false);
+  assert.equal(into('charm', 'Levitate'), false); assert.equal(into('swordsdance', 'Clear Body'), false);
+  assert.equal(into('charm', 'Flower Veil', {targetTypes: ['Grass']}), true); assert.equal(into('charm', 'Flower Veil'), false);
+  assert.equal(into('charm', '', {mist: true}), true); assert.equal(into('charm', '', {mist: true, sourceAbility: 'Infiltrator'}), false); assert.equal(into('toxic', '', {mist: true}), false);
+  // Attract needs opposite genders; a Ghost type cannot be trapped.
+  assert.equal(into('attract', '', {sourceGender: 'M', targetGender: 'F'}), false); assert.equal(into('attract', '', {sourceGender: 'F', targetGender: 'F'}), true); assert.equal(into('attract', '', {sourceGender: 'M', targetGender: 'N'}), true);
+  assert.equal(into('meanlook', '', {targetTypes: ['Ghost']}), true); assert.equal(into('meanlook', '', {targetTypes: ['Dark']}), false);
+  // Moves that change an ability.
+  assert.equal(into('gastroacid', 'Comatose'), true); assert.equal(into('gastroacid', 'Levitate'), false);
+  assert.equal(into('worryseed', 'Insomnia'), true); assert.equal(into('worryseed', 'Truant'), true); assert.equal(into('worryseed', 'Levitate'), false);
+  assert.equal(into('simplebeam', 'Simple'), true); assert.equal(into('skillswap', 'Wonder Guard'), true); assert.equal(into('skillswap', 'Levitate'), false);
+  assert.equal(into('skillswap', 'Levitate', {sourceAbility: 'Wonder Guard'}), true);
+  assert.equal(into('entrainment', 'Levitate', {sourceAbility: 'Levitate'}), true); assert.equal(into('entrainment', 'Levitate', {sourceAbility: 'Pressure'}), false);
+  assert.equal(into('roleplay', 'Wonder Guard'), true);
+});
+
+test('a one-hit KO move fails into a higher level, and Poltergeist into a Pokémon with no item', () => {
+  const ohko = (sourceLevel, targetLevel) => extraBlock({moveId: 'sheercold', category: 'Special', sourceLevel, targetLevel});
+  assert.equal(ohko(80, 88), true); assert.equal(ohko(88, 80), false); assert.equal(ohko(84, 84), false); assert.equal(ohko(0, 84), false);
+  assert.equal(extraBlock({moveId: 'earthquake', category: 'Physical', sourceLevel: 80, targetLevel: 88}), false);
+  assert.equal(extraBlock({moveId: 'poltergeist', category: 'Physical', targetItemless: true}), true);
+  assert.equal(extraBlock({moveId: 'poltergeist', category: 'Physical', targetItemless: false}), false);
 });
 
 test('Thousand Arrows and Flying Press have their own type rules', () => {
