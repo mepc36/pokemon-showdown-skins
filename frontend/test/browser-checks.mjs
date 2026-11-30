@@ -185,9 +185,9 @@ try {
     // The item row sits directly under the last row of its list and the Tera row directly under the item row, with only the panel's own gap between them.
     check(['own', 'foe'].every(side => panels[side].tera.under && panels[side].tera.gap >= 0 && panels[side].tera.gap <= 8 && panels[side].item.gap >= 0 && panels[side].item.gap <= 8 && panels[side].item.aboveTera && panels[side].item.height === 26),
       `In both panels the item row sits directly under the last move row and the Tera row directly under the item row, with no empty space between them: ${panels.own.item.gap}px, ${panels.own.tera.gap}px / ${panels.foe.item.gap}px, ${panels.foe.tera.gap}px`);
-    // Items (v1.49.0): yours is the item's icon and name; theirs, once the battle has shown it, has 👀 after the name.
-    check(panels.own.item.state === 'held' && panels.own.item.text === 'Leftovers' && panels.own.item.icon === 'Leftovers' && panels.foe.item.state === 'held' && panels.foe.item.text === 'Life Orb👀' && panels.foe.item.icon === 'Life Orb' && panels.own.item.inside && panels.foe.item.inside,
-      `Your item row shows the item's icon and name, and theirs adds 👀 once the battle has shown the item: ${JSON.stringify(panels.own.item)} / ${JSON.stringify(panels.foe.item)}`);
+    // Items (v1.49.0, v1.49.1): yours is the item's icon with no name; theirs, once the item is known, has 👀 after the icon.
+    check(panels.own.item.state === 'held' && panels.own.item.text === '' && panels.own.item.icon === 'Leftovers' && panels.foe.item.state === 'held' && panels.foe.item.text === '👀' && panels.foe.item.icon === 'Life Orb' && panels.own.item.inside && panels.foe.item.inside,
+      `Your item row shows the item's icon and no name, and theirs adds 👀 once the item is known: ${JSON.stringify(panels.own.item)} / ${JSON.stringify(panels.foe.item)}`);
     // Moves, items and Tera types all start at the panel's left edge, on both sides.
     check(rowSides.every(side => panels[side].rows.every(row => row.factorLeft === 0)) && ['own', 'foe'].every(side => panels[side].item.left >= 0 && panels[side].item.left <= 5 && panels[side].tera.left >= 0 && panels[side].tera.left <= 5),
       `On both sides the move rows, the item and the Tera type start at the panel's left edge: ${JSON.stringify(['own', 'foe'].map(side => [panels[side].rows[0].factorLeft, panels[side].item.left, panels[side].tera.left]))}`);
@@ -721,19 +721,19 @@ try {
   const held = (id, timeout = 5000) => items.evaluate(id => { const button = document.getElementById(id), cell = button.querySelector('.roster-held'), mark = cell?.querySelector('.roster-item-mark'), icon = cell?.querySelector('.roster-item'), box = button.getBoundingClientRect();
     return {mark: mark?.textContent || '', markSize: mark ? `${Math.round(mark.getBoundingClientRect().width)}x${Math.round(mark.getBoundingClientRect().height)}` : '', icon: icon?.title || '', markOverIcon: !!(mark && icon && mark.getBoundingClientRect().left < icon.getBoundingClientRect().right && mark.getBoundingClientRect().left > icon.getBoundingClientRect().left), heldWidth: cell ? cell.scrollWidth : 0, iconLeft: icon ? Math.round(icon.getBoundingClientRect().left) : null, size: `${Math.round(box.width)}x${Math.round(box.height)}`, label: button.getAttribute('aria-label')}; }, id);
   // The side panels' item rows (v1.49.0) follow the same events.
-  const itemRows = () => items.evaluate(() => Object.fromEntries(['own', 'foe'].map(side => { const row = document.querySelector(`#matchup-${side} .matchup-item`), name = row.querySelector('.item-name'), outer = row.getBoundingClientRect(), icons = [...row.querySelectorAll('.item-icon')];
-    return [side, {state: row.dataset.state, text: row.textContent, icons: icons.map(icon => icon.title), height: Math.round(outer.height), font: name ? parseFloat(getComputedStyle(name).fontSize) : 0, cut: !!name && name.scrollWidth > name.clientWidth, strike: name ? getComputedStyle(name).textDecorationLine : '',
-      smallest: Math.min(...icons.map(icon => Math.round(icon.getBoundingClientRect().width))), inside: [...row.querySelectorAll('.item-icon,.item-name,.item-seen,.item-lost')].every(part => { const box = part.getBoundingClientRect(); return box.left >= outer.left - 0.5 && box.right <= outer.right + 0.5; })}]; })));
+  const itemRows = () => items.evaluate(() => Object.fromEntries(['own', 'foe'].map(side => { const row = document.querySelector(`#matchup-${side} .matchup-item`), outer = row.getBoundingClientRect(), icons = [...row.querySelectorAll('.item-icon')];
+    return [side, {state: row.dataset.state, text: row.textContent, icons: icons.map(icon => icon.title), height: Math.round(outer.height), label: row.getAttribute('aria-label') || '', gray: icons.length ? getComputedStyle(icons[0]).filter : '',
+      smallest: Math.min(...icons.map(icon => Math.round(icon.getBoundingClientRect().width))), inside: [...row.querySelectorAll('.item-icon,.item-seen,.item-lost')].every(part => { const box = part.getBoundingClientRect(); return box.left >= outer.left - 0.5 && box.right <= outer.right + 0.5; })}]; })));
   const foeId = await items.evaluate(() => document.querySelector('#opponent-roster button[data-active="true"]').id);
   const start = {own: await held('switch-1')};
   await items.keyboard.press('2'); start.foe = await held(foeId); await items.keyboard.press('1');
   await send(['|-enditem|p1a: Grumpig|Leftovers|[from] move: Knock Off|[of] p2a: Landorus', '|-item|p2a: Landorus|Leftovers|[from] move: Trick'], '');
   await items.waitForFunction(id => document.querySelector(`#${id} .roster-item-swapped`) && document.querySelector('#switch-1 .roster-item-lost'), foeId);
   const swapped = {own: await held('switch-1')};
-  await items.waitForFunction(() => document.querySelector('#matchup-own .matchup-item').dataset.state === 'lost' && document.querySelector('#matchup-foe .matchup-item').textContent.includes('Leftovers'));
+  await items.waitForFunction(() => document.querySelector('#matchup-own .matchup-item').dataset.state === 'lost' && document.querySelector('#matchup-foe .matchup-item .item-icon')?.title === 'Leftovers');
   const rowsSwapped = await itemRows();
-  check(rowsSwapped.own.state === 'lost' && rowsSwapped.own.text === '🚫Leftovers' && rowsSwapped.own.strike === 'line-through' && !rowsSwapped.own.icons.length && rowsSwapped.own.height === 26 && rowsSwapped.foe.state === 'held' && rowsSwapped.foe.text === 'Leftovers👀' && rowsSwapped.foe.icons.join() === 'Leftovers',
-    `Your side panel's item row shows 🚫 and the lost item's name struck through, and theirs shows the item it took with 👀: ${JSON.stringify(rowsSwapped)}`);
+  check(rowsSwapped.own.state === 'lost' && rowsSwapped.own.text === '🚫' && rowsSwapped.own.icons.join() === 'Leftovers' && rowsSwapped.own.gray.includes('grayscale') && rowsSwapped.own.label === 'Lost Leftovers' && rowsSwapped.own.height === 26 && rowsSwapped.foe.state === 'held' && rowsSwapped.foe.text === '👀' && rowsSwapped.foe.icons.join() === 'Leftovers' && rowsSwapped.foe.gray === 'none',
+    `Your side panel's item row shows 🚫 and the lost item's icon in gray, and theirs shows the icon of the item it took with 👀: ${JSON.stringify(rowsSwapped)}`);
   await items.keyboard.press('2'); swapped.foe = await held(foeId);
   check(start.own.icon === 'Leftovers' && !start.own.mark && swapped.own.mark === '🚫' && !swapped.own.icon && swapped.own.markSize === '24x24' && swapped.own.size === start.own.size && swapped.own.label.includes('Lost Leftovers.'),
     `Your Pokémon that lost its item to Knock Off shows 🚫 in the item icon's 24px square, and the roster button keeps its size: ${JSON.stringify(swapped.own)}`);
@@ -751,21 +751,21 @@ try {
   // and no mark, at the size of Martin's iPad. Klawf's sets allow seven, the most of any Pokémon; all seven fit the row, each drawn a little smaller.
   await items.setViewportSize({width: 1000, height: 622});
   await send(['|switch|p2a: Klawf|Klawf, L90, M|100/100', '|turn|17'], 'heavydutyboots');
-  await items.waitForFunction(() => document.querySelectorAll('#matchup-foe .matchup-item[data-state=possible] .item-icon').length === 7 && document.querySelector('#matchup-own .matchup-item').textContent.includes('Boots'));
+  await items.waitForFunction(() => document.querySelectorAll('#matchup-foe .matchup-item[data-state=possible] .item-icon').length === 7 && document.querySelector('#matchup-own .matchup-item .item-icon')?.title === 'Heavy-Duty Boots');
   const rowsKlawf = await itemRows();
   check(rowsKlawf.foe.state === 'possible' && rowsKlawf.foe.text === '' && rowsKlawf.foe.icons.includes('Life Orb') && rowsKlawf.foe.icons.includes('Sitrus Berry') && rowsKlawf.foe.inside && rowsKlawf.foe.smallest >= 16 && rowsKlawf.foe.height === 26,
     `While their item is not known, their item row holds the icon of every item their remaining sets allow, with no words, no 👀 and no 🔮, and Klawf's seven fit the row: ${JSON.stringify(rowsKlawf.foe)}`);
-  // The longest item name steps its font down and is not cut, on your side and, with 👀 after it, on theirs.
+  // No item name is printed (v1.49.1): a known item is its icon alone, with 👀 after it on their side only.
   await send(['|-item|p2a: Klawf|Heavy-Duty Boots|[from] ability: Frisk|[of] p1a: Grumpig'], 'heavydutyboots');
   await items.waitForFunction(() => document.querySelector('#matchup-foe .matchup-item').dataset.state === 'held');
   const rowsBoots = await itemRows();
-  check(['own', 'foe'].every(side => rowsBoots[side].text.startsWith('Heavy-Duty Boots') && !rowsBoots[side].cut && rowsBoots[side].font >= 10 && rowsBoots[side].font < 14 && rowsBoots[side].inside && rowsBoots[side].height === 26) && rowsBoots.foe.text.endsWith('👀') && !rowsBoots.own.text.includes('👀'),
-    `A long item name gets a smaller font instead of being cut or growing the row: ${JSON.stringify(rowsBoots)}`);
-  // Their Pokémon whose sets allow a single item: the item is known without the battle showing it, so the row names it with 👀.
+  check(['own', 'foe'].every(side => rowsBoots[side].icons.join() === 'Heavy-Duty Boots' && rowsBoots[side].label === 'Item: Heavy-Duty Boots' && rowsBoots[side].inside && rowsBoots[side].height === 26) && rowsBoots.foe.text === '👀' && rowsBoots.own.text === '',
+    `The item row shows the item's icon and never its name: ${JSON.stringify(rowsBoots)}`);
+  // Their Pokémon whose sets allow a single item: the item is known without the battle showing it, so the row shows its icon with 👀.
   await send(['|switch|p2a: Ditto|Ditto, L87|100/100', '|turn|18'], 'heavydutyboots');
-  await items.waitForFunction(() => document.querySelector('#matchup-foe .matchup-item').textContent.includes('Choice Scarf'));
+  await items.waitForFunction(() => document.querySelector('#matchup-foe .matchup-item .item-icon')?.title === 'Choice Scarf');
   const rowsDitto = await itemRows();
-  check(rowsDitto.foe.state === 'held' && rowsDitto.foe.text === 'Choice Scarf👀' && rowsDitto.foe.icons.join() === 'Choice Scarf', `An item known because their sets allow only one is named with 👀, like an item the battle has shown: ${JSON.stringify(rowsDitto.foe)}`);
+  check(rowsDitto.foe.state === 'held' && rowsDitto.foe.text === '👀' && rowsDitto.foe.icons.join() === 'Choice Scarf', `An item known because their sets allow only one shows its icon with 👀, like an item the battle has shown: ${JSON.stringify(rowsDitto.foe)}`);
   await items.close();
 
   // Their move row slides (v1.49.0). The demo's Corviknight has an identified role with five moves and one possible Tera type.
