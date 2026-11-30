@@ -5,7 +5,7 @@ import {PokemonSprite} from '../vendor/pokemon-showdown/battle-animations';
 import {Dex} from '../vendor/pokemon-showdown/battle-dex';
 import {BattlePokemonIconIndexes, BattlePokemonIconIndexesLeft} from '../vendor/pokemon-showdown/battle-dex-data';
 import {isBattleEvent} from './protocol.mjs';
-import {opponentSlots, regeneratorEstimate, leftWithAbilityOff, pokemonSpeed, ownPokemonStats, ownDisplayedHealth, ownExactHealth} from './information.mjs';
+import {opponentSlots, replaySlots, regeneratorEstimate, leftWithAbilityOff, pokemonSpeed, ownPokemonStats, ownDisplayedHealth, ownExactHealth} from './information.mjs';
 import {narrowSets} from './possible-sets.mjs';
 import {moveCue, speedCue} from './battle-hints.mjs';
 import {ignoresTargetAbility, breakable, extraBlock, thousandArrowsFactor, flyingPressFactor} from './immunity.mjs';
@@ -57,7 +57,7 @@ export class Arena {
   setFit(fit) { this.fit = fit === 'original' ? 'original' : 'wide'; this.resize(); }
   reset(room) {
     this.battle?.destroy();
-    this.room = room; this.finished = false;
+    this.room = room; this.finished = false; this.known = null; this.ownKnown = null; this.ownEnd = null;
     this.battle = new Battle({id: room, $frame: window.$(this.frame), $logFrame: window.$(this.log), paused: false, autoresize: false});
     this.battle.subscribe(() => this.scheduleUpdate());
     // Showdown opens its own tooltip box when a Pokémon on the field is hovered, touched or long-pressed.
@@ -97,6 +97,8 @@ export class Arena {
         this.battle.parseHealth(raw.condition, pokemon);
         return pokemon;
       });
+      // Kept for the replay: Showdown drops this private data whenever a replay goes back (see own()).
+      this.ownKnown = this.battle.myPokemon;
       this.battle.scene.updateSidebars();
     }
     this.battle.play();
@@ -120,7 +122,67 @@ export class Arena {
   }
   // The opponent's roster. A benched Pokémon known to have Regenerator shows the HP it left with plus the heal
   // (see regeneratorEstimate). The sets data is read only for a Pokémon that could be affected and has revealed no ability.
+  // After the battle the roster keeps everything the whole battle showed: at the end of the log the slots are remembered
+  // (`known`), and while a replay is behind the end they are laid over the replay's current slots (replaySlots).
   opponents() {
+    const slots = this.currentOpponents();
+    if (!this.battle || !this.finished) return slots;
+    if (this.battle.atQueueEnd) { this.known = slots; return slots; }
+    return this.known ? replaySlots(slots, this.known) : slots;
+  }
+  // Before a replay goes back, the end of the battle is read once, so its knowledge is there for every earlier turn,
+  // also when the last turn was still playing.
+  rememberEnd() {
+    if (!this.battle || !this.finished || this.known && this.ownEnd) return;
+    if (!this.battle.atQueueEnd) this.battle.seekTurn(Infinity);
+    this.known = this.currentOpponents();
+    // Your own side at the end: full HP and the item each Pokémon had lost, which the last request no longer says.
+    this.ownEnd = new Map(this.battle.mySide.pokemon.map(pokemon => [pokemon.ident, {maxhp: pokemon.maxhp, lostItem: pokemon.item ? '' : pokemon.prevItem || ''}]));
+  }
+  // Your own Pokémon's private data (stats, moves, ability, item, Tera type), by request index. Showdown sets it to
+  // null whenever a replay goes back. After the battle it is put back in a form that follows the replay (Martin,
+  // 2026-11-30: the side panels work during a replay): what never changes comes from the last request, and what does
+  // change is read from the replay's own Pokémon each time it is asked for, so it is never ahead of the turn on screen.
+  //   on the field, HP, status, fainted   as the replay shows them; a Pokémon that has not come in yet is at full HP
+  //   Terastallized                       only once it has happened in the replay
+  //   item                                held until the point where the replay shows it lost
+  own() {
+    const battle = this.battle;
+    if (!battle) return null;
+    if (battle.myPokemon || !this.finished || !this.ownKnown) return battle.myPokemon;
+    const end = this.ownEnd || new Map();
+    battle.myPokemon = this.ownKnown.map(known => {
+      const now = () => battle.mySide.pokemon.find(pokemon => pokemon.ident === known.ident);
+      const full = end.get(known.ident)?.maxhp || known.maxhp || 100, lostLater = end.get(known.ident)?.lostItem || '';
+      const read = {
+        active: client => !!client && battle.mySide.active.includes(client),
+        fainted: client => !!client?.fainted,
+        hp: client => client ? client.hp : full, maxhp: client => client ? client.maxhp : full, status: client => client?.status || '',
+        condition: client => !client ? `${full}/${full}` : client.fainted ? '0 fnt' : `${client.hp}/${client.maxhp}${client.status ? ` ${client.status}` : ''}`,
+        terastallized: client => client?.terastallized || '',
+        item: client => client && !client.item && client.prevItem ? '' : Dex.items.get(client?.item || known.item || lostLater).id,
+      };
+      const copy = {...known};
+      for (const [field, value] of Object.entries(read)) Object.defineProperty(copy, field, {get: () => value(now()), enumerable: true, configurable: true});
+      return copy;
+    });
+    return battle.myPokemon;
+  }
+  // The item your Pokémon holds at the point the screen shows, and the item it has lost by then.
+  ownItemNow(pokemon) {
+    if (!this.finished) return {item: pokemon?.item || '', previous: this.ownItemState(pokemon).previous};
+    // No request follows the last turn, so the field's own Pokémon decides whether the item is gone.
+    const server = this.own()?.find(entry => entry.ident === pokemon?.ident), client = this.battle?.mySide?.pokemon?.find(p => p.ident === pokemon?.ident);
+    const lost = !!client && !client.item && !!client.prevItem;
+    return {item: lost ? '' : server?.item || '', previous: lost ? client.prevItem : ''};
+  }
+  // Whether your Pokémon has Terastallized at the point the screen shows, and whether anyone on your side has.
+  ownTeraNow(pokemon, spent) {
+    if (!this.finished) return {used: !!pokemon?.terastallized, spent};
+    const side = this.battle?.mySide?.pokemon || [];
+    return {used: !!side.find(p => p.ident === pokemon?.ident)?.terastallized, spent: side.some(p => p.terastallized)};
+  }
+  currentOpponents() {
     return opponentSlots(this.battle?.farSide).map(slot => {
       if (!slot.revealed || slot.active || slot.fainted || slot.percent === null || slot.percent >= 100) return slot;
       // No heal for a Pokémon that left under Gastro Acid or Neutralizing Gas.
@@ -151,11 +213,12 @@ export class Arena {
   // Once the battle has a result there is no newer request, so the renderer's copy alone is read (see ownDisplayedHealth).
   ownHealth(pokemon) { return ownDisplayedHealth(this.battle, pokemon, this.replaying, !this.finished); }
   ownExactHealth(pokemon) { return ownExactHealth(this.battle, pokemon, this.replaying, !this.finished); }
-  speed(side, index) { return pokemonSpeed(this.battle, side, index); }
-  stats(index) { return ownPokemonStats(this.battle, index); }
+  speed(side, index) { this.own(); return pokemonSpeed(this.battle, side, index); }
+  stats(index) { this.own(); return ownPokemonStats(this.battle, index); }
   ownView(index, tera = false) {
-    const battle = this.battle, server = battle?.myPokemon?.[index - 1];
-    if (!server || !battle.atQueueEnd || server.fainted || /fnt/.test(server.condition || '')) return null;
+    const battle = this.battle, server = this.own()?.[index - 1];
+    // A live battle shows nothing while the field is behind the newest request. After the battle your data follows the replay (own()).
+    if (!server || !battle.atQueueEnd && !this.finished || server.fainted || /fnt/.test(server.condition || '')) return null;
     const client = battle.mySide.pokemon.find(p => p.ident === server.ident);
     if (server.active && (!client || !battle.mySide.active.includes(client))) return null;
     if (client?.volatiles.transform) return null;
@@ -250,8 +313,16 @@ export class Arena {
   // what it has revealed.
   // foeIndex: a revealed opponent roster slot to compare against instead of their active Pokémon.
   matchup(index, snapshot, foeIndex = null) {
-    const server = this.battle?.myPokemon?.[index - 1];
+    const server = this.own()?.[index - 1];
     const target = foeIndex ? this.battle?.farSide.pokemon?.[foeIndex - 1] : this.battle?.farSide.active[0];
+    // During a replay the cursor can be on one of their Pokémon that has not come in yet at this point. The field has
+    // no such Pokémon then, so its stats are the plain estimate from what the end of the battle showed (replaySlots).
+    const later = !target?.speciesForme && foeIndex && this.finished ? this.known?.[foeIndex - 1] : null;
+    if (server?.stats && later?.revealed) {
+      const base = Dex.species.get(later.name).baseStats, plain = stat => Math.floor(Math.floor(2 * base[stat] + 31 + 21) * later.level / 100) + 5;
+      const foe = Object.fromEntries(['atk', 'def', 'spa', 'spd', 'spe'].map(stat => [stat, plain(stat)]));
+      return {own: {...server.stats}, foe, foeName: later.name, first: server.stats.spe > foe.spe ? 'own' : server.stats.spe < foe.spe ? 'foe' : 'tie'};
+    }
     if (!server?.stats || !target?.speciesForme || !foeIndex && target.fainted) return null;
     const species = target.getSpecies();
     const estimate = base => Math.floor(Math.floor(2 * base + 31 + 21) * target.level / 100) + 5;
@@ -279,7 +350,7 @@ export class Arena {
   // On the field it carries what the renderer tracks (type changes, Substitute, Gastro Acid); on the bench it has
   // the request's status and HP.
   panelView(index) {
-    const battle = this.battle, server = battle?.myPokemon?.[index - 1];
+    const battle = this.battle, server = this.own()?.[index - 1];
     if (!server) return null;
     const client = battle.mySide.pokemon.find(p => p.ident === server.ident);
     const onField = !!client && battle.mySide.active.includes(client);
@@ -378,13 +449,14 @@ export class Arena {
   // The types your Pokémon defends with right now: its Tera type once Terastallized, otherwise what the renderer tracks
   // (form and type changes included), otherwise the species' own types.
   ownTypes(pokemon) {
-    if (pokemon?.terastallized) return [pokemon.terastallized];
+    // After the battle the last request says "Terastallized" for every turn, so only the replay's own Pokémon is read.
+    if (!this.finished && pokemon?.terastallized) return [pokemon.terastallized];
     const client = this.battle?.mySide?.pokemon?.find(p => p.ident === pokemon?.ident);
     const tracked = client?.getTypeList?.();
     return tracked?.length ? tracked : Dex.species.get(pokemon?.details?.split(',')[0] || '').types || [];
   }
-  ownStats(index) { const server = this.battle?.myPokemon?.[index - 1]; return server?.stats ? {...server.stats} : null; }
-  replay() { if (this.battle) { this.battle.seekTurn(0); this.battle.play(); this.followAnimations(); } }
+  ownStats(index) { const server = this.own()?.[index - 1]; return server?.stats ? {...server.stats} : null; }
+  replay() { if (this.battle) { this.rememberEnd(); this.battle.seekTurn(0); this.battle.play(); this.followAnimations(); } }
   // True once the renderer has shown everything in the log: the live battle is caught up, or a replay has reached its last step.
   get atEnd() { return !this.battle || this.battle.atQueueEnd; }
   // Play on from wherever the replay is paused.
@@ -392,6 +464,6 @@ export class Arena {
   // End-of-battle controls: jump to a turn and hold there.
   get turn() { return this.battle?.turn ?? 0; }
   // Turn 0 is the pre-battle state; paused there, Showdown shows its own Play overlay. Paused seeks stop at turn 1.
-  seekTurn(turn) { if (this.battle) { this.battle.seekTurn(Math.max(1, turn)); this.battle.pause(); this.followAnimations(); this.onUpdate(); } }
+  seekTurn(turn) { if (this.battle) { this.rememberEnd(); this.battle.seekTurn(Math.max(1, turn)); this.battle.pause(); this.followAnimations(); this.onUpdate(); } }
   icon(name) { return Dex.getPokemonIcon(name); }
 }

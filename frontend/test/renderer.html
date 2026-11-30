@@ -237,6 +237,26 @@ document.querySelector('#run').onclick = async () => {
     arena.battle.seekTurn(0);
     check(arena.speed('own', 1).modified === undefined, 'Replay does not combine the latest private request with earlier field effects');
     check(!arena.moveHint(1, 'icebeam').cue && !arena.speedHint(1).cue, 'Replay does not show stale matchup borders');
+    // After the battle your private data is back during a replay, and what changes follows the replay (v1.50.0).
+    arena.receive({room, lines: [...demoLines, '|switch|p2a: Raichu|Raichu, L88, M|100/100', '|turn|17', '|-terastallize|p1a: Grumpig|Psychic', '|move|p2a: Raichu|Knock Off|p1a: Grumpig', '|-damage|p1a: Grumpig|90/297',
+      '|-enditem|p1a: Grumpig|Leftovers|[from] move: Knock Off|[of] p2a: Raichu', '|turn|18', '|win|Offline preview'], snapshot: true, request: demoRequest});
+    await flush();
+    const replayGrumpig = demoRequest.side.pokemon[0];
+    check(arena.ownItemNow(replayGrumpig).item === '' && arena.ownItemNow(replayGrumpig).previous === 'Leftovers' && arena.ownTeraNow(replayGrumpig, false).used,
+      'At the end of the battle your item row and Tera row read the field, which is newer than the last request');
+    arena.seekTurn(1);
+    const early = arena.own()?.[0];
+    check(arena.replaying && early?.stats.spe === replayGrumpig.stats.spe && early.active && early.terastallized === '' && early.item === 'leftovers' && early.condition === '297/297',
+      `During a replay your stats come from the last request, and your HP, item and Tera state from the turn on screen: ${early?.condition}, ${early?.item}, ${early?.terastallized}`);
+    check(arena.ownItemNow(replayGrumpig).item === 'leftovers' && !arena.ownTeraNow(replayGrumpig, true).used && !arena.ownTeraNow(replayGrumpig, true).spent, 'Earlier in the replay your item is still held and your Tera is not used yet');
+    check(!!arena.matchup(1, null) && arena.panelEntries('own', 1, null, [{id: 'shadowball', name: 'Shadow Ball'}])?.length === 1 && arena.panelEntries('foe', 1, null, [{id: 'earthpower', name: 'Earth Power'}])?.length === 1,
+      'During a replay the side panels have their stats and their move rows');
+    const laterFoe = arena.opponents().findIndex(slot => slot.name === 'Raichu') + 1;
+    check(laterFoe > 0 && arena.matchup(1, null, laterFoe)?.foeName === 'Raichu' && arena.opponents()[laterFoe - 1].moves.some(move => move.id === 'knockoff'),
+      'During a replay their Pokémon that comes in later has its stats and the moves it used later');
+    arena.seekTurn(Infinity);
+    const late = arena.own()?.[0];
+    check(late?.terastallized === 'Psychic' && late.item === '' && late.condition === '90/297', `At the last turn of the replay your data shows the end of the battle: ${late?.condition}, ${late?.item}, ${late?.terastallized}`);
     arena.receive({room, lines: demoLines, snapshot: true, request: {side: {id: 'p2', pokemon: [{ident: 'p2: Landorus', details: 'Landorus, L76, M', condition: '31/100', active: true}]}}});
     await flush();
     check(arena.opponents().some(p => p.name === 'Grumpig') && !arena.opponents().some(p => p.name === 'Landorus'), 'Player two sees player one as the opponent');

@@ -188,6 +188,32 @@ export function opponentSlots(side) {
   });
 }
 
+// Their roster during a replay (Martin, 2026-11-30): everything the whole battle showed about their Pokémon is on screen
+// from the first turn, and only what changes during a battle follows the replay.
+//   current  their slots at the replay's current point (opponentSlots)
+//   known    their slots at the end of the battle
+// From the end of the battle: which Pokémon they have, every move seen, the ability, the item and the Tera type.
+// From the current point: who is on the field, HP, status, fainted, types, and whether it has Terastallized yet.
+// A Pokémon that has not come in yet at the current point is on the bench at full HP. An item shows as lost only from
+// the point where it was lost; before that the Pokémon holds it. A slot whose Pokémon differs between the two (Illusion)
+// is left as the replay has it.
+export function replaySlots(current, known) {
+  const base = name => Dex.species.get(name).baseSpecies;
+  return known.map((end, i) => {
+    const now = current[i]?.revealed ? current[i] : null;
+    if (!end.revealed || now && base(now.name) !== base(end.name)) return current[i] || end;
+    const state = now ? {name: now.name, active: now.active, fainted: now.fainted, faintedOnField: now.faintedOnField, percent: now.percent, health: now.health,
+      status: now.status, types: now.types, terastallized: now.terastallized, transformed: now.transformed}
+      : {active: false, fainted: false, faintedOnField: false, percent: 100, health: '~100% HP', status: '', types: Dex.species.get(end.name).types, terastallized: '', transformed: false};
+    const lost = !!now && !now.item && !!now.previousItem;
+    return {...end, ...state,
+      ability: now?.ability || end.baseAbility || end.ability, baseAbility: now?.baseAbility || end.baseAbility,
+      item: lost ? '' : now?.item || end.item || end.previousItem, previousItem: lost ? now.previousItem : '',
+      previousItemEffect: lost ? now.previousItemEffect : '', itemEffect: now?.itemEffect || '',
+      teraType: now?.teraType || end.teraType};
+  });
+}
+
 // Regenerator on the opponent's side. The heal at the switch-out reaches no client, so the opponent's Pokémon keeps
 // the HP it left with until it comes back in and its switch line gives the real number. Until then its bench HP
 // is shown with the heal added: a third of max HP, capped at full. This is done only when Regenerator is known:

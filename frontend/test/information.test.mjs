@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {moveInformation, opponentSlots, rosterOrder, pokemonSpeed} from '../src/information.mjs';
+import {moveInformation, opponentSlots, rosterOrder, pokemonSpeed, replaySlots} from '../src/information.mjs';
 
 test('unrevealed opponent slots stay unknown without inferred sets', () => {
   const slots = opponentSlots({pokemon: []});
@@ -314,4 +314,27 @@ test('a format\'s move changes replace the Gen 9 numbers only when they are pass
   assert.equal(moveInformation('protect', null, champions.moves.protect).pp, `${champions.moves.protect.pp} base PP`);
   assert.notEqual(champions.moves.protect.pp, 10);
   assert.equal(moveInformation('protect', null, null).pp, '10 base PP', 'a random battle passes no changes');
+});
+
+test('during a replay their roster keeps what the whole battle showed and follows the replay for what changes', () => {
+  const slot = (index, name, more = {}) => ({index, revealed: true, name, level: 80, gender: '', active: false, fainted: false, faintedOnField: false, percent: 100, health: '~100% HP', status: '',
+    types: ['Normal'], ability: '', baseAbility: '', item: '', previousItem: '', previousItemEffect: '', itemEffect: '', teraType: '', terastallized: '', transformed: false, moves: [], ...more});
+  const hidden = index => ({index, revealed: false, name: 'Not revealed', moves: []});
+  // The end of the battle: Landorus fainted after showing two moves and its Tera type; Raichu came in later and ate its berry.
+  const known = [slot(1, 'Landorus', {fainted: true, percent: 0, health: 'Fainted', ability: 'Sheer Force', baseAbility: 'Sheer Force', item: 'Life Orb', teraType: 'Poison', terastallized: 'Poison', types: ['Poison'],
+      moves: [{id: 'earthpower', name: 'Earth Power'}, {id: 'sludgewave', name: 'Sludge Wave'}]}),
+    slot(2, 'Raichu', {percent: 40, health: '~40% HP', previousItem: 'Sitrus Berry', previousItemEffect: 'eaten', moves: [{id: 'thunderbolt', name: 'Thunderbolt'}]}), hidden(3)];
+  // The first turn of the replay: only Landorus is out, at 90%, and nothing else is known yet.
+  const early = replaySlots([slot(1, 'Landorus', {active: true, percent: 90, health: '~90% HP', types: ['Ground', 'Flying'], moves: [{id: 'earthpower', name: 'Earth Power'}]}), hidden(2), hidden(3)], known);
+  assert.deepEqual([early[0].active, early[0].fainted, early[0].percent, early[0].types.join('/'), early[0].terastallized], [true, false, 90, 'Ground/Flying', '']);
+  assert.deepEqual([early[0].ability, early[0].item, early[0].teraType, early[0].moves.map(move => move.name).join('/')], ['Sheer Force', 'Life Orb', 'Poison', 'Earth Power/Sludge Wave']);
+  // Raichu has not come in yet: it is on the bench at full HP, still holding the berry it eats later.
+  assert.deepEqual([early[1].revealed, early[1].name, early[1].active, early[1].percent, early[1].item, early[1].previousItem, early[1].moves[0].name], [true, 'Raichu', false, 100, 'Sitrus Berry', '', 'Thunderbolt']);
+  assert.equal(early[2].revealed, false);
+  // Later in the replay Raichu has eaten the berry: from then on the item reads as lost.
+  const later = replaySlots([known[0], slot(2, 'Raichu', {active: true, percent: 40, health: '~40% HP', previousItem: 'Sitrus Berry', previousItemEffect: 'eaten'}), hidden(3)], known);
+  assert.deepEqual([later[1].item, later[1].previousItem, later[1].percent], ['', 'Sitrus Berry', 40]);
+  // A slot that holds another Pokémon at this point of the replay (Illusion) is left as the replay has it.
+  const disguised = replaySlots([slot(1, 'Zoroark', {active: true})], [slot(1, 'Landorus', {item: 'Life Orb'})]);
+  assert.deepEqual([disguised[0].name, disguised[0].item], ['Zoroark', '']);
 });

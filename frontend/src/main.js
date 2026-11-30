@@ -567,8 +567,10 @@ function refreshMoveHints() {
 // this browser keeps (the peak Elo it has seen, and the wins and losses since the last reset). Reset clears those
 // wins and losses and the last 10 results; it keeps the peak. Opening the view looks the rating up, so the peak is
 // known before the first rated battle. There is no Refresh button: closing and opening the view looks it up again.
-// The last row of the view is the last 10 results, oldest on the left, newest on the right.
-// The Format button on top opens the list of formats; B there comes back here with the picked format's stats. Each
+// Under the numbers comes the row of the last 10 results, oldest on the left, newest on the right, and under that the
+// Format button, the last thing in the view (Martin, 2026-11-30). The view opens with the cursor on the Format button.
+// The Reset button is the last cell of the row that holds the all-time and since-reset wins and losses.
+// The Format button opens the list of formats; B there comes back here with the picked format's stats. Each
 // format has its own rating, peak, wins, losses and last 10, and Reset clears only the shown format's.
 const ratings = new Map();
 function ratingFor(key) {
@@ -587,15 +589,18 @@ function showStats(load = true) {
   const status = shown.status === 'loading' ? 'Loading your public ladder rating…' :
     shown.status === 'error' ? 'Could not load your rating. Open Ladder stats again to retry.' :
     shown.status === 'unrated' ? `No ${name} rating was returned for this account.` : '';
-  showModal('Ladder stats', `<div class="format-grid">${btn('stats-format', `Format: ${escape(formatLabel(key))}`, 'stats-format')}</div>
-    <p class="info-kicker">${escape(config.username)} · ${escape(name)}${status ? ` · ${escape(status)}` : ''}</p>
+  // A redraw of the open view (the rating arrived, Reset was pressed) keeps the cursor where it is.
+  const keep = modal.open && modal.dataset.view === 'stats' ? document.activeElement?.id : '';
+  showModal('Ladder stats', `<p class="info-kicker">${escape(config.username)} · ${escape(name)}${status ? ` · ${escape(status)}` : ''}</p>
     ${facts([['GXE', value ? value.gxe === null ? 'Unknown' : `${value.gxe}%` : '—'], ['Elo', value ? Math.round(value.elo) : '—'], ['Peak Elo', record.peak ?? '—']])}
     <div class="stats-columns"><div><h3>All time</h3>${facts([['Wins', value ? value.wins ?? 'Unknown' : '—'], ['Losses', value ? value.losses ?? 'Unknown' : '—']])}</div>
-      <div><h3 id="record-since">${escape(sinceLabel(record.since))}</h3>${facts([['Wins', record.wins], ['Losses', record.losses]])}</div></div>
+      <div><h3 id="record-since">${escape(sinceLabel(record.since))}</h3>${facts([['Wins', record.wins], ['Losses', record.losses]])}</div>
+      <div class="stats-reset"><h3 aria-hidden="true">&nbsp;</h3>${btn('reset-record', 'Reset session', 'rating-actions')}</div></div>
     ${shown.checkedAt ? `<p class="small">Last successful check: ${escape(new Date(shown.checkedAt).toLocaleString())}.</p>` : ''}
-    <div class="modal-actions">${btn('reset-record', 'Reset wins and losses', 'rating-actions')}</div>
-    <p id="recent-results" class="recent-results" aria-label="Last 10 games, newest on the right">${record.recent.map(result => `<span data-result="${result}">${result}</span>`).join('')}</p>`, 'stats');
-  // The view opens with the cursor on the close button (showModal's default), so a stray A never resets.
+    <p id="recent-results" class="recent-results" aria-label="Last 10 games, newest on the right">${record.recent.map(result => `<span data-result="${result}">${result}</span>`).join('')}</p>
+    <div class="format-grid">${btn('stats-format', `Format: ${escape(formatLabel(key))}`, 'stats-format')}</div>`, 'stats');
+  // The view opens with the cursor on the Format button, so a stray A never resets.
+  ($(keep) || $('stats-format')).focus({preventScroll: true});
   $('reset-record').onclick = () => { resetRecord(localStorage, Date.now(), format); showStats(false); };
   $('stats-format').onclick = () => showFormats('stats');
 }
@@ -944,7 +949,8 @@ function renderMatchup() {
   // A doubles battle fills the panels only while a target is being picked (renderDoublesMatchup).
   if (doublesMode()) { renderDoublesMatchup(); return; }
   const team = ownTeam();
-  const index = previewIndex || team.findIndex(p => p.active) + 1;
+  // After the battle the left panel follows the replay: your Pokémon on the field at the point the screen shows.
+  const index = previewIndex || team.findIndex(p => arena.ownActive(p)) + 1;
   const pokemon = team[index - 1];
   const data = pokemon ? arena.matchup(pokemon.serverIndex, sets.snapshot, foePreviewIndex) : null;
   const own = data?.own || arena.ownStats?.(pokemon?.serverIndex) || {};
@@ -967,7 +973,9 @@ function renderMatchup() {
   const FACTORS = {'4x': 4, '2x': 2, '1x': 1, '.5x': 0.5, '.25x': 0.25, Immune: 0};
   const chartEntries = (moves, types) => !types?.length ? [] : moves.flatMap(move => { const group = moveGroup(move.id, types), known = moveInformation(move.id);
     return !group ? [] : [{...move, type: known.type, category: group === 'Status' ? 'Status' : known.category, factor: FACTORS[group] ?? 1, blocked: false, uncertain: false}]; });
-  const ownTera = teraRow(!!pokemon, pokemon?.terastallized || pokemon?.teraType || '', !!pokemon?.terastallized, teraSpent());
+  // During a replay the row shows the Tera as it stood at that point (ownTeraNow in renderer.js).
+  const ownTeraNow = arena.ownTeraNow(pokemon, teraSpent());
+  const ownTera = teraRow(!!pokemon, pokemon?.terastallized || pokemon?.teraType || '', ownTeraNow.used, ownTeraNow.spent);
   // Their Tera row. Once the type is known (it has Terastallized, or the battle has shown it), the row is drawn like
   // yours. Until then it holds the gems of every type the Pokémon's remaining sets allow, side by side with no words:
   // in color while their side can still Terastallize, gray once another of their Pokémon has.
@@ -986,7 +994,8 @@ function renderMatchup() {
   const foeMoves = foeSlot ? [...(foeSlot.moves || []).map(move => ({id: move.id, name: move.name, cue: '✅'})),
     ...[...new Map(candidates.filter(move => !seen.has(move.id)).map(move => [move.id, {id: move.id, name: move.name, cue: certainFoeMoves.has(move.id) ? '✅' : '❓'}])).values()]] : [];
   // While their ability is not revealed, every ability their remaining sets allow is tried; with no sets data, every ability of the species.
-  const foeAbilities = !foeSlot || foeSlot.ability ? [] : (found => found.length ? found : speciesInformation(foeSlot.name).abilities)([...new Set((foeInference?.sets || []).flatMap(set => set.roles.flatMap(role => Object.keys(role.abilities || {}))))]);
+  // A known ability is passed too: during a replay the roster knows it from the end of the battle before the field does.
+  const foeAbilities = !foeSlot ? [] : foeSlot.ability ? [foeSlot.ability] : (found => found.length ? found : speciesInformation(foeSlot.name).abilities)([...new Set((foeInference?.sets || []).flatMap(set => set.roles.flatMap(role => Object.keys(role.abilities || {}))))]);
   const foeAt = foeSlot?.index || null;
   const ownEntries = !pokemon || !foeSlot ? [] : arena.panelEntries('own', pokemon.serverIndex, foeAt, ownMoves, foeAbilities) || chartEntries(ownMoves, foeSlot.types);
   const foeEntries = !pokemon || !foeSlot ? [] : arena.panelEntries('foe', pokemon.serverIndex, foeAt, foeMoves, foeAbilities) || chartEntries(foeMoves, arena.ownTypes(pokemon));
@@ -994,7 +1003,8 @@ function renderMatchup() {
   // battle has shown it; the item it lost; otherwise every item its remaining sets allow. When they allow only one, the
   // item is known, so the row shows that icon alone. No ✅ and no ❓: one icon says the item is known, several say it is
   // not (Martin, 2026-11-30).
-  const ownItem = !pokemon ? itemRow() : pokemon.item ? itemRow({held: pokemon.item}) : itemRow({lost: arena.ownItemState(pokemon).previous});
+  const ownItemNow = pokemon ? arena.ownItemNow(pokemon) : null;
+  const ownItem = !pokemon ? itemRow() : ownItemNow.item ? itemRow({held: ownItemNow.item}) : itemRow({lost: ownItemNow.previous});
   const foeItem = !foeSlot ? itemRow() : foeSlot.item ? itemRow({held: foeSlot.item}) : foeSlot.previousItem ? itemRow({lost: foeSlot.previousItem})
     : (possible => possible.length === 1 ? itemRow({held: possible[0]}) : itemRow({possible}))([...new Set((foeInference?.sets || []).flatMap(set => set.roles.flatMap(role => Object.keys(role.items || {}))))]);
   const panels = {own: `${role(!!pokemon, ownInference)}${names(name, foeName)}${cols('⚔️', '🛡️')}
