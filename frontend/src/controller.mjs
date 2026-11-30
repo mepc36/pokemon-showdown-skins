@@ -62,7 +62,13 @@ export function navigate(direction) {
     // cell. From a roster cell the cursor goes to a move instead: landing on Tera drops a bench Pokémon's preview.
     const above = buttons.filter(el => el.dataset.row === nextRow);
     const moves = focused.dataset.row.startsWith('team-') ? above.filter(el => el.id !== 'tera') : above;
-    target = (moves.length ? moves : above).sort((a, b) => Math.abs(a.getBoundingClientRect().left + a.offsetWidth / 2 - x) - Math.abs(b.getBoundingClientRect().left + b.offsetWidth / 2 - x))[0];
+    // A random battle's move row names the roster button of the Pokémon whose moves it shows (data-owner, set in main.js).
+    // From any roster button the cursor goes to that Pokémon's first move, wherever the button sits in its row. From
+    // the move row it goes back to that Pokémon's roster button, whichever move it was on.
+    const owner = scope.querySelector('.moves[data-owner]')?.dataset.owner;
+    const firstMove = owner && focused.dataset.row.startsWith('team-') && nextRow === 'moves' ? moves.find(el => /^(preview-)?move-\d+$/.test(el.id)) : null;
+    const ownerButton = owner && focused.dataset.row === 'moves' && nextRow.startsWith('team-') ? above.find(el => el.id === owner) : null;
+    target = firstMove || ownerButton || (moves.length ? moves : above).sort((a, b) => Math.abs(a.getBoundingClientRect().left + a.offsetWidth / 2 - x) - Math.abs(b.getBoundingClientRect().left + b.offsetWidth / 2 - x))[0];
   }
   target?.focus({preventScroll: true});
 }

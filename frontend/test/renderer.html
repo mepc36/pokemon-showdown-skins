@@ -52,6 +52,44 @@ document.querySelector('#run').onclick = async () => {
     arena.battle.mySide.pokemon = storedParty.filter(p => p.ident !== demoRequest.side.pokemon[1].ident);
     check(arena.moveHint(2, 'icebeam').cue === 'green', 'A never-seen bench Pokémon uses private data without creating a renderer sprite');
     arena.battle.mySide.pokemon = storedParty;
+    // Side panel rows (v1.47.0). Grumpig (Psychic, Thick Fat) against Landorus (Ground and Flying, Sheer Force revealed).
+    const entry = (side, id, abilities = []) => arena.panelEntries(side, 1, null, [{id}], abilities)[0];
+    const landorus = arena.battle.farSide.active[0], grumpig = arena.battle.myPokemon[0];
+    check(entry('own', 'thunderbolt').factor === 0 && entry('own', 'icebeam').factor === 4 && entry('own', 'icebeam').type === 'Ice', 'A side panel row reads the type chart: Electric is 0x and Ice is 4x into Landorus');
+    check(entry('foe', 'fireblast').factor === 0.5 && entry('foe', 'earthpower').factor === 1, 'An ability that halves a type counts: Fire is .5x into a Thick Fat Grumpig');
+    check(entry('own', 'toxic').blocked === false && entry('own', 'nastyplot').blocked === false, 'A status move that can land is not marked as blocked');
+    // An ability that absorbs a type, and an attacker that ignores it.
+    grumpig.ability = 'Volt Absorb';
+    check(entry('foe', 'thunderbolt').factor === 0, 'Volt Absorb makes Electric 0x');
+    landorus.ability = 'Mold Breaker';
+    check(entry('foe', 'thunderbolt').factor === 1, 'Mold Breaker hits through Volt Absorb');
+    landorus.ability = 'Sheer Force';
+    check(entry('foe', 'moongeistbeam').factor === 2 && (grumpig.ability = 'Wonder Guard') && entry('foe', 'earthpower').factor === 0 && entry('foe', 'moongeistbeam').factor === 2, 'Wonder Guard blocks a neutral hit, and Moongeist Beam ignores it');
+    grumpig.ability = 'Queenly Majesty';
+    check(entry('foe', 'extremespeed').factor === 0 && entry('foe', 'earthpower').factor === 1, 'Queenly Majesty blocks a priority move and nothing else');
+    grumpig.ability = 'Immunity';
+    check(entry('foe', 'toxic').blocked === true && entry('foe', 'willowisp').blocked === false, 'The ability Immunity blocks Toxic and not Will-O-Wisp');
+    landorus.ability = 'Corrosion';
+    check(entry('foe', 'toxic').blocked === true, 'Corrosion does not get past the ability Immunity');
+    // A type that blocks a status move, the attacker that overrides it, and losing the type to Terastallization.
+    grumpig.ability = 'Thick Fat'; grumpig.terastallized = 'Steel'; grumpig.teraType = 'Steel';
+    check(entry('foe', 'toxic').blocked === false, 'Corrosion poisons a Steel type');
+    landorus.ability = 'Sheer Force';
+    check(entry('foe', 'toxic').blocked === true && entry('foe', 'earthpower').factor === 2, 'A Pokémon Terastallized into Steel is immune to Toxic and weak to Ground');
+    grumpig.terastallized = ''; grumpig.teraType = 'Psychic';
+    check(entry('foe', 'toxic').blocked === false, 'Without the Steel type Toxic lands again');
+    landorus.terastallized = 'Water';
+    check(entry('own', 'thunderbolt').factor === 2 && entry('own', 'earthquake').factor === 1, 'Landorus Terastallized into Water loses its Electric and Ground immunities');
+    // An ability that is not revealed: the abilities it can still have are tried.
+    const revealedBase = landorus.baseAbility; landorus.ability = ''; landorus.baseAbility = '';
+    const unsure = entry('own', 'earthquake', ['Levitate', 'Sheer Force']), sure = entry('own', 'earthquake', ['Levitate']), same = entry('own', 'thunderbolt', ['Levitate', 'Sheer Force']);
+    check(unsure.uncertain && unsure.factor === 1 && !sure.uncertain && sure.factor === 0 && !same.uncertain && same.factor === 2, 'With the ability not revealed, a row is uncertain only when the possible abilities disagree; when they all block the move it is 0x');
+    landorus.ability = 'Sheer Force'; landorus.baseAbility = revealedBase; landorus.terastallized = '';
+    check(entry('own', 'thousandarrows').factor === 1 && entry('own', 'flyingpress').factor === 0.5 && entry('own', 'freezedry').factor === 4, 'Thousand Arrows hits a Flying type, and Flying Press counts both of its types');
+    landorus.status = 'par';
+    check(entry('own', 'toxic').blocked === true, 'A Pokémon that already has a status cannot be poisoned');
+    landorus.status = '';
+    check(arena.panelEntries('own', 9, null, [{id: 'tackle'}]) === null, 'With no such Pokémon the panel falls back to the type chart');
     const before = updates;
     arena.receive({room, lines: ['|switch|p2a: Dragonite|Dragonite, L80, M|70/100', '|move|p2a: Dragonite|Extreme Speed|p1a: Grumpig', '|-terastallize|p2a: Dragonite|Normal', '|turn|17']});
     arena.seekTurn(Infinity);

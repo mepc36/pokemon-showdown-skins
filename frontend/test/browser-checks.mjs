@@ -75,16 +75,20 @@ try {
     const page = await browser.newPage({viewport, hasTouch: true, isMobile: true}); await gamepad(page);
     const errors = []; page.on('pageerror', error => errors.push(error.message));
     await page.goto(base); await page.waitForSelector('#switch-1');
-    // Side panels: the set label on top, then the names and stats, then the moves grouped by effectiveness.
-    await page.waitForFunction(() => document.querySelectorAll('#matchup-foe .move-group').length > 1);
+    // Side panels: the set label on top, then the names and stats, then one row per multiplier and type, then the status moves.
+    await page.waitForFunction(() => document.querySelectorAll('#matchup-foe .move-line').length > 1 && [...document.querySelectorAll('.matchup img')].every(image => image.complete));
     const panelState = () => page.evaluate(() => Object.fromEntries(['own', 'foe'].map(side => { const panel = document.querySelector(`#matchup-${side}`), list = panel.querySelector('.matchup-moves'), role = panel.querySelector('.matchup-role');
       const spot = el => { const box = el.getBoundingClientRect(); return [box.left, box.top, box.width, box.height].map(Math.round).join(','); };
-      return [side, {role: role.textContent, roleAlign: getComputedStyle(role).textAlign, roleFirst: panel.firstElementChild === role, groups: [...list.querySelectorAll('.move-group')].map(el => `${el.querySelector('.group-label').textContent} ${[...el.querySelectorAll('.move-line')].map(line => line.textContent).join(' | ')}`),
+      const box = el => el.getBoundingClientRect();
+      const rowText = line => line.matches('.type-row') ? `${line.querySelector('.factor').textContent} ${line.querySelector('.type-label').alt} ${line.querySelector('.row-cues').textContent}`.trim() : `${line.querySelector('.row-cues').textContent} ${line.querySelector('.blocked-mark')?.textContent || ''}${line.querySelector('.status-name').textContent}`.trim();
+      return [side, {role: role.textContent, roleAlign: getComputedStyle(role).textAlign, roleFirst: panel.firstElementChild === role, groups: [...list.querySelectorAll('.move-line')].map(rowText), html: list.innerHTML,
         lineTops: [...list.querySelectorAll('.move-line')].map(line => Math.round(line.getBoundingClientRect().top)),
-        labels: [...list.querySelectorAll('.move-group')].map(el => { const label = el.querySelector('.group-label'), css = getComputedStyle(label);
-          const box = label.getBoundingClientRect(), icon = label.querySelector('.group-icon')?.getBoundingClientRect();
-          return {group: el.dataset.group, align: css.textAlign, color: css.color, background: css.backgroundColor, centered: Math.abs((box.left + box.right) / 2 - (list.getBoundingClientRect().left + list.getBoundingClientRect().right) / 2) < 1.5, above: box.bottom <= el.querySelector('.move-line').getBoundingClientRect().top + 1, height: Math.round(box.height), text: label.textContent,
-            iconInside: icon ? icon.top >= box.top - 1 && icon.bottom <= box.bottom + 1 && icon.left >= box.left && icon.right <= box.right : null}; }),
+        // Every row's three parts: where the multiplier ends, where the type label (or the status move's name) starts, and the label's size.
+        rows: [...list.querySelectorAll('.move-line')].map(line => { const factor = line.querySelector('.factor'), label = line.querySelector('.type-label'), name = line.querySelector('.status-name'), cues = line.querySelector('.row-cues'), css = getComputedStyle(factor);
+          return {kind: label ? 'type' : 'status', factor: line.dataset.factor || '', factorRight: Math.round(box(factor).right), second: Math.round(box(label || name).left), size: label ? `${Math.round(box(label).width)}x${Math.round(box(label).height)}` : '',
+            loaded: label ? label.complete && label.naturalWidth === 32 && label.naturalHeight === 14 : true, src: label?.getAttribute('src') || '', color: css.color, background: css.backgroundColor,
+            // The marks come after a type label, and in front of a status move's name.
+            cuesAfter: label ? box(cues).left >= box(label).right - 0.5 && line.lastElementChild === cues : box(cues).right <= box(name).left + 0.5}; }),
         tera: (row => ({state: row.dataset.state, type: row.querySelector('.tera-type')?.textContent, gem: row.querySelector('img.tera-gem')?.getAttribute('src') || '', text: row.textContent.trim(),
           gems: [...row.querySelectorAll('img.tera-gem')].map(gem => gem.getAttribute('src')), gemsInside: [...row.querySelectorAll('img.tera-gem')].every(gem => { const box = gem.getBoundingClientRect(), outer = row.getBoundingClientRect(); return box.width >= 10 && box.left >= outer.left && box.right <= outer.right + 0.5 && box.top >= outer.top && box.bottom <= outer.bottom + 0.5; }),
           allLoaded: [...row.querySelectorAll('img.tera-gem')].every(gem => gem.complete && gem.naturalWidth > 0),
@@ -93,25 +97,35 @@ try {
         font: getComputedStyle(list).fontSize, compact: list.dataset.compact, fits: list.scrollHeight <= list.clientHeight, list: spot(list), stats: [...panel.querySelectorAll('.stat-pair')].map(spot).join('|'),
         clear: side === 'foe' || list.getBoundingClientRect().bottom <= document.querySelector('#app-version').getBoundingClientRect().top}]; })));
     const panels = await panelState();
-    check(panels.own.roleFirst && panels.foe.roleFirst && panels.own.roleAlign === 'left' && panels.foe.roleAlign === 'right' && panels.own.role === 'Role Unidentified' && panels.foe.role === 'Role Unidentified',
-      `Each side panel starts with its set label, yours at the left and theirs at the right, and says Role Unidentified until the set is known: ${panels.own.role} / ${panels.foe.role}`);
-    check(JSON.stringify(panels.own.groups) === JSON.stringify(['1x effective: Shadow Ball | Dazzling Gleam | Psyshock', 'Status 🌀 Nasty Plot']), `Your panel groups your moves by effectiveness against their Pokémon and leaves out the empty groups: ${panels.own.groups.join(' / ')}`);
-    check(panels.foe.groups[0].startsWith('1x effective: 👀 Earth Power | ') && panels.foe.groups.at(-1).startsWith('Status 🌀') && panels.foe.groups.every(group => /^(((4x|2x|1x|\.5x|\.25x) effective|Immune):|Status 🌀) \S/.test(group)) && !panels.foe.groups.join().includes('🔮'),
-      `Their panel groups every move their remaining sets allow, with 👀 in front of the move seen and no 🔮 before the role is identified: ${panels.foe.groups.join(' / ')}`);
-    check(panels.foe.lineTops.length >= 5 && new Set(panels.foe.lineTops).size === panels.foe.lineTops.length && panels.own.lineTops.length === 4 && new Set(panels.own.lineTops).size === 4, `Every move takes a line of its own on both sides: ${panels.own.lineTops} / ${panels.foe.lineTops}`);
-    const allLabels = [...panels.own.labels, ...panels.foe.labels];
-    check(allLabels.every(label => label.align === 'center' && label.centered && label.above) && panels.foe.labels.find(label => label.group === '.5x').color === 'rgb(20, 107, 54)' && panels.foe.labels.find(label => label.group === '.5x').background === 'rgb(201, 237, 214)' && allLabels.filter(label => ['1x', 'Status'].includes(label.group)).every(label => label.color === 'rgb(39, 48, 59)'),
-      `Every group label is in the middle of its panel on its own line above its moves, on both sides; .5x is green on their side, on the green of a Pokémon on the field, and 1x and Status are black: ${JSON.stringify(panels.foe.labels)}`);
-    const statusLabels = allLabels.filter(label => label.group === 'Status');
-    check(statusLabels.length === 2 && ['own', 'foe'].every(side => { const status = panels[side].labels.find(label => label.group === 'Status'); return status.text === 'Status 🌀' && status.iconInside && status.height === panels[side].labels.find(label => label.group === '1x').height; }),
-      `On both sides the Status label reads Status and then the status moves' icon, with no colon; the icon sits on the word's line and makes the label no taller than the others: ${JSON.stringify(statusLabels)}`);
-    // The other label colors, read by giving a drawn group each multiplier in turn.
-    const labelColors = await page.evaluate(() => Object.fromEntries(['own', 'foe'].map(side => { const group = document.querySelector(`#matchup-${side} .move-group`), drawn = group.dataset.group;
-      const colors = Object.fromEntries(['4x', '2x', '.5x', '.25x', 'Immune'].map(value => { group.dataset.group = value; const css = getComputedStyle(group.querySelector('.group-label')); return [value, `${css.color} on ${css.backgroundColor}`]; }));
-      group.dataset.group = drawn; return [side, colors]; })));
+    check(panels.own.roleFirst && panels.foe.roleFirst && panels.own.roleAlign === 'left' && panels.foe.roleAlign === 'right' && panels.own.role === 'Role Unknown' && panels.foe.role === '❓ Role Unknown',
+      `Each side panel starts with its set label, yours at the left and theirs at the right, and says Role Unknown until the set is known, theirs with ❓ in front: ${panels.own.role} / ${panels.foe.role}`);
+    check(JSON.stringify(panels.own.groups) === JSON.stringify(['1x Ghost', '1x Fairy', '1x Psychic', 'Nasty Plot']), `Your panel has one row per damaging move type, the multiplier first and then the type, and your status move by its name: ${panels.own.groups.join(' / ')}`);
+    check(panels.foe.groups[0] === '1x Ground 👀' && panels.foe.groups.includes('Stealth Rock') && panels.foe.groups.every(row => /^((4x|2x|1x|\.5x|\.25x|0x)\??) [A-Z][a-z]+( [👀🔮]+)?$|^([👀🔮] )?✕?[A-Z][A-Za-z' -]+$/u.test(row)) && !panels.foe.groups.join().includes('🔮')
+      && new Set(panels.foe.groups.filter(row => /^[.\d]/.test(row)).map(row => row.split(' ').slice(0, 2).join(' '))).size === panels.foe.groups.filter(row => /^[.\d]/.test(row)).length,
+      `Their panel has one row per multiplier and type for every move their remaining sets allow, 👀 after the type of the move seen, no 🔮 before the role is identified, and status moves by name with their mark in front: ${panels.foe.groups.join(' / ')}`);
+    check(panels.foe.lineTops.length >= 5 && new Set(panels.foe.lineTops).size === panels.foe.lineTops.length && panels.own.lineTops.length === 4 && new Set(panels.own.lineTops).size === 4, `Every row takes a line of its own on both sides: ${panels.own.lineTops} / ${panels.foe.lineTops}`);
+    // Uniform rows: in a panel every multiplier ends at the same place, every type label starts at the same place and is the same
+    // size (Showdown's 32x14 picture from the repository), and a status move's name starts where the type labels start.
+    const uniform = ['own', 'foe'].every(side => { const rows = panels[side].rows, types = rows.filter(row => row.kind === 'type');
+      return types.length >= 1 && new Set(types.map(row => row.factorRight)).size === 1 && new Set(rows.map(row => row.second)).size === 1 && new Set(types.map(row => row.size)).size === 1
+        && types.every(row => row.loaded && /^\.\/types\/[A-Z][a-z]+\.png$/.test(row.src) && row.cuesAfter) && rows.every(row => row.cuesAfter); });
+    check(uniform && (viewport.height <= 540 || panels.own.rows[0].size === '32x14'), `In each panel the multipliers end at one line, the type labels start at one line and are all one size, the marks come after the type, and a status move's name starts where the type labels start: ${JSON.stringify(panels.foe.rows)}`);
+    const foeHalf = panels.foe.rows.find(row => row.factor === '.5x'), plain = [...panels.own.rows, ...panels.foe.rows].filter(row => row.factor === '1x');
+    check(foeHalf.color === 'rgb(20, 107, 54)' && foeHalf.background === 'rgb(201, 237, 214)' && plain.length >= 4 && plain.every(row => row.color === 'rgb(39, 48, 59)' && row.background === 'rgba(0, 0, 0, 0)'),
+      `.5x is green on their side, on the green of a Pokémon on the field, and 1x is black with no tint: ${JSON.stringify(foeHalf)}`);
+    // The other multiplier colors, read by giving a drawn row each multiplier in turn.
+    const labelColors = await page.evaluate(() => Object.fromEntries(['own', 'foe'].map(side => { const row = document.querySelector(`#matchup-${side} .type-row`), drawn = row.dataset.factor;
+      const colors = Object.fromEntries(['4x', '2x', '.5x', '.25x', '0x'].map(value => { row.dataset.factor = value; const css = getComputedStyle(row.querySelector('.factor')); return [value, `${css.color} on ${css.backgroundColor}`]; }));
+      row.dataset.factor = drawn; return [side, colors]; })));
     // The green of a Pokémon on the field and the red of a fainted one, with the type chart's text colors for those tints.
     const green = 'rgb(20, 107, 54) on rgb(201, 237, 214)', red = 'rgb(156, 30, 38) on rgb(243, 196, 196)';
-    check(JSON.stringify(labelColors) === JSON.stringify({own: {'4x': green, '2x': green, '.5x': red, '.25x': red, Immune: red}, foe: {'4x': red, '2x': red, '.5x': green, '.25x': green, Immune: green}}), `4x and 2x are green on your side and red on theirs; .5x, .25x and Immune are red on your side and green on theirs: ${JSON.stringify(labelColors)}`);
+    check(JSON.stringify(labelColors) === JSON.stringify({own: {'4x': green, '2x': green, '.5x': red, '.25x': red, '0x': red}, foe: {'4x': red, '2x': red, '.5x': green, '.25x': green, '0x': green}}), `4x and 2x are green on your side and red on theirs; .5x, .25x and 0x are red on your side and green on theirs: ${JSON.stringify(labelColors)}`);
+    // A status move the target is immune to: a red ✕ stands where the multiplier would be, and the name stays in place.
+    const blockedRow = await page.evaluate(() => { const row = document.querySelector('#matchup-own .status-row'), kept = row.outerHTML, nameLeft = row.querySelector('.status-name').getBoundingClientRect().left;
+      row.dataset.blocked = 'true'; row.querySelector('.factor').insertAdjacentHTML('beforeend', '<span class="blocked-mark">✕</span>');
+      const factor = row.querySelector('.blocked-mark'), result = {color: getComputedStyle(factor).color, before: factor.getBoundingClientRect().right <= row.querySelector('.status-name').getBoundingClientRect().left, still: row.querySelector('.status-name').getBoundingClientRect().left === nameLeft};
+      row.outerHTML = kept; return result; });
+    check(blockedRow.color === 'rgb(156, 30, 38)' && blockedRow.before && blockedRow.still, `A status move the target is immune to gets a red ✕ in front of its name, and the name does not move: ${JSON.stringify(blockedRow)}`);
     check(panels.own.tera.state === 'open' && panels.own.tera.type === 'Psychic' && panels.own.tera.gem === './tera/TeraPsychic.png' && panels.own.tera.loaded && ['own', 'foe'].every(side => panels[side].tera.under && panels[side].tera.insidePanel), `The Tera row sits under the moves, with your type's gem from the repository in color and the type's name: ${JSON.stringify(panels.own.tera)}`);
     check(panels.foe.tera.state === 'open' && panels.foe.tera.gems.length >= 1 && new Set(panels.foe.tera.gems).size === panels.foe.tera.gems.length && panels.foe.tera.gems.every(gem => /^\.\/tera\/Tera[A-Z][a-z]+\.png$/.test(gem) && !gem.includes('Stellar'))
       && panels.foe.tera.text === '' && panels.foe.tera.allLoaded && panels.foe.tera.gemsInside,
@@ -129,32 +143,45 @@ try {
       `The move lists fit their boxes${fullSize ? ' at 14px with one move per line on their side' : ', stepped down where needed'}, and yours stays clear of the version badge and the timer at ${viewport.width}×${viewport.height}: ${panels.own.font} / ${panels.foe.font}`);
     // The cursor on a bench Pokémon changes the groups; the stats and the list boxes stay exactly where they were.
     await page.locator('#roster button[data-active="false"][data-fainted="false"]').first().focus();
-    await page.waitForFunction(before => document.querySelector('#matchup-own .matchup-moves').textContent !== before, panels.own.groups.join(''));
+    await page.waitForFunction(before => document.querySelector('#matchup-own .matchup-moves').innerHTML !== before, panels.own.html);
     const benchPanels = await panelState();
-    check(['own', 'foe'].every(side => benchPanels[side].stats === panels[side].stats && benchPanels[side].list === panels[side].list && benchPanels[side].tera.spot === panels[side].tera.spot), `Groups that appear or disappear move nothing: the stats, the list boxes and the Tera rows keep their place when the cursor goes to the bench: ${benchPanels.own.groups.join(' / ')}`);
-    // Up from the last roster cell lands on that Pokémon's fourth move, never on Tera, which would drop the preview back to the active Pokémon.
+    check(['own', 'foe'].every(side => benchPanels[side].stats === panels[side].stats && benchPanels[side].list === panels[side].list && benchPanels[side].tera.spot === panels[side].tera.spot), `Rows that appear or disappear move nothing: the stats, the list boxes and the Tera rows keep their place when the cursor goes to the bench: ${benchPanels.own.groups.join(' / ')}`);
+    // Up from any roster cell lands on that Pokémon's first move, also from the last cell, which sits under the fourth move and Tera.
     await page.locator('#roster button').last().focus();
     await page.waitForFunction(() => document.querySelectorAll('#choices .moves .move-preview').length === 4);
-    const lastCell = await page.evaluate(() => ({tera: document.querySelector('#tera .tera-type').textContent, teraEnabled: !document.querySelector('#tera').disabled, name: document.activeElement.querySelector('strong').firstChild.textContent}));
+    const lastCell = await page.evaluate(() => ({id: document.activeElement.id, tera: document.querySelector('#tera .tera-type').textContent, teraEnabled: !document.querySelector('#tera').disabled, name: document.activeElement.querySelector('strong').firstChild.textContent}));
     await page.keyboard.press('ArrowUp');
     const afterUp = await page.evaluate(() => ({focus: document.activeElement.id, tera: document.querySelector('#tera .tera-type').textContent, panel: document.querySelector('#matchup-own .matchup-names span').textContent}));
-    check(lastCell.teraEnabled && afterUp.focus === 'preview-move-4' && afterUp.tera === lastCell.tera && afterUp.panel === lastCell.name, `Up from the last roster cell goes to that Pokémon's fourth move while Tera is still available, and the preview stays on it: ${JSON.stringify([lastCell, afterUp])}`);
+    check(lastCell.teraEnabled && afterUp.focus === 'preview-move-1' && afterUp.tera === lastCell.tera && afterUp.panel === lastCell.name, `Up from the last roster cell goes to that Pokémon's first move, and the preview stays on it: ${JSON.stringify([lastCell, afterUp])}`);
+    // Down from any of its moves goes back to that Pokémon's roster cell, not to the cell under the move.
     await page.keyboard.press('ArrowRight');
+    const onSecond = await page.evaluate(() => document.activeElement.id);
+    await page.keyboard.press('ArrowDown');
+    check(onSecond === 'preview-move-2' && await page.evaluate(() => document.activeElement.id) === lastCell.id, `Down from the second move of the Pokémon in the last roster cell goes back to that cell: ${onSecond} then ${await page.evaluate(() => document.activeElement.id)}`);
+    await page.keyboard.press('ArrowUp'); for (let presses = 0; presses < 4; presses++) await page.keyboard.press('ArrowRight');
     check(await page.evaluate(() => document.activeElement.id) === 'tera', 'Right from the fourth move still reaches the Tera button');
+    // The same on their side: up from their Pokémon's roster cell is its first move, and down from a move is that cell again.
+    await page.keyboard.press('2');
+    const foeCell = await page.evaluate(() => document.activeElement.id);
+    await page.keyboard.press('ArrowUp');
+    const foeUp = await page.evaluate(() => document.activeElement.id);
+    await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowDown');
+    check(/^opponent-\d$/.test(foeCell) && foeUp === 'preview-move-1' && await page.evaluate(() => document.activeElement.id) === foeCell, `On their side, up from ${foeCell} goes to that Pokémon's first move and down from its second move goes back to ${foeCell}: ${foeUp}`);
+    await page.keyboard.press('1');
     await page.locator('#roster button[data-active="false"][data-fainted="false"]').first().focus();
-    // A list is never cut off. Too tall for its box, it steps its font down; still too tall at 10px, it goes compact: the moves
-    // of a group share lines with commas. With room again it returns to what it was.
+    // A list is never cut off. Too tall for its box, it steps its font down; still too tall at 10px, it goes compact: the rows
+    // share lines. With room again it returns to what it was.
     const squeezed = await page.evaluate(() => { const panel = document.querySelector('#matchup-foe'), list = panel.querySelector('.matchup-moves');
       const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       const look = () => ({font: parseFloat(getComputedStyle(list).fontSize), compact: list.dataset.compact, fits: list.scrollHeight <= list.clientHeight, height: list.clientHeight,
-        sameLine: (lines => lines.length > 1 && lines[0].getBoundingClientRect().top === lines[1].getBoundingClientRect().top)([...list.querySelectorAll('.move-group')].find(group => group.querySelectorAll('.move-line').length > 1)?.querySelectorAll('.move-line') || [])});
+        sameLine: (lines => lines.length > 1 && Math.abs(lines[0].getBoundingClientRect().top - lines[1].getBoundingClientRect().top) < 2)([...list.querySelectorAll('.move-line')])});
       return (async () => { const before = look();
-        panel.style.width = `${panel.getBoundingClientRect().width - 1}px`; panel.style.paddingBottom = `${parseFloat(getComputedStyle(panel).paddingBottom) + list.clientHeight - 125}px`; await frame();
+        panel.style.width = `${panel.getBoundingClientRect().width - 1}px`; panel.style.paddingBottom = `${parseFloat(getComputedStyle(panel).paddingBottom) + list.clientHeight - 60}px`; await frame();
         const small = look();
         panel.style.width = ''; panel.style.paddingBottom = ''; await frame();
         return {before, small, back: look()}; })(); });
     check(squeezed.small.compact === 'true' && squeezed.small.fits && squeezed.small.sameLine && squeezed.small.font >= 8 && squeezed.small.font <= 14 && squeezed.back.font === squeezed.before.font && squeezed.back.compact === squeezed.before.compact && squeezed.back.fits,
-      `A move list too tall for one move per line goes compact, with moves sharing lines, instead of being cut off, and returns to what it was with room: ${JSON.stringify(squeezed)}`);
+      `A move list too tall for one row per line goes compact, with rows sharing lines, instead of being cut off, and returns to what it was with room: ${JSON.stringify(squeezed)}`);
     await page.keyboard.press('ArrowUp');
     // The Foe row is shaded by state: revealed yellow, active green, not revealed dark slate with one large "?".
     const foeRow = await page.evaluate(() => { const look = id => { const el = document.querySelector(id), box = el.getBoundingClientRect(); return {background: getComputedStyle(el).backgroundColor, size: `${Math.round(box.width)}x${Math.round(box.height)}`}; };
@@ -628,6 +655,39 @@ try {
   const rendererResult = await renderer.locator('#results').innerText();
   check(!rendererResult.includes('FAIL'), rendererResult); await renderer.close();
 
+  // Roster marks for the held item (v1.47.0), on the simulated server's battle. 🚫 stands where the item's icon sat once
+  // the Pokémon holds nothing; 🔄 follows the icon of an item that came from another Pokémon; an item that comes back shows its icon again.
+  const items = await browser.newPage();
+  await items.goto(`${base}/test/cancel.html`); await items.waitForSelector('#switch-1');
+  await items.keyboard.press('Space'); await items.locator('#primary').click();
+  await items.waitForFunction(() => document.querySelector('#arena-wrap').dataset.room.includes('12345'));
+  await items.waitForFunction(() => document.querySelector('#test-commands').textContent.includes('/timer on'));
+  const send = (lines, ownItem) => items.evaluate(async ([lines, ownItem]) => { const {demoRequest} = await import('/src/demo.mjs');
+    const request = structuredClone(demoRequest); request.rqid = (window.testRqid = (window.testRqid || 1) + 1); request.side.pokemon[0].item = ownItem;
+    window.testSocket.onmessage({data: `>battle-gen9randombattle-12345\n${lines.join('\n')}\n|request|${JSON.stringify(request)}`}); }, [lines, ownItem]);
+  const held = (id, timeout = 5000) => items.evaluate(id => { const button = document.getElementById(id), cell = button.querySelector('.roster-held'), mark = cell?.querySelector('.roster-item-mark'), icon = cell?.querySelector('.roster-item'), box = button.getBoundingClientRect();
+    return {mark: mark?.textContent || '', markSize: mark ? `${Math.round(mark.getBoundingClientRect().width)}x${Math.round(mark.getBoundingClientRect().height)}` : '', icon: icon?.title || '', markAfterIcon: !!(mark && icon && mark.getBoundingClientRect().left >= icon.getBoundingClientRect().right - 0.5), size: `${Math.round(box.width)}x${Math.round(box.height)}`, label: button.getAttribute('aria-label')}; }, id);
+  const foeId = await items.evaluate(() => document.querySelector('#opponent-roster button[data-active="true"]').id);
+  const start = {own: await held('switch-1')};
+  await items.keyboard.press('2'); start.foe = await held(foeId); await items.keyboard.press('1');
+  await send(['|-enditem|p1a: Grumpig|Leftovers|[from] move: Knock Off|[of] p2a: Landorus', '|-item|p2a: Landorus|Leftovers|[from] move: Trick'], '');
+  await items.waitForFunction(id => document.querySelector(`#${id} .roster-item-swapped`) && document.querySelector('#switch-1 .roster-item-lost'), foeId);
+  const swapped = {own: await held('switch-1')};
+  await items.keyboard.press('2'); swapped.foe = await held(foeId);
+  check(start.own.icon === 'Leftovers' && !start.own.mark && swapped.own.mark === '🚫' && !swapped.own.icon && swapped.own.markSize === '24x24' && swapped.own.size === start.own.size && swapped.own.label.includes('Lost Leftovers.'),
+    `Your Pokémon that lost its item to Knock Off shows 🚫 in the item icon's 24px square, and the roster button keeps its size: ${JSON.stringify(swapped.own)}`);
+  check(start.foe.icon === 'Life Orb' && swapped.foe.icon === 'Leftovers' && swapped.foe.mark === '🔄' && swapped.foe.markAfterIcon && swapped.foe.size === start.foe.size, `Their Pokémon that got an item from Trick shows that item's icon with 🔄 after it: ${JSON.stringify(swapped.foe)}`);
+  await send(['|-enditem|p2a: Landorus|Leftovers|[eat]'], '');
+  await items.waitForFunction(id => document.querySelector(`#${id} .roster-item-lost`), foeId);
+  const eaten = await held(foeId);
+  check(eaten.mark === '🚫' && !eaten.icon && eaten.size === start.foe.size, `Their Pokémon that used its item up shows 🚫 and no guessed item: ${JSON.stringify(eaten)}`);
+  await send(['|-item|p2a: Landorus|Leftovers|[from] move: Recycle', '|-item|p1a: Grumpig|Leftovers|[from] ability: Pickup'], 'leftovers');
+  await items.waitForFunction(id => !document.querySelector(`#${id} .roster-item-lost`) && !document.querySelector('#switch-1 .roster-item-lost'), foeId);
+  const back = {foe: await held(foeId)};
+  await items.keyboard.press('1'); back.own = await held('switch-1');
+  check(back.foe.icon === 'Leftovers' && !back.foe.mark && back.own.icon === 'Leftovers' && !back.own.mark && back.own.size === start.own.size, `An item that comes back (Recycle, Pickup) shows its icon again with no mark: ${JSON.stringify(back)}`);
+  await items.close();
+
   const lobby = await browser.newPage(); await gamepad(lobby);
   await lobby.goto(`${base}/test/cancel.html?lobby`); await lobby.waitForSelector('#switch-1');
   await lobby.setViewportSize({width: 1000, height: 622});
@@ -977,11 +1037,13 @@ try {
   const foeRow = await cancel.evaluate(() => { const b = [...document.querySelectorAll('.move-preview')]; return {total: b.length, revealed: b.filter(x => !x.dataset.candidate && !x.classList.contains('more-moves') && !x.classList.contains('unknown-move')).length, candidates: b.filter(x => x.dataset.candidate).length, more: b.filter(x => x.classList.contains('more-moves')).map(x => x.textContent), blanks: b.filter(x => x.classList.contains('unknown-move')).length}; });
   check(foeRow.total === 4 && foeRow.revealed === 1 && foeRow.blanks === 0 && foeRow.candidates + foeRow.more.length === 3 && (!foeRow.more.length || /^\+\d+ more$/.test(foeRow.more[0])), `An identified role fills the foe move row with candidates, no blanks: ${JSON.stringify(foeRow)}`);
   check(await cancel.evaluate(() => getComputedStyle(document.querySelector('.move-preview[data-seen="true"] strong'), '::after').content.includes('👀') && getComputedStyle(document.querySelector('.move-preview[data-candidate="true"] strong'), '::after').content.includes('🔮')), 'Foe move row marks seen moves 👀 and inferred candidates 🔮');
-  const knownPanel = await cancel.evaluate(() => { const panel = document.querySelector('#matchup-foe'), text = [...panel.querySelectorAll('.move-group')].map(el => el.textContent).join(' / ');
+  const knownPanel = await cancel.evaluate(() => { const panel = document.querySelector('#matchup-foe'), text = [...panel.querySelectorAll('.move-line')].map(el => el.textContent).join(' / ');
     return {role: panel.querySelector('.matchup-role').textContent, name: panel.querySelector('.matchup-names span').textContent, text, own: document.querySelector('#matchup-own .matchup-role').textContent}; });
-  check(knownPanel.role && knownPanel.role !== 'Role Unidentified' && knownPanel.text.includes('👀') && knownPanel.text.includes('🔮'), `With the cursor on an opponent whose role is identified, their panel shows the role and marks the role's other moves 🔮: ${JSON.stringify(knownPanel)}`);
-  const marked = await cancel.evaluate(() => [...document.querySelectorAll('#matchup-foe .move-line')].map(line => line.textContent.trim()).filter(text => /👀|🔮/.test(text)));
-  check(marked.length >= 2 && marked.every(text => /^(👀|🔮) \S/.test(text)), `In their panel 👀 and 🔮 stand in front of the move's name, not after it: ${marked.join(' / ')}`);
+  check(/^✅ \S/.test(knownPanel.role) && knownPanel.text.includes('👀') && knownPanel.text.includes('🔮'), `With the cursor on an opponent whose role is identified, their panel shows ✅ and the role, and marks the role's other moves 🔮: ${JSON.stringify(knownPanel)}`);
+  const marked = await cancel.evaluate(() => [...document.querySelectorAll('#matchup-foe .move-line')].filter(line => /👀|🔮/.test(line.textContent)).map(line => { const cues = line.querySelector('.row-cues'), before = line.querySelector('.type-label, .status-name');
+    const typed = before.matches('.type-label'), cuesBox = cues.getBoundingClientRect(), beforeBox = before.getBoundingClientRect();
+    return {text: line.textContent.trim(), typed, placed: /^[👀🔮]+$/u.test(cues.textContent) && (typed ? line.lastElementChild === cues && cuesBox.left >= beforeBox.right - 0.5 : cuesBox.right <= beforeBox.left + 0.5)}; }));
+  check(marked.length >= 2 && marked.some(row => row.typed) && marked.every(row => row.placed), `In their panel 👀 and 🔮 stand after a move's type, and in front of a status move's name: ${JSON.stringify(marked)}`);
   await cancel.keyboard.press('Space');
   check(await cancel.evaluate(() => document.activeElement.id) === 'forfeit' && await cancel.locator('#primary').isDisabled() && (await cancel.locator('.start-grid > button').allInnerTexts()).join(',') === 'Find Battle,Challenge User,Format: Random Battle,Forfeit…' && await startLayout(cancel)
     && await cancel.evaluate(() => { const box = id => document.getElementById(id).getBoundingClientRect(); return Math.abs(box('format').top - box('forfeit').top) < 1 && box('format').top > box('primary').bottom && Math.abs(box('format').left - box('primary').left) < 1 && Math.abs(box('forfeit').left - box('challenge').left) < 1; }),
