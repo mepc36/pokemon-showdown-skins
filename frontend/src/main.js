@@ -884,13 +884,13 @@ function renderMatchup() {
   // from public/types, then the marks. Moves with the same multiplier and type share one row. A "?" after the
   // multiplier means their ability is not revealed and the abilities they can still have disagree.
   // A status move keeps its name, which starts where the type labels start. The status moves' icon 🌀 stands where the
-  // multiplier would be, followed by a red ✕ when the target is immune to the move. A status row carries no 👀 or 🔮:
+  // multiplier would be. When the target is immune to the move, "0x" stands there instead, colored like the 0x of a type row. A status row carries no 👀 or 🔮:
   // "Stealth Rock 👀" is wider than the panel (Martin, 2026-11-29: "just use the status icon instead").
   const TYPE_LABELS = new Set(['Normal', 'Fire', 'Water', 'Electric', 'Grass', 'Ice', 'Fighting', 'Poison', 'Ground', 'Flying', 'Psychic', 'Bug', 'Rock', 'Ghost', 'Dragon', 'Dark', 'Steel', 'Fairy', 'Stellar']);
   const typeLabel = type => TYPE_LABELS.has(type) ? `<img class="type-label" src="./types/${encodeURIComponent(type)}.png" alt="${escape(type)}" width="32" height="14">` : `<span class="type-label type-label-text">${escape(type)}</span>`;
   const groups = entries => `<div class="matchup-moves">${panelRows(entries).map(row => row.kind === 'type'
     ? `<p class="move-line type-row" data-factor="${row.label}" data-uncertain="${row.uncertain}" data-type="${escape(row.type)}"><b class="factor">${row.label}${row.uncertain ? '?' : ''}</b>${typeLabel(row.type)}<span class="row-cues">${row.cues.join('')}</span></p>`
-    : `<p class="move-line status-row" data-blocked="${row.blocked}" data-move="${escape(row.id)}"><b class="factor"><span class="status-icon" aria-hidden="true">🌀</span>${row.blocked ? '<span class="blocked-mark">✕</span>' : ''}</b><span class="status-name">${escape(row.name)}</span></p>`).join('')}</div>`;
+    : `<p class="move-line status-row" data-blocked="${row.blocked}"${row.blocked ? ' data-factor="0x"' : ''} data-move="${escape(row.id)}"><b class="factor">${row.blocked ? '0x' : '<span class="status-icon" aria-hidden="true">🌀</span>'}</b><span class="status-name">${escape(row.name)}</span></p>`).join('')}</div>`;
   // The type chart alone, for the moments the full calculation has no Pokémon to read (see panelEntries in renderer.js).
   const FACTORS = {'4x': 4, '2x': 2, '1x': 1, '.5x': 0.5, '.25x': 0.25, Immune: 0};
   const chartEntries = (moves, types) => !types?.length ? [] : moves.flatMap(move => { const group = moveGroup(move.id, types), known = moveInformation(move.id);

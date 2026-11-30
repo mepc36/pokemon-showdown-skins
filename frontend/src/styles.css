@@ -474,17 +474,17 @@ dialog[data-view=typechart] #modal-body{flex:1;min-height:0;display:flex}
    list's font size; then the marks. A multiplier that favors you sits on the green of a Pokémon on the field (#c9edd6) and one that
    favors them on the red of a fainted Pokémon (#f3c4c4), with the type chart's text colors for those two tints: 4x and 2x are green on
    your side and red on theirs; .5x, .25x and 0x the other way round. 1x has no tint. A status move has the status moves' icon 🌀 where the
-   multiplier would be, followed by a red ✕ when the target is immune to the move, and its name where the type label would be, so the
+   multiplier would be, or "0x" with the 0x colors when the target is immune to the move, and its name where the type label would be, so the
    names line up under the labels. It has no 👀 or 🔮. A name too long for the panel is cut with dots. */
 .move-line{display:grid;grid-template-columns:3.4em max-content minmax(0,1fr);align-items:center;column-gap:.4em;margin:0 0 2px;min-height:1.2em}
 .move-line .factor{justify-self:end;padding:0 .3em;border-radius:4px;font-weight:700;white-space:nowrap}
 .type-label{display:block;width:calc(1em * 32 / 14);height:1em;image-rendering:pixelated}
 .type-label-text{width:auto;height:auto;font-weight:700}
 .status-row{grid-template-columns:3.4em minmax(0,1fr)}.status-name{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.status-row .factor{display:inline-flex;align-items:center;gap:.15em}.status-icon{font-size:.9em;line-height:1}.blocked-mark{color:#9c1e26}
+.status-icon{font-size:.9em;line-height:1}
 .row-cues{white-space:nowrap;line-height:1}
-#matchup-own .type-row:is([data-factor="4x"],[data-factor="2x"]) .factor,#matchup-foe .type-row:is([data-factor=".5x"],[data-factor=".25x"],[data-factor="0x"]) .factor{color:#146b36;background:#c9edd6}
-#matchup-own .type-row:is([data-factor=".5x"],[data-factor=".25x"],[data-factor="0x"]) .factor,#matchup-foe .type-row:is([data-factor="4x"],[data-factor="2x"]) .factor{color:#9c1e26;background:#f3c4c4}
+#matchup-own .move-line:is([data-factor="4x"],[data-factor="2x"]) .factor,#matchup-foe .move-line:is([data-factor=".5x"],[data-factor=".25x"],[data-factor="0x"]) .factor{color:#146b36;background:#c9edd6}
+#matchup-own .move-line:is([data-factor=".5x"],[data-factor=".25x"],[data-factor="0x"]) .factor,#matchup-foe .move-line:is([data-factor="4x"],[data-factor="2x"]) .factor{color:#9c1e26;background:#f3c4c4}
 /* A list too tall for one row per line goes compact: the rows share lines, each keeping its own three parts together. */
 .matchup-moves[data-compact=true] .move-line{display:inline-grid;grid-template-columns:max-content max-content max-content;column-gap:.25em;margin-right:.7em;vertical-align:middle}
 .matchup-moves[data-compact=true] .status-row{grid-template-columns:max-content max-content}
