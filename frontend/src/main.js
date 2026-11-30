@@ -12,7 +12,7 @@ import {readRecord, recordElo, resetRecord, sinceLabel} from './record.mjs';
 import {readRecentUsers, RECENT_USERS_LIMIT} from './recent-users.mjs';
 import {readOptions, writeOption} from './options.mjs';
 import {Music, cryFile, musicActive, replayMusicOver, timerToneDue} from './music.js';
-import {PossibleSets, possibleSets, narrowSets} from './possible-sets.mjs';
+import {PossibleSets, possibleSets, narrowSets, certainMoves} from './possible-sets.mjs';
 import {escapeHtml, facts, typeBadges, moveList, rolePages, roleSplit, movePages, abilityPage, fitMoveDescription, itemIcon, regionalForm} from './info-components.mjs';
 import {demoLines, demoRequest} from './demo.mjs';
 import {moveGroup, typeChart} from './move-groups.mjs';
@@ -659,7 +659,7 @@ function showInfo(page) {
           <h3>${own ? 'Moves' : 'Revealed moves'}</h3>${moveList(moves.slice(i * 4, i * 4 + 4), 4)}</div>`,
         note: moves.some(m => m.copied) ? '* Copied move' : own ? '' : plain ? 'Only what this battle has revealed is shown.' : inference?.identified ? `Role inferred: ${inference.role}. Unrevealed moves/items remain candidates.` : inference?.status === 'unmatched' ? 'Reveals do not match this snapshot; showing all candidates.' : 'Unrevealed information stays unknown.'}));
       // Opponents get one page per role: revealed facts on top, that role's possible sets below, revealed moves highlighted.
-      if (!own && !plain) { roles = split => rolePages(sets, slot.name, slot.level, statCells ? `<div class="stats-layout">${facts(statCells)}</div>` : `<div class="stats-layout">${speedInfo}</div>`, inference, {known: {ability, item: p.item, previousItem: p.previousItem, teraType: p.teraType, inferredTera: inference?.teraType}, revealed: new Set(moves.map(m => moveInformation(m.id).id)), split}); pages = roles(); }
+      if (!own && !plain) { roles = split => rolePages(sets, slot.name, slot.level, statCells ? `<div class="stats-layout">${facts(statCells)}</div>` : `<div class="stats-layout">${speedInfo}</div>`, inference, {known: {ability, item: p.item, previousItem: p.previousItem, teraType: p.teraType, inferredTera: inference?.teraType}, revealed: new Set(moves.map(m => moveInformation(m.id).id)), certain: certainMoves(sets.snapshot, inference), split}); pages = roles(); }
     }
   }
   let tab;
@@ -784,16 +784,18 @@ function setFoeMovePreview(index) {
   foeMoveIndex = index; foeMoveOffset = 0;
   renderMovePreview();
 }
-// The opponent's move row: revealed moves first, then the identified role's other moves. The row has four buttons.
+// The opponent's move row: revealed moves first, then the unseen moves every remaining set has, then every other move
+// the remaining sets allow, before and after the role is identified (Martin, 2026-11-30). The row has four buttons.
 // When their Pokémon has more moves than that, the row shows four of them in a row and slides one move at a time
 // (slideFoeMoves): `offset` is how many moves are hidden to the left, `before` and `after` count the hidden moves on
-// each side. Before the role is identified only the revealed moves show and the other slots stay blank.
+// each side. 👀 marks a move we know they have (seen, or in every remaining set); 🔮 marks a possible one (`candidate`).
 function foeMoveSlots(slot, offset = 0) {
   const revealed = slot?.moves || [];
   const inference = slot?.revealed && sets.snapshot ? inferSets(slot) : null;
   const revealedIds = new Set(revealed.map(m => moveInformation(m.id).id));
-  const pool = inference?.identified ? inference.sets.flatMap(set => set.roles.flatMap(role => Object.keys(role.moves))).map(name => moveInformation(name)).filter(move => !revealedIds.has(move.id)) : [];
-  const candidates = pool.map(move => ({id: move.id, name: move.name, type: move.type, candidate: true}));
+  const certain = certainMoves(sets.snapshot, inference);
+  const pool = [...new Map((inference?.sets || []).flatMap(set => set.roles.flatMap(role => Object.keys(role.moves))).map(name => moveInformation(name)).filter(move => !revealedIds.has(move.id)).map(move => [move.id, move])).values()];
+  const candidates = pool.map(move => ({id: move.id, name: move.name, type: move.type, candidate: !certain.has(move.id)})).sort((first, second) => Number(first.candidate) - Number(second.candidate));
   // `all` is every revealed move and every candidate; `moves` is the four the row shows now.
   const all = [...revealed, ...candidates], before = Math.max(0, Math.min(offset, all.length - 4));
   return {moves: all.slice(before, before + 4), all, before, after: Math.max(0, all.length - before - 4), teraType: slot?.teraType || inference?.teraType || ''};
@@ -861,7 +863,7 @@ function renderMovePreview() {
     const foe = foeMoveSlots(slot, foeMoveOffset); foeMoveOffset = foe.before;
     row.dataset.preview = 'true';
     $('tera').innerHTML = teraMarkup(foe.teraType || 'Unknown'); $('tera').dataset.type = foe.teraType || 'Unknown'; $('tera').disabled = true; $('tera').dataset.used = 'false';
-    row.insertAdjacentHTML('afterbegin', Array.from({length: 4}, (_, i) => previewMoveButton(foe.moves[i], i, foe.moves[i]?.candidate ? "Not selectable: candidate move from the identified role" : "Not selectable: opponent's move", foe.moves[i]?.candidate ? 'data-candidate="true"' : foe.moves[i] ? 'data-seen="true"' : '', '', {before: i === 0 ? foe.before : 0, after: i === 3 ? foe.after : 0})).join(''));
+    row.insertAdjacentHTML('afterbegin', Array.from({length: 4}, (_, i) => previewMoveButton(foe.moves[i], i, foe.moves[i]?.candidate ? "Not selectable: possible move, not certain" : "Not selectable: opponent's move", foe.moves[i]?.candidate ? 'data-candidate="true"' : foe.moves[i] ? 'data-seen="true"' : '', '', {before: i === 0 ? foe.before : 0, after: i === 3 ? foe.after : 0})).join(''));
     return;
   }
   if (previewed) { const type = previewed.terastallized || previewed.teraType || 'Unknown'; $('tera').innerHTML = teraMarkup(type); $('tera').dataset.type = type; $('tera').disabled = teraLabel ? teraLabel.disabled || teraUsed : teraUsed; $('tera').dataset.used = String(teraUsed); }
@@ -883,8 +885,8 @@ const names = (first, second) => `<h4 class="matchup-names"><span>${nameTag(firs
 const role = (present, inference, marked = false) => `<p class="matchup-role">${!present ? '' : `${marked ? `${inference?.identified ? '✅' : '❓'} ` : ''}${inference?.identified ? escape(inference.role) : 'Role Unknown'}`}</p>`;
 // Your moves against their Pokémon; every move their remaining sets allow against your Pokémon.
 // A damaging move is a row of three parts: the multiplier (green or red), the move's type as Showdown's type label
-// from public/types, drawn one and a half times its size, then the marks: 👀 for a type they have used a move of, 🔮
-// for a type that comes from the identified role. Moves with the same multiplier and type share one row. A "?" after
+// from public/types, drawn one and a half times its size, then the marks: 👀 for a type they are known to have a move of (seen, or in every remaining set), 🔮
+// for a type of a move they may have. Moves with the same multiplier and type share one row. A "?" after
 // the multiplier means their ability is not revealed and the abilities they can still have disagree.
 // A status move keeps its name, which starts where the type labels start. The status moves' icon 🌀 stands where the
 // multiplier would be. When the target is immune to the move, or the move fails against it, "0x" stands there instead,
@@ -977,9 +979,12 @@ function renderMatchup() {
       `<img class="tera-gem" src="./tera/Tera${encodeURIComponent(type)}.png" alt="" title="${escape(type)}" width="22" height="22">`).join('')}</div>`;
   const ownMoves = pokemon ? knownMoves('own', index).map(move => ({id: move.id, name: move.name})) : [];
   const seen = new Set((foeSlot?.moves || []).map(move => move.id));
+  // 👀 marks the type of a move we know they have: seen, or in every remaining set. 🔮 marks the type of every other
+  // possible move, before and after the role is identified.
+  const certainFoeMoves = certainMoves(sets.snapshot, foeInference);
   const candidates = foeInference ? foeInference.sets.flatMap(set => set.roles.flatMap(role => Object.keys(role.moves))).map(move => moveInformation(move)) : [];
   const foeMoves = foeSlot ? [...(foeSlot.moves || []).map(move => ({id: move.id, name: move.name, cue: '👀'})),
-    ...[...new Map(candidates.filter(move => !seen.has(move.id)).map(move => [move.id, {id: move.id, name: move.name, cue: foeInference.identified ? '🔮' : ''}])).values()]] : [];
+    ...[...new Map(candidates.filter(move => !seen.has(move.id)).map(move => [move.id, {id: move.id, name: move.name, cue: certainFoeMoves.has(move.id) ? '👀' : '🔮'}])).values()]] : [];
   // While their ability is not revealed, every ability their remaining sets allow is tried; with no sets data, every ability of the species.
   const foeAbilities = !foeSlot || foeSlot.ability ? [] : (found => found.length ? found : speciesInformation(foeSlot.name).abilities)([...new Set((foeInference?.sets || []).flatMap(set => set.roles.flatMap(role => Object.keys(role.abilities || {}))))]);
   const foeAt = foeSlot?.index || null;

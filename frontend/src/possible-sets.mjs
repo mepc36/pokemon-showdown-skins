@@ -142,5 +142,17 @@ export function narrowSets(snapshot, name, level, reveals = {}, rules = setRules
     ability: !ability && abilities.length === 1 ? abilities[0] : '', item: items.length === 1 ? items[0] : ''};
 }
 
+// The moves we know their Pokémon has without the battle having shown them: the ones every remaining set has. The
+// snapshot gives each role's moves with how often the generator's sets had them; a move counts only when that is 1
+// (every set) in every role that remains. Nothing is certain when the reveals could not be matched to the snapshot.
+// Returns a Set of move ids.
+export function certainMoves(snapshot, inference) {
+  if (!inference || !['identified', 'ambiguous'].includes(inference.status)) return new Set();
+  const roles = inference.sets.flatMap(set => set.roles.map(role => snapshot?.pokemon?.[set.name]?.roles?.[role.name]?.moves || {}));
+  if (!roles.length) return new Set();
+  const always = moves => new Set(Object.entries(moves).filter(([, frequency]) => frequency === 1).map(([name]) => Dex.moves.get(name).id));
+  return roles.map(always).reduce((kept, next) => new Set([...kept].filter(move => next.has(move))));
+}
+
 export const percent = weight => weight === 0 ? '0% observed' : weight < 0.001 ? '<0.1%' :
   `${Number((weight * 100).toFixed(1))}%`;

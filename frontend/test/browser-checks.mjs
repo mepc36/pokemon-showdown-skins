@@ -127,9 +127,9 @@ try {
     check(panels.own.roleFirst && panels.foe.roleFirst && panels.own.roleAlign === 'left' && panels.foe.roleAlign === 'right' && panels.own.role === 'Role Unknown' && panels.foe.role === '❓ Role Unknown',
       `Each side panel starts with its set label, yours at the left and theirs at the right, and says Role Unknown until the set is known, theirs with ❓ in front: ${panels.own.role} / ${panels.foe.role}`);
     check(JSON.stringify(panels.own.groups) === JSON.stringify(['1x Ghost', '1x Fairy', '1x Psychic', '🌀 Nasty Plot']), `Your panel has one row per damaging move type, the multiplier first and then the type, and your status move by its name after the status icon: ${panels.own.groups.join(' / ')}`);
-    check(panels.foe.groups[0] === '1x Ground 👀' && panels.foe.groups.includes('🌀 Stealth Rock') && panels.foe.groups.every(row => /^((4x|2x|1x|\.5x|\.25x|0x)\??) [A-Z][a-z]+( [👀🔮]+)?$|^(🌀|0x) [A-Z][A-Za-z' -]+$/u.test(row)) && !/👀|🔮/u.test(panels.own.html) && !panels.foe.groups.join().includes('🔮')
+    check(panels.foe.groups[0] === '1x Ground 👀' && panels.foe.groups.includes('🌀 Stealth Rock') && panels.foe.groups.every(row => /^((4x|2x|1x|\.5x|\.25x|0x)\??) [A-Z][a-z]+( [👀🔮]+)?$|^(🌀|0x) [A-Z][A-Za-z' -]+$/u.test(row)) && !/👀|🔮/u.test(panels.own.html) && panels.foe.groups.filter(row => /^[.\d]/.test(row)).every(row => /[👀🔮]$/u.test(row)) && panels.foe.groups.join().includes('🔮')
       && new Set(panels.foe.groups.filter(row => /^[.\d]/.test(row)).map(row => row.split(' ').slice(0, 2).join(' '))).size === panels.foe.groups.filter(row => /^[.\d]/.test(row)).length,
-      `Their panel has one row per multiplier and type for every move their remaining sets allow, 👀 after the type of the move seen, no 🔮 before the role is identified, status moves by name after 🌀 with no mark, and no mark in your own panel: ${panels.foe.groups.join(' / ')}`);
+      `Their panel has one row per multiplier and type for every move their remaining sets allow, 👀 after the type of a move they are known to have, 🔮 after the type of every other possible move, status moves by name after 🌀 with no mark, and no mark in your own panel: ${panels.foe.groups.join(' / ')}`);
     // v1.49.0: the item row takes 30px of your panel. On the short test screen (540px tall) that leaves your four rows 50px, so your
     // list is in its compact form there, two rows to a line. The checks of one row per line look at the sides that are not compact.
     const rowSides = panels.own.compact === 'true' ? ['foe'] : ['own', 'foe'];
@@ -772,7 +772,22 @@ try {
   const slide = await browser.newPage({viewport: {width: 1000, height: 622}});
   await slide.goto(base); await slide.waitForSelector('#switch-1'); await flip(slide);
   await slide.locator('#opponent-2').focus();
-  await slide.waitForFunction(() => document.querySelectorAll('#choices .moves .move-preview[data-candidate]').length === 4);
+  await slide.waitForFunction(() => document.querySelectorAll('#choices .moves .move-preview:not(.unknown-move)').length === 4);
+  // 👀 marks a move we know they have, seen or not; 🔮 marks a possible one. Every Bulky Support set has Brave Bird and Roost.
+  const marksKnown = await slide.evaluate(() => ({row: [...document.querySelectorAll('#choices .moves .move-preview')].map(button => `${button.querySelector('strong').textContent}${getComputedStyle(button.querySelector('strong'), '::after').content.replace(/["\s]/g, '')}`),
+    panel: [...document.querySelectorAll('#matchup-foe .type-row')].map(line => `${line.dataset.type}${line.querySelector('.row-cues').textContent}`).sort()}));
+  check(marksKnown.row.join() === 'Brave Bird👀,Roost👀,Body Press🔮,Defog🔮' && marksKnown.panel.join() === 'Bug🔮,Fighting🔮,Flying👀',
+    `Moves every remaining set has carry 👀 without having been seen and come first; possible moves carry 🔮, in their move row and in their side panel: ${JSON.stringify(marksKnown)}`);
+  // Before the role is known, their move row lists every move the remaining sets allow: the seen move first, then the possible ones with 🔮.
+  await slide.locator('#opponent-3').focus();
+  await slide.waitForFunction(() => document.querySelector('#choices .moves').dataset.owner === 'opponent-3' && document.querySelectorAll('#choices .moves .move-preview').length === 4);
+  const unknownRole = await slide.evaluate(() => { const buttons = [...document.querySelectorAll('#choices .moves .move-preview')];
+    return {role: document.querySelector('#matchup-foe .matchup-role').textContent, blanks: buttons.filter(button => button.classList.contains('unknown-move')).length, first: `${buttons[0].querySelector('strong')?.textContent}|${buttons[0].dataset.seen || ''}`,
+      possible: buttons.filter(button => button.dataset.candidate === 'true').length, after: buttons[3].querySelector('.more-mark[data-side=after]')?.textContent || ''}; });
+  check(unknownRole.role.includes('Role Unknown') && unknownRole.blanks === 0 && unknownRole.first === 'Hydro Pump|true' && unknownRole.possible >= 1 && /^\+\d+▶$/.test(unknownRole.after),
+    `Before their role is known, their move row lists the moves the remaining sets allow instead of blank slots: ${JSON.stringify(unknownRole)}`);
+  await slide.locator('#opponent-2').focus();
+  await slide.waitForFunction(() => document.querySelector('#choices .moves').dataset.owner === 'opponent-2');
   const slideState = () => slide.evaluate(() => { const buttons = [...document.querySelectorAll('#choices .moves .move-preview')];
     return {focus: document.activeElement.id, names: buttons.map(button => button.querySelector('strong')?.textContent || '—'), before: buttons[0].querySelector('.more-mark[data-side=before]')?.textContent || '', after: buttons[3].querySelector('.more-mark[data-side=after]')?.textContent || '',
       marks: document.querySelectorAll('#choices .moves .more-mark').length, boxes: buttons.map(button => { const box = button.getBoundingClientRect(); return [box.left, box.top, box.width, box.height].map(Math.round).join(','); }).join('|'),
@@ -781,10 +796,10 @@ try {
   check(foeTeraKnown.text === 'Dragon👀' && foeTeraKnown.gems === 1, `A Tera type known because their sets allow only one is named with 👀: ${JSON.stringify(foeTeraKnown)}`);
   const press = async keys => { for (const key of keys) await slide.keyboard.press(key); return slideState(); };
   const slideStart = await press(['ArrowUp', 'ArrowRight', 'ArrowRight', 'ArrowRight']);
-  check(slideStart.focus === 'preview-move-4' && slideStart.names.join() === 'Body Press,Brave Bird,Defog,Roost' && slideStart.before === '' && slideStart.after === '+1▶' && slideStart.marks === 1 && slideStart.inside,
+  check(slideStart.focus === 'preview-move-4' && slideStart.names.join() === 'Brave Bird,Roost,Body Press,Defog' && slideStart.before === '' && slideStart.after === '+1▶' && slideStart.marks === 1 && slideStart.inside,
     `Their move row shows four moves, and the fourth button counts the move hidden to its right: ${JSON.stringify(slideStart)}`);
   const slid = await press(['ArrowRight']);
-  check(slid.focus === 'preview-move-4' && slid.names.join() === 'Brave Bird,Defog,Roost,U-turn' && slid.before === '◀1' && slid.after === '' && slid.boxes === slideStart.boxes && slid.inside,
+  check(slid.focus === 'preview-move-4' && slid.names.join() === 'Roost,Body Press,Defog,U-turn' && slid.before === '◀1' && slid.after === '' && slid.boxes === slideStart.boxes && slid.inside,
     `Right on the fourth button slides their row one move, the cursor stays on the fourth button, the first button counts the move hidden to its left, and no button moves or changes size: ${JSON.stringify(slid)}`);
   await slide.keyboard.press('i'); await slide.waitForSelector('dialog[open]');
   const slidInfo = await slide.locator('#modal-title').innerText();
@@ -1161,7 +1176,7 @@ try {
   }
   check(await cancel.locator('.ability-entry').count() >= 1 && await cancel.locator('.role-group, #info-content .info-facts').count() === 0 && (await cancel.locator('#modal-title').innerText()).includes('❓') && (await cancel.locator('.identity-types .type-badge').count()) >= 1 && await cancel.evaluate(() => { const el = document.querySelector('#info-content'); return el.scrollHeight <= el.clientHeight + 2; }), `After the opponent's role pages comes the ability page, under the same title and banner: ${(await cancel.locator('.ability-entry strong').allInnerTexts()).join(', ')}`);
   for (let shown = 0; shown < rolePageCount; shown++) await cancel.keyboard.press('ArrowUp');
-  check(pageCandidates.every(count => count === 0), `Before a role is identified, no move on the role pages carries 🔮: ${pageCandidates}`);
+  check(pageCandidates.some(count => count > 0), `Before a role is identified, the possible moves on the role pages carry 🔮 too (candidates per page): ${pageCandidates}`);
   check(roleRows.length >= 2 && roleRows[0].filter(id => roleRows.every(row => row.includes(id))).every((id, i) => roleRows.every(row => row[i] === id)), 'Moves shared by every candidate role come first, in the same order, in each role');
   check(await cancel.locator('[data-info-tab], .inspection-tabs').count() === 0 && rolePageCount >= 2 && facts[0] > 0 && facts.slice(1).every(count => count === 0) && (await cancel.locator('#modal-title').innerText()).includes('❓') && (await cancel.locator('#modal-title').innerText()).includes('possible roles'), `Ambiguous opponent lists every matching role with the ❓ badge; the facts and stats sit on page 1 only: ${roleRows.length} roles on ${rolePageCount} pages`);
   await cancel.evaluate(() => window.testSocket.onmessage({data: '>battle-gen9randombattle-12345\n|move|p2a: Raichu|Tera Blast|p1a: Grumpig\n|turn|18'}));
@@ -1177,11 +1192,11 @@ try {
     const cut = name.scrollWidth > name.clientWidth && getComputedStyle(name).textOverflow === 'ellipsis', room = strong.getBoundingClientRect().width - name.getBoundingClientRect().width;
     strong.style.width = widthBefore;
     return cut && room >= 12; }), 'When a role page move name is cut off, only the name gets the ellipsis and the 👀 keeps its space after it');
-  check(await cancel.evaluate(() => { const items = [...document.querySelectorAll('.role-group .compact-move[data-move]')]; const unseen = items.filter(li => li.dataset.revealed !== 'true'); return unseen.length >= 1 && unseen.every(li => li.dataset.candidate === 'true' && getComputedStyle(li.querySelector('strong'), '::after').content.includes('🔮')) && items.filter(li => li.dataset.revealed === 'true').every(li => li.dataset.candidate === 'false'); }), 'Once the role is identified, its unseen moves on the role page carry 🔮, as in the battle screen\'s move row');
+  check(await cancel.evaluate(() => { const items = [...document.querySelectorAll('.role-group .compact-move[data-move]')]; const unseen = items.filter(li => li.dataset.revealed !== 'true'); const after = li => getComputedStyle(li.querySelector('strong'), '::after').content; return unseen.length >= 1 && unseen.every(li => li.dataset.certain === 'true' ? li.dataset.candidate === 'false' && after(li).includes('👀') : li.dataset.candidate === 'true' && after(li).includes('🔮')) && items.filter(li => li.dataset.revealed === 'true').every(li => li.dataset.candidate === 'false'); }), 'On the role page an unseen move that every remaining set has carries 👀, and every other unseen move carries 🔮, as in the battle screen\'s move row');
   check(await cancel.evaluate(() => { const items = [...document.querySelectorAll('.compact-move:not(.unknown-move)')]; const firstUnseen = items.findIndex(li => li.dataset.revealed !== 'true'); return items[0]?.dataset.revealed === 'true' && items.slice(Math.max(firstUnseen, 0)).every(li => firstUnseen < 0 || li.dataset.revealed !== 'true'); }), 'Seen moves come first in the role page move list');
   await cancel.keyboard.press('i'); await cancel.locator('#opponent-3').focus(); await cancel.locator('#opponent-4').focus();
   const foeRow = await cancel.evaluate(() => { const b = [...document.querySelectorAll('.move-preview')]; return {total: b.length, revealed: b.filter(x => !x.dataset.candidate && !x.classList.contains('more-moves') && !x.classList.contains('unknown-move')).length, candidates: b.filter(x => x.dataset.candidate).length, more: b.filter(x => x.classList.contains('more-moves')).length, shown: b.map(x => x.querySelector('strong')?.textContent || ''), after: b[3]?.querySelector('.more-mark[data-side=after]')?.textContent || '', blanks: b.filter(x => x.classList.contains('unknown-move')).length}; });
-  check(foeRow.total === 4 && foeRow.revealed === 1 && foeRow.blanks === 0 && foeRow.candidates === 3 && !foeRow.more && new Set(foeRow.shown).size === 4 && (!foeRow.after || /^\+\d+▶$/.test(foeRow.after)), `An identified role fills the foe move row with four moves, no blanks and no slot that only counts moves: ${JSON.stringify(foeRow)}`);
+  check(foeRow.total === 4 && foeRow.revealed >= 1 && foeRow.blanks === 0 && foeRow.revealed + foeRow.candidates === 4 && !foeRow.more && new Set(foeRow.shown).size === 4 && (!foeRow.after || /^\+\d+▶$/.test(foeRow.after)), `An identified role fills the foe move row with four moves, no blanks and no slot that only counts moves: ${JSON.stringify(foeRow)}`);
   check(await cancel.evaluate(() => getComputedStyle(document.querySelector('.move-preview[data-seen="true"] strong'), '::after').content.includes('👀') && getComputedStyle(document.querySelector('.move-preview[data-candidate="true"] strong'), '::after').content.includes('🔮')), 'Foe move row marks seen moves 👀 and inferred candidates 🔮');
   const knownPanel = await cancel.evaluate(() => { const panel = document.querySelector('#matchup-foe'), text = [...panel.querySelectorAll('.move-line')].map(el => el.textContent).join(' / ');
     return {role: panel.querySelector('.matchup-role').textContent, name: panel.querySelector('.matchup-names span').textContent, text, own: document.querySelector('#matchup-own .matchup-role').textContent}; });

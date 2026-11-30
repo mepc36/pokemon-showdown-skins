@@ -33,7 +33,7 @@ export function moveList(moves, placeholders = 0) {
   const entries = moves.map(m => {
     const move = moveInformation(m.id);
     const type = m.type || move.type;
-    return `<li class="compact-move" data-move="${escape(move.id)}" data-type="${escape(type)}" data-cue="${escape(m.cue || '')}" data-revealed="${!!m.revealed}" data-candidate="${!!m.candidate}" title="${escape(m.label || (m.revealed ? 'Revealed in battle' : m.candidate ? 'Candidate move from the identified role' : ''))}"><strong><span class="move-name">${escape(move.name)}${m.copied ? ' *' : ''}</span></strong>${typeBadges([type])}</li>`;
+    return `<li class="compact-move" data-move="${escape(move.id)}" data-type="${escape(type)}" data-cue="${escape(m.cue || '')}" data-revealed="${!!m.revealed}" data-certain="${!!m.certain}" data-candidate="${!!m.candidate}" title="${escape(m.label || (m.revealed ? 'Revealed in battle' : m.certain ? 'Every remaining set has this move' : m.candidate ? 'Possible move, not certain' : ''))}"><strong><span class="move-name">${escape(move.name)}${m.copied ? ' *' : ''}</span></strong>${typeBadges([type])}</li>`;
   });
   while (entries.length < placeholders) entries.push('<li class="compact-move unknown-move">Not revealed</li>');
   // Four to a row, like the battle screen's move row. A longer list wraps onto further rows; the last row may end early.
@@ -47,7 +47,9 @@ export function moveList(moves, placeholders = 0) {
 // shows the revealed fact, otherwise that role's possibilities. revealed: move ids seen in battle.
 // split: how many roles each page holds, e.g. [2, 1]. Left out, every role sits on one page. Page 1 carries the
 // fact cards and stats; later pages hold roles only.
-export function rolePages(store, name, level, statsInfo = '', inference, {known = {}, revealed = new Set(), split} = {}) {
+// certain: ids of unseen moves every remaining set has (certainMoves). They carry 👀 like a seen move; every other
+// unseen move carries 🔮, before and after the role is identified (Martin, 2026-11-30).
+export function rolePages(store, name, level, statsInfo = '', inference, {known = {}, revealed = new Set(), certain = new Set(), split} = {}) {
   if (!store.snapshot) return [{key: 'sets-status', label: 'Possible sets', content: store.status === 'error' ?
     '<p>Possible sets could not load.</p><button id="retry-sets" data-nav data-row="retry-sets">Retry set data</button>' : '<p>Loading possible sets…</p>', note: 'Known and revealed information still works.'}];
   const sets = inference?.sets || possibleSets(store.snapshot, name, level);
@@ -61,15 +63,15 @@ export function rolePages(store, name, level, statsInfo = '', inference, {known 
     known.item ? ['Item', known.item, {item: true}] : known.previousItem ? ['Item', `Lost ${known.previousItem}`] : ['Item', items.join(' / '), {list: true}],
     known.teraType ? ['Tera', known.teraType, known.teraType] : known.inferredTera ? ['Tera', known.inferredTera, {type: known.inferredTera, cue: 'green', hint: 'All remaining set definitions have this Tera type'}] : ['Tera', tera.join(' / ') || 'Unknown', {list: true}]];
   // One page: every candidate role as a heading above its moves, four to a row, seen moves first.
-  // Roles share one move order: seen moves first, then moves common to the most roles, then the
+  // Roles share one move order: seen moves first, then the unseen moves every set has, then moves common to the most roles, then the
   // rest, so a move that several roles share sits in the same column of every row, from the left.
   const roleCount = new Map();
   for (const {role} of roles) for (const name of Object.keys(role.moves)) { const id = moveInformation(name).id; roleCount.set(id, (roleCount.get(id) || 0) + 1); }
-  const rank = move => [Number(!move.revealed), -(roleCount.get(move.id) || 0)];
-  const order = (a, b) => { const [ra, rb] = [rank(a), rank(b)]; return ra[0] - rb[0] || ra[1] - rb[1] || a.id.localeCompare(b.id); };
+  const rank = move => [Number(!move.revealed), Number(!move.certain), -(roleCount.get(move.id) || 0)];
+  const order = (a, b) => { const [ra, rb] = [rank(a), rank(b)]; return ra[0] - rb[0] || ra[1] - rb[1] || ra[2] - rb[2] || a.id.localeCompare(b.id); };
   const groups = roles.map(({set, role}) => {
-    // Once the role is identified, its unseen moves are candidates and carry 🔮, as in the battle screen's move row.
-    const moves = Object.keys(role.moves).map(name => { const id = moveInformation(name).id; return {id, revealed: revealed.has(id), candidate: identified && !revealed.has(id)}; }).sort(order);
+    // 👀 marks a move we know they have: seen, or in every remaining set. 🔮 marks every other possible move.
+    const moves = Object.keys(role.moves).map(name => { const id = moveInformation(name).id, seen = revealed.has(id), sure = !seen && certain.has(id); return {id, revealed: seen, certain: sure, candidate: !seen && !sure}; }).sort(order);
     return `<div class="role-group"><h3 class="role-heading">${escape(role.name)}${set.levelMismatch ? `<small>snapshot level ${escape(set.level)}</small>` : ''}</h3>${moveList(moves)}</div>`;
   });
   const title = identified ? `${name} · Lv ${level} · ✅ ${roles[0]?.role.name || ''}` : `${name} · Lv ${level} · ❓ ${roles.length === 1 ? roles[0].role.name : `${roles.length} possible roles`}`;

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {PossibleSets, possibleSets, possibleMoves, narrowSets, validateSnapshot, percent} from '../src/possible-sets.mjs';
+import {PossibleSets, possibleSets, possibleMoves, narrowSets, certainMoves, validateSnapshot, percent} from '../src/possible-sets.mjs';
 import setRules from '../src/set-rules.json' with {type: 'json'};
 import {moveList, rolePages, movePages} from '../src/info-components.mjs';
 const snapshot = JSON.parse(await readFile(new URL('../public/data/gen9randombattle.json', import.meta.url)));
@@ -25,6 +25,27 @@ test('a unique revealed move identifies its set and fixed Tera without percentag
   assert.equal(match.identified, true); assert.equal(match.role, 'Stall'); assert.equal(match.teraType, 'Steel');
   assert.deepEqual(match.sets[0].roles.map(role => role.name), ['Stall']);
   assert.ok(!rolePages({snapshot: data}, 'Venusaur', 84, '', match)[0].content.includes('%'));
+});
+
+test('a move is certain only when every set of every remaining role has it', () => {
+  // Solgaleo has two roles. Every set of both has Sunsteel Strike; Flame Charge is in every Bulky Setup set only.
+  const both = narrowSets(snapshot, 'Solgaleo', 74, {moves: [{id: 'sunsteelstrike'}]});
+  assert.equal(both.status, 'ambiguous');
+  assert.deepEqual([...certainMoves(snapshot, both)], ['sunsteelstrike']);
+  const setup = narrowSets(snapshot, 'Solgaleo', 74, {moves: [{id: 'flamecharge'}]});
+  assert.equal(setup.identified, true);
+  assert.deepEqual([...certainMoves(snapshot, setup)].sort(), ['flamecharge', 'sunsteelstrike']);
+  // Corviknight's Bulky Support sets always have Brave Bird and Roost; Defog, U-turn and Body Press only sometimes.
+  const corviknight = narrowSets(snapshot, 'Corviknight', snapshot.pokemon.Corviknight.level, {});
+  assert.deepEqual([...certainMoves(snapshot, corviknight)].sort(), ['bravebird', 'roost']);
+  // Reveals that do not match the snapshot, a wrong level, or no inference at all give no certainty.
+  assert.equal(certainMoves(snapshot, narrowSets(snapshot, 'Solgaleo', 74, {moves: [{id: 'surf'}]})).size, 0);
+  assert.equal(certainMoves(snapshot, narrowSets(snapshot, 'Solgaleo', 75, {})).size, 0);
+  assert.equal(certainMoves(snapshot, null).size, 0);
+  // On the role page a certain unseen move is marked certain, and every other unseen move is a candidate, before the role is identified too.
+  const page = rolePages({snapshot}, 'Solgaleo', 74, '', narrowSets(snapshot, 'Solgaleo', 74, {}), {certain: certainMoves(snapshot, narrowSets(snapshot, 'Solgaleo', 74, {}))})[0].content;
+  assert.match(page, /data-move="sunsteelstrike"[^>]*data-revealed="false" data-certain="true" data-candidate="false"/);
+  assert.match(page, /data-move="flamecharge"[^>]*data-revealed="false" data-certain="false" data-candidate="true"/);
 });
 
 test('one role with multiple Tera options does not invent a fixed Tera', () => {
