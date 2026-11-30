@@ -5,7 +5,7 @@ import {PokemonSprite} from '../vendor/pokemon-showdown/battle-animations';
 import {Dex} from '../vendor/pokemon-showdown/battle-dex';
 import {BattlePokemonIconIndexes, BattlePokemonIconIndexesLeft} from '../vendor/pokemon-showdown/battle-dex-data';
 import {isBattleEvent} from './protocol.mjs';
-import {opponentSlots, regeneratorEstimate, leftWithAbilityOff, pokemonSpeed, ownPokemonStats, ownDisplayedHealth, ownExactHealth} from './information.mjs';
+import {opponentSlots, replaySlots, regeneratorEstimate, leftWithAbilityOff, pokemonSpeed, ownPokemonStats, ownDisplayedHealth, ownExactHealth} from './information.mjs';
 import {narrowSets} from './possible-sets.mjs';
 import {moveCue, speedCue} from './battle-hints.mjs';
 import {ignoresTargetAbility, breakable, extraBlock, thousandArrowsFactor, flyingPressFactor} from './immunity.mjs';
@@ -57,7 +57,7 @@ export class Arena {
   setFit(fit) { this.fit = fit === 'original' ? 'original' : 'wide'; this.resize(); }
   reset(room) {
     this.battle?.destroy();
-    this.room = room; this.finished = false;
+    this.room = room; this.finished = false; this.known = null;
     this.battle = new Battle({id: room, $frame: window.$(this.frame), $logFrame: window.$(this.log), paused: false, autoresize: false});
     this.battle.subscribe(() => this.scheduleUpdate());
     // Showdown opens its own tooltip box when a Pokémon on the field is hovered, touched or long-pressed.
@@ -120,7 +120,22 @@ export class Arena {
   }
   // The opponent's roster. A benched Pokémon known to have Regenerator shows the HP it left with plus the heal
   // (see regeneratorEstimate). The sets data is read only for a Pokémon that could be affected and has revealed no ability.
+  // After the battle the roster keeps everything the whole battle showed: at the end of the log the slots are remembered
+  // (`known`), and while a replay is behind the end they are laid over the replay's current slots (replaySlots).
   opponents() {
+    const slots = this.currentOpponents();
+    if (!this.battle || !this.finished) return slots;
+    if (this.battle.atQueueEnd) { this.known = slots; return slots; }
+    return this.known ? replaySlots(slots, this.known) : slots;
+  }
+  // Before a replay goes back, the end of the battle is read once, so its knowledge is there for every earlier turn,
+  // also when the last turn was still playing.
+  rememberEnd() {
+    if (!this.battle || !this.finished || this.known) return;
+    if (!this.battle.atQueueEnd) this.battle.seekTurn(Infinity);
+    this.known = this.currentOpponents();
+  }
+  currentOpponents() {
     return opponentSlots(this.battle?.farSide).map(slot => {
       if (!slot.revealed || slot.active || slot.fainted || slot.percent === null || slot.percent >= 100) return slot;
       // No heal for a Pokémon that left under Gastro Acid or Neutralizing Gas.
@@ -384,7 +399,7 @@ export class Arena {
     return tracked?.length ? tracked : Dex.species.get(pokemon?.details?.split(',')[0] || '').types || [];
   }
   ownStats(index) { const server = this.battle?.myPokemon?.[index - 1]; return server?.stats ? {...server.stats} : null; }
-  replay() { if (this.battle) { this.battle.seekTurn(0); this.battle.play(); this.followAnimations(); } }
+  replay() { if (this.battle) { this.rememberEnd(); this.battle.seekTurn(0); this.battle.play(); this.followAnimations(); } }
   // True once the renderer has shown everything in the log: the live battle is caught up, or a replay has reached its last step.
   get atEnd() { return !this.battle || this.battle.atQueueEnd; }
   // Play on from wherever the replay is paused.
@@ -392,6 +407,6 @@ export class Arena {
   // End-of-battle controls: jump to a turn and hold there.
   get turn() { return this.battle?.turn ?? 0; }
   // Turn 0 is the pre-battle state; paused there, Showdown shows its own Play overlay. Paused seeks stop at turn 1.
-  seekTurn(turn) { if (this.battle) { this.battle.seekTurn(Math.max(1, turn)); this.battle.pause(); this.followAnimations(); this.onUpdate(); } }
+  seekTurn(turn) { if (this.battle) { this.rememberEnd(); this.battle.seekTurn(Math.max(1, turn)); this.battle.pause(); this.followAnimations(); this.onUpdate(); } }
   icon(name) { return Dex.getPokemonIcon(name); }
 }
