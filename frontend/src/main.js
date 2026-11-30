@@ -883,13 +883,14 @@ function renderMatchup() {
   // A damaging move is a row of three parts: the multiplier (green or red), the move's type as Showdown's type label
   // from public/types, then the marks. Moves with the same multiplier and type share one row. A "?" after the
   // multiplier means their ability is not revealed and the abilities they can still have disagree.
-  // A status move keeps its name. Its mark stands in front of the name, in the multiplier's column (a name plus a mark
-  // after it is wider than the panel), followed by a red ✕ when the target is immune to the move.
+  // A status move keeps its name, with its mark after the name, as on the type rows, and a red ✕ in front of the name
+  // when the target is immune to the move. A status row starts at the list's left edge, not under the type labels:
+  // "Stealth Rock 👀" is too wide for the panel when it starts where the labels start.
   const TYPE_LABELS = new Set(['Normal', 'Fire', 'Water', 'Electric', 'Grass', 'Ice', 'Fighting', 'Poison', 'Ground', 'Flying', 'Psychic', 'Bug', 'Rock', 'Ghost', 'Dragon', 'Dark', 'Steel', 'Fairy', 'Stellar']);
   const typeLabel = type => TYPE_LABELS.has(type) ? `<img class="type-label" src="./types/${encodeURIComponent(type)}.png" alt="${escape(type)}" width="32" height="14">` : `<span class="type-label type-label-text">${escape(type)}</span>`;
   const groups = entries => `<div class="matchup-moves">${panelRows(entries).map(row => row.kind === 'type'
     ? `<p class="move-line type-row" data-factor="${row.label}" data-uncertain="${row.uncertain}" data-type="${escape(row.type)}"><b class="factor">${row.label}${row.uncertain ? '?' : ''}</b>${typeLabel(row.type)}<span class="row-cues">${row.cues.join('')}</span></p>`
-    : `<p class="move-line status-row" data-blocked="${row.blocked}" data-move="${escape(row.id)}"><b class="factor"><span class="row-cues">${row.cue}</span>${row.blocked ? '<span class="blocked-mark">✕</span>' : ''}</b><span class="status-name">${escape(row.name)}</span></p>`).join('')}</div>`;
+    : `<p class="move-line status-row" data-blocked="${row.blocked}" data-move="${escape(row.id)}">${row.blocked ? '<b class="blocked-mark">✕</b>' : ''}<span class="status-name">${escape(row.name)}</span><span class="row-cues">${row.cue}</span></p>`).join('')}</div>`;
   // The type chart alone, for the moments the full calculation has no Pokémon to read (see panelEntries in renderer.js).
   const FACTORS = {'4x': 4, '2x': 2, '1x': 1, '.5x': 0.5, '.25x': 0.25, Immune: 0};
   const chartEntries = (moves, types) => !types?.length ? [] : moves.flatMap(move => { const group = moveGroup(move.id, types), known = moveInformation(move.id);
