@@ -15,7 +15,8 @@ import {Music, cryFile, musicActive, replayMusicOver, timerToneDue} from './musi
 import {PossibleSets, possibleSets, narrowSets} from './possible-sets.mjs';
 import {escapeHtml, facts, typeBadges, moveList, rolePages, roleSplit, movePages, abilityPage, fitMoveDescription, itemIcon, regionalForm} from './info-components.mjs';
 import {demoLines, demoRequest} from './demo.mjs';
-import {groupMoves, typeChart} from './move-groups.mjs';
+import {moveGroup, typeChart} from './move-groups.mjs';
+import {panelRows} from './immunity.mjs';
 import {moveInformation, abilityInformation, effectName, knownOwnMoves, speciesInformation, stableOwnOrder, rosterOrder} from './information.mjs';
 
 const $ = id => document.getElementById(id);
@@ -816,6 +817,9 @@ function renderMovePreview() {
   const row = document.querySelector('#choices .moves');
   if (!row) return;
   for (const el of row.querySelectorAll('.move-preview')) el.remove();
+  // The roster button of the Pokémon whose moves the row shows: theirs under the cursor, your benched one under the
+  // cursor, or your active one. The d-pad reads it to go from the move row back down to that button (controller.mjs).
+  row.dataset.owner = foeMoveIndex ? `opponent-${foeMoveIndex}` : `switch-${previewIndex || ownTeam().findIndex(p => p.active) + 1 || 1}`;
   row.dataset.preview = String(!!previewIndex);
   row.dataset.bench = String(!!previewIndex && !foeMoveIndex);
   // The Tera button follows the previewed Pokémon too, and returns to the active one's type.
@@ -872,15 +876,25 @@ function renderMatchup() {
   // The set label: the role once the remaining sets agree on one. Your own set is narrowed from your four moves, ability and Tera type.
   const ownInference = pokemon && sets.snapshot ? narrowSets(sets.snapshot, name, Number(pokemon.details.match(/, L(\d+)/)?.[1] || 100),
     {moves: (pokemon.moves || []).map(id => ({id})), baseAbility: pokemon.baseAbility || '', teraType: pokemon.teraType || ''}) : null;
-  const role = (present, inference) => `<p class="matchup-role">${!present ? '' : inference?.identified ? escape(inference.role) : 'Role Unidentified'}</p>`;
-  // Your moves against their Pokémon's types; every move their remaining sets allow against your Pokémon's types.
-  // 👀 marks a move seen in battle, 🔮 a move that comes from the identified role.
-  // Each group is a label on its own line, then its moves underneath, a line each, with the emoji in front of the name.
-  // The multipliers read "2x effective:". Status has no colon: the word, then the status moves' icon on the same line.
-  const groupLabel = label => label === 'Status' ? 'Status <span class="group-icon" aria-hidden="true">🌀</span>' : `${label}${/x$/.test(label) ? ' effective' : ''}:`;
-  const groups = (moves, types) => `<div class="matchup-moves">${groupMoves(moves, types).map(group =>
-    `<p class="move-group" data-group="${group.label}"><b class="group-label">${groupLabel(group.label)}</b>${group.moves.map(move =>
-      `<span class="move-line">${move.cue ? `${move.cue} ` : ''}${escape(move.name)}</span>`).join('')}</p>`).join('')}</div>`;
+  // Their label starts with a mark that shows at a glance whether the role is known: ❓ until it is, ✅ once it is.
+  const role = (present, inference, marked = false) => `<p class="matchup-role">${!present ? '' : `${marked ? `${inference?.identified ? '✅' : '❓'} ` : ''}${inference?.identified ? escape(inference.role) : 'Role Unknown'}`}</p>`;
+  // Your moves against their Pokémon; every move their remaining sets allow against your Pokémon.
+  // A damaging move is a row of two parts: the multiplier (green or red), then the move's type as Showdown's type label
+  // from public/types. Moves with the same multiplier and type share one row. A "?" after the multiplier means their
+  // ability is not revealed and the abilities they can still have disagree.
+  // A status move keeps its name, which starts where the type labels start. The status moves' icon 🌀 stands where the
+  // multiplier would be. When the target is immune to the move, or the move fails against it, "0x" stands there instead,
+  // colored like the 0x of a type row.
+  // No row carries 👀 or 🔮 (Martin, 2026-11-30): which moves were seen is on their move row and on the Pokémon's page.
+  const TYPE_LABELS = new Set(['Normal', 'Fire', 'Water', 'Electric', 'Grass', 'Ice', 'Fighting', 'Poison', 'Ground', 'Flying', 'Psychic', 'Bug', 'Rock', 'Ghost', 'Dragon', 'Dark', 'Steel', 'Fairy', 'Stellar']);
+  const typeLabel = type => TYPE_LABELS.has(type) ? `<img class="type-label" src="./types/${encodeURIComponent(type)}.png" alt="${escape(type)}" width="32" height="14">` : `<span class="type-label type-label-text">${escape(type)}</span>`;
+  const groups = entries => `<div class="matchup-moves">${panelRows(entries).map(row => row.kind === 'type'
+    ? `<p class="move-line type-row" data-factor="${row.label}" data-uncertain="${row.uncertain}" data-type="${escape(row.type)}"><b class="factor">${row.label}${row.uncertain ? '?' : ''}</b>${typeLabel(row.type)}</p>`
+    : `<p class="move-line status-row" data-blocked="${row.blocked}"${row.blocked ? ' data-factor="0x"' : ''} data-move="${escape(row.id)}"><b class="factor">${row.blocked ? '0x' : '<span class="status-icon" aria-hidden="true">🌀</span>'}</b><span class="status-name">${escape(row.name)}</span></p>`).join('')}</div>`;
+  // The type chart alone, for the moments the full calculation has no Pokémon to read (see panelEntries in renderer.js).
+  const FACTORS = {'4x': 4, '2x': 2, '1x': 1, '.5x': 0.5, '.25x': 0.25, Immune: 0};
+  const chartEntries = (moves, types) => !types?.length ? [] : moves.flatMap(move => { const group = moveGroup(move.id, types), known = moveInformation(move.id);
+    return !group ? [] : [{...move, type: known.type, category: group === 'Status' ? 'Status' : known.category, factor: FACTORS[group] ?? 1, blocked: false, uncertain: false}]; });
   // The Tera row under the moves, for the panel's attacker. open: nobody on that side has Terastallized, so the gem shows in
   // color. used: this Pokémon has, so the row is tinted in its type with the name in bold. spent: another Pokémon on that side
   // has, so the gem is gray and the name is struck through.
@@ -898,17 +912,22 @@ function renderMatchup() {
   const ownMoves = pokemon ? knownMoves('own', index).map(move => ({id: move.id, name: move.name})) : [];
   const seen = new Set((foeSlot?.moves || []).map(move => move.id));
   const candidates = foeInference ? foeInference.sets.flatMap(set => set.roles.flatMap(role => Object.keys(role.moves))).map(move => moveInformation(move)) : [];
-  const foeMoves = foeSlot ? [...(foeSlot.moves || []).map(move => ({id: move.id, name: move.name, cue: '👀'})),
-    ...[...new Map(candidates.filter(move => !seen.has(move.id)).map(move => [move.id, {id: move.id, name: move.name, cue: foeInference.identified ? '🔮' : ''}])).values()]] : [];
+  const foeMoves = foeSlot ? [...(foeSlot.moves || []).map(move => ({id: move.id, name: move.name})),
+    ...[...new Map(candidates.filter(move => !seen.has(move.id)).map(move => [move.id, {id: move.id, name: move.name}])).values()]] : [];
+  // While their ability is not revealed, every ability their remaining sets allow is tried; with no sets data, every ability of the species.
+  const foeAbilities = !foeSlot || foeSlot.ability ? [] : (found => found.length ? found : speciesInformation(foeSlot.name).abilities)([...new Set((foeInference?.sets || []).flatMap(set => set.roles.flatMap(role => Object.keys(role.abilities || {}))))]);
+  const foeAt = foeSlot?.index || null;
+  const ownEntries = !pokemon || !foeSlot ? [] : arena.panelEntries('own', pokemon.serverIndex, foeAt, ownMoves, foeAbilities) || chartEntries(ownMoves, foeSlot.types);
+  const foeEntries = !pokemon || !foeSlot ? [] : arena.panelEntries('foe', pokemon.serverIndex, foeAt, foeMoves, foeAbilities) || chartEntries(foeMoves, arena.ownTypes(pokemon));
   const panels = {own: `${role(!!pokemon, ownInference)}${names(name, foeName)}${cols('⚔️', '🛡️')}
     <div class="stat-pair">${box('Atk', own.atk, false, ownAtk)}${box('Def', foe.def, true, foeDef)}</div>
     <div class="stat-pair">${box('SpA', own.spa, false, ownSpa)}${box('SpD', foe.spd, true, foeSpd)}</div>
-    <div class="stat-pair">${box('Spe', own.spe)}${data ? badge('own') : box('Spe', null)}</div>${groups(ownMoves, foeSlot?.types)}${ownTera}`,
+    <div class="stat-pair">${box('Spe', own.spe)}${data ? badge('own') : box('Spe', null)}</div>${groups(ownEntries)}${ownTera}`,
   // The attacker is always the left column: their name, ⚔️ and attack stats; yours defend on the right.
-    foe: `${role(!!foeSlot, foeInference)}${names(foeName, name)}${cols('⚔️', '🛡️')}
+    foe: `${role(!!foeSlot, foeInference, true)}${names(foeName, name)}${cols('⚔️', '🛡️')}
     <div class="stat-pair">${box('Atk', foe.atk, true, foeAtk)}${box('Def', own.def, false, ownDef)}</div>
     <div class="stat-pair">${box('SpA', foe.spa, true, foeSpa)}${box('SpD', own.spd, false, ownSpd)}</div>
-    <div class="stat-pair">${box('Spe', foe.spe, true)}${data ? badge('foe') : box('Spe', null)}</div>${groups(foeMoves, pokemon ? arena.ownTypes(pokemon) : [])}${foeTera}`};
+    <div class="stat-pair">${box('Spe', foe.spe, true)}${data ? badge('foe') : box('Spe', null)}</div>${groups(foeEntries)}${foeTera}`};
   // A panel is redrawn only when its content changes: the rosters re-render several times a second during animations,
   // and fitting the move list measures the layout.
   for (const [side, panel] of [['own', left], ['foe', right]]) {
@@ -926,6 +945,13 @@ function fitMoveGroups(list) {
   const step = lowest => { list.style.fontSize = ''; for (let size = 13; size >= lowest && list.scrollHeight > list.clientHeight; size--) list.style.fontSize = `${size}px`; };
   list.dataset.compact = 'false'; step(10);
   if (list.scrollHeight > list.clientHeight) { list.dataset.compact = 'true'; step(8); }
+  // A status move's name too wide for its row (Clangorous Soul, Burning Bulwark) steps its own font down a pixel at a
+  // time, to 9px at the lowest, so the whole name stays readable. Only that name shrinks; the rest of the list keeps
+  // its size. A name that still does not fit at 9px is cut with dots by the stylesheet.
+  for (const name of list.querySelectorAll('.status-name')) {
+    name.style.fontSize = '';
+    for (let size = Math.floor(parseFloat(getComputedStyle(name).fontSize)) - 1; size >= 9 && name.scrollWidth > name.clientWidth; size--) name.style.fontSize = `${size}px`;
+  }
 }
 // A panel changes size with the window and when the battlefield is laid out, without its content changing, so each
 // panel's list is fitted again whenever the panel's own size changes.
@@ -955,7 +981,9 @@ function renderRoster() {
     const roster = $(rosterSide === 'own' ? 'roster' : 'opponent-roster');
     const team = rosterSide === 'own' ? rosterOrder(ownTeam().map((p, i) => {
       const shown = arena.ownHealth(p);
+      const itemState = arena.ownItemState(p);
       return {index: i + 1, serverIndex: p.serverIndex, name: p.details.split(',')[0], revealed: true, fainted: shown.fainted, active: arena.ownActive(p), item: p.item || '',
+        previousItem: itemState.previous, itemEffect: itemState.effect,
         ability: effectName('abilities', p.ability || p.baseAbility) || '', teraType: p.terastallized || p.teraType || '',
         percent: shown.percent, health: shown.fainted ? 'Fainted' : shown.condition, status: shown.condition.match(/ (\w{3})$/)?.[1] || '',
         canSwitch: !disabled && choices.switches.some(choice => choice.index === p.serverIndex && choice.enabled)};
@@ -975,15 +1003,22 @@ function renderRoster() {
       // Opponents show each only once revealed (or, for Tera, once inferred).
       // Opponents: revealed values first; otherwise what every remaining set agrees on, marked inferred.
       const shown = p.revealed; // fainted Pokémon keep ability, item and Tera visible
-      const abilityInferred = shown && !p.ability && !!inference?.ability, itemInferred = shown && !p.item && !!inference?.item;
+      const abilityInferred = shown && !p.ability && !!inference?.ability, itemInferred = shown && !p.item && !p.previousItem && !!inference?.item;
       const ability = shown ? p.ability || inference?.ability || '' : '';
-      const itemName = shown ? p.item || inference?.item || '' : '';
-      const held = itemName ? itemIcon(itemName, `item-icon roster-item${itemInferred ? ' inferred' : ''}`) : '';
+      // A Pokémon that holds nothing after losing its item (Knock Off, a berry it ate, a popped Air Balloon) shows 🚫
+      // where the item's icon sat, and no guessed item. When the item comes back (Recycle, Harvest, Pickup) the icon
+      // returns. An item that came from another Pokémon (Trick, Switcheroo, Thief, Bestow) has a small 🔄 drawn over the
+      // corner of its icon, so the Tera badge beside the icon stays where it is.
+      const itemLost = shown && !p.item && !!p.previousItem;
+      const itemSwapped = shown && !!p.item && ['tricked', 'stolen', 'bestowed'].includes(p.itemEffect);
+      const itemName = shown && !itemLost ? p.item || inference?.item || '' : '';
+      const held = itemLost ? `<span class="roster-item-mark roster-item-lost" title="Lost ${escape(p.previousItem)}">🚫</span>`
+        : itemName ? `<span class="roster-item-box">${itemIcon(itemName, `item-icon roster-item${itemInferred ? ' inferred' : ''}`)}${itemSwapped ? '<span class="roster-item-mark roster-item-swapped" title="Got this item from another Pokémon">🔄</span>' : ''}</span>` : '';
       const teraType = shown ? p.teraType || inference?.teraType || '' : '';
       const teraBadge = teraType ? `<span class="type-badge roster-tera${!p.teraType && inference?.teraType ? ' inferred' : ''}" data-type="${escape(teraType)}" title="Tera ${escape(teraType)}">${escape(teraType)}</span>` : '';
       const details = ability || held || teraBadge ? `<span class="roster-details" aria-hidden="true"><small class="roster-ability${abilityInferred ? ' inferred' : ''}">${escape(ability)}</small><span class="roster-held">${held}${teraBadge}</span></span>` : '';
       return btn(`${rosterSide === 'own' ? 'switch' : 'opponent'}-${p.index}`, `${icon}<strong>${p.revealed ? nameTag(p.name) : '<span class="mon-name">Unknown</span>'}${status ? `<small class="status-tag">${escape(status)}</small>` : ''}</strong>${details}${p.percent != null ? `<span class="team-hp" aria-hidden="true" data-health="${p.percent <= 20 ? 'critical' : p.percent <= 50 ? 'low' : 'healthy'}"><span style="width:${p.percent}%"></span></span>` : ''}`, `team-${rosterSide}`, false,
-        `data-unavailable="${!p.canSwitch}" data-chosen="${rosterSide === 'own' && chosenSwitch !== null && p.serverIndex === chosenSwitch}" data-fainted="${!!p.fainted}" data-active="${!!p.active}" data-cue="${speed.cue || ''}" title="${escape(speed.label || '')}" aria-label="${rosterSide === 'opponent' ? `Opponent slot ${p.index}, ` : ''}${escape(p.name)}, ${escape(spoken)}.${ability ? ` ${abilityInferred ? 'Likely ' : ''}${escape(ability)}.` : ''}${itemName ? ` ${itemInferred ? 'Likely ' : ''}${escape(itemName)}.` : ''}${teraType ? ` Tera ${escape(teraType)}.` : ''} ${escape(speed.label || '')} ${p.canSwitch ? 'Switch Pokémon' : ''}"`);
+        `data-unavailable="${!p.canSwitch}" data-chosen="${rosterSide === 'own' && chosenSwitch !== null && p.serverIndex === chosenSwitch}" data-fainted="${!!p.fainted}" data-active="${!!p.active}" data-cue="${speed.cue || ''}" title="${escape(speed.label || '')}" aria-label="${rosterSide === 'opponent' ? `Opponent slot ${p.index}, ` : ''}${escape(p.name)}, ${escape(spoken)}.${ability ? ` ${abilityInferred ? 'Likely ' : ''}${escape(ability)}.` : ''}${itemName ? ` ${itemInferred ? 'Likely ' : ''}${escape(itemName)}.` : ''}${itemLost ? ` Lost ${escape(p.previousItem)}.` : ''}${teraType ? ` Tera ${escape(teraType)}.` : ''} ${escape(speed.label || '')} ${p.canSwitch ? 'Switch Pokémon' : ''}"`);
     }).join('');
     // A on a roster button only switches. The Pokémon's page opens with R3 alone, so A does nothing on the active
     // Pokémon, a fainted one, or an opponent.

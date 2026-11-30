@@ -1,8 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {moveGroup, groupMoves, GROUP_ORDER, typeChart} from '../src/move-groups.mjs';
-
-const names = (moves, types) => groupMoves(moves.map(id => ({id})), types).map(group => `${group.label}: ${group.moves.map(move => move.id).join(', ')}`);
+import {moveGroup, typeChart} from '../src/move-groups.mjs';
 
 test('a move lands in the group for its effectiveness against the defender', () => {
   assert.equal(moveGroup('icebeam', ['Dragon', 'Flying']), '4x');
@@ -20,16 +18,6 @@ test('fixed damage moves ignore the type chart but not immunity', () => {
   assert.equal(moveGroup('seismictoss', ['Ghost']), 'Immune');
   assert.equal(moveGroup('superfang', ['Rock']), '1x');
   assert.equal(moveGroup('sheercold', ['Dragon']), '1x');
-});
-
-test('groups run from 4x down to Status and empty groups are left out', () => {
-  assert.deepEqual(GROUP_ORDER, ['4x', '2x', '1x', '.5x', '.25x', 'Immune', 'Status']);
-  // A 4x move and a 1x move with no 2x move: the 4x group sits directly above the 1x group.
-  assert.deepEqual(names(['shadowball', 'icebeam'], ['Dragon', 'Flying']), ['4x: icebeam', '1x: shadowball']);
-  assert.deepEqual(names(['nastyplot', 'shadowball', 'dazzlinggleam', 'psyshock'], ['Ground', 'Flying']), ['1x: shadowball, dazzlinggleam, psyshock', 'Status: nastyplot']);
-  assert.deepEqual(names(['earthquake', 'stealthrock', 'closecombat', 'knockoff'], ['Ghost', 'Flying']), ['2x: knockoff', 'Immune: earthquake, closecombat', 'Status: stealthrock']);
-  // No defender on the field: nothing to compare against.
-  assert.deepEqual(names(['shadowball'], []), []);
 });
 
 test('the type chart holds every attacking type against every defending type', () => {

@@ -8,6 +8,7 @@ import {isBattleEvent} from './protocol.mjs';
 import {opponentSlots, regeneratorEstimate, leftWithAbilityOff, pokemonSpeed, ownPokemonStats, ownDisplayedHealth, ownExactHealth} from './information.mjs';
 import {narrowSets} from './possible-sets.mjs';
 import {moveCue, speedCue} from './battle-hints.mjs';
+import {ignoresTargetAbility, breakable, extraBlock, thousandArrowsFactor, flyingPressFactor} from './immunity.mjs';
 import uiData from './showdown-ui-data.json';
 
 // battle-data.ts has to set these two tables empty before the upstream modules load. The real ones come from the
@@ -286,6 +287,93 @@ export class Arena {
     if (!species?.baseStats) return null;
     const estimate = base => Math.floor(Math.floor(2 * base + 31 + 21) * target.level / 100) + 5;
     return Object.fromEntries(['atk', 'def', 'spa', 'spd'].map(stat => [stat, estimate(species.baseStats[stat])]));
+  }
+  // Side panels. A read-only copy of one of your Pokémon, for Showdown's own calculations. Unlike ownView it is also
+  // built while an animation plays and for a fainted or transformed Pokémon, because the panels are always drawn.
+  // On the field it carries what the renderer tracks (type changes, Substitute, Gastro Acid); on the bench it has
+  // the request's status and HP.
+  panelView(index) {
+    const battle = this.battle, server = battle?.myPokemon?.[index - 1];
+    if (!server) return null;
+    const client = battle.mySide.pokemon.find(p => p.ident === server.ident);
+    const onField = !!client && battle.mySide.active.includes(client);
+    const benchStatus = String(server.condition || '').match(/^\d+\/\d+ (\w+)$/)?.[1] || '';
+    const view = Object.assign(Object.create(Pokemon.prototype), {
+      volatiles: {}, turnstatuses: {}, movestatuses: {}, boosts: {}, moddedType: [],
+      ...(onField ? client : {}), ...server, side: battle.mySide,
+      ability: server.ability || client?.ability || server.baseAbility || '',
+      item: Dex.items.get(server.item).name,
+      status: onField ? client.status || '' : benchStatus,
+      // The request always says what your Pokémon holds, so an empty item means it holds nothing.
+      itemKnown: true,
+      terastallized: client?.terastallized || (server.terastallized ? server.teraType : ''),
+    });
+    return {view, server};
+  }
+  // Side panels. One move from an attacker into a defender, with everything the battle shows right now: the move's
+  // type as that attacker uses it (Tera Blast, Weather Ball, Pixilate), the defender's types as they are now (Tera,
+  // Soak, Roost), both abilities, the weather, the terrain, Gravity, Substitute and Safeguard. Showdown's own
+  // tooltip calculation does most of it; src/immunity.mjs lists the rules added on top.
+  // Returns {type, category, factor}. A status move has factor 0 when the defender is immune and 1 otherwise.
+  moveEffect(attacker, attackerServer, defender, moveId) {
+    const battle = this.battle, tooltips = battle.scene.tooltips, move = battle.dex.moves.get(moveId);
+    let type = move.type, category = move.category;
+    try { [type, category] = tooltips.getMoveType(move, new ModifiableValue(battle, attacker, attackerServer)); } catch { /* keep the move's own type */ }
+    const sourceAbility = attacker.effectiveAbility(attackerServer);
+    // Mold Breaker, Mycelium Might and Moongeist Beam ignore a breakable ability: the defender is read with no ability.
+    const ignores = ignoresTargetAbility(move.id, category, sourceAbility) && breakable(defender.effectiveAbility());
+    const target = ignores ? Object.assign(Object.create(defender), {ability: '', baseAbility: ''}) : defender;
+    // Showdown's calculation drops every ability for a Mold Breaker, Comatose and Shields Down included. Which
+    // ability is ignored is decided above, so the attacker is handed over without its Mold Breaker.
+    const source = /^(Mold Breaker|Teravolt|Turboblaze)$/.test(sourceAbility) ? Object.assign(Object.create(attacker), {effectiveAbility: () => ''}) : attacker;
+    const targetTypes = target.getTypeList(), grounded = target.isGrounded(), targetAbility = target.effectiveAbility();
+    let factor;
+    if (move.id === 'thousandarrows') factor = thousandArrowsFactor(targetTypes);
+    else {
+      factor = tooltips.getMoveEffectiveness(source, move, type, category, target);
+      if (move.id === 'flyingpress' && factor) factor *= flyingPressFactor(targetTypes);
+    }
+    if (extraBlock({moveId: move.id, category, moveType: type, sourceAbility, sourceFullHp: attacker.maxhp > 0 && attacker.hp === attacker.maxhp, sourceGrounded: attacker.isGrounded(attackerServer),
+      targetAbility, targetTypes, targetStatus: target.status || '', grounded,
+      electricTerrain: battle.hasPseudoWeather('Electric Terrain'), mistyTerrain: battle.hasPseudoWeather('Misty Terrain'),
+      psychicTerrain: battle.hasPseudoWeather('Psychic Terrain'), grassyTerrain: battle.hasPseudoWeather('Grassy Terrain'),
+      safeguard: !!target.side?.sideConditions?.safeguard, mist: !!target.side?.sideConditions?.mist,
+      sourceLevel: attacker.level || 0, targetLevel: target.level || 0, sourceGender: attacker.gender || '', targetGender: target.gender || '',
+      // Their Pokémon is known to hold nothing only once the battle has shown it lose its item.
+      targetItemless: !target.item && (!!target.itemKnown || !!target.prevItem)})) factor = 0;
+    if (category === 'Status') return {type, category, factor: factor === 0 ? 0 : 1};
+    // Tera Shell: at full HP every hit that would do normal or super effective damage is resisted instead.
+    if (targetAbility === 'Tera Shell' && target.maxhp > 0 && target.hp === target.maxhp && factor >= 1) factor = 0.5;
+    return {type, category, factor: factor ?? 1};
+  }
+  // Side panels. Every listed move with its type and factor. side 'own': your Pokémon (request index) attacks theirs;
+  // side 'foe': theirs attacks yours. foeIndex: an opponent roster slot instead of their active Pokémon.
+  // abilities: the abilities their Pokémon can still have, used only while its ability is not revealed. A move is
+  // `uncertain` when those abilities disagree about its type or factor; it then carries the result with no ability
+  // at all. Returns null when either Pokémon is missing or a calculation fails; the caller falls back to the type chart.
+  panelEntries(side, index, foeIndex, moves, abilities = []) {
+    try {
+      const own = this.panelView(index);
+      const foe = foeIndex ? this.battle?.farSide.pokemon?.[foeIndex - 1] : this.battle?.farSide.active[0];
+      if (!own || !foe?.speciesForme) return null;
+      const known = !!(foe.ability || foe.baseAbility);
+      const variants = known || !abilities.length ? [foe] : abilities.map(ability => Object.assign(Object.create(foe), {ability}));
+      const serverFor = pokemon => ({speciesForme: pokemon.speciesForme, item: pokemon.item || '', ability: pokemon.ability || '', baseAbility: pokemon.baseAbility || '',
+        moves: [], stats: {atk: 1, def: 1, spa: 1, spd: 1, spe: 1}, hp: pokemon.hp, maxhp: pokemon.maxhp});
+      const effect = (pokemon, id) => side === 'own' ? this.moveEffect(own.view, own.server, pokemon, id) : this.moveEffect(pokemon, serverFor(pokemon), own.view, id);
+      return moves.map(move => {
+        const results = variants.map(variant => effect(variant, move.id));
+        const agree = results.every(result => result.type === results[0].type && result.factor === results[0].factor);
+        const result = agree ? results[0] : effect(foe, move.id);
+        return {...move, ...result, blocked: result.category === 'Status' && result.factor === 0, uncertain: !agree};
+      });
+    } catch { return null; }
+  }
+  // What happened to the held item of one of your Pokémon, as the renderer saw it: the item it lost (Knock Off, a
+  // berry it ate) and how it got the one it holds now ('tricked', 'stolen', 'bestowed', 'found', ...).
+  ownItemState(pokemon) {
+    const client = this.battle?.mySide?.pokemon?.find(p => p.ident === pokemon?.ident);
+    return {previous: client?.prevItem || '', effect: client?.itemEffect || ''};
   }
   // The types your Pokémon defends with right now: its Tera type once Terastallized, otherwise what the renderer tracks
   // (form and type changes included), otherwise the species' own types.

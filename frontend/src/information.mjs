@@ -178,7 +178,7 @@ export function opponentSlots(side) {
       status: pokemon.status || '', types: pokemon.getTypeList?.() || Dex.species.get(pokemon.speciesForme).types,
       ability: pokemon.ability || pokemon.baseAbility || '', item: pokemon.item || '',
       baseAbility: pokemon.baseAbility || '', transformed: !!pokemon.volatiles?.transform,
-      previousItem: pokemon.prevItem || '', previousItemEffect: pokemon.prevItemEffect || '',
+      previousItem: pokemon.prevItem || '', previousItemEffect: pokemon.prevItemEffect || '', itemEffect: pokemon.itemEffect || '',
       teraType: pokemon.terastallized || pokemon.teraType || '',
       // Set once this Pokémon has Terastallized, to the type it became.
       terastallized: pokemon.terastallized || '',
