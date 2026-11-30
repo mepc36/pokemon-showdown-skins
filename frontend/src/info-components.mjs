@@ -47,8 +47,8 @@ export function moveList(moves, placeholders = 0) {
 // shows the revealed fact, otherwise that role's possibilities. revealed: move ids seen in battle.
 // split: how many roles each page holds, e.g. [2, 1]. Left out, every role sits on one page. Page 1 carries the
 // fact cards and stats; later pages hold roles only.
-// certain: ids of unseen moves every remaining set has (certainMoves). They carry 👀 like a seen move; every other
-// unseen move carries 🔮, before and after the role is identified (Martin, 2026-11-30).
+// certain: ids of unseen moves every remaining set has (certainMoves). They carry ✅ like a seen move; every other
+// unseen move carries ❓, before and after the role is identified (Martin, 2026-11-30).
 export function rolePages(store, name, level, statsInfo = '', inference, {known = {}, revealed = new Set(), certain = new Set(), split} = {}) {
   if (!store.snapshot) return [{key: 'sets-status', label: 'Possible sets', content: store.status === 'error' ?
     '<p>Possible sets could not load.</p><button id="retry-sets" data-nav data-row="retry-sets">Retry set data</button>' : '<p>Loading possible sets…</p>', note: 'Known and revealed information still works.'}];
@@ -70,7 +70,7 @@ export function rolePages(store, name, level, statsInfo = '', inference, {known 
   const rank = move => [Number(!move.revealed), Number(!move.certain), -(roleCount.get(move.id) || 0)];
   const order = (a, b) => { const [ra, rb] = [rank(a), rank(b)]; return ra[0] - rb[0] || ra[1] - rb[1] || ra[2] - rb[2] || a.id.localeCompare(b.id); };
   const groups = roles.map(({set, role}) => {
-    // 👀 marks a move we know they have: seen, or in every remaining set. 🔮 marks every other possible move.
+    // ✅ marks a move we know they have: seen, or in every remaining set. ❓ marks every other possible move.
     const moves = Object.keys(role.moves).map(name => { const id = moveInformation(name).id, seen = revealed.has(id), sure = !seen && certain.has(id); return {id, revealed: seen, certain: sure, candidate: !seen && !sure}; }).sort(order);
     return `<div class="role-group"><h3 class="role-heading">${escape(role.name)}${set.levelMismatch ? `<small>snapshot level ${escape(set.level)}</small>` : ''}</h3>${moveList(moves)}</div>`;
   });
