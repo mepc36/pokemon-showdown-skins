@@ -45,6 +45,8 @@ test('abilities block the status they protect from', () => {
   const cases = [['toxic', 'Immunity'], ['toxic', 'Pastel Veil'], ['thunderwave', 'Limber'], ['spore', 'Insomnia'], ['spore', 'Vital Spirit'], ['yawn', 'Sweet Veil'],
     ['willowisp', 'Water Veil'], ['willowisp', 'Water Bubble'], ['willowisp', 'Thermal Exchange'], ['confuseray', 'Own Tempo'], ['taunt', 'Oblivious'], ['toxic', 'Magic Bounce'], ['taunt', 'Magic Bounce']];
   for (const [moveId, targetAbility] of cases) assert.equal(blocked({moveId, targetAbility, targetTypes: ['Normal']}), true, `${moveId} into ${targetAbility}`);
+  for (const targetAbility of ['Comatose', 'Purifying Salt']) for (const moveId of ['toxicthread', 'yawn', 'willowisp']) assert.equal(blocked({moveId, targetAbility, targetTypes: ['Normal']}), true, `${moveId} into ${targetAbility}`);
+  assert.equal(blocked({moveId: 'taunt', targetAbility: 'Purifying Salt', targetTypes: ['Normal']}), false);
   assert.equal(blocked({moveId: 'willowisp', targetAbility: 'Immunity', targetTypes: ['Normal']}), false);
   assert.equal(blocked({moveId: 'toxic', targetAbility: 'Limber', targetTypes: ['Normal']}), false);
   assert.equal(blocked({moveId: 'toxic', targetAbility: 'Flower Veil', targetTypes: ['Grass']}), true);
@@ -64,6 +66,15 @@ test('Wind Rider and the priority blockers stop damaging moves too', () => {
     assert.equal(extraBlock({moveId: 'taunt', category: 'Status', sourceAbility: 'Prankster', targetAbility: ability}), true);
     assert.equal(extraBlock({moveId: 'taunt', category: 'Status', targetAbility: ability}), false);
   }
+  // Priority from the user's ability or the field counts too.
+  assert.equal(extraBlock({moveId: 'drainingkiss', category: 'Special', sourceAbility: 'Triage', targetAbility: 'Queenly Majesty'}), true);
+  assert.equal(extraBlock({moveId: 'drainingkiss', category: 'Special', targetAbility: 'Queenly Majesty'}), false);
+  assert.equal(extraBlock({moveId: 'bravebird', category: 'Physical', moveType: 'Flying', sourceAbility: 'Gale Wings', sourceFullHp: true, targetAbility: 'Armor Tail'}), true);
+  assert.equal(extraBlock({moveId: 'bravebird', category: 'Physical', moveType: 'Flying', sourceAbility: 'Gale Wings', sourceFullHp: false, targetAbility: 'Armor Tail'}), false);
+  assert.equal(extraBlock({moveId: 'grassyglide', category: 'Physical', grassyTerrain: true, targetAbility: 'Dazzling'}), true);
+  assert.equal(extraBlock({moveId: 'grassyglide', category: 'Physical', grassyTerrain: false, targetAbility: 'Dazzling'}), false);
+  assert.equal(extraBlock({moveId: 'drainingkiss', category: 'Special', sourceAbility: 'Triage', psychicTerrain: true, grounded: true}), true);
+  assert.equal(extraBlock({moveId: 'drainingkiss', category: 'Special', sourceAbility: 'Triage', psychicTerrain: true, grounded: false}), false);
   // A move that does not target the Pokémon is never blocked by it.
   assert.equal(extraBlock({moveId: 'stealthrock', category: 'Status', sourceAbility: 'Prankster', targetAbility: 'Queenly Majesty'}), false);
   assert.equal(extraBlock({moveId: 'swordsdance', category: 'Status', targetAbility: 'Magic Bounce'}), false);

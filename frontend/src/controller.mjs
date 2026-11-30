@@ -65,7 +65,8 @@ export function navigate(direction) {
     // A random battle's move row names the roster button of the Pokémon whose moves it shows (data-owner, set in main.js).
     // From any roster button the cursor goes to that Pokémon's first move, wherever the button sits in its row. From
     // the move row it goes back to that Pokémon's roster button, whichever move it was on.
-    const owner = scope.querySelector('.moves[data-owner]')?.dataset.owner;
+    // A doubles battle has its own move row (data-doubles) and keeps the nearest-button rule.
+    const owner = scope.querySelector('.moves[data-owner]:not([data-doubles])')?.dataset.owner;
     const firstMove = owner && focused.dataset.row.startsWith('team-') && nextRow === 'moves' ? moves.find(el => /^(preview-)?move-\d+$/.test(el.id)) : null;
     const ownerButton = owner && focused.dataset.row === 'moves' && nextRow.startsWith('team-') ? above.find(el => el.id === owner) : null;
     target = firstMove || ownerButton || (moves.length ? moves : above).sort((a, b) => Math.abs(a.getBoundingClientRect().left + a.offsetWidth / 2 - x) - Math.abs(b.getBoundingClientRect().left + b.offsetWidth / 2 - x))[0];

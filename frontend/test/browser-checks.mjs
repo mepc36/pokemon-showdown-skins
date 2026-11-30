@@ -675,7 +675,7 @@ try {
     const request = structuredClone(demoRequest); request.rqid = (window.testRqid = (window.testRqid || 1) + 1); request.side.pokemon[0].item = ownItem;
     window.testSocket.onmessage({data: `>battle-gen9randombattle-12345\n${lines.join('\n')}\n|request|${JSON.stringify(request)}`}); }, [lines, ownItem]);
   const held = (id, timeout = 5000) => items.evaluate(id => { const button = document.getElementById(id), cell = button.querySelector('.roster-held'), mark = cell?.querySelector('.roster-item-mark'), icon = cell?.querySelector('.roster-item'), box = button.getBoundingClientRect();
-    return {mark: mark?.textContent || '', markSize: mark ? `${Math.round(mark.getBoundingClientRect().width)}x${Math.round(mark.getBoundingClientRect().height)}` : '', icon: icon?.title || '', markAfterIcon: !!(mark && icon && mark.getBoundingClientRect().left >= icon.getBoundingClientRect().right - 0.5), size: `${Math.round(box.width)}x${Math.round(box.height)}`, label: button.getAttribute('aria-label')}; }, id);
+    return {mark: mark?.textContent || '', markSize: mark ? `${Math.round(mark.getBoundingClientRect().width)}x${Math.round(mark.getBoundingClientRect().height)}` : '', icon: icon?.title || '', markOverIcon: !!(mark && icon && mark.getBoundingClientRect().left < icon.getBoundingClientRect().right && mark.getBoundingClientRect().left > icon.getBoundingClientRect().left), heldWidth: cell ? cell.scrollWidth : 0, iconLeft: icon ? Math.round(icon.getBoundingClientRect().left) : null, size: `${Math.round(box.width)}x${Math.round(box.height)}`, label: button.getAttribute('aria-label')}; }, id);
   const foeId = await items.evaluate(() => document.querySelector('#opponent-roster button[data-active="true"]').id);
   const start = {own: await held('switch-1')};
   await items.keyboard.press('2'); start.foe = await held(foeId); await items.keyboard.press('1');
@@ -685,7 +685,7 @@ try {
   await items.keyboard.press('2'); swapped.foe = await held(foeId);
   check(start.own.icon === 'Leftovers' && !start.own.mark && swapped.own.mark === '🚫' && !swapped.own.icon && swapped.own.markSize === '24x24' && swapped.own.size === start.own.size && swapped.own.label.includes('Lost Leftovers.'),
     `Your Pokémon that lost its item to Knock Off shows 🚫 in the item icon's 24px square, and the roster button keeps its size: ${JSON.stringify(swapped.own)}`);
-  check(start.foe.icon === 'Life Orb' && swapped.foe.icon === 'Leftovers' && swapped.foe.mark === '🔄' && swapped.foe.markAfterIcon && swapped.foe.size === start.foe.size, `Their Pokémon that got an item from Trick shows that item's icon with 🔄 after it: ${JSON.stringify(swapped.foe)}`);
+  check(start.foe.icon === 'Life Orb' && swapped.foe.icon === 'Leftovers' && swapped.foe.mark === '🔄' && swapped.foe.markOverIcon && swapped.foe.iconLeft === start.foe.iconLeft && swapped.foe.heldWidth === start.foe.heldWidth && swapped.foe.size === start.foe.size, `Their Pokémon that got an item from Trick shows that item's icon with a small 🔄 over its corner, and nothing beside the icon moves: ${JSON.stringify(swapped.foe)}`);
   await send(['|-enditem|p2a: Landorus|Leftovers|[eat]'], '');
   await items.waitForFunction(id => document.querySelector(`#${id} .roster-item-lost`), foeId);
   const eaten = await held(foeId);

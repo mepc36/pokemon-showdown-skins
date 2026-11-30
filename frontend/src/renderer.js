@@ -331,8 +331,10 @@ export class Arena {
       factor = tooltips.getMoveEffectiveness(source, move, type, category, target);
       if (move.id === 'flyingpress' && factor) factor *= flyingPressFactor(targetTypes);
     }
-    if (extraBlock({moveId: move.id, category, sourceAbility, targetAbility, targetTypes, targetStatus: target.status || '', grounded,
+    if (extraBlock({moveId: move.id, category, moveType: type, sourceAbility, sourceFullHp: attacker.maxhp > 0 && attacker.hp === attacker.maxhp, sourceGrounded: attacker.isGrounded(attackerServer),
+      targetAbility, targetTypes, targetStatus: target.status || '', grounded,
       electricTerrain: battle.hasPseudoWeather('Electric Terrain'), mistyTerrain: battle.hasPseudoWeather('Misty Terrain'),
+      psychicTerrain: battle.hasPseudoWeather('Psychic Terrain'), grassyTerrain: battle.hasPseudoWeather('Grassy Terrain'),
       safeguard: !!target.side?.sideConditions?.safeguard})) factor = 0;
     if (category === 'Status') return {type, category, factor: factor === 0 ? 0 : 1};
     // Tera Shell: at full HP every hit that would do normal or super effective damage is resisted instead.

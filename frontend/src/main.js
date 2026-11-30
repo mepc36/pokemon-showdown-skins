@@ -1007,12 +1007,13 @@ function renderRoster() {
       const ability = shown ? p.ability || inference?.ability || '' : '';
       // A Pokémon that holds nothing after losing its item (Knock Off, a berry it ate, a popped Air Balloon) shows 🚫
       // where the item's icon sat, and no guessed item. When the item comes back (Recycle, Harvest, Pickup) the icon
-      // returns. An item that came from another Pokémon (Trick, Switcheroo, Thief, Bestow) has 🔄 after its icon.
+      // returns. An item that came from another Pokémon (Trick, Switcheroo, Thief, Bestow) has a small 🔄 drawn over the
+      // corner of its icon, so the Tera badge beside the icon stays where it is.
       const itemLost = shown && !p.item && !!p.previousItem;
       const itemSwapped = shown && !!p.item && ['tricked', 'stolen', 'bestowed'].includes(p.itemEffect);
       const itemName = shown && !itemLost ? p.item || inference?.item || '' : '';
       const held = itemLost ? `<span class="roster-item-mark roster-item-lost" title="Lost ${escape(p.previousItem)}">🚫</span>`
-        : itemName ? `${itemIcon(itemName, `item-icon roster-item${itemInferred ? ' inferred' : ''}`)}${itemSwapped ? '<span class="roster-item-mark roster-item-swapped" title="Got this item from another Pokémon">🔄</span>' : ''}` : '';
+        : itemName ? `<span class="roster-item-box">${itemIcon(itemName, `item-icon roster-item${itemInferred ? ' inferred' : ''}`)}${itemSwapped ? '<span class="roster-item-mark roster-item-swapped" title="Got this item from another Pokémon">🔄</span>' : ''}</span>` : '';
       const teraType = shown ? p.teraType || inference?.teraType || '' : '';
       const teraBadge = teraType ? `<span class="type-badge roster-tera${!p.teraType && inference?.teraType ? ' inferred' : ''}" data-type="${escape(teraType)}" title="Tera ${escape(teraType)}">${escape(teraType)}</span>` : '';
       const details = ability || held || teraBadge ? `<span class="roster-details" aria-hidden="true"><small class="roster-ability${abilityInferred ? ' inferred' : ''}">${escape(ability)}</small><span class="roster-held">${held}${teraBadge}</span></span>` : '';

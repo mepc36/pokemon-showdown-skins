@@ -489,9 +489,12 @@ dialog[data-view=typechart] #modal-body{flex:1;min-height:0;display:flex}
 .matchup-moves[data-compact=true] .move-line{display:inline-grid;grid-template-columns:max-content max-content max-content;column-gap:.25em;margin-right:.7em;vertical-align:middle}
 .matchup-moves[data-compact=true] .status-row{grid-template-columns:max-content max-content}
 /* v1.47.0: roster marks for the held item. 🚫 takes the item icon's 24px square when the Pokémon lost its item, so nothing else in the
-   button moves; 🔄 sits after the icon of an item that came from another Pokémon. */
-.roster-item-mark{flex:none;display:inline-block;height:24px;line-height:24px;text-align:center}
-.roster-item-lost{width:24px;font-size:17px}.roster-item-swapped{font-size:13px}
+   button moves; 🔄 is drawn over the bottom right corner of the icon of an item that came from another Pokémon, as an overlay, so the
+   Tera badge beside the icon does not move. */
+.roster-item-mark{flex:none;display:inline-block;text-align:center}
+.roster-item-lost{width:24px;height:24px;line-height:24px;font-size:17px}
+.roster-item-box{position:relative;flex:none;display:inline-block;width:24px;height:24px;line-height:0}
+.roster-item-swapped{position:absolute;right:-4px;bottom:-3px;font-size:11px;line-height:1;pointer-events:none}
 /* v1.35.0: the Tera row sits under the move list and always takes the same room. open shows the gem in color; used tints the row in the
    type's color with the name in bold; spent grays the gem and strikes the name through. */
 .matchup-tera{flex:none;height:26px;display:flex;align-items:center;gap:6px;padding:0 6px;border:1px solid transparent;border-radius:6px;font-size:14px;line-height:1;color:#27303b;white-space:nowrap;overflow:hidden}

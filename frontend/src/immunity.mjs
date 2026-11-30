@@ -38,17 +38,22 @@ export function inflictedStatus(moveId) {
 }
 
 // True when the target blocks the move for a reason Showdown's tooltip calculation leaves out.
-// situation: {moveId, category, sourceAbility, targetAbility (already blank when the attacker ignores it), targetTypes,
-// targetStatus, grounded, electricTerrain, mistyTerrain, safeguard}.
-export function extraBlock({moveId, category, sourceAbility = '', targetAbility = '', targetTypes = [], targetStatus = '',
-  grounded = true, electricTerrain = false, mistyTerrain = false, safeguard = false}) {
+// situation: {moveId, category, moveType (the type the attacker uses the move with), sourceAbility, sourceFullHp,
+// sourceGrounded, targetAbility (already blank when the attacker ignores it), targetTypes, targetStatus, grounded (the
+// target), electricTerrain, mistyTerrain, psychicTerrain, grassyTerrain, safeguard}.
+export function extraBlock({moveId, category, moveType = '', sourceAbility = '', sourceFullHp = false, sourceGrounded = true, targetAbility = '', targetTypes = [], targetStatus = '',
+  grounded = true, electricTerrain = false, mistyTerrain = false, psychicTerrain = false, grassyTerrain = false, safeguard = false}) {
   const move = Dex.moves.get(moveId);
   if (!move.exists || NO_TARGET.has(move.target)) return false;
   const source = id(sourceAbility), target = id(targetAbility);
   const types = targetTypes.map(type => id(type));
   if (move.flags?.wind && target === 'windrider') return true;
-  const priority = move.priority + (category === 'Status' && source === 'prankster' ? 1 : 0);
-  if (priority > 0 && PRIORITY_BLOCKERS.has(target)) return true;
+  // Priority the move gets from its user: Prankster for status moves, Triage for healing moves (Draining Kiss),
+  // Gale Wings for Flying moves at full HP, and Grassy Glide on Grassy Terrain. Queenly Majesty, Dazzling and Armor
+  // Tail block a priority move, and so does Psychic Terrain for a target on the ground.
+  const priority = move.priority + (category === 'Status' && source === 'prankster' ? 1 : 0) + (source === 'triage' && move.flags?.heal ? 3 : 0)
+    + (source === 'galewings' && moveType === 'Flying' && sourceFullHp ? 1 : 0) + (move.id === 'grassyglide' && grassyTerrain && sourceGrounded ? 1 : 0);
+  if (priority > 0 && (PRIORITY_BLOCKERS.has(target) || psychicTerrain && grounded)) return true;
   if (category !== 'Status') return false;
   if (move.flags?.reflectable && target === 'magicbounce') return true;
   if (move.id === 'leechseed' && types.includes('grass')) return true;
@@ -68,6 +73,8 @@ export function extraBlock({moveId, category, sourceAbility = '', targetAbility 
   const corrodes = source === 'corrosion' && (status === 'psn' || status === 'tox');
   if (!corrodes && types.some(type => uiData.typeImmunities[type]?.[status])) return true;
   if (STATUS_BLOCKERS[target]?.includes(status)) return true;
+  // Comatose and Purifying Salt block every status condition, also from the status moves Showdown's own list leaves out (Toxic Thread).
+  if (target === 'comatose' || target === 'purifyingsalt') return true;
   if (target === 'flowerveil' && types.includes('grass')) return true;
   return false;
 }
