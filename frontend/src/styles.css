@@ -518,13 +518,13 @@ dialog[data-view=typechart] #modal-body{flex:1;min-height:0;display:flex}
 .matchup-item[data-state=possible]{padding:0 2px 0 3px}
 .matchup-item[data-state=lost] .item-icon{filter:grayscale(1);opacity:.55}
 /* v1.35.0: the Tera row sits directly under the item row (v1.49.0) and always has the same height. open shows the gem in color; used tints the row in the
-   type's color; spent grays the gem. v1.49.1: the row shows gems only, never a type's name. */
+   type's color and prints the type's name in bold after the gem; spent grays the gem. v1.49.1: the other states show gems only, never a type's name. */
 .matchup-tera{flex:none;height:26px;display:flex;align-items:center;justify-content:flex-start;gap:6px;padding:0 6px 0 3px;border:1px solid transparent;border-radius:6px;font-size:14px;line-height:1;color:#27303b;white-space:nowrap;overflow:hidden}
 .matchup-tera .tera-gem{flex:none;width:22px;height:22px}
 /* Their possible Tera types: gems side by side with no words. Many gems shrink together so the row never grows or spills. */
 .matchup-tera[data-possible="true"]{gap:3px;padding:0 2px 0 3px}
 .matchup-tera[data-possible="true"] .tera-gem{flex:0 1 22px;min-width:0;width:auto;height:auto;max-height:22px;aspect-ratio:1}
-.matchup-tera[data-state=used]{background:var(--type-tint,#e2e1dc);border-color:var(--type-border,#b7b3a7)}
+.matchup-tera[data-state=used]{background:var(--type-tint,#e2e1dc);border-color:var(--type-border,#b7b3a7)}.matchup-tera[data-state=used] .tera-type{font-weight:800}
 .matchup-tera[data-state=spent] .tera-gem{filter:grayscale(1);opacity:.55}
 
 /* v1.36.0: challenge a user. The challenge overlays sit on the field like the

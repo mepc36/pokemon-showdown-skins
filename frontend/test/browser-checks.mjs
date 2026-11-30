@@ -834,6 +834,10 @@ try {
   const teraBefore = await teraRows('🌀 Thunder Wave');
   await teraLines(['|-terastallize|p2a: Raichu|Ice']);
   const teraTheirs = await teraRows('.5x Ice');
+  // Their Pokémon that Terastallized: the Tera row is a box tinted in the type's color with the type's name inside, as on your side.
+  const foeUsed = await tera.evaluate(() => { const row = document.querySelector('#matchup-foe .matchup-tera'), css = getComputedStyle(row), probe = document.createElement('span'); probe.dataset.type = 'Ice'; probe.style.cssText = 'background:var(--type-tint);border:1px solid var(--type-border)'; row.parentElement.append(probe);
+    const tint = getComputedStyle(probe).backgroundColor; probe.remove(); return {state: row.dataset.state, text: row.textContent, gems: row.querySelectorAll('img.tera-gem').length, background: css.backgroundColor, tint}; });
+  check(foeUsed.state === 'used' && foeUsed.text === 'Ice' && foeUsed.gems === 1 && foeUsed.background !== 'rgba(0, 0, 0, 0)' && foeUsed.background === foeUsed.tint, `Their Pokémon that Terastallized has its type's name inside a box in that type's color: ${JSON.stringify(foeUsed)}`);
   await teraLines(['|-terastallize|p1a: Grumpig|Ground']);
   const teraYours = await teraRows('0x Thunder Wave');
   check(teraBefore.foe.includes('1x Normal') && teraBefore.foe.includes('1x Electric') && teraBefore.foe.includes('🌀 Thunder Wave') && teraTheirs.foe.includes('.5x Ice') && !teraTheirs.foe.includes('1x Normal'),
@@ -1255,10 +1259,10 @@ try {
   const teraSpent = await teraLook();
   check(teraSpent.image === 'none' && teraSpent.color === 'rgb(227, 230, 234)' && teraSpent.strike === 'line-through' && teraSpent.gem.includes('grayscale') && teraSpent.dot === 0 && await cancel.locator('#tera').isDisabled(), `Tera already used: gray button, type struck through, gray gem, no dot: ${JSON.stringify(teraSpent)}`);
   const teraRow = () => cancel.evaluate(() => { const row = document.querySelector('#matchup-own .matchup-tera'), css = getComputedStyle(row);
-    return {state: row.dataset.state, type: row.dataset.type, text: row.textContent, tinted: css.backgroundColor !== 'rgba(0, 0, 0, 0)',
+    return {state: row.dataset.state, type: row.dataset.type, text: row.textContent, tinted: css.backgroundColor !== 'rgba(0, 0, 0, 0)', weight: row.querySelector('.tera-type') ? getComputedStyle(row.querySelector('.tera-type')).fontWeight : '',
       gem: getComputedStyle(row.querySelector('.tera-gem')).filter, size: `${row.getBoundingClientRect().width}x${row.getBoundingClientRect().height}`}; });
   const rowUsed = await teraRow();
-  check(rowUsed.state === 'used' && rowUsed.type === 'Psychic' && rowUsed.text === '' && rowUsed.tinted && rowUsed.gem === 'none', `The Pokémon that Terastallized has a Tera row tinted in its type, with the gem in color and no name: ${JSON.stringify(rowUsed)}`);
+  check(rowUsed.state === 'used' && rowUsed.type === 'Psychic' && rowUsed.text === 'Psychic' && rowUsed.weight === '800' && rowUsed.tinted && rowUsed.gem === 'none', `The Pokémon that Terastallized has a Tera row tinted in its type, with the gem in color and the type's name in bold: ${JSON.stringify(rowUsed)}`);
   await cancel.locator('#switch-3').focus();
   await cancel.waitForFunction(() => document.querySelector('#matchup-own .matchup-tera').dataset.state === 'spent');
   const rowSpent = await teraRow();
