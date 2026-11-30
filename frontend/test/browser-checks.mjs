@@ -11,6 +11,31 @@ await mkdir('test-results', {recursive: true});
 const appVersion = `v${JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')).version}`;
 let passed = 0; const failures = [];
 const check = (condition, message) => { if (condition) { console.log(`PASS: ${message}`); passed++; } else { failures.push(message); console.error(`FAIL: ${message}`); } };
+// Runs a function in the page that returns a promise (an async function, a fetch, a wait for the next frame) and returns
+// what the promise resolves to. Every such function in this file goes through here, never through page.evaluate.
+// Why: for page.evaluate Playwright asks Chromium's DevTools to wait for the page's promise, and DevTools holds that
+// promise only weakly. A garbage collection at the wrong moment drops it, and the call fails with "Resulting promise
+// was garbage collected" though nothing is wrong with the page. CI run #247 failed that way on 2026-11-30, at a
+// function that imports a module and then feeds the app a whole battle.
+// Here the page keeps the promise itself, in window.testHeld, until it settles, and this side asks for the outcome
+// with plain calls that return at once. No promise of the page is ever handed to DevTools.
+let heldCount = 0;
+async function settled(page, fn, arg) {
+  const key = `held-${++heldCount}`, started = Date.now();
+  await page.evaluate(`(() => { const slot = (window.testHeld ||= {})[${JSON.stringify(key)}] = {done: false};
+    slot.promise = Promise.resolve().then(() => (${fn.toString()})(${arg === undefined ? '' : JSON.stringify(arg)})).then(value => { slot.value = value; slot.done = true; }, error => { slot.error = String(error?.stack || error); slot.done = true; }); })()`);
+  for (;;) {
+    const outcome = await page.evaluate(name => { const slot = window.testHeld?.[name]; if (!slot) return {lost: true}; if (!slot.done) return null; delete window.testHeld[name]; return {value: slot.value, error: slot.error}; }, key);
+    if (outcome?.lost) throw new Error('The page was reloaded while a check was running in it.');
+    if (outcome?.error) throw new Error(`In the page: ${outcome.error}`);
+    if (outcome) return outcome.value;
+    if (Date.now() - started > 300000) throw new Error(`A check in the page did not finish within five minutes: ${fn.toString().slice(0, 120)}`);
+    await new Promise(resolve => setTimeout(resolve, 5));
+  }
+}
+// This file must not hand a promise of the page to page.evaluate again (see settled above), so it reads itself.
+{ const ownSource = await readFile(new URL(import.meta.url), 'utf8'), handed = ownSource.split('\n').flatMap((line, at) => /\.evaluate\(\s*async\b/.test(line) || /\.evaluate\(.*=>\s*new Promise\b/.test(line) ? [at + 1] : []);
+  check(handed.length === 0, `No page.evaluate in this file is given an async function; such functions go through settled(): lines ${handed.join(', ') || 'none'}`); }
 // The Start menu's buttons are all one size and fill rows of two from the top, so only the last row can hold one
 // button. Every row sits in the middle of the menu, whether it holds two buttons or one.
 const startLayout = page => page.evaluate(() => {
@@ -125,7 +150,7 @@ try {
       row.outerHTML = kept; return [side, result]; })));
     check(blockedRow.own.colors === red && blockedRow.foe.colors === green && ['own', 'foe'].every(side => blockedRow[side].lined && blockedRow[side].still), `A status move the target is immune to reads 0x in front of its name, red on your side and green on theirs, in line with the other multipliers, and the name does not move: ${JSON.stringify(blockedRow)}`);
     // A status move's name too wide for its row shrinks by itself until it fits; the rows around it keep their font size.
-    const longName = await page.evaluate(() => { const panel = document.querySelector('#matchup-own'), list = panel.querySelector('.matchup-moves'), row = list.querySelector('.status-row'), name = row.querySelector('.status-name'), kept = name.textContent;
+    const longName = await settled(page, () => { const panel = document.querySelector('#matchup-own'), list = panel.querySelector('.matchup-moves'), row = list.querySelector('.status-row'), name = row.querySelector('.status-name'), kept = name.textContent;
       const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       const look = () => ({font: parseFloat(getComputedStyle(name).fontSize), fits: name.scrollWidth <= name.clientWidth, left: Math.round(name.getBoundingClientRect().left), list: parseFloat(getComputedStyle(list).fontSize), rowTop: Math.round(row.getBoundingClientRect().top)});
       // The panel's own size has to change for the list to be fitted again: a pixel narrower, then back.
@@ -178,7 +203,7 @@ try {
     await page.locator('#roster button[data-active="false"][data-fainted="false"]').first().focus();
     // A list is never cut off. Too tall for its box, it steps its font down; still too tall at 10px, it goes compact: the rows
     // share lines. With room again it returns to what it was.
-    const squeezed = await page.evaluate(() => { const panel = document.querySelector('#matchup-foe'), list = panel.querySelector('.matchup-moves');
+    const squeezed = await settled(page, () => { const panel = document.querySelector('#matchup-foe'), list = panel.querySelector('.matchup-moves');
       const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       const look = () => ({font: parseFloat(getComputedStyle(list).fontSize), compact: list.dataset.compact, fits: list.scrollHeight <= list.clientHeight, height: list.clientHeight,
         sameLine: (lines => lines.length > 1 && Math.abs(lines[0].getBoundingClientRect().top - lines[1].getBoundingClientRect().top) < 2)([...list.querySelectorAll('.move-line')])});
@@ -201,7 +226,7 @@ try {
     check(!foeRow.wordShown && foeRow.markColor === 'rgb(255, 255, 255)' && foeRow.markSize >= 40 && foeRow.centered, `An unrevealed Foe cell shows one large centered white "?" and no "Unknown" word: ${JSON.stringify(foeRow)}`);
     check(foeRow.active.size === foeRow.revealed.size && foeRow.revealed.size === foeRow.unknown.size && Number(foeRow.unknown.size.split('x')[1]) === foeRow.ownHeight, `The shaded Foe cells keep one size, as tall as the own row's cells: ${JSON.stringify(foeRow)}`);
     check(await page.locator('#all-moves, #info, #move-details').count() === 0, 'Duplicate menus and separate Move info button are removed');
-    check(await page.evaluate(async () => { const source = await fetch('/vendor/pokemon-showdown/battle-animations.ts').then(r => r.text()); return /pokemonshowdown\.com\/fx\/["'] \+ BattleEffects\[id\]\.url/.test(source) && !source.includes('window.Dex'); }), 'Effect sprite URLs are prefixed with the Showdown fx folder regardless of window.Dex');
+    check(await settled(page, async () => { const source = await fetch('/vendor/pokemon-showdown/battle-animations.ts').then(r => r.text()); return /pokemonshowdown\.com\/fx\/["'] \+ BattleEffects\[id\]\.url/.test(source) && !source.includes('window.Dex'); }), 'Effect sprite URLs are prefixed with the Showdown fx folder regardless of window.Dex');
     check(await page.locator('#roster button').count() === 6 && await page.locator('#opponent-roster button').count() === 6 && await page.locator('#roster').isVisible() && !await page.locator('#opponent-roster').isVisible(), 'Six slots per team; your row shows first, one row at a time');
     check(await page.locator('#view-own, #view-opponent, #skip, #music, #display, #reconnect, .controller-bar kbd').count() === 0, 'Redundant controls and hints are removed');
     check(await page.locator('.app-header, #utility, #timer-toggle, #toggle-tools, .controller-bar, #turn-label').count() === 0, 'The header row and the Timer button are gone');
@@ -434,7 +459,7 @@ try {
     check(await page.locator('.compact-moves').evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length) === 4, 'Known moves sit in one row of four');
     // SKIP_REMOTE_ASSETS=1 skips this where play.pokemonshowdown.com is unreachable; CI always runs it.
     if (viewport.height === 540 && !process.env.SKIP_REMOTE_ASSETS) {
-      const icons = await page.evaluate(async () => {
+      const icons = await settled(page, async () => {
         const {itemLabel} = await import('/src/info-components.mjs');
         const sprite = new Image(); sprite.src = 'https://play.pokemonshowdown.com/sprites/itemicons-sheet.png?v1';
         await sprite.decode();
@@ -576,7 +601,7 @@ try {
   // Every Pokémon in the snapshot with all of its candidate roles, at the short test screen and at Martin's iPad Chrome size.
   for (const viewport of [{width: 1024, height: 540}, {width: 1000, height: 622}]) {
     await pools.setViewportSize(viewport);
-    const coverage = await pools.evaluate(async () => {
+    const coverage = await settled(pools, async () => {
       const {rolePages, roleSplit} = await import('/src/info-components.mjs');
       const {narrowSets} = await import('/src/possible-sets.mjs');
       const snapshot = await fetch('/data/gen9randombattle.json').then(r => r.json());
@@ -611,7 +636,7 @@ try {
     check(!coverage.failures.length, `All ${coverage.count} Pokémon show every candidate role without clipping at ${viewport.width}×${viewport.height}, role name above rows of four moves (${coverage.split} need more than one page, at most ${coverage.mostPages}; first page without a role: ${coverage.lonely}): ${coverage.failures.slice(0, 10)}`);
   }
   await pools.setViewportSize({width: 1024, height: 540});
-  await pools.evaluate(async () => {
+  await settled(pools, async () => {
     const {rolePages} = await import('/src/info-components.mjs'); const snapshot = await fetch('/data/gen9randombattle.json').then(r => r.json());
     document.querySelector('#info-content').innerHTML = rolePages({snapshot}, 'Raichu', snapshot.pokemon.Raichu.level, document.querySelector('.identity-speed')?.outerHTML || '')[0].content;
   });
@@ -621,7 +646,7 @@ try {
   for (const viewport of [{width: 1024, height: 540}, {width: 1000, height: 622}]) {
     await pools.setViewportSize(viewport);
     await pools.locator('#move-1').focus(); await pools.keyboard.press('i'); await pools.waitForSelector('dialog[data-view=move] .move-detail-layout');
-    const onePage = await pools.evaluate(async () => {
+    const onePage = await settled(pools, async () => {
       const {movePages, fitMoveDescription} = await import('/src/info-components.mjs'); const {moveInformation} = await import('/src/information.mjs');
       const {Dex} = await import('/node_modules/@pkmn/dex/build/index.mjs');
       const el = document.querySelector('#info-content'), chrome = document.querySelectorAll('[data-info-tab], #prev-info-page, .inspection-note').length;
@@ -669,7 +694,7 @@ try {
   await items.keyboard.press('Space'); await items.locator('#primary').click();
   await items.waitForFunction(() => document.querySelector('#arena-wrap').dataset.room.includes('12345'));
   await items.waitForFunction(() => document.querySelector('#test-commands').textContent.includes('/timer on'));
-  const send = (lines, ownItem) => items.evaluate(async ([lines, ownItem]) => { const {demoRequest} = await import('/src/demo.mjs');
+  const send = (lines, ownItem) => settled(items, async ([lines, ownItem]) => { const {demoRequest} = await import('/src/demo.mjs');
     const request = structuredClone(demoRequest); request.rqid = (window.testRqid = (window.testRqid || 1) + 1); request.side.pokemon[0].item = ownItem;
     window.testSocket.onmessage({data: `>battle-gen9randombattle-12345\n${lines.join('\n')}\n|request|${JSON.stringify(request)}`}); }, [lines, ownItem]);
   const held = (id, timeout = 5000) => items.evaluate(id => { const button = document.getElementById(id), cell = button.querySelector('.roster-held'), mark = cell?.querySelector('.roster-item-mark'), icon = cell?.querySelector('.roster-item'), box = button.getBoundingClientRect();
@@ -804,7 +829,7 @@ try {
   await pad(lobby, 1); await pad(lobby, 1);
   check((await commands()).slice(-2).join(' ') === '|/utm null |/accept Friend' && await lobby.locator('#challenge-incoming').isHidden() && (await recentUsers()).join() === 'Friend,Rival', 'A and then A accepts the challenge with no team, and the challenger goes to the top of the recent users');
   // The battle that follows is not rated.
-  await lobby.evaluate(async () => {
+  await settled(lobby, async () => {
     const {demoLines, demoRequest} = await import('/src/demo.mjs');
     window.testSocket.onmessage({data: '|pm| Friend| mepc36363636|/challenge'});
     window.testSocket.onmessage({data: `>battle-gen9randombattle-12345\n|init|battle\n${demoLines.join('\n')}\n|request|${JSON.stringify(demoRequest)}`});
@@ -839,7 +864,7 @@ try {
   // with one message before the first turn and one in the newest turn; the chat opens on the newest turn.
   await lobby.keyboard.press('c'); await lobby.keyboard.press('c');
   check(await lobby.locator('#chat-unread').isHidden() && await lobby.locator('dialog[open]').count() === 0, 'Opening the chat on the turn that holds the new message clears the unread mark');
-  await lobby.evaluate(async () => {
+  await settled(lobby, async () => {
     const {demoLines, demoRequest} = await import('/src/demo.mjs');
     const at = demoLines.findIndex(line => line.startsWith('|player|p2')) + 1;
     const lines = [...demoLines.slice(0, at), '|c|☆Offline preview|early hello', ...demoLines.slice(at), '|c|☆Offline preview|late hello'];
@@ -886,7 +911,7 @@ try {
   check(asked.question === 'Are you sure you want to leave and forfeit the current game?' && asked.buttons === 'Yes,No' && await sent('/accept Rematch') === 0, `Accepting during a battle asks about the forfeit first: ${JSON.stringify(asked)}`);
   await lobby.keyboard.press('Enter');
   check((await commands()).slice(-2).join(' ') === '|/utm null |/accept Rematch' && await sent('/forfeit') === 0 && await lobby.locator('#challenge-incoming').isHidden() && await lobby.evaluate(() => document.querySelector('#arena-wrap').dataset.room.includes('12345')), 'Confirming sends the accept and forfeits nothing while the old battle is still the only one');
-  await lobby.evaluate(async () => {
+  await settled(lobby, async () => {
     const {demoLines, demoRequest} = await import('/src/demo.mjs');
     window.testSocket.onmessage({data: '|pm| Rematch| mepc36363636|/challenge'});
     window.testSocket.onmessage({data: `>battle-gen9randombattle-777\n|init|battle\n${demoLines.join('\n')}\n|request|${JSON.stringify(demoRequest)}`});
@@ -1066,7 +1091,7 @@ try {
 
   // The server request already knows the turn's result; the roster must wait for the hit to land.
   const barWidth = async id => cancel.evaluate(sel => parseFloat(document.querySelector(`${sel} .team-hp > span`).style.width), id);
-  await cancel.evaluate(async () => {
+  await settled(cancel, async () => {
     const {demoRequest} = await import('/src/demo.mjs');
     const hurt = {...demoRequest, rqid: 2, side: {...demoRequest.side, pokemon: demoRequest.side.pokemon.map(p => p.ident === 'p1: Grumpig' ? {...p, condition: '150/297'} : p)}};
     window.testSocket.onmessage({data: `>battle-gen9randombattle-12345\n|request|${JSON.stringify(hurt)}`});
@@ -1088,7 +1113,7 @@ try {
   await cancel.locator('#move-2').focus(); await pad(cancel, 0);
   check(teraOn.pressed === 'true' && (await teraLook()).pressed === 'false' && await undoCount() === undosBefore && await cancel.evaluate(() => document.activeElement.id) === 'move-1', `B switches off a selected Tera with no choice sent, sends no undo and returns to the first move: ${teraOn.pressed}`);
   check(teraFree.used === 'false' && teraFree.image.includes('gradient') && teraFree.strike === 'none' && teraFree.gem === 'none' && teraFree.dot === 0, `Tera available: type tint, no strike, no dot: ${JSON.stringify(teraFree)}`);
-  await cancel.evaluate(async () => {
+  await settled(cancel, async () => {
     const {demoRequest} = await import('/src/demo.mjs');
     const active = {...demoRequest.active[0]}; delete active.canTerastallize;
     const spent = {...demoRequest, rqid: 2, active: [active], side: {...demoRequest.side, pokemon: demoRequest.side.pokemon.map(p => p.ident === 'p1: Grumpig' ? {...p, condition: '150/297', terastallized: 'Psychic'} : p)}};
@@ -1108,7 +1133,7 @@ try {
   check(rowSpent.state === 'spent' && !rowSpent.tinted && rowSpent.strike === 'line-through' && rowSpent.gem.includes('grayscale') && rowSpent.size === rowUsed.size, `A Pokémon whose teammate Terastallized has a gray gem and its type struck through, in a row of the same size: ${JSON.stringify(rowSpent)}`);
   check((await teraLook()).used === 'true', 'A bench preview keeps the used look');
   await pad(cancel, 5); await pad(cancel, 4);
-  await cancel.evaluate(async () => {
+  await settled(cancel, async () => {
     const {demoRequest} = await import('/src/demo.mjs');
     // The server deletes a Pokémon's terastallized flag when it faints, so from then on no request carries it.
     const active = {...demoRequest.active[0]}; delete active.canTerastallize;
@@ -1122,7 +1147,7 @@ try {
   await pad(cancel, 5); await pad(cancel, 4);
 
   // Switching reorders the server request (active first); the roster keeps the lead first.
-  await cancel.evaluate(async () => {
+  await settled(cancel, async () => {
     const {demoRequest} = await import('/src/demo.mjs');
     const team = demoRequest.side.pokemon.map(p => ({...p, active: p.ident === 'p1: Palossand'}));
     const swapped = {...demoRequest, rqid: 3, side: {...demoRequest.side, pokemon: [team[1], team[0], ...team.slice(2)]}};
@@ -1144,7 +1169,7 @@ try {
   check(await cancel.evaluate(() => document.querySelector('#opponent-roster button').id) === 'opponent-3', 'A Foe button keeps its id when it moves, so the id still names the same Pokémon');
 
   // The opponent's Pokémon faints and they pick the next one: the side panels stay, with my numbers and dashes for theirs.
-  await cancel.evaluate(async () => {
+  await settled(cancel, async () => {
     const {demoRequest} = await import('/src/demo.mjs');
     const team = demoRequest.side.pokemon.map(p => ({...p, active: p.ident === 'p1: Palossand'}));
     const waiting = {wait: true, rqid: 4, side: {...demoRequest.side, pokemon: [team[1], team[0], ...team.slice(2)]}};
@@ -1165,7 +1190,7 @@ try {
   // You switch mid-turn and the opponent's U-turn makes the server send a wait request: the locked move row shows the
   // Pokémon that is active now, not the one whose request came last.
   // Sends a request with the named Pokémon active: a wait request, or a move request when moves are given.
-  const requestWithActive = (name, rqid, moves) => cancel.evaluate(async ([name, rqid, moves]) => {
+  const requestWithActive = (name, rqid, moves) => settled(cancel, async ([name, rqid, moves]) => {
     const {demoRequest} = await import('/src/demo.mjs');
     const team = demoRequest.side.pokemon.map(p => ({...p, active: p.ident === `p1: ${name}`}));
     const request = moves ? {rqid, active: [{moves}], side: {...demoRequest.side, pokemon: team}} : {wait: true, rqid, side: {...demoRequest.side, pokemon: team}};
@@ -1194,7 +1219,7 @@ try {
   await requestWithActive('Grumpig', 7);
   await cancel.waitForTimeout(300);
   check(await moveRow() === 'Nasty Plot:32 / 32 PP|Shadow Ball:24 / 24 PP|Dazzling Gleam:16 / 16 PP|Psyshock:16 / 16 PP', `A Pokémon that had a move request earlier shows its moves with PP from that request: ${await moveRow()}`);
-  await cancel.evaluate(async () => {
+  await settled(cancel, async () => {
     const {demoRequest} = await import('/src/demo.mjs');
     const team = demoRequest.side.pokemon.map(p => ({...p, active: p.ident === 'p1: Palossand'}));
     window.testSocket.onmessage({data: `>battle-gen9randombattle-12345\n|request|${JSON.stringify({...demoRequest, rqid: 3, side: {...demoRequest.side, pokemon: [team[1], team[0], ...team.slice(2)]}})}`});
@@ -1369,7 +1394,7 @@ try {
   // Searching leaves the finished battle, so the replay row goes and the field returns to its size during a battle.
   check(await cancel.locator('#search-overlay').isVisible() && await cancel.locator('.replay-row').count() === 0 && fieldAfter.height === fieldBattle.height && fieldAfter.width === fieldBefore.width, `Searching after a battle shows an overlay on the field, which returns to its battle size: ${fieldBattle.height}, ${fieldBefore.height}, ${fieldAfter.height}`);
   const battleTunes = tunes.length, firstTune = tunes.at(-1);
-  await cancel.evaluate(async () => {
+  await settled(cancel, async () => {
     const {demoRequest} = await import('/src/demo.mjs');
     window.testSocket.onmessage({data: '>battle-gen9randombattle-67890\n|init|battle\n|title|mepc36363636 vs. Opponent'});
     window.testSocket.onmessage({data: `>battle-gen9randombattle-67890\n|request|${JSON.stringify({...demoRequest, rqid: 9})}`});
@@ -1519,13 +1544,13 @@ try {
       'Each foe\'s target button carries the move\'s effectiveness against that foe: Ice Spinner is green on Sandaconda and plain on Inteleon');
     // Pokémon Champions gives a few moves another type than Gen 9 has. No move in the recorded battle is one of them,
     // so Ice Spinner is made Electric by hand here: the target buttons and the Pokémon's page must then treat it as Electric.
-    await doubles.evaluate(async () => { const data = (await import('/src/champions-moves.json?import')).default; window.keptEntry = data.moves.icespinner; data.moves.icespinner = {...data.moves.icespinner, type: 'Electric'}; });
+    await settled(doubles, async () => { const data = (await import('/src/champions-moves.json?import')).default; window.keptEntry = data.moves.icespinner; data.moves.icespinner = {...data.moves.icespinner, type: 'Electric'}; });
     await press('Escape', 'ArrowRight', 'Enter'); await doubles.waitForFunction(() => document.querySelector('#target-1')?.dataset.cue === 'red');
     const changedCues = await doubles.evaluate(() => [...document.querySelectorAll('.target-cell')].map(cell => cell.dataset.cue).join());
     await press('Escape'); await doubles.locator('#roster button', {hasText: 'Starmie'}).focus(); await press('i'); await doubles.waitForSelector('dialog[open] .compact-move');
     const changedPage = await doubles.evaluate(() => document.querySelector('.compact-move[data-move="icespinner"]')?.dataset.type);
     await press('Escape');
-    await doubles.evaluate(async () => { const data = (await import('/src/champions-moves.json?import')).default; if (window.keptEntry) data.moves.icespinner = window.keptEntry; else delete data.moves.icespinner; });
+    await settled(doubles, async () => { const data = (await import('/src/champions-moves.json?import')).default; if (window.keptEntry) data.moves.icespinner = window.keptEntry; else delete data.moves.icespinner; });
     check(changedCues === 'red,green,' && changedPage === 'Electric', `A move whose type the format changes is rated by that type on the target buttons (Electric: red on the Ground type, green on the Water type) and colored by it on the Pokémon's page: ${changedCues} ${changedPage}`);
     await press('1', 'ArrowRight', 'Enter'); await doubles.waitForFunction(() => document.querySelector('#target-1')?.dataset.cue === 'green');
     await press('Escape'); shown = await row();
@@ -1690,7 +1715,7 @@ try {
   }
   const audio = await browser.newPage();
   await audio.goto(base); await audio.waitForSelector('#switch-1');
-  const loop = await audio.evaluate(async () => {
+  const loop = await settled(audio, async () => {
     const {Music, VOLUME} = await import('/src/music.js');
     const rate = 8000, offline = new OfflineAudioContext(1, rate * 2, rate);
     const context = {state: 'running', currentTime: 0, destination: offline.destination,
@@ -1707,7 +1732,7 @@ try {
   });
   check(loop.volume === 0.22 && Math.abs(loop.before - 0.25 * 0.22) < 1e-6 && Math.abs(loop.after - 0.5 * 0.22) < 1e-6 && loop.nonzero,
     'Native Web Audio crosses the pinned loop boundary without silence or replaying the intro');
-  const actualAudio = await audio.evaluate(async () => {
+  const actualAudio = await settled(audio, async () => {
     const {TRACKS} = await import('/src/music.js'); const unusable = [];
     for (const track of TRACKS) {
       const response = await fetch(track.url, {mode: 'cors', credentials: 'omit', signal: AbortSignal.timeout(30000)});
@@ -1720,7 +1745,7 @@ try {
   check(actualAudio.count === 19 && !actualAudio.unusable.length, `All ${actualAudio.count} packaged official MP3s fetch from the app origin, decode, and run past their loop end: ${actualAudio.unusable.join('; ')}`);
   // Live third-party call. pokemonshowdown.com throttles shared CI runner IPs now and then, so this
   // warns with the real HTTP status instead of failing the build; parseRating is covered by unit tests.
-  const publicRating = await audio.evaluate(async () => {
+  const publicRating = await settled(audio, async () => {
     const url = 'https://pokemonshowdown.com/users/mepc36363636.json';
     const response = await fetch(url, {credentials: 'omit', mode: 'cors', cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(10000)}).catch(error => ({ok: false, status: String(error)}));
     if (!response.ok) return {status: `HTTP ${response.status}`};
