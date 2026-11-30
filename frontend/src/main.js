@@ -899,32 +899,31 @@ const groups = (entries, ally = false) => `<div class="matchup-moves">${panelRow
   ? `<p class="move-line type-row"${ally ? ' data-ally="true"' : ''} data-factor="${row.label}" data-uncertain="${row.uncertain}" data-type="${escape(row.type)}"><b class="factor">${row.label}${row.uncertain ? '?' : ''}</b>${typeLabel(row.type)}<span class="row-cues">${row.cues.join('')}</span></p>`
   : `<p class="move-line status-row"${ally ? ' data-ally="true"' : ''} data-blocked="${row.blocked}"${row.blocked ? ' data-factor="0x"' : ''} data-move="${escape(row.id)}"><b class="factor">${row.blocked ? '0x' : '<span class="status-icon" aria-hidden="true">🌀</span>'}</b><span class="status-name">${escape(row.name)}</span></p>`).join('')}</div>`;
 // The Tera row under the moves, for the panel's attacker. open: nobody on that side has Terastallized, so the gem shows in
-// color. used: this Pokémon has, so the row is tinted in its type with the name in bold. spent: another Pokémon on that side
-// has, so the gem is gray and the name is struck through.
-// `seen` adds 👀 after the name on their side: the Tera type is known, because the battle showed it or because their
-// remaining sets allow only one (Martin, 2026-11-30: a known thing about their Pokémon always gets 👀).
-const teraRow = (present, type, used, spent, seen = false) => `<div class="matchup-tera" data-state="${!present ? 'none' : used ? 'used' : spent ? 'spent' : 'open'}" data-type="${escape(type || 'Unknown')}" data-seen="${seen}">${!present ? '' :
-  `<img class="tera-gem" src="./tera/Tera${encodeURIComponent(type || 'Stellar')}.png" alt="" width="22" height="22"><span class="tera-type">${escape(type || 'Unknown')}</span>${seen ? '<span class="tera-seen" title="Known">👀</span>' : ''}`}</div>`;
-// The item row, between the move rows and the Tera row, for the panel's attacker (Martin, 2026-11-30).
-//   held      the item's icon and name; `seen` adds 👀 after the name on their side: the item is known, because the battle
-//             showed it or because their remaining sets allow only one
-//   lost      🚫 and the lost item's name struck through: the Pokémon holds nothing now (Knock Off, a berry it ate)
-//   possible  the icon of every item their remaining sets allow, side by side with no words, until the item is known
+// color. used: this Pokémon has, so the row is tinted in its type. spent: another Pokémon on that side has, so the gem is
+// gray. The row shows the gem only, never the type's name (Martin, 2026-11-30); the name is the gem's title.
+// The row carries no 👀 (Martin, 2026-11-30): one gem already says the Tera type is known, several gems say it is not.
+const teraRow = (present, type, used, spent) => `<div class="matchup-tera" data-state="${!present ? 'none' : used ? 'used' : spent ? 'spent' : 'open'}" data-type="${escape(type || 'Unknown')}"${present ? ` role="img" aria-label="Tera type: ${escape(type || 'Unknown')}"` : ''}>${!present ? '' :
+  `<img class="tera-gem" src="./tera/Tera${encodeURIComponent(type || 'Stellar')}.png" alt="" title="${escape(type || 'Unknown')}" width="22" height="22">`}</div>`;
+// The item row, between the move rows and the Tera row, for the panel's attacker (Martin, 2026-11-30). It shows icons only,
+// never an item's name (Martin, 2026-11-30: "dont print names of items, just the item icon"); the name is the icon's title.
+// It carries no 👀 and no 🔮: one icon alone says the item is known, several icons say it is not.
+//   held      the item's icon: yours, or theirs once it is known, because the battle showed it or because their remaining
+//             sets allow only one
+//   lost      🚫 and the lost item's icon in gray: the Pokémon holds nothing now (Knock Off, a berry it ate)
+//   possible  the icon of every item their remaining sets allow, side by side, until the item is known
 //   none      an empty row of the same height
-const itemRow = ({held = '', lost = '', possible = [], seen = false} = {}) => held
-  ? `<div class="matchup-item" data-state="held" data-seen="${seen}">${itemIcon(held, 'item-icon panel-item')}<span class="item-name">${escape(effectName('items', held) || held)}</span>${seen ? '<span class="item-seen" title="Known">👀</span>' : ''}</div>`
-  : lost ? `<div class="matchup-item" data-state="lost"><span class="item-lost" aria-hidden="true">🚫</span><span class="item-name">${escape(effectName('items', lost) || lost)}</span></div>`
+const itemRow = ({held = '', lost = '', possible = []} = {}) => held
+  ? `<div class="matchup-item" data-state="held" role="img" aria-label="Item: ${escape(effectName('items', held) || held)}">${itemIcon(held, 'item-icon panel-item')}</div>`
+  : lost ? `<div class="matchup-item" data-state="lost" role="img" aria-label="Lost ${escape(effectName('items', lost) || lost)}"><span class="item-lost" aria-hidden="true">🚫</span>${itemIcon(lost, 'item-icon panel-item')}</div>`
   : possible.length ? `<div class="matchup-item" data-state="possible" role="img" aria-label="Possible items: ${escape(possible.join(', '))}"><span class="item-icons">${possible.map(name => itemIcon(name, 'item-icon panel-item')).join('')}</span></div>`
   : '<div class="matchup-item" data-state="none"></div>';
-// The item row never grows or spills. Many possible items are drawn smaller together until they fit the row (seven for
-// Klawf), and an item name too wide for the row steps its own font down, to 9px at the lowest, like a status move's name.
+// The item row never grows or spills. Many possible items are drawn smaller together until they fit the row (seven for Klawf).
 function fitItemRow(panel) {
-  const row = panel?.querySelector('.matchup-item');
-  if (!row) return;
-  const icons = row.querySelector('.item-icons'), name = row.querySelector('.item-name');
-  if (icons) { icons.style.zoom = ''; const css = getComputedStyle(row), room = row.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight), wide = icons.getBoundingClientRect().width;
-    if (wide > room && room > 0) icons.style.zoom = String(Math.floor(room / wide * 100) / 100); }
-  if (name) { name.style.fontSize = ''; for (let size = Math.floor(parseFloat(getComputedStyle(name).fontSize)) - 1; size >= 9 && name.scrollWidth > name.clientWidth; size--) name.style.fontSize = `${size}px`; }
+  const row = panel?.querySelector('.matchup-item'), icons = row?.querySelector('.item-icons');
+  if (!icons) return;
+  icons.style.zoom = '';
+  const css = getComputedStyle(row), room = row.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight), wide = icons.getBoundingClientRect().width;
+  if (wide > room && room > 0) icons.style.zoom = String(Math.floor(room / wide * 100) / 100);
 }
 // A panel is redrawn only when its content changes: the rosters re-render several times a second during animations,
 // and fitting the move list measures the layout.
@@ -974,7 +973,7 @@ function renderMatchup() {
   const foeSpent = arena.opponents().some(slot => slot.terastallized);
   const possibleTera = foeSlot && !foeSlot.teraType ? [...new Set((foeInference?.sets || []).flatMap(set => set.roles.flatMap(role => Object.keys(role.teraTypes || {}))))] : [];
   const knownTera = foeSlot?.teraType || (possibleTera.length === 1 ? possibleTera[0] : '');
-  const foeTera = !foeSlot || knownTera ? teraRow(!!foeSlot, knownTera, !!foeSlot?.terastallized, foeSpent, !!foeSlot)
+  const foeTera = !foeSlot || knownTera ? teraRow(!!foeSlot, knownTera, !!foeSlot?.terastallized, foeSpent)
     : `<div class="matchup-tera" data-state="${foeSpent ? 'spent' : 'open'}" data-possible="true" role="img" aria-label="${possibleTera.length ? `Possible Tera types: ${escape(possibleTera.join(', '))}` : 'Tera type not known'}">${possibleTera.map(type =>
       `<img class="tera-gem" src="./tera/Tera${encodeURIComponent(type)}.png" alt="" title="${escape(type)}" width="22" height="22">`).join('')}</div>`;
   const ownMoves = pokemon ? knownMoves('own', index).map(move => ({id: move.id, name: move.name})) : [];
@@ -991,12 +990,12 @@ function renderMatchup() {
   const ownEntries = !pokemon || !foeSlot ? [] : arena.panelEntries('own', pokemon.serverIndex, foeAt, ownMoves, foeAbilities) || chartEntries(ownMoves, foeSlot.types);
   const foeEntries = !pokemon || !foeSlot ? [] : arena.panelEntries('foe', pokemon.serverIndex, foeAt, foeMoves, foeAbilities) || chartEntries(foeMoves, arena.ownTypes(pokemon));
   // The item rows. Yours: what the request says you hold, or the item the battle saw you lose. Theirs: the item once the
-  // battle has shown it, with 👀; the item it lost; otherwise every item its remaining sets allow. When they allow only one,
-  // the item is known, so the row names it with 👀 too. No 🔮 anywhere: several icons already say the item is not known
-  // yet (Martin, 2026-11-30).
+  // battle has shown it; the item it lost; otherwise every item its remaining sets allow. When they allow only one, the
+  // item is known, so the row shows that icon alone. No 👀 and no 🔮: one icon says the item is known, several say it is
+  // not (Martin, 2026-11-30).
   const ownItem = !pokemon ? itemRow() : pokemon.item ? itemRow({held: pokemon.item}) : itemRow({lost: arena.ownItemState(pokemon).previous});
-  const foeItem = !foeSlot ? itemRow() : foeSlot.item ? itemRow({held: foeSlot.item, seen: true}) : foeSlot.previousItem ? itemRow({lost: foeSlot.previousItem})
-    : (possible => possible.length === 1 ? itemRow({held: possible[0], seen: true}) : itemRow({possible}))([...new Set((foeInference?.sets || []).flatMap(set => set.roles.flatMap(role => Object.keys(role.items || {}))))]);
+  const foeItem = !foeSlot ? itemRow() : foeSlot.item ? itemRow({held: foeSlot.item}) : foeSlot.previousItem ? itemRow({lost: foeSlot.previousItem})
+    : (possible => possible.length === 1 ? itemRow({held: possible[0]}) : itemRow({possible}))([...new Set((foeInference?.sets || []).flatMap(set => set.roles.flatMap(role => Object.keys(role.items || {}))))]);
   const panels = {own: `${role(!!pokemon, ownInference)}${names(name, foeName)}${cols('⚔️', '🛡️')}
     <div class="stat-pair">${box('Atk', own.atk, false, ownAtk)}${box('Def', foe.def, true, foeDef)}</div>
     <div class="stat-pair">${box('SpA', own.spa, false, ownSpa)}${box('SpD', foe.spd, true, foeSpd)}</div>
