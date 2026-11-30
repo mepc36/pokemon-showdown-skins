@@ -105,34 +105,35 @@ try {
     const panelState = () => page.evaluate(() => Object.fromEntries(['own', 'foe'].map(side => { const panel = document.querySelector(`#matchup-${side}`), list = panel.querySelector('.matchup-moves'), role = panel.querySelector('.matchup-role');
       const spot = el => { const box = el.getBoundingClientRect(); return [box.left, box.top, box.width, box.height].map(Math.round).join(','); };
       const box = el => el.getBoundingClientRect();
-      const rowText = line => line.matches('.type-row') ? `${line.querySelector('.factor').textContent} ${line.querySelector('.type-label').alt}` : `${line.querySelector('.factor').textContent} ${line.querySelector('.status-name').textContent}`;
+      const rowText = line => line.matches('.type-row') ? `${line.querySelector('.factor').textContent} ${line.querySelector('.type-label').alt} ${line.querySelector('.row-cues').textContent}`.trim() : `${line.querySelector('.factor').textContent} ${line.querySelector('.status-name').textContent}`;
       return [side, {role: role.textContent, roleAlign: getComputedStyle(role).textAlign, roleFirst: panel.firstElementChild === role, groups: [...list.querySelectorAll('.move-line')].map(rowText), html: list.innerHTML,
         lineTops: [...list.querySelectorAll('.move-line')].map(line => Math.round(line.getBoundingClientRect().top)),
         // Every row's two parts: where the multiplier ends, where the type label (or the status move's name) starts, and the label's size.
         rows: [...list.querySelectorAll('.move-line')].map(line => { const factor = line.querySelector('.factor'), label = line.querySelector('.type-label'), name = line.querySelector('.status-name'), css = getComputedStyle(factor);
-          return {kind: label ? 'type' : 'status', factor: line.dataset.factor || '', factorRight: Math.round(box(factor).right), inside: box(line.lastElementChild).right <= box(list).right + 0.5, parts: line.children.length, second: Math.round(box(label || name).left), size: label ? `${Math.round(box(label).width)}x${Math.round(box(label).height)}` : '',
+          return {kind: label ? 'type' : 'status', factor: line.dataset.factor || '', factorRight: Math.round(box(factor).right), inside: box(line.lastElementChild).right <= box(list).right + 0.5, parts: line.children.length, marksLast: !label || line.lastElementChild.matches('.row-cues') && box(line.lastElementChild).left >= box(label).right - 0.5, second: Math.round(box(label || name).left), size: label ? `${Math.round(box(label).width)}x${Math.round(box(label).height)}` : '',
             loaded: label ? label.complete && label.naturalWidth === 32 && label.naturalHeight === 14 : true, src: label?.getAttribute('src') || '', color: css.color, background: css.backgroundColor}; }),
         tera: (row => ({state: row.dataset.state, type: row.querySelector('.tera-type')?.textContent, gem: row.querySelector('img.tera-gem')?.getAttribute('src') || '', text: row.textContent.trim(),
           gems: [...row.querySelectorAll('img.tera-gem')].map(gem => gem.getAttribute('src')), gemsInside: [...row.querySelectorAll('img.tera-gem')].every(gem => { const box = gem.getBoundingClientRect(), outer = row.getBoundingClientRect(); return box.width >= 10 && box.left >= outer.left && box.right <= outer.right + 0.5 && box.top >= outer.top && box.bottom <= outer.bottom + 0.5; }),
           allLoaded: [...row.querySelectorAll('img.tera-gem')].every(gem => gem.complete && gem.naturalWidth > 0),
           loaded: row.querySelector('img.tera-gem') ? row.querySelector('img.tera-gem').complete && row.querySelector('img.tera-gem').naturalWidth > 0 : true, spot: spot(row),
-          under: row.getBoundingClientRect().top >= list.getBoundingClientRect().bottom, insidePanel: row.getBoundingClientRect().bottom <= (side === 'own' ? document.querySelector('#app-version').getBoundingClientRect().top : panel.getBoundingClientRect().bottom)}))(panel.querySelector('.matchup-tera')),
+          under: row.getBoundingClientRect().top >= list.getBoundingClientRect().bottom, gap: Math.round(row.getBoundingClientRect().top - (list.lastElementChild || list).getBoundingClientRect().bottom), insidePanel: row.getBoundingClientRect().bottom <= (side === 'own' ? document.querySelector('#app-version').getBoundingClientRect().top : panel.getBoundingClientRect().bottom)}))(panel.querySelector('.matchup-tera')),
         font: getComputedStyle(list).fontSize, compact: list.dataset.compact, fits: list.scrollHeight <= list.clientHeight, list: spot(list), stats: [...panel.querySelectorAll('.stat-pair')].map(spot).join('|'),
         clear: side === 'foe' || list.getBoundingClientRect().bottom <= document.querySelector('#app-version').getBoundingClientRect().top}]; })));
     const panels = await panelState();
     check(panels.own.roleFirst && panels.foe.roleFirst && panels.own.roleAlign === 'left' && panels.foe.roleAlign === 'right' && panels.own.role === 'Role Unknown' && panels.foe.role === '❓ Role Unknown',
       `Each side panel starts with its set label, yours at the left and theirs at the right, and says Role Unknown until the set is known, theirs with ❓ in front: ${panels.own.role} / ${panels.foe.role}`);
     check(JSON.stringify(panels.own.groups) === JSON.stringify(['1x Ghost', '1x Fairy', '1x Psychic', '🌀 Nasty Plot']), `Your panel has one row per damaging move type, the multiplier first and then the type, and your status move by its name after the status icon: ${panels.own.groups.join(' / ')}`);
-    check(panels.foe.groups[0] === '1x Ground' && panels.foe.groups.includes('🌀 Stealth Rock') && panels.foe.groups.every(row => /^((4x|2x|1x|\.5x|\.25x|0x)\??) [A-Z][a-z]+$|^(🌀|0x) [A-Z][A-Za-z' -]+$/u.test(row)) && !/👀|🔮/u.test(panels.own.html + panels.foe.html)
+    check(panels.foe.groups[0] === '1x Ground 👀' && panels.foe.groups.includes('🌀 Stealth Rock') && panels.foe.groups.every(row => /^((4x|2x|1x|\.5x|\.25x|0x)\??) [A-Z][a-z]+( [👀🔮]+)?$|^(🌀|0x) [A-Z][A-Za-z' -]+$/u.test(row)) && !/👀|🔮/u.test(panels.own.html) && !panels.foe.groups.join().includes('🔮')
       && new Set(panels.foe.groups.filter(row => /^[.\d]/.test(row)).map(row => row.split(' ').slice(0, 2).join(' '))).size === panels.foe.groups.filter(row => /^[.\d]/.test(row)).length,
-      `Their panel has one row per multiplier and type for every move their remaining sets allow, status moves by name after 🌀, and no 👀 or 🔮 on any row of either panel: ${panels.foe.groups.join(' / ')}`);
+      `Their panel has one row per multiplier and type for every move their remaining sets allow, 👀 after the type of the move seen, no 🔮 before the role is identified, status moves by name after 🌀 with no mark, and no mark in your own panel: ${panels.foe.groups.join(' / ')}`);
     check(panels.foe.lineTops.length >= 5 && new Set(panels.foe.lineTops).size === panels.foe.lineTops.length && panels.own.lineTops.length === 4 && new Set(panels.own.lineTops).size === 4, `Every row takes a line of its own on both sides: ${panels.own.lineTops} / ${panels.foe.lineTops}`);
     // Uniform rows: in a panel every multiplier ends at the same place, every type label starts at the same place and is the same
-    // size (Showdown's 32x14 picture from the repository). A status move's 🌀 ends where the multipliers end and its name starts where the type labels start. Every row has two parts.
+    // size (Showdown's 32x14 picture from the repository, drawn one and a half times as big: 48x21 at the list's full 14px). A status move's 🌀
+    // ends where the multipliers end and its name starts where the type labels start. The marks are the last part of a type row.
     const uniform = ['own', 'foe'].every(side => { const rows = panels[side].rows, types = rows.filter(row => row.kind === 'type');
       return types.length >= 1 && rows.some(row => row.kind === 'status') && new Set(rows.map(row => row.factorRight)).size === 1 && new Set(rows.map(row => row.second)).size === 1 && new Set(types.map(row => row.size)).size === 1 && rows.every(row => row.inside)
-        && types.every(row => row.loaded && /^\.\/types\/[A-Z][a-z]+\.png$/.test(row.src)) && rows.every(row => row.parts === 2); });
-    check(uniform && (viewport.height <= 540 || panels.own.rows[0].size === '32x14'), `In each panel the multipliers end at one line, the type labels start at one line and are all one size, a status move's name starts on that same line, and every row stays inside the panel: ${JSON.stringify(panels.foe.rows)}`);
+        && types.every(row => row.loaded && /^\.\/types\/[A-Z][a-z]+\.png$/.test(row.src)) && rows.every(row => row.parts === (row.kind === 'type' ? 3 : 2) && row.marksLast); });
+    check(uniform && (viewport.height <= 540 || panels.own.rows[0].size === '48x21'), `In each panel the multipliers end at one line, the type labels start at one line and are all one size, a status move's name starts on that same line, the marks come after the type, and every row stays inside the panel: ${JSON.stringify(panels.foe.rows)}`);
     const foeHalf = panels.foe.rows.find(row => row.factor === '.5x'), plain = [...panels.own.rows, ...panels.foe.rows].filter(row => row.factor === '1x');
     check(foeHalf.color === 'rgb(20, 107, 54)' && foeHalf.background === 'rgb(201, 237, 214)' && plain.length >= 4 && plain.every(row => row.color === 'rgb(39, 48, 59)' && row.background === 'rgba(0, 0, 0, 0)'),
       `.5x is green on their side, on the green of a Pokémon on the field, and 1x is black with no tint: ${JSON.stringify(foeHalf)}`);
@@ -173,11 +174,14 @@ try {
     const fullSize = viewport.height > 540;
     check(['own', 'foe'].every(side => panels[side].fits && (fullSize ? panels[side].font === '14px' && panels[side].compact === 'false' : parseFloat(panels[side].font) >= 8 && parseFloat(panels[side].font) <= 14)) && panels.own.clear,
       `The move lists fit their boxes${fullSize ? ' at 14px with one move per line on their side' : ', stepped down where needed'}, and yours stays clear of the version badge and the timer at ${viewport.width}×${viewport.height}: ${panels.own.font} / ${panels.foe.font}`);
-    // The cursor on a bench Pokémon changes the groups; the stats and the list boxes stay exactly where they were.
+    // The Tera row sits directly under the last row of its list, with only the panel's own gap between them.
+    check(['own', 'foe'].every(side => panels[side].tera.under && panels[side].tera.gap >= 0 && panels[side].tera.gap <= 8), `In both panels the Tera row sits directly under the last move row, with no empty space between them: ${panels.own.tera.gap}px / ${panels.foe.tera.gap}px`);
+    // The cursor on a bench Pokémon changes the rows; the stats stay exactly where they were, and each Tera row follows the end of its list.
     await page.locator('#roster button[data-active="false"][data-fainted="false"]').first().focus();
     await page.waitForFunction(before => document.querySelector('#matchup-own .matchup-moves').innerHTML !== before, panels.own.html);
     const benchPanels = await panelState();
-    check(['own', 'foe'].every(side => benchPanels[side].stats === panels[side].stats && benchPanels[side].list === panels[side].list && benchPanels[side].tera.spot === panels[side].tera.spot), `Rows that appear or disappear move nothing: the stats, the list boxes and the Tera rows keep their place when the cursor goes to the bench: ${benchPanels.own.groups.join(' / ')}`);
+    check(['own', 'foe'].every(side => benchPanels[side].stats === panels[side].stats && benchPanels[side].list.split(',').slice(0, 3).join() === panels[side].list.split(',').slice(0, 3).join() && benchPanels[side].tera.gap === panels[side].tera.gap && benchPanels[side].tera.insidePanel)
+      && benchPanels.own.tera.spot !== panels.own.tera.spot, `Rows that appear or disappear move only the Tera row under them: the stats and the top of each list keep their place when the cursor goes to the bench, and the Tera row stays directly under the last row: ${benchPanels.own.groups.join(' / ')}`);
     // Up from any roster cell lands on that Pokémon's first move, also from the last cell, which sits under the fourth move and Tera.
     await page.locator('#roster button').last().focus();
     await page.waitForFunction(() => document.querySelectorAll('#choices .moves .move-preview').length === 4);
@@ -208,7 +212,9 @@ try {
       const look = () => ({font: parseFloat(getComputedStyle(list).fontSize), compact: list.dataset.compact, fits: list.scrollHeight <= list.clientHeight, height: list.clientHeight,
         sameLine: (lines => lines.length > 1 && Math.abs(lines[0].getBoundingClientRect().top - lines[1].getBoundingClientRect().top) < 2)([...list.querySelectorAll('.move-line')])});
       return (async () => { const before = look();
-        panel.style.width = `${panel.getBoundingClientRect().width - 1}px`; panel.style.paddingBottom = `${parseFloat(getComputedStyle(panel).paddingBottom) + list.clientHeight - 60}px`; await frame();
+        // The room the list could take: its own height plus the empty space under the Tera row. All of it but 60px is taken away.
+        const css = getComputedStyle(panel), free = panel.getBoundingClientRect().bottom - parseFloat(css.paddingBottom) - panel.querySelector('.matchup-tera').getBoundingClientRect().bottom;
+        panel.style.width = `${panel.getBoundingClientRect().width - 1}px`; panel.style.paddingBottom = `${parseFloat(css.paddingBottom) + list.clientHeight + free - 60}px`; await frame();
         const small = look();
         panel.style.width = ''; panel.style.paddingBottom = ''; await frame();
         return {before, small, back: look()}; })(); });
@@ -1071,10 +1077,13 @@ try {
   check(await cancel.evaluate(() => getComputedStyle(document.querySelector('.move-preview[data-seen="true"] strong'), '::after').content.includes('👀') && getComputedStyle(document.querySelector('.move-preview[data-candidate="true"] strong'), '::after').content.includes('🔮')), 'Foe move row marks seen moves 👀 and inferred candidates 🔮');
   const knownPanel = await cancel.evaluate(() => { const panel = document.querySelector('#matchup-foe'), text = [...panel.querySelectorAll('.move-line')].map(el => el.textContent).join(' / ');
     return {role: panel.querySelector('.matchup-role').textContent, name: panel.querySelector('.matchup-names span').textContent, text, own: document.querySelector('#matchup-own .matchup-role').textContent}; });
-  check(/^✅ \S/.test(knownPanel.role) && knownPanel.text.length > 0 && !/👀|🔮/u.test(knownPanel.text), `With the cursor on an opponent whose role is identified, their panel shows ✅ and the role, and its rows carry no 👀 or 🔮: ${JSON.stringify(knownPanel)}`);
-  // Which moves were seen stays on their move row (checked above); the side panels have no marks.
-  check(await cancel.evaluate(() => document.querySelectorAll('#matchup-own .row-cues, #matchup-foe .row-cues').length === 0 && !/👀|🔮/u.test(document.querySelector('#matchup-own').textContent + document.querySelector('#matchup-foe').textContent)
-    && [...document.querySelectorAll('#matchup-foe .status-name')].every(name => name.scrollWidth <= name.clientWidth)), 'Neither side panel shows 👀 or 🔮, and every status move name in their panel fits');
+  check(/^✅ \S/.test(knownPanel.role) && knownPanel.text.includes('👀') && knownPanel.text.includes('🔮'), `With the cursor on an opponent whose role is identified, their panel shows ✅ and the role, and marks the types of the role's other moves 🔮: ${JSON.stringify(knownPanel)}`);
+  // 👀 and 🔮 come last on a type row, after the type label and inside the panel. A status row has none, and neither has your own panel.
+  const marked = await cancel.evaluate(() => [...document.querySelectorAll('#matchup-foe .move-line')].map(line => { const cues = line.querySelector('.row-cues'), label = line.querySelector('.type-label');
+    return {text: line.textContent.trim(), typed: !!label, marks: cues?.textContent || '', placed: label ? line.lastElementChild === cues && cues.getBoundingClientRect().left >= label.getBoundingClientRect().right - 0.5 && cues.getBoundingClientRect().right <= line.parentElement.getBoundingClientRect().right + 0.5 : !cues && !/👀|🔮/u.test(line.textContent)}; }));
+  check(marked.filter(row => row.typed && /^[👀🔮]+$/u.test(row.marks)).length >= 1 && marked.some(row => !row.typed) && marked.every(row => row.placed) && await cancel.evaluate(() => !/👀|🔮/u.test(document.querySelector('#matchup-own').textContent)
+    && [...document.querySelectorAll('#matchup-foe .status-name')].every(name => name.scrollWidth <= name.clientWidth)),
+    `In their panel 👀 and 🔮 stand after a move's type, inside the panel; a status move has no mark and its name fits; your own panel has no mark: ${JSON.stringify(marked)}`);
   await cancel.keyboard.press('Space');
   check(await cancel.evaluate(() => document.activeElement.id) === 'forfeit' && await cancel.locator('#primary').isDisabled() && (await cancel.locator('.start-grid > button').allInnerTexts()).join(',') === 'Find Battle,Challenge User,Format: Random Battle,Forfeit…' && await startLayout(cancel)
     && await cancel.evaluate(() => { const box = id => document.getElementById(id).getBoundingClientRect(); return Math.abs(box('format').top - box('forfeit').top) < 1 && box('format').top > box('primary').bottom && Math.abs(box('format').left - box('primary').left) < 1 && Math.abs(box('forfeit').left - box('challenge').left) < 1; }),

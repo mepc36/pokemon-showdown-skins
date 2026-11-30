@@ -461,32 +461,38 @@ dialog[data-view=typechart] #modal-body{flex:1;min-height:0;display:flex}
 #choices[data-pending="true"] #roster button[data-fainted=true]:not([data-chosen="true"]):not(:has(.unknown-pokemon)){background:#eedfdf;border-color:#dfc8c8}
 #choices[data-pending="true"] #roster button:not([data-chosen="true"]) strong,#choices[data-pending="true"] #roster button:not([data-chosen="true"]) .roster-ability{color:#6b737c}
 #choices[data-pending="true"] #roster button:not([data-chosen="true"]):not([data-fainted=true]) .picon{filter:grayscale(1);opacity:.6}
-/* v1.35.0: side panels. The set label sits on its own line at the top: yours at the left, theirs at the right. The move groups fill the
-   space under the stats. That space never changes size, so groups that appear or disappear move nothing else. The timer box sits at the
+/* v1.35.0: side panels. The set label sits on its own line at the top: yours at the left, theirs at the right. The move rows start
+   under the stats (since v1.49.0 the list is as tall as its rows; see .matchup-moves below). The timer box sits at the
    bottom of your panel with the version badge right on top of it, and your panel's bottom padding keeps the list clear of both. */
 .matchup-role{margin:0;height:16px;font-size:13px;font-weight:700;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#27303b}
 #matchup-own .matchup-role{text-align:left}#matchup-foe .matchup-role{text-align:right}
-.matchup-moves{flex:1;min-height:0;overflow:hidden;font-size:14px;line-height:1.2;text-align:left;overflow-wrap:anywhere}
+/* v1.49.0: the move list is as tall as its rows, and the Tera row sits directly under its last row, so the Tera row moves down as rows
+   appear and up as they go (Martin, 2026-11-30: "it should just expand down as more moves appear above them"). Nothing else in the
+   panel moves. The list can still shrink: when its rows need more room than the panel has left, it is cut to that room, and
+   fitMoveGroups then steps the font down until every row fits. */
+.matchup-moves{flex:0 1 auto;min-height:0;overflow:hidden;font-size:14px;line-height:1.2;text-align:left;overflow-wrap:anywhere}
 #battle-timer{left:8px;right:auto}#app-version{bottom:66px}
 #matchup-own{padding-bottom:88px}
-/* v1.47.0: every move row has the same two columns, so the multipliers and the type labels line up down the panel: the multiplier,
-   right-aligned in a column of fixed width; then the type label, Showdown's 32x14 picture drawn at 1em tall so it follows the list's
-   font size. A multiplier that favors you sits on the green of a Pokémon on the field (#c9edd6) and one that favors them on the red of
+/* v1.47.0, v1.49.0: every move row has the same three columns, so the multipliers, the type labels and the marks line up down the
+   panel: the multiplier, right-aligned in a column of fixed width; the type label, Showdown's 32x14 picture drawn at 1.5em tall (48x21
+   at the list's full 14px, which is exactly three screen dots per picture dot on the iPad) so it follows the list's font size; then
+   👀 and 🔮. A multiplier that favors you sits on the green of a Pokémon on the field (#c9edd6) and one that favors them on the red of
    a fainted Pokémon (#f3c4c4), with the type chart's text colors for those two tints: 4x and 2x are green on your side and red on
    theirs; .5x, .25x and 0x the other way round. 1x has no tint. A status move has the status moves' icon 🌀 where the multiplier
    would be, or "0x" with the 0x colors when the target is immune to the move, and its name where the type label would be, so the names
    line up under the labels. A name too wide for the panel steps its own font down until it fits (fitMoveGroups in main.js); below 9px
-   it is cut with dots. No row has 👀 or 🔮. */
-.move-line{display:grid;grid-template-columns:3.4em minmax(0,1fr);align-items:center;column-gap:.4em;margin:0 0 2px;min-height:1.2em}
+   it is cut with dots. A status row has no 👀 or 🔮. */
+.move-line{display:grid;grid-template-columns:3.4em max-content minmax(0,1fr);align-items:center;column-gap:.4em;margin:0 0 2px;min-height:1.2em}
 .move-line .factor{justify-self:end;padding:0 .3em;border-radius:4px;font-weight:700;white-space:nowrap}
-.type-label{display:block;width:calc(1em * 32 / 14);height:1em;image-rendering:pixelated}
+.type-label{display:block;width:calc(1.5em * 32 / 14);height:1.5em;image-rendering:pixelated}
+.status-row{grid-template-columns:3.4em minmax(0,1fr)}.row-cues{white-space:nowrap;line-height:1}
 .type-label-text{width:auto;height:auto;font-weight:700}
 .status-name{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .status-icon{font-size:.9em;line-height:1}
 #matchup-own .move-line:is([data-factor="4x"],[data-factor="2x"]) .factor,#matchup-foe .move-line:is([data-factor=".5x"],[data-factor=".25x"],[data-factor="0x"]) .factor{color:#146b36;background:#c9edd6}
 #matchup-own .move-line:is([data-factor=".5x"],[data-factor=".25x"],[data-factor="0x"]) .factor,#matchup-foe .move-line:is([data-factor="4x"],[data-factor="2x"]) .factor{color:#9c1e26;background:#f3c4c4}
 /* A list too tall for one row per line goes compact: the rows share lines, each keeping its own three parts together. */
-.matchup-moves[data-compact=true] .move-line{display:inline-grid;grid-template-columns:max-content max-content;column-gap:.25em;margin-right:.7em;vertical-align:middle}
+.matchup-moves[data-compact=true] .move-line{display:inline-grid;grid-template-columns:max-content max-content max-content;column-gap:.25em;margin-right:.7em;vertical-align:middle}
 /* v1.47.0: roster marks for the held item. 🚫 takes the item icon's 24px square when the Pokémon lost its item, so nothing else in the
    button moves; 🔄 is drawn over the bottom right corner of the icon of an item that came from another Pokémon, as an overlay, so the
    Tera badge beside the icon does not move. */
@@ -494,7 +500,7 @@ dialog[data-view=typechart] #modal-body{flex:1;min-height:0;display:flex}
 .roster-item-lost{width:24px;height:24px;line-height:24px;font-size:17px}
 .roster-item-box{position:relative;flex:none;display:inline-block;width:24px;height:24px;line-height:0}
 .roster-item-swapped{position:absolute;right:-4px;bottom:-3px;font-size:11px;line-height:1;pointer-events:none}
-/* v1.35.0: the Tera row sits under the move list and always takes the same room. open shows the gem in color; used tints the row in the
+/* v1.35.0: the Tera row sits directly under the move list's last row (v1.49.0) and always has the same height. open shows the gem in color; used tints the row in the
    type's color with the name in bold; spent grays the gem and strikes the name through. */
 .matchup-tera{flex:none;height:26px;display:flex;align-items:center;gap:6px;padding:0 6px;border:1px solid transparent;border-radius:6px;font-size:14px;line-height:1;color:#27303b;white-space:nowrap;overflow:hidden}
 .matchup-tera .tera-gem{flex:none;width:22px;height:22px}

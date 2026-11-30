@@ -852,17 +852,19 @@ const names = (first, second) => `<h4 class="matchup-names"><span>${nameTag(firs
 // Their label starts with a mark that shows at a glance whether the role is known: ❓ until it is, ✅ once it is.
 const role = (present, inference, marked = false) => `<p class="matchup-role">${!present ? '' : `${marked ? `${inference?.identified ? '✅' : '❓'} ` : ''}${inference?.identified ? escape(inference.role) : 'Role Unknown'}`}</p>`;
 // Your moves against their Pokémon; every move their remaining sets allow against your Pokémon.
-// A damaging move is a row of two parts: the multiplier (green or red), then the move's type as Showdown's type label
-// from public/types. Moves with the same multiplier and type share one row. A "?" after the multiplier means their
-// ability is not revealed and the abilities they can still have disagree.
+// A damaging move is a row of three parts: the multiplier (green or red), the move's type as Showdown's type label
+// from public/types, drawn one and a half times its size, then the marks: 👀 for a type they have used a move of, 🔮
+// for a type that comes from the identified role. Moves with the same multiplier and type share one row. A "?" after
+// the multiplier means their ability is not revealed and the abilities they can still have disagree.
 // A status move keeps its name, which starts where the type labels start. The status moves' icon 🌀 stands where the
 // multiplier would be. When the target is immune to the move, or the move fails against it, "0x" stands there instead,
 // colored like the 0x of a type row.
-// No row carries 👀 or 🔮 (Martin, 2026-11-30): which moves were seen is on their move row and on the Pokémon's page.
+// A status row carries no 👀 or 🔮: a name with a mark after it is wider than the panel (Martin took the marks off
+// every row on 2026-11-30 and asked for them back on the type rows the same day).
 const TYPE_LABELS = new Set(['Normal', 'Fire', 'Water', 'Electric', 'Grass', 'Ice', 'Fighting', 'Poison', 'Ground', 'Flying', 'Psychic', 'Bug', 'Rock', 'Ghost', 'Dragon', 'Dark', 'Steel', 'Fairy', 'Stellar']);
 const typeLabel = type => TYPE_LABELS.has(type) ? `<img class="type-label" src="./types/${encodeURIComponent(type)}.png" alt="${escape(type)}" width="32" height="14">` : `<span class="type-label type-label-text">${escape(type)}</span>`;
 const groups = (entries, ally = false) => `<div class="matchup-moves">${panelRows(entries).map(row => row.kind === 'type'
-  ? `<p class="move-line type-row"${ally ? ' data-ally="true"' : ''} data-factor="${row.label}" data-uncertain="${row.uncertain}" data-type="${escape(row.type)}"><b class="factor">${row.label}${row.uncertain ? '?' : ''}</b>${typeLabel(row.type)}</p>`
+  ? `<p class="move-line type-row"${ally ? ' data-ally="true"' : ''} data-factor="${row.label}" data-uncertain="${row.uncertain}" data-type="${escape(row.type)}"><b class="factor">${row.label}${row.uncertain ? '?' : ''}</b>${typeLabel(row.type)}<span class="row-cues">${row.cues.join('')}</span></p>`
   : `<p class="move-line status-row"${ally ? ' data-ally="true"' : ''} data-blocked="${row.blocked}"${row.blocked ? ' data-factor="0x"' : ''} data-move="${escape(row.id)}"><b class="factor">${row.blocked ? '0x' : '<span class="status-icon" aria-hidden="true">🌀</span>'}</b><span class="status-name">${escape(row.name)}</span></p>`).join('')}</div>`;
 // The Tera row under the moves, for the panel's attacker. open: nobody on that side has Terastallized, so the gem shows in
 // color. used: this Pokémon has, so the row is tinted in its type with the name in bold. spent: another Pokémon on that side
@@ -922,8 +924,8 @@ function renderMatchup() {
   const ownMoves = pokemon ? knownMoves('own', index).map(move => ({id: move.id, name: move.name})) : [];
   const seen = new Set((foeSlot?.moves || []).map(move => move.id));
   const candidates = foeInference ? foeInference.sets.flatMap(set => set.roles.flatMap(role => Object.keys(role.moves))).map(move => moveInformation(move)) : [];
-  const foeMoves = foeSlot ? [...(foeSlot.moves || []).map(move => ({id: move.id, name: move.name})),
-    ...[...new Map(candidates.filter(move => !seen.has(move.id)).map(move => [move.id, {id: move.id, name: move.name}])).values()]] : [];
+  const foeMoves = foeSlot ? [...(foeSlot.moves || []).map(move => ({id: move.id, name: move.name, cue: '👀'})),
+    ...[...new Map(candidates.filter(move => !seen.has(move.id)).map(move => [move.id, {id: move.id, name: move.name, cue: foeInference.identified ? '🔮' : ''}])).values()]] : [];
   // While their ability is not revealed, every ability their remaining sets allow is tried; with no sets data, every ability of the species.
   const foeAbilities = !foeSlot || foeSlot.ability ? [] : (found => found.length ? found : speciesInformation(foeSlot.name).abilities)([...new Set((foeInference?.sets || []).flatMap(set => set.roles.flatMap(role => Object.keys(role.abilities || {}))))]);
   const foeAt = foeSlot?.index || null;

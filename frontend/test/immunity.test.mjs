@@ -153,19 +153,19 @@ test('multipliers read the way the panel prints them', () => {
 
 test('moves with the same multiplier and type share one row, and status moves keep their names', () => {
   const rows = panelRows([
-    {id: 'fireblast', name: 'Fire Blast', type: 'Fire', category: 'Special', factor: 2},
-    {id: 'surf', name: 'Surf', type: 'Water', category: 'Special', factor: 0.5},
-    {id: 'eruption', name: 'Eruption', type: 'Fire', category: 'Special', factor: 2},
-    {id: 'toxic', name: 'Toxic', type: 'Poison', category: 'Status', factor: 0, blocked: true},
-    {id: 'earthquake', name: 'Earthquake', type: 'Ground', category: 'Physical', factor: 4},
-    {id: 'flamethrower', name: 'Flamethrower', type: 'Fire', category: 'Special', factor: 2},
-    {id: 'recover', name: 'Recover', type: 'Normal', category: 'Status', factor: 1},
+    {id: 'fireblast', name: 'Fire Blast', cue: '👀', type: 'Fire', category: 'Special', factor: 2},
+    {id: 'surf', name: 'Surf', cue: '🔮', type: 'Water', category: 'Special', factor: 0.5},
+    {id: 'eruption', name: 'Eruption', cue: '🔮', type: 'Fire', category: 'Special', factor: 2},
+    {id: 'toxic', name: 'Toxic', cue: '🔮', type: 'Poison', category: 'Status', factor: 0, blocked: true},
+    {id: 'earthquake', name: 'Earthquake', cue: '', type: 'Ground', category: 'Physical', factor: 4},
+    {id: 'flamethrower', name: 'Flamethrower', cue: '👀', type: 'Fire', category: 'Special', factor: 2},
+    {id: 'recover', name: 'Recover', cue: '👀', type: 'Normal', category: 'Status', factor: 1},
     {id: 'scald', name: 'Scald', type: 'Water', category: 'Special', factor: 1, uncertain: true},
   ]);
-  assert.deepEqual(rows.map(row => row.kind === 'type' ? `${row.label}${row.uncertain ? '?' : ''} ${row.type}` : `${row.blocked ? '0x' : '🌀'} ${row.name}`),
-    ['4x Ground', '2x Fire', '1x? Water', '.5x Water', '0x Toxic', '🌀 Recover']);
+  assert.deepEqual(rows.map(row => row.kind === 'type' ? `${row.label}${row.uncertain ? '?' : ''} ${row.type} ${row.cues.join('')}`.trim() : `${row.blocked ? '0x' : '🌀'} ${row.name}`),
+    ['4x Ground', '2x Fire 👀🔮', '1x? Water', '.5x Water 🔮', '0x Toxic', '🌀 Recover']);
   assert.deepEqual(rows[1].moves, ['fireblast', 'eruption', 'flamethrower']);
-  // No row carries a seen or predicted mark.
-  assert.ok(rows.every(row => !('cue' in row) && !('cues' in row)));
+  // A status row carries no seen or predicted mark.
+  assert.ok(rows.filter(row => row.kind === 'status').every(row => !('cue' in row) && !('cues' in row)));
   assert.deepEqual(panelRows([]), []);
 });
