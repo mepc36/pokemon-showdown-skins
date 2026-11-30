@@ -903,14 +903,16 @@ const typeLabel = type => TYPE_LABELS.has(type) ? `<img class="type-label" src="
 const groups = (entries, ally = false) => `<div class="matchup-moves">${panelRows(entries).map(row => row.kind === 'type'
   ? `<p class="move-line type-row"${ally ? ' data-ally="true"' : ''} data-factor="${row.label}" data-uncertain="${row.uncertain}" data-type="${escape(row.type)}"><b class="factor">${row.label}${row.uncertain ? '?' : ''}</b>${typeLabel(row.type)}<span class="row-cues">${row.cues.join('')}</span></p>`
   : `<p class="move-line status-row"${ally ? ' data-ally="true"' : ''} data-blocked="${row.blocked}"${row.blocked ? ' data-factor="0x"' : ''} data-move="${escape(row.id)}"><b class="factor">${row.blocked ? '0x' : '<span class="status-icon" aria-hidden="true">🌀</span>'}</b><span class="status-name">${escape(row.name)}</span>${row.cue ? `<span class="row-cues">${row.cue}</span>` : ''}</p>`).join('')}</div>`;
-// The Tera row under the moves, for the panel's attacker. open: nobody on that side has Terastallized, so the gem shows in
+// The Tera row, for the panel's attacker. It sits under the item row and above the move rows (v1.50.1), so it is at the same
+// height in both panels however many move rows each has. open: nobody on that side has Terastallized, so the gem shows in
 // color. used: this Pokémon has, so the row is a box tinted in its type with the type's name in bold after the gem, on
 // both sides. spent: another Pokémon on that side has, so the gem is gray. Only the used state prints the type's name
 // (Martin, 2026-11-30); in the other states the name is the gem's title.
 // The row carries no ✅ (Martin, 2026-11-30): one gem already says the Tera type is known, several gems say it is not.
 const teraRow = (present, type, used, spent) => `<div class="matchup-tera" data-state="${!present ? 'none' : used ? 'used' : spent ? 'spent' : 'open'}" data-type="${escape(type || 'Unknown')}"${present ? ` role="img" aria-label="Tera type: ${escape(type || 'Unknown')}"` : ''}>${!present ? '' :
   `<img class="tera-gem" src="./tera/Tera${encodeURIComponent(type || 'Stellar')}.png" alt="" title="${escape(type || 'Unknown')}" width="22" height="22">${used ? `<span class="tera-type">${escape(type || 'Unknown')}</span>` : ''}`}</div>`;
-// The item row, between the move rows and the Tera row, for the panel's attacker (Martin, 2026-11-30). It shows icons only,
+// The item row, between the stats and the Tera row, for the panel's attacker (Martin, 2026-11-30: both rows above the move rows,
+// so they are at the same height on both sides; your side has four moves at most and theirs can list more). It shows icons only,
 // never an item's name (Martin, 2026-11-30: "dont print names of items, just the item icon"); the name is the icon's title.
 // It carries no ✅ and no ❓: one icon alone says the item is known, several icons say it is not.
 //   held      the item's icon: yours, or theirs once it is known, because the battle showed it or because their remaining
@@ -1010,12 +1012,12 @@ function renderMatchup() {
   const panels = {own: `${role(!!pokemon, ownInference)}${names(name, foeName)}${cols('⚔️', '🛡️')}
     <div class="stat-pair">${box('Atk', own.atk, false, ownAtk)}${box('Def', foe.def, true, foeDef)}</div>
     <div class="stat-pair">${box('SpA', own.spa, false, ownSpa)}${box('SpD', foe.spd, true, foeSpd)}</div>
-    <div class="stat-pair">${box('Spe', own.spe)}${data ? badge('own') : box('Spe', null)}</div>${groups(ownEntries)}${ownItem}${ownTera}`,
+    <div class="stat-pair">${box('Spe', own.spe)}${data ? badge('own') : box('Spe', null)}</div>${ownItem}${ownTera}${groups(ownEntries)}`,
   // The attacker is always the left column: their name, ⚔️ and attack stats; yours defend on the right.
     foe: `${role(!!foeSlot, foeInference, true)}${names(foeName, name)}${cols('⚔️', '🛡️')}
     <div class="stat-pair">${box('Atk', foe.atk, true, foeAtk)}${box('Def', own.def, false, ownDef)}</div>
     <div class="stat-pair">${box('SpA', foe.spa, true, foeSpa)}${box('SpD', own.spd, false, ownSpd)}</div>
-    <div class="stat-pair">${box('Spe', foe.spe, true)}${data ? badge('foe') : box('Spe', null)}</div>${groups(foeEntries)}${foeItem}${foeTera}`};
+    <div class="stat-pair">${box('Spe', foe.spe, true)}${data ? badge('foe') : box('Spe', null)}</div>${foeItem}${foeTera}${groups(foeEntries)}`};
   drawPanels(panels);
 }
 // Side panels in a doubles (VGC) battle. They show both panels at the size a random battle gives them, with dashes,
