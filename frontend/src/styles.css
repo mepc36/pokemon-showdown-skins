@@ -469,25 +469,24 @@ dialog[data-view=typechart] #modal-body{flex:1;min-height:0;display:flex}
 .matchup-moves{flex:1;min-height:0;overflow:hidden;font-size:14px;line-height:1.2;text-align:left;overflow-wrap:anywhere}
 #battle-timer{left:8px;right:auto}#app-version{bottom:66px}
 #matchup-own{padding-bottom:88px}
-/* v1.47.0: every move row has the same three columns, so the multipliers, the type labels and the marks line up down the panel: the
-   multiplier, right-aligned in a column of fixed width; the type label, Showdown's 32x14 picture drawn at 1em tall so it follows the
-   list's font size; then the marks. A multiplier that favors you sits on the green of a Pokémon on the field (#c9edd6) and one that
-   favors them on the red of a fainted Pokémon (#f3c4c4), with the type chart's text colors for those two tints: 4x and 2x are green on
-   your side and red on theirs; .5x, .25x and 0x the other way round. 1x has no tint. A status move has the status moves' icon 🌀 where the
-   multiplier would be, or "0x" with the 0x colors when the target is immune to the move, and its name where the type label would be, so the
-   names line up under the labels. Its 👀 or 🔮 comes after the name. A name that leaves no room for its mark, or is too wide by itself,
-   steps its own font down until it fits (fitMoveGroups in main.js); below 9px it is cut with dots, and the mark always stays whole. */
-.move-line{display:grid;grid-template-columns:3.4em max-content minmax(0,1fr);align-items:center;column-gap:.4em;margin:0 0 2px;min-height:1.2em}
+/* v1.47.0: every move row has the same two columns, so the multipliers and the type labels line up down the panel: the multiplier,
+   right-aligned in a column of fixed width; then the type label, Showdown's 32x14 picture drawn at 1em tall so it follows the list's
+   font size. A multiplier that favors you sits on the green of a Pokémon on the field (#c9edd6) and one that favors them on the red of
+   a fainted Pokémon (#f3c4c4), with the type chart's text colors for those two tints: 4x and 2x are green on your side and red on
+   theirs; .5x, .25x and 0x the other way round. 1x has no tint. A status move has the status moves' icon 🌀 where the multiplier
+   would be, or "0x" with the 0x colors when the target is immune to the move, and its name where the type label would be, so the names
+   line up under the labels. A name too wide for the panel steps its own font down until it fits (fitMoveGroups in main.js); below 9px
+   it is cut with dots. No row has 👀 or 🔮. */
+.move-line{display:grid;grid-template-columns:3.4em minmax(0,1fr);align-items:center;column-gap:.4em;margin:0 0 2px;min-height:1.2em}
 .move-line .factor{justify-self:end;padding:0 .3em;border-radius:4px;font-weight:700;white-space:nowrap}
 .type-label{display:block;width:calc(1em * 32 / 14);height:1em;image-rendering:pixelated}
 .type-label-text{width:auto;height:auto;font-weight:700}
-.status-row{grid-template-columns:3.4em minmax(0,max-content) max-content}.status-name{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.status-name{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .status-icon{font-size:.9em;line-height:1}
-.row-cues{white-space:nowrap;line-height:1}
 #matchup-own .move-line:is([data-factor="4x"],[data-factor="2x"]) .factor,#matchup-foe .move-line:is([data-factor=".5x"],[data-factor=".25x"],[data-factor="0x"]) .factor{color:#146b36;background:#c9edd6}
 #matchup-own .move-line:is([data-factor=".5x"],[data-factor=".25x"],[data-factor="0x"]) .factor,#matchup-foe .move-line:is([data-factor="4x"],[data-factor="2x"]) .factor{color:#9c1e26;background:#f3c4c4}
 /* A list too tall for one row per line goes compact: the rows share lines, each keeping its own three parts together. */
-.matchup-moves[data-compact=true] .move-line{display:inline-grid;grid-template-columns:max-content max-content max-content;column-gap:.25em;margin-right:.7em;vertical-align:middle}
+.matchup-moves[data-compact=true] .move-line{display:inline-grid;grid-template-columns:max-content max-content;column-gap:.25em;margin-right:.7em;vertical-align:middle}
 /* v1.47.0: roster marks for the held item. 🚫 takes the item icon's 24px square when the Pokémon lost its item, so nothing else in the
    button moves; 🔄 is drawn over the bottom right corner of the icon of an item that came from another Pokémon, as an overlay, so the
    Tera badge beside the icon does not move. */
