@@ -819,6 +819,18 @@ try {
   check(slidAgain.names.join() === slid.names.join() && left.focus === 'preview-move-1' && left.names.join() === slideStart.names.join(), `Their row returns to its first four moves once the cursor leaves it: ${JSON.stringify(left)}`);
   await slide.close();
 
+  // Their move row lists moves from the sets data. When the cursor is on their Pokémon before that data has loaded, the row
+  // fills in as soon as it has, without the cursor moving.
+  const late = await browser.newPage({viewport: {width: 1000, height: 622}});
+  await late.route('**/data/gen9randombattle.json', async route => { await new Promise(resolve => setTimeout(resolve, 2500)); await route.continue(); });
+  await late.goto(base); await late.waitForSelector('#switch-1'); await flip(late);
+  await late.locator('#opponent-2').focus();
+  const lateRow = () => late.evaluate(() => `${document.querySelectorAll('#choices .moves .move-preview:not(.unknown-move)').length} on ${document.activeElement.id}`);
+  const lateBefore = await lateRow();
+  await late.waitForFunction(() => document.querySelectorAll('#choices .moves .move-preview:not(.unknown-move)').length === 4, null, {timeout: 15000}).catch(() => {});
+  check(lateBefore === '0 on opponent-2' && await lateRow() === '4 on opponent-2', `Their move row fills in once the sets data has loaded, with the cursor still on their Pokémon: ${lateBefore} / ${await lateRow()}`);
+  await late.close();
+
   // A Terastallization on either side changes both panels at once (Martin, 2026-11-30), on the simulated server's battle.
   // Their Raichu has used Thunder Wave, Tera Blast and Thunderbolt against your Grumpig (Psychic, Thick Fat).
   const tera = await browser.newPage({viewport: {width: 1000, height: 622}});

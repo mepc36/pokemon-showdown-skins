@@ -1411,7 +1411,8 @@ async function init() {
   doublesView = createDoublesView({session, arena, modal, state: () => state, active: doublesMode, ownTeam, safe, showInfo, replayRow: replayRowHtml, wireReplayRow, drawPanels: renderMatchup});
   render();
   setInterval(updateTimer, 1000);
-  void sets.load().then(() => { renderRoster(); refreshInformation(); });
+  // Their move row lists moves from the sets data (foeMoveSlots), so it is drawn again once that data has loaded.
+  void sets.load().then(() => { renderRoster(); if (!doublesMode()) renderMovePreview(); refreshInformation(); });
   startController({ignored: () => ignoreButtons, diagnostic(line) {
     diagnosticLines = [...diagnosticLines.slice(-2), line];
     if ($('input-log')) $('input-log').textContent = diagnosticLines.join('\n');
