@@ -1429,7 +1429,7 @@ try {
     const row = () => doubles.evaluate(() => ({step: document.querySelector('#choices .moves')?.dataset.step, focus: document.activeElement?.id,
       cells: [...document.querySelectorAll('#choices .moves > button')].map(button => `${button.id}${button.disabled ? '(off)' : ''}${button.hidden ? '(hidden)' : ''}:${button.querySelector('strong')?.textContent || button.textContent.trim()}`),
       own: [...document.querySelectorAll('#roster button:not(.start-cell)')].map(button => `${button.querySelector('.mon-name')?.textContent}:${button.dataset.active === 'true' ? 'A' : ''}${button.dataset.fainted === 'true' ? 'F' : ''}${button.dataset.turn === 'true' ? 'T' : ''}${button.dataset.unavailable === 'false' ? 'u' : ''}${button.querySelector('.pick-badge')?.textContent || ''}`),
-      targets: [...document.querySelectorAll('#targets .target-cell')].map(button => `${button.id}:${button.querySelector('strong').textContent}`).join(),
+      targets: [...document.querySelectorAll('#targets .target-cell[data-cells]')].map(button => `${button.id}:${button.querySelector('strong').textContent}`).join(),
       foe: [...document.querySelectorAll('#opponent-roster button')].map(button => button.querySelector('.mon-name')?.textContent)}));
     const menu = () => doubles.evaluate(() => ({title: document.querySelector('#modal-title').textContent, focus: document.activeElement?.id, top: [...document.querySelectorAll('#format, #vgc-team')].map(button => `${button.textContent}${button.disabled ? '(off)' : ''}`).join(),
       buttons: [...document.querySelectorAll('#primary, #challenge, #forfeit')].map(button => `${button.textContent}${button.disabled ? '(off)' : ''}`).join()}));
@@ -1437,6 +1437,13 @@ try {
     const stepIs = name => doubles.waitForFunction(wanted => document.querySelector('#choices .moves')?.dataset.step === wanted, name);
     const startMenu = async () => { await press('Space'); await doubles.waitForFunction(() => document.querySelector('#modal').open && document.querySelector('#modal-title').textContent === 'Battle'); };
     // The two side panels: where each sits and how big it is.
+    // What the two side panels say: the names over the columns, the six stat boxes, and each row of the list ("2x Ice", "🌀 Protect",
+    // or for a move that hits several Pokémon "2x Inteleon"), with the row's colors and whether it is a row into your own partner.
+    const PRESSED = 'rgb(95, 157, 240)', GREEN_CHIP = 'rgb(201, 237, 214)', RED_CHIP = 'rgb(243, 196, 196)', NO_CHIP = 'rgba(0, 0, 0, 0)';
+    const panelSays = () => doubles.evaluate(() => Object.fromEntries(['own', 'foe'].map(side => { const panel = document.querySelector(`#matchup-${side}`), lines = [...panel.querySelectorAll('.move-line')];
+      return [side, {names: [...panel.querySelectorAll('.matchup-names > span')].map(name => name.textContent).join('>'), stats: [...panel.querySelectorAll('.stat-box strong')].map(box => box.textContent).join(),
+        rows: lines.map(line => `${line.querySelector('.factor').textContent} ${line.querySelector('.type-label')?.alt || line.querySelector('.status-name')?.textContent || ''}`.trim()).join('|'),
+        chips: lines.map(line => getComputedStyle(line.querySelector('.factor')).backgroundColor).join('|'), ally: lines.map(line => line.dataset.ally === 'true').join()}]; })));
     const panels = () => doubles.evaluate(() => ['#matchup-own', '#matchup-foe'].map(selector => { const node = document.querySelector(selector), box = node.getBoundingClientRect(); return `${getComputedStyle(node).display}:${[box.x, box.y, box.width, box.height].map(value => Math.round(value)).join(',')}`; }));
     await doubles.goto(`${base}/`); await doubles.waitForSelector('#move-1');
     const randomPlaces = await places(), randomTimer = await timerPlace(), randomCells = await teamCells(), randomPanels = await panels();
@@ -1502,7 +1509,10 @@ try {
     shown = await row(); commands = await sent();
     check(commands.includes('battle-gen9championsvgc2026regmc-12345|/choose team 1642|2') && shown.cells.join() === 'move-1:Grassy Glide,move-2:Fake Out,move-3:Wood Hammer,move-4:U-turn,tera(off)(hidden):Mega' && shown.focus === 'move-1'
       && shown.own.join() === 'Rillaboom:AT,Starmie:A,Wyrdeer:u,Feraligatr:u' && await doubles.evaluate(() => getComputedStyle(document.querySelector('#tera')).visibility) === 'hidden',
-      'Start sends the four picks in order; the battle opens on the left Pokémon\'s moves with the cursor on the first, the ring on its team button, and no Mega button for a Pokémon without a Mega');
+      'Start sends the four picks in order; the battle opens on the left Pokémon\'s moves with the cursor on the first, its team button marked as the one choosing, and no Mega button for a Pokémon without a Mega');
+    // The Pokémon that is choosing has the pressed look of a sent choice in a random battle; its partner keeps the green of a Pokémon on the field.
+    const turnLook = await doubles.evaluate(() => { const [first, second] = document.querySelectorAll('#roster button'), css = getComputedStyle(first); return {choosing: css.backgroundColor, shadow: css.boxShadow, partner: getComputedStyle(second).backgroundColor, sameSize: first.offsetWidth === second.offsetWidth && first.offsetHeight === second.offsetHeight}; });
+    check(turnLook.choosing === PRESSED && /inset/.test(turnLook.shadow) && turnLook.partner !== PRESSED && turnLook.sameSize, `The team button of the Pokémon that is choosing has the pressed look, not a ring, and keeps its size: ${JSON.stringify(turnLook)}`);
     const battlePlaces = JSON.stringify(await places());
     const panelText = await doubles.evaluate(() => ['#matchup-own', '#matchup-foe'].map(selector => document.querySelector(selector).innerText.replace(/\s+/g, ' ').trim()).join(' | '));
     check(JSON.stringify(await panels()) === JSON.stringify(randomPanels) && !/Rillaboom|Starmie|Inteleon|Sandaconda|\d/.test(panelText) && /Atk/.test(panelText), `In a doubles battle both side panels show at the size a random battle gives them, with no Pokémon and no numbers in them: ${panelText}`);
@@ -1516,6 +1526,27 @@ try {
       return {boxes: [1, 2, 3, 4].map(at => box(`target-${at}`)), inside: [...document.querySelectorAll('#targets .target-cell')].every(cell => { const rect = cell.getBoundingClientRect(); return rect.top >= panel.top - 1 && rect.bottom <= panel.bottom + 1 && rect.left >= panel.left && rect.right <= panel.right; }),
         under: [...document.querySelectorAll('#choices .moves, #choices .team-row:not([hidden])')].map(node => getComputedStyle(node).visibility).join()}; });
     const sameBox = (one, other) => !!one && !!other && one.join() === other.join();
+    // A move that hits several Pokémon has one button for them, so the cursor cannot name one. The left panel then lists every
+    // Pokémon the move hits. The recorded battle has no such move, so the left Pokémon is handed two for this check and then
+    // its own request back: Discharge (Electric, everyone next to the user) and Icy Wind (Ice, both of theirs).
+    await settled(doubles, async () => { const fixture = await (await fetch('/test/doubles-fixture.json')).json(), room = 'battle-gen9championsvgc2026regmc-12345';
+      const packet = fixture.battles['1'].flat().filter(text => text.includes('|request|{') && !text.includes('"teamPreview":true'))[0];
+      const request = JSON.parse(packet.slice(packet.indexOf('|request|') + 9).split('\n')[0]); window.keptRequest = JSON.stringify(request);
+      request.rqid += 1000; request.active[0].moves[0] = {...request.active[0].moves[0], move: 'Discharge', id: 'discharge', target: 'allAdjacent'}; request.active[0].moves[1] = {...request.active[0].moves[1], move: 'Icy Wind', id: 'icywind', target: 'allAdjacentFoes'};
+      window.testSocket.onmessage({data: `>${room}\n|request|${JSON.stringify(request)}`}); });
+    await doubles.waitForFunction(() => document.querySelector('#move-1 strong')?.textContent === 'Discharge');
+    await press('Enter'); await stepIs('target'); await doubles.waitForFunction(() => document.querySelectorAll('#matchup-own .move-line').length === 3);
+    let said = await panelSays();
+    check(said.own.names === 'Rillaboom>—' && said.own.rows === '0x Sandaconda|2x Inteleon|2x Starmie' && said.own.ally === 'false,false,true' && said.own.chips === `${RED_CHIP}|${GREEN_CHIP}|${RED_CHIP}` && said.foe.names === '—>—' && said.foe.rows === ''
+      && /^\d+,—,\d+,—,\d+,—$/.test(said.own.stats) && !/\d/.test(said.foe.stats) && await doubles.evaluate(() => !!document.querySelector('#target-user')),
+      `A move that hits everyone next to the user lists each Pokémon it hits in the left panel, with your partner's row colored the other way round, your own stats as numbers, theirs as dashes, and nothing in the right panel: ${JSON.stringify(said)}`);
+    await press('Escape', 'ArrowRight', 'Enter'); await stepIs('target'); await doubles.waitForFunction(() => document.querySelectorAll('#matchup-own .move-line').length === 2);
+    said = await panelSays();
+    check(said.own.rows === '2x Sandaconda|.5x Inteleon' && said.own.ally === 'false,false' && said.own.chips === `${GREEN_CHIP}|${RED_CHIP}` && said.foe.rows === '', `A move that hits both of theirs lists those two and not your partner: ${JSON.stringify(said.own)}`);
+    await press('Escape'); await doubles.evaluate(() => window.testSocket.onmessage({data: `>battle-gen9championsvgc2026regmc-12345\n|request|${window.keptRequest}`}));
+    await doubles.waitForFunction(() => document.querySelector('#move-1 strong')?.textContent === 'Grassy Glide' && document.activeElement?.id === 'move-1');
+    said = await panelSays();
+    check(said.own.names === '—>—' && said.own.rows === '' && !/\d/.test(said.own.stats + said.foe.stats), `Back among the moves both panels are empty again: ${JSON.stringify(said.own)}`);
     await press('ArrowRight', 'Enter'); shown = await row(); let aim = await targetLook();
     const [topLeft, topRight, , bottomRight] = aim.boxes;
     check(shown.step === 'target' && shown.targets === 'target-1:Sandaconda,target-2:Inteleon,target-4:Starmie' && shown.focus === 'target-1' && JSON.stringify(await places()) === battlePlaces && aim.inside && aim.under === 'hidden,hidden'
@@ -1524,7 +1555,28 @@ try {
     await press('ArrowRight'); const afterRight = await doubles.evaluate(() => document.activeElement.id); await press('ArrowDown'); const afterDown = await doubles.evaluate(() => document.activeElement.id);
     await press('ArrowUp', 'ArrowLeft');
     check(afterRight === 'target-2' && afterDown === 'target-4' && await doubles.evaluate(() => document.activeElement.id) === 'target-1', 'The d-pad moves between the target buttons as they are laid out, and never onto the hidden rows');
+    // The Pokémon that is choosing stands in its own place among the targets, with the pressed look, its name and the picked move.
+    // It is not a target: no cursor reaches it (the d-pad check above went round it).
+    const userCell = await doubles.evaluate(() => { const cell = document.querySelector('#target-user'), box = cell?.getBoundingClientRect(), partner = document.querySelector('#target-4').getBoundingClientRect(), foe = document.querySelector('#target-1').getBoundingClientRect();
+      return cell ? {text: cell.innerText.replace(/\s+/g, ' ').trim(), off: cell.disabled && !cell.hasAttribute('data-nav'), background: getComputedStyle(cell).backgroundColor, opacity: getComputedStyle(cell).opacity,
+        place: Math.round(box.x) === Math.round(foe.x) && Math.round(box.y) === Math.round(partner.y) && Math.round(box.width) === Math.round(partner.width) && Math.round(box.height) === Math.round(partner.height)} : null; });
+    check(userCell && /^Rillaboom Using Fake Out$/i.test(userCell.text) && userCell.off && userCell.background === PRESSED && userCell.opacity === '1' && userCell.place,
+      `Among the targets the Pokémon that is choosing has a pressed cell in its own place, under itself on the field, with its name and the picked move, and it cannot be selected: ${JSON.stringify(userCell)}`);
+    check(await doubles.evaluate(() => { const cells = [...document.querySelectorAll('#targets .target-cell[data-cells]')]; return cells.every(cell => !cell.hasAttribute('data-cue')) && new Set(cells.map(cell => getComputedStyle(cell).borderTopColor + getComputedStyle(cell).backgroundImage + getComputedStyle(cell).boxShadow)).size <= 2; }),
+      'The target buttons are plain: none carries an effectiveness color');
+    // The side panels follow the cursor's target: Rillaboom's Fake Out into Sandaconda, then into Inteleon, then into its own partner.
+    said = await panelSays();
+    check(said.own.names === 'Rillaboom>Sandaconda' && said.own.rows === '1x Normal' && said.own.chips === NO_CHIP && /^\d+,—,\d+,—,\d+,—$/.test(said.own.stats) && said.foe.names === 'Sandaconda>Rillaboom' && /^—,\d+,—,\d+,—,—$/.test(said.foe.stats) && said.foe.rows === '',
+      `With the cursor on one of their Pokémon the left panel shows your Pokémon's picked move into it, with your stats as numbers and theirs as dashes, and the right panel shows that Pokémon against yours, with no moves while it has used none: ${JSON.stringify(said)}`);
+    await press('ArrowRight'); await doubles.waitForFunction(() => document.querySelector('#matchup-own .matchup-names')?.textContent.includes('Inteleon'));
+    const onSecond = await panelSays();
+    await press('ArrowDown'); await doubles.waitForFunction(() => document.querySelector('#matchup-own .matchup-names')?.textContent.includes('Starmie'));
+    const onPartner = await panelSays();
+    await press('ArrowUp', 'ArrowLeft'); await doubles.waitForFunction(() => document.querySelector('#matchup-own .matchup-names')?.textContent.includes('Sandaconda'));
+    check(onSecond.own.names === 'Rillaboom>Inteleon' && onSecond.foe.names === 'Inteleon>Rillaboom' && onPartner.own.names === 'Rillaboom>Starmie' && onPartner.own.rows === '1x Normal' && onPartner.own.ally === 'true' && /^\d+,\d+,\d+,\d+,\d+,—$/.test(onPartner.own.stats) && onPartner.foe.names === '—>—' && onPartner.foe.rows === '',
+      `Moving the cursor to their other Pokémon flips both panels to it; on your own partner the left panel shows the move into your partner, with its real Def and SpD, and the right panel is empty: ${JSON.stringify([onSecond.own, onPartner])}`);
     await press('i'); await doubles.waitForFunction(() => document.querySelector('dialog[open] #modal-title')?.textContent.startsWith('Sandaconda'));
+    check((await panelSays()).own.names === 'Rillaboom>Sandaconda', 'With the Pokémon\'s page open over the targets, the panels keep showing the target the cursor was on');
     await press('Escape'); await press('Enter'); shown = await row();
     check(shown.step === 'move' && shown.cells.join() === 'move-1:Zen Headbutt,move-2:Ice Spinner,move-3:Liquidation,move-4:Protect,tera:Mega' && shown.own.join() === 'Rillaboom:A,Starmie:AT,Wyrdeer:u,Feraligatr:u' && shown.focus === 'move-1'
       && await doubles.evaluate(() => document.querySelector('#tera').dataset.mega) === 'ready' && !shown.targets && JSON.stringify(await places()) === battlePlaces,
@@ -1535,24 +1587,32 @@ try {
     await press('ArrowLeft', 'Enter');
     check(await doubles.evaluate(() => document.activeElement.id === 'tera' && document.querySelector('#tera').getAttribute('aria-pressed') === 'true') && JSON.stringify(await places()) === battlePlaces, 'A on Mega switches it on and keeps the cursor there');
     await press('ArrowRight', 'ArrowRight', 'Enter');
-    await doubles.waitForFunction(() => document.querySelector('#target-1')?.dataset.cue === 'green');
+    await doubles.waitForFunction(() => document.querySelector('#matchup-own .move-line .type-label')?.alt === 'Ice');
     shown = await row(); aim = await targetLook();
     check(shown.targets === 'target-1:Sandaconda,target-2:Inteleon,target-3:Rillaboom' && shown.focus === 'target-1' && sameBox(aim.boxes[0], topLeft) && sameBox(aim.boxes[1], topRight) && aim.boxes[2][0] === topLeft[0] && aim.boxes[2][1] === bottomRight[1]
       && await doubles.evaluate(() => getComputedStyle(document.querySelector('#tera')).visibility) === 'hidden',
       `From your right Pokémon the same places hold the same Pokémon: their two on top, and your left Pokémon underneath on the left. No Mega button shows among targets: ${shown.targets}`);
-    check(await doubles.evaluate(() => [...document.querySelectorAll('.target-cell')].map(cell => cell.dataset.cue).join()) === 'green,,' && await doubles.evaluate(() => getComputedStyle(document.querySelector('#target-1')).borderTopColor !== getComputedStyle(document.querySelector('#target-2')).borderTopColor),
-      'Each foe\'s target button carries the move\'s effectiveness against that foe: Ice Spinner is green on Sandaconda and plain on Inteleon');
+    said = await panelSays();
+    await press('ArrowRight'); await doubles.waitForFunction(() => document.querySelector('#matchup-own .matchup-names')?.textContent.includes('Inteleon'));
+    const iceSecond = await panelSays();
+    await press('ArrowDown'); await doubles.waitForFunction(() => document.querySelector('#matchup-own .matchup-names')?.textContent.includes('Rillaboom'));
+    const icePartner = await panelSays();
+    check(said.own.names === 'Starmie>Sandaconda' && said.own.rows === '2x Ice' && said.own.chips === GREEN_CHIP && iceSecond.own.rows === '.5x Ice' && iceSecond.own.chips === RED_CHIP && icePartner.own.names === 'Starmie>Rillaboom' && icePartner.own.rows === '2x Ice' && icePartner.own.chips === RED_CHIP && icePartner.own.ally === 'true'
+      && await doubles.evaluate(() => document.querySelector('#target-user')?.innerText.replace(/\s+/g, ' ').trim()) === 'Starmie Using Ice Spinner',
+      `The side panel carries the move's effectiveness against the target under the cursor: Ice Spinner is 2x and green into Sandaconda, .5x and red into Inteleon, and 2x into your own partner Rillaboom is red: ${JSON.stringify([said.own, iceSecond.own, icePartner.own])}`);
     // Pokémon Champions gives a few moves another type than Gen 9 has. No move in the recorded battle is one of them,
-    // so Ice Spinner is made Electric by hand here: the target buttons and the Pokémon's page must then treat it as Electric.
+    // so Ice Spinner is made Electric by hand here: the side panel and the Pokémon's page must then treat it as Electric.
     await settled(doubles, async () => { const data = (await import('/src/champions-moves.json?import')).default; window.keptEntry = data.moves.icespinner; data.moves.icespinner = {...data.moves.icespinner, type: 'Electric'}; });
-    await press('Escape', 'ArrowRight', 'Enter'); await doubles.waitForFunction(() => document.querySelector('#target-1')?.dataset.cue === 'red');
-    const changedCues = await doubles.evaluate(() => [...document.querySelectorAll('.target-cell')].map(cell => cell.dataset.cue).join());
+    await press('Escape', 'ArrowRight', 'Enter'); await doubles.waitForFunction(() => document.querySelector('#matchup-own .move-line .type-label')?.alt === 'Electric');
+    const changedFirst = (await panelSays()).own.rows;
+    await press('ArrowRight'); await doubles.waitForFunction(() => document.querySelector('#matchup-own .matchup-names')?.textContent.includes('Inteleon'));
+    const changedCues = `${changedFirst},${(await panelSays()).own.rows}`;
     await press('Escape'); await doubles.locator('#roster button', {hasText: 'Starmie'}).focus(); await press('i'); await doubles.waitForSelector('dialog[open] .compact-move');
     const changedPage = await doubles.evaluate(() => document.querySelector('.compact-move[data-move="icespinner"]')?.dataset.type);
     await press('Escape');
     await settled(doubles, async () => { const data = (await import('/src/champions-moves.json?import')).default; if (window.keptEntry) data.moves.icespinner = window.keptEntry; else delete data.moves.icespinner; });
-    check(changedCues === 'red,green,' && changedPage === 'Electric', `A move whose type the format changes is rated by that type on the target buttons (Electric: red on the Ground type, green on the Water type) and colored by it on the Pokémon's page: ${changedCues} ${changedPage}`);
-    await press('1', 'ArrowRight', 'Enter'); await doubles.waitForFunction(() => document.querySelector('#target-1')?.dataset.cue === 'green');
+    check(changedCues === '0x Electric,2x Electric' && changedPage === 'Electric', `A move whose type the format changes is rated by that type in the side panel (Electric: 0x into the Ground type, 2x into the Water type) and colored by it on the Pokémon's page: ${changedCues} ${changedPage}`);
+    await press('1', 'ArrowRight', 'Enter'); await doubles.waitForFunction(() => document.querySelector('#matchup-own .move-line .type-label')?.alt === 'Ice');
     await press('Escape'); shown = await row();
     check(shown.step === 'move' && shown.focus === 'move-1' && shown.own[1] === 'Starmie:AT' && await doubles.locator('#tera').getAttribute('aria-pressed') === 'true', 'B on a target goes back to that Pokémon\'s moves and keeps Mega on');
     await press('Escape'); shown = await row();
@@ -1561,6 +1621,9 @@ try {
     aim = await targetLook();
     check(shown.step === 'target' && shown.targets === 'target-4:Starmie' && shown.focus === 'target-4' && sameBox(aim.boxes[3], bottomRight),
       'A move that needs no target is still confirmed: Protect shows one button, the user itself, in the user\'s place');
+    said = await panelSays();
+    check(said.own.names === 'Starmie>—' && said.own.rows === '🌀 Protect' && said.foe.names === '—>—' && await doubles.evaluate(() => !document.querySelector('#target-user') && getComputedStyle(document.querySelector('#target-4')).backgroundColor) === PRESSED,
+      `For a move the Pokémon uses on itself the left panel shows the move by its name, and the Pokémon's own button has the pressed look: ${JSON.stringify(said.own)}`);
     await doubles.evaluate(() => { window.holdAnswer = true; }); await press('Enter');
     await doubles.waitForFunction(() => document.querySelector('#choices').dataset.pending === 'true');
     shown = await row(); commands = await sent();
@@ -1643,9 +1706,9 @@ try {
     const marks = list => list.map(entry => entry.replace('F', '')).join(); // the faint itself shows once its animation has played
     for (let turn = 0; turn < 6 && !(await forced()); turn++) { const before = (await sent()).length; await press('Enter', 'Enter', 'Enter', 'Enter'); await doubles.waitForFunction(count => document.querySelector('#test-commands').textContent.trim().split('\n').length > count, before); await doubles.waitForTimeout(50); }
     shown = await row();
-    check(marks(shown.own) === 'Pikachu:AT,Eevee:A,Bulbasaur:u,Charmander:u' && shown.focus === 'switch-3', 'After a double faint the ring is on the left slot, the two bench Pokémon can be sent in, and the cursor waits on the first');
+    check(marks(shown.own) === 'Pikachu:AT,Eevee:A,Bulbasaur:u,Charmander:u' && shown.focus === 'switch-3', 'After a double faint the left slot is marked as the one choosing, the two bench Pokémon can be sent in, and the cursor waits on the first');
     await press('Enter'); shown = await row();
-    check(marks(shown.own) === 'Pikachu:A,Eevee:AT,Bulbasaur:,Charmander:u' && shown.focus === 'switch-4', 'The first replacement is taken; the ring moves to the right slot and the cursor to the next Pokémon that can be sent in');
+    check(marks(shown.own) === 'Pikachu:A,Eevee:AT,Bulbasaur:,Charmander:u' && shown.focus === 'switch-4', 'The first replacement is taken; the mark moves to the right slot and the cursor to the next Pokémon that can be sent in');
     await press('Enter'); await stepIs('move');
     check((await sent()).includes(`${room2}|/choose switch 3, switch 4|10`), 'Both replacements go out in one line');
     for (let turn = 0; turn < 8 && !(await doubles.locator('.replay-row').count()); turn++) { const before = (await sent()).length; await press('Enter', 'Enter', 'Enter', 'Enter'); await doubles.waitForFunction(count => document.querySelector('#test-commands').textContent.trim().split('\n').length > count || document.querySelector('.replay-row'), before); await doubles.waitForTimeout(50); }

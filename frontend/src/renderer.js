@@ -196,20 +196,6 @@ export class Arena {
     const team = this.battle?.farSide?.pokemon || [];
     return team.find(pokemon => pokemon.speciesForme === species) || team.find(pokemon => base(pokemon.speciesForme) === base(species)) || null;
   }
-  // Doubles. One own move against one named Pokémon on the field, with the same calculation and the same colors as
-  // moveHint, which always reads their first active Pokémon.
-  // `changedType` is the move's type in the format being played when that differs from Gen 9 (Pokémon Champions).
-  targetHint(index, id, target, changedType = '') {
-    const own = this.ownView(index);
-    if (!own || !target || target.fainted) return {};
-    const tooltips = this.battle.scene.tooltips, known = this.battle.dex.moves.get(id);
-    const move = changedType ? Object.assign(Object.create(Object.getPrototypeOf(known)), known, {type: changedType}) : known;
-    const [type, category] = tooltips.getMoveType(move, new ModifiableValue(this.battle, own.view, own.server));
-    const factor = tooltips.getMoveEffectiveness(own.view, move, type, category, target);
-    const cue = moveCue({...move, category}, factor);
-    const label = !cue ? '' : factor === 0 ? 'Immune / blocked' : category === 'Status' ? 'No known immunity' : `${factor}× effectiveness`;
-    return {cue, label, type, factor, target: target.getSpeciesForme()};
-  }
   // Doubles. The opponent's roster as the renderer knows it, with no guesses from the random-battle sets data.
   // Team preview shows all of their Pokémon, so every slot has a species from the start. `seen` is true once a
   // Pokémon has been on the field in this battle; one that has not been seen has no HP to show. Once as many have
@@ -315,8 +301,10 @@ export class Arena {
   // Soak, Roost), both abilities, the weather, the terrain, Gravity, Substitute and Safeguard. Showdown's own
   // tooltip calculation does most of it; src/immunity.mjs lists the rules added on top.
   // Returns {type, category, factor}. A status move has factor 0 when the defender is immune and 1 otherwise.
-  moveEffect(attacker, attackerServer, defender, moveId) {
-    const battle = this.battle, tooltips = battle.scene.tooltips, move = battle.dex.moves.get(moveId);
+  // changedType: the move's type in the format being played when that differs from Gen 9 (Pokémon Champions).
+  moveEffect(attacker, attackerServer, defender, moveId, changedType = '') {
+    const battle = this.battle, tooltips = battle.scene.tooltips, known = battle.dex.moves.get(moveId);
+    const move = changedType ? Object.assign(Object.create(Object.getPrototypeOf(known)), known, {type: changedType}) : known;
     let type = move.type, category = move.category;
     try { [type, category] = tooltips.getMoveType(move, new ModifiableValue(battle, attacker, attackerServer)); } catch { /* keep the move's own type */ }
     const sourceAbility = attacker.effectiveAbility(attackerServer);
@@ -351,22 +339,34 @@ export class Arena {
   // abilities: the abilities their Pokémon can still have, used only while its ability is not revealed. A move is
   // `uncertain` when those abilities disagree about its type or factor; it then carries the result with no ability
   // at all. Returns null when either Pokémon is missing or a calculation fails; the caller falls back to the type chart.
-  panelEntries(side, index, foeIndex, moves, abilities = []) {
+  // A doubles battle names their Pokémon itself (`foe`, the renderer's copy) and gives `typeOf`, which returns a move's
+  // type in the format being played when that differs from Gen 9, or '' (Pokémon Champions).
+  panelEntries(side, index, foeIndex, moves, abilities = [], {foe: named = null, typeOf = () => ''} = {}) {
     try {
       const own = this.panelView(index);
-      const foe = foeIndex ? this.battle?.farSide.pokemon?.[foeIndex - 1] : this.battle?.farSide.active[0];
+      const foe = named || (foeIndex ? this.battle?.farSide.pokemon?.[foeIndex - 1] : this.battle?.farSide.active[0]);
       if (!own || !foe?.speciesForme) return null;
       const known = !!(foe.ability || foe.baseAbility);
       const variants = known || !abilities.length ? [foe] : abilities.map(ability => Object.assign(Object.create(foe), {ability}));
       const serverFor = pokemon => ({speciesForme: pokemon.speciesForme, item: pokemon.item || '', ability: pokemon.ability || '', baseAbility: pokemon.baseAbility || '',
         moves: [], stats: {atk: 1, def: 1, spa: 1, spd: 1, spe: 1}, hp: pokemon.hp, maxhp: pokemon.maxhp});
-      const effect = (pokemon, id) => side === 'own' ? this.moveEffect(own.view, own.server, pokemon, id) : this.moveEffect(pokemon, serverFor(pokemon), own.view, id);
+      const effect = (pokemon, id) => side === 'own' ? this.moveEffect(own.view, own.server, pokemon, id, typeOf(id)) : this.moveEffect(pokemon, serverFor(pokemon), own.view, id, typeOf(id));
       return moves.map(move => {
         const results = variants.map(variant => effect(variant, move.id));
         const agree = results.every(result => result.type === results[0].type && result.factor === results[0].factor);
         const result = agree ? results[0] : effect(foe, move.id);
         return {...move, ...result, blocked: result.category === 'Status' && result.factor === 0, uncertain: !agree};
       });
+    } catch { return null; }
+  }
+  // Doubles. Moves of one of your Pokémon into another of yours (its partner, or itself for a move like Protect),
+  // both by request index. Both abilities are known, so no entry is uncertain. Returns null when a Pokémon is missing.
+  allyEntries(index, partnerIndex, moves, typeOf = () => '') {
+    try {
+      const own = this.panelView(index), partner = this.panelView(partnerIndex);
+      if (!own || !partner) return null;
+      return moves.map(move => { const result = this.moveEffect(own.view, own.server, partner.view, move.id, typeOf(move.id));
+        return {...move, ...result, blocked: result.category === 'Status' && result.factor === 0, uncertain: false}; });
     } catch { return null; }
   }
   // What happened to the held item of one of your Pokémon, as the renderer saw it: the item it lost (Knock Off, a

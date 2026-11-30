@@ -135,6 +135,10 @@ export function thousandArrowsFactor(targetTypes) {
 // Flying Press is Fighting and Flying at once: the second type's factor against the target.
 export const flyingPressFactor = targetTypes => 2 ** Dex.getEffectiveness('Flying', targetTypes);
 
+// True for a move that hits several Pokémon each in its own right, so each of them can resist it or be immune:
+// Rock Slide (both of theirs) and Earthquake (everyone next to the user). Used for the doubles side panel.
+export const hitsEachTarget = moveId => ['allAdjacentFoes', 'allAdjacent'].includes(Dex.moves.get(moveId).target);
+
 // How a factor reads in a side panel row.
 export function factorLabel(factor) {
   return {4: '4x', 2: '2x', 1: '1x', 0.5: '.5x', 0.25: '.25x', 0: '0x'}[factor] || `${Math.round(factor * 100) / 100}x`;
