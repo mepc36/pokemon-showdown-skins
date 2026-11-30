@@ -1504,13 +1504,13 @@ try {
   check(paused.own[0] === 'Grumpig:A:100' && paused.own[1] === 'Palossand::36', `Paused at the first turn, your roster shows who was on the field then, at the HP it had then: ${paused.own}`);
   check(paused.foe[0] === 'Landorus:A:31' && paused.foe[1] === 'Rotom-Wash::34' && paused.foe.includes('Corviknight:F:0') && paused.foe.includes('Raichu::100'), `Paused at the first turn, the foe roster shows that turn's field and HP, and a Pokémon that only comes in later is already there at full HP: ${paused.foe}`);
   // v1.50.0: during a replay everything the whole battle showed about their Pokémon is known from the first turn: the moves their
-  // Raichu used later are on its move buttons, with the marks of a live battle. The side panels are still empty during a replay.
+  // Raichu used later are on its move buttons, with the marks of a live battle. The side panels work during a replay too.
   const pausedAt = (await earliestTurn()).shown;
   await cancel.keyboard.press('2'); await cancel.locator('#opponent-4').focus();
   await cancel.waitForFunction(() => document.querySelector('#choices .moves').dataset.owner === 'opponent-4' && document.querySelectorAll('#choices .moves .move-preview').length === 4);
   const replayKnown = await cancel.evaluate(() => ({seen: [...document.querySelectorAll('#choices .moves .move-preview[data-seen="true"] strong')].map(strong => strong.textContent), role: document.querySelector('#matchup-foe .matchup-role').textContent,
-    panel: document.querySelectorAll('#matchup-foe .move-line').length, foeName: document.querySelector('#matchup-foe .matchup-names span')?.textContent || '', turn: document.querySelector('#arena .turn')?.innerText}));
-  check(replayKnown.seen.includes('Tera Blast') && replayKnown.seen.includes('Thunderbolt') && replayKnown.turn === pausedAt, `Paused at the first turn of the replay, their Raichu is on the roster and its move buttons already show the moves it used later in the battle: ${JSON.stringify(replayKnown)}`);
+    panel: document.querySelectorAll('#matchup-foe .move-line').length, ownRows: document.querySelectorAll('#matchup-own .move-line').length, foeName: document.querySelector('#matchup-foe .matchup-names span')?.textContent || '', turn: document.querySelector('#arena .turn')?.innerText}));
+  check(replayKnown.seen.includes('Tera Blast') && replayKnown.seen.includes('Thunderbolt') && replayKnown.turn === pausedAt && replayKnown.panel >= 2 && replayKnown.role !== '' && replayKnown.foeName === 'Raichu' && replayKnown.ownRows >= 1, `Paused at the first turn of the replay, their Raichu is on the roster, its move buttons already show the moves it used later, and both side panels are filled in: ${JSON.stringify(replayKnown)}`);
   await cancel.keyboard.press('1');
   const pausedTurn = (await earliestTurn()).shown;
   const beforePlay = engineName === 'chromium' ? await tune() : null;

@@ -949,7 +949,8 @@ function renderMatchup() {
   // A doubles battle fills the panels only while a target is being picked (renderDoublesMatchup).
   if (doublesMode()) { renderDoublesMatchup(); return; }
   const team = ownTeam();
-  const index = previewIndex || team.findIndex(p => p.active) + 1;
+  // After the battle the left panel follows the replay: your Pokémon on the field at the point the screen shows.
+  const index = previewIndex || team.findIndex(p => arena.ownActive(p)) + 1;
   const pokemon = team[index - 1];
   const data = pokemon ? arena.matchup(pokemon.serverIndex, sets.snapshot, foePreviewIndex) : null;
   const own = data?.own || arena.ownStats?.(pokemon?.serverIndex) || {};
@@ -972,7 +973,9 @@ function renderMatchup() {
   const FACTORS = {'4x': 4, '2x': 2, '1x': 1, '.5x': 0.5, '.25x': 0.25, Immune: 0};
   const chartEntries = (moves, types) => !types?.length ? [] : moves.flatMap(move => { const group = moveGroup(move.id, types), known = moveInformation(move.id);
     return !group ? [] : [{...move, type: known.type, category: group === 'Status' ? 'Status' : known.category, factor: FACTORS[group] ?? 1, blocked: false, uncertain: false}]; });
-  const ownTera = teraRow(!!pokemon, pokemon?.terastallized || pokemon?.teraType || '', !!pokemon?.terastallized, teraSpent());
+  // During a replay the row shows the Tera as it stood at that point (ownTeraNow in renderer.js).
+  const ownTeraNow = arena.ownTeraNow(pokemon, teraSpent());
+  const ownTera = teraRow(!!pokemon, pokemon?.terastallized || pokemon?.teraType || '', ownTeraNow.used, ownTeraNow.spent);
   // Their Tera row. Once the type is known (it has Terastallized, or the battle has shown it), the row is drawn like
   // yours. Until then it holds the gems of every type the Pokémon's remaining sets allow, side by side with no words:
   // in color while their side can still Terastallize, gray once another of their Pokémon has.
@@ -991,7 +994,8 @@ function renderMatchup() {
   const foeMoves = foeSlot ? [...(foeSlot.moves || []).map(move => ({id: move.id, name: move.name, cue: '✅'})),
     ...[...new Map(candidates.filter(move => !seen.has(move.id)).map(move => [move.id, {id: move.id, name: move.name, cue: certainFoeMoves.has(move.id) ? '✅' : '❓'}])).values()]] : [];
   // While their ability is not revealed, every ability their remaining sets allow is tried; with no sets data, every ability of the species.
-  const foeAbilities = !foeSlot || foeSlot.ability ? [] : (found => found.length ? found : speciesInformation(foeSlot.name).abilities)([...new Set((foeInference?.sets || []).flatMap(set => set.roles.flatMap(role => Object.keys(role.abilities || {}))))]);
+  // A known ability is passed too: during a replay the roster knows it from the end of the battle before the field does.
+  const foeAbilities = !foeSlot ? [] : foeSlot.ability ? [foeSlot.ability] : (found => found.length ? found : speciesInformation(foeSlot.name).abilities)([...new Set((foeInference?.sets || []).flatMap(set => set.roles.flatMap(role => Object.keys(role.abilities || {}))))]);
   const foeAt = foeSlot?.index || null;
   const ownEntries = !pokemon || !foeSlot ? [] : arena.panelEntries('own', pokemon.serverIndex, foeAt, ownMoves, foeAbilities) || chartEntries(ownMoves, foeSlot.types);
   const foeEntries = !pokemon || !foeSlot ? [] : arena.panelEntries('foe', pokemon.serverIndex, foeAt, foeMoves, foeAbilities) || chartEntries(foeMoves, arena.ownTypes(pokemon));
@@ -999,7 +1003,8 @@ function renderMatchup() {
   // battle has shown it; the item it lost; otherwise every item its remaining sets allow. When they allow only one, the
   // item is known, so the row shows that icon alone. No ✅ and no ❓: one icon says the item is known, several say it is
   // not (Martin, 2026-11-30).
-  const ownItem = !pokemon ? itemRow() : pokemon.item ? itemRow({held: pokemon.item}) : itemRow({lost: arena.ownItemState(pokemon).previous});
+  const ownItemNow = pokemon ? arena.ownItemNow(pokemon) : null;
+  const ownItem = !pokemon ? itemRow() : ownItemNow.item ? itemRow({held: ownItemNow.item}) : itemRow({lost: ownItemNow.previous});
   const foeItem = !foeSlot ? itemRow() : foeSlot.item ? itemRow({held: foeSlot.item}) : foeSlot.previousItem ? itemRow({lost: foeSlot.previousItem})
     : (possible => possible.length === 1 ? itemRow({held: possible[0]}) : itemRow({possible}))([...new Set((foeInference?.sets || []).flatMap(set => set.roles.flatMap(role => Object.keys(role.items || {}))))]);
   const panels = {own: `${role(!!pokemon, ownInference)}${names(name, foeName)}${cols('⚔️', '🛡️')}
