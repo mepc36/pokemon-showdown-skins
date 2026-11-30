@@ -509,19 +509,18 @@ dialog[data-view=typechart] #modal-body{flex:1;min-height:0;display:flex}
 .roster-item-swapped{position:absolute;right:-4px;bottom:-3px;font-size:11px;line-height:1;pointer-events:none}
 /* v1.49.0, v1.49.1: the item row sits between the last move row and the Tera row and always has the Tera row's height. It shows icons
    only, never an item's name. Yours shows your item's icon. Theirs shows the icon of every item the remaining sets allow, side by
-   side; once the item is known (the battle showed it, or the sets allow only one), its icon and 👀. A Pokémon that lost its item shows
+   side; once the item is known (the battle showed it, or the sets allow only one), its icon alone, with no 👀. A Pokémon that lost its item shows
    🚫 and the item's icon in the gray of a spent Tera gem. Many icons are drawn smaller together (fitItemRow in main.js), so the row
    never grows. */
 .matchup-item{flex:none;height:26px;display:flex;align-items:center;justify-content:flex-start;gap:4px;padding:0 6px 0 3px;border:1px solid transparent;font-size:14px;line-height:1;color:#27303b;white-space:nowrap;overflow:hidden}
-.matchup-item .item-icon,.matchup-item .item-seen,.matchup-item .item-lost{flex:none}
+.matchup-item .item-icon,.matchup-item .item-lost{flex:none}
 .matchup-item .item-icons{flex:none;display:inline-flex;gap:3px}
-.matchup-item .item-seen{font-size:12px}
 .matchup-item[data-state=possible]{padding:0 2px 0 3px}
 .matchup-item[data-state=lost] .item-icon{filter:grayscale(1);opacity:.55}
 /* v1.35.0: the Tera row sits directly under the item row (v1.49.0) and always has the same height. open shows the gem in color; used tints the row in the
    type's color with the name in bold; spent grays the gem and strikes the name through. */
 .matchup-tera{flex:none;height:26px;display:flex;align-items:center;justify-content:flex-start;gap:6px;padding:0 6px 0 3px;border:1px solid transparent;border-radius:6px;font-size:14px;line-height:1;color:#27303b;white-space:nowrap;overflow:hidden}
-.matchup-tera .tera-gem{flex:none;width:22px;height:22px}.matchup-tera .tera-seen{flex:none;font-size:12px}
+.matchup-tera .tera-gem{flex:none;width:22px;height:22px}
 /* Their possible Tera types: gems side by side with no words. Many gems shrink together so the row never grows or spills. */
 .matchup-tera[data-possible="true"]{gap:3px;padding:0 2px 0 3px}
 .matchup-tera[data-possible="true"] .tera-gem{flex:0 1 22px;min-width:0;width:auto;height:auto;max-height:22px;aspect-ratio:1}

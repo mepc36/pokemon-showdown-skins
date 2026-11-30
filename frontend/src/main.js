@@ -901,19 +901,19 @@ const groups = (entries, ally = false) => `<div class="matchup-moves">${panelRow
 // The Tera row under the moves, for the panel's attacker. open: nobody on that side has Terastallized, so the gem shows in
 // color. used: this Pokémon has, so the row is tinted in its type with the name in bold. spent: another Pokémon on that side
 // has, so the gem is gray and the name is struck through.
-// `seen` adds 👀 after the name on their side: the Tera type is known, because the battle showed it or because their
-// remaining sets allow only one (Martin, 2026-11-30: a known thing about their Pokémon always gets 👀).
-const teraRow = (present, type, used, spent, seen = false) => `<div class="matchup-tera" data-state="${!present ? 'none' : used ? 'used' : spent ? 'spent' : 'open'}" data-type="${escape(type || 'Unknown')}" data-seen="${seen}">${!present ? '' :
-  `<img class="tera-gem" src="./tera/Tera${encodeURIComponent(type || 'Stellar')}.png" alt="" width="22" height="22"><span class="tera-type">${escape(type || 'Unknown')}</span>${seen ? '<span class="tera-seen" title="Known">👀</span>' : ''}`}</div>`;
+// The row carries no 👀 (Martin, 2026-11-30): one named gem already says the Tera type is known, several gems say it is not.
+const teraRow = (present, type, used, spent) => `<div class="matchup-tera" data-state="${!present ? 'none' : used ? 'used' : spent ? 'spent' : 'open'}" data-type="${escape(type || 'Unknown')}">${!present ? '' :
+  `<img class="tera-gem" src="./tera/Tera${encodeURIComponent(type || 'Stellar')}.png" alt="" width="22" height="22"><span class="tera-type">${escape(type || 'Unknown')}</span>`}</div>`;
 // The item row, between the move rows and the Tera row, for the panel's attacker (Martin, 2026-11-30). It shows icons only,
 // never an item's name (Martin, 2026-11-30: "dont print names of items, just the item icon"); the name is the icon's title.
-//   held      the item's icon; `seen` adds 👀 after it on their side: the item is known, because the battle showed it or
-//             because their remaining sets allow only one
+// It carries no 👀 and no 🔮: one icon alone says the item is known, several icons say it is not.
+//   held      the item's icon: yours, or theirs once it is known, because the battle showed it or because their remaining
+//             sets allow only one
 //   lost      🚫 and the lost item's icon in gray: the Pokémon holds nothing now (Knock Off, a berry it ate)
 //   possible  the icon of every item their remaining sets allow, side by side, until the item is known
 //   none      an empty row of the same height
-const itemRow = ({held = '', lost = '', possible = [], seen = false} = {}) => held
-  ? `<div class="matchup-item" data-state="held" data-seen="${seen}" role="img" aria-label="Item: ${escape(effectName('items', held) || held)}">${itemIcon(held, 'item-icon panel-item')}${seen ? '<span class="item-seen" title="Known">👀</span>' : ''}</div>`
+const itemRow = ({held = '', lost = '', possible = []} = {}) => held
+  ? `<div class="matchup-item" data-state="held" role="img" aria-label="Item: ${escape(effectName('items', held) || held)}">${itemIcon(held, 'item-icon panel-item')}</div>`
   : lost ? `<div class="matchup-item" data-state="lost" role="img" aria-label="Lost ${escape(effectName('items', lost) || lost)}"><span class="item-lost" aria-hidden="true">🚫</span>${itemIcon(lost, 'item-icon panel-item')}</div>`
   : possible.length ? `<div class="matchup-item" data-state="possible" role="img" aria-label="Possible items: ${escape(possible.join(', '))}"><span class="item-icons">${possible.map(name => itemIcon(name, 'item-icon panel-item')).join('')}</span></div>`
   : '<div class="matchup-item" data-state="none"></div>';
@@ -973,7 +973,7 @@ function renderMatchup() {
   const foeSpent = arena.opponents().some(slot => slot.terastallized);
   const possibleTera = foeSlot && !foeSlot.teraType ? [...new Set((foeInference?.sets || []).flatMap(set => set.roles.flatMap(role => Object.keys(role.teraTypes || {}))))] : [];
   const knownTera = foeSlot?.teraType || (possibleTera.length === 1 ? possibleTera[0] : '');
-  const foeTera = !foeSlot || knownTera ? teraRow(!!foeSlot, knownTera, !!foeSlot?.terastallized, foeSpent, !!foeSlot)
+  const foeTera = !foeSlot || knownTera ? teraRow(!!foeSlot, knownTera, !!foeSlot?.terastallized, foeSpent)
     : `<div class="matchup-tera" data-state="${foeSpent ? 'spent' : 'open'}" data-possible="true" role="img" aria-label="${possibleTera.length ? `Possible Tera types: ${escape(possibleTera.join(', '))}` : 'Tera type not known'}">${possibleTera.map(type =>
       `<img class="tera-gem" src="./tera/Tera${encodeURIComponent(type)}.png" alt="" title="${escape(type)}" width="22" height="22">`).join('')}</div>`;
   const ownMoves = pokemon ? knownMoves('own', index).map(move => ({id: move.id, name: move.name})) : [];
@@ -990,12 +990,12 @@ function renderMatchup() {
   const ownEntries = !pokemon || !foeSlot ? [] : arena.panelEntries('own', pokemon.serverIndex, foeAt, ownMoves, foeAbilities) || chartEntries(ownMoves, foeSlot.types);
   const foeEntries = !pokemon || !foeSlot ? [] : arena.panelEntries('foe', pokemon.serverIndex, foeAt, foeMoves, foeAbilities) || chartEntries(foeMoves, arena.ownTypes(pokemon));
   // The item rows. Yours: what the request says you hold, or the item the battle saw you lose. Theirs: the item once the
-  // battle has shown it, with 👀; the item it lost; otherwise every item its remaining sets allow. When they allow only one,
-  // the item is known, so the row shows its icon with 👀 too. No 🔮 anywhere: several icons already say the item is not known
-  // yet (Martin, 2026-11-30).
+  // battle has shown it; the item it lost; otherwise every item its remaining sets allow. When they allow only one, the
+  // item is known, so the row shows that icon alone. No 👀 and no 🔮: one icon says the item is known, several say it is
+  // not (Martin, 2026-11-30).
   const ownItem = !pokemon ? itemRow() : pokemon.item ? itemRow({held: pokemon.item}) : itemRow({lost: arena.ownItemState(pokemon).previous});
-  const foeItem = !foeSlot ? itemRow() : foeSlot.item ? itemRow({held: foeSlot.item, seen: true}) : foeSlot.previousItem ? itemRow({lost: foeSlot.previousItem})
-    : (possible => possible.length === 1 ? itemRow({held: possible[0], seen: true}) : itemRow({possible}))([...new Set((foeInference?.sets || []).flatMap(set => set.roles.flatMap(role => Object.keys(role.items || {}))))]);
+  const foeItem = !foeSlot ? itemRow() : foeSlot.item ? itemRow({held: foeSlot.item}) : foeSlot.previousItem ? itemRow({lost: foeSlot.previousItem})
+    : (possible => possible.length === 1 ? itemRow({held: possible[0]}) : itemRow({possible}))([...new Set((foeInference?.sets || []).flatMap(set => set.roles.flatMap(role => Object.keys(role.items || {}))))]);
   const panels = {own: `${role(!!pokemon, ownInference)}${names(name, foeName)}${cols('⚔️', '🛡️')}
     <div class="stat-pair">${box('Atk', own.atk, false, ownAtk)}${box('Def', foe.def, true, foeDef)}</div>
     <div class="stat-pair">${box('SpA', own.spa, false, ownSpa)}${box('SpD', foe.spd, true, foeSpd)}</div>
