@@ -455,13 +455,20 @@ try {
     const upMoved = await chatTitle() !== openedTitle;
     check(turnCount < 2 || openedTitle === 'Battle start' || upMoved, `Up shows the previous turn: ${await chatTitle()}`);
     const shownTitle = await chatTitle(); await pad(page, 14); await pad(page, 15);
-    check(await chatTitle() === shownTitle && await page.evaluate(() => document.querySelector('#modal').dataset.view) === 'chat', 'Left and right do nothing in the chat');
+    // v1.51.0: the chat ends with the text box and Send on one row. The offline preview has no battle on a server, so both are switched off.
+    const offRow = () => page.evaluate(() => { const box = document.querySelector('#chat-text'), send = document.querySelector('#send-chat'), spot = el => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round).join(','); };
+      return {box: spot(box), send: spot(send), off: box.disabled && send.disabled, focus: document.activeElement.id}; });
+    const chatRowBefore = await offRow();
+    check(await chatTitle() === shownTitle && await page.evaluate(() => document.querySelector('#modal').dataset.view) === 'chat' && chatRowBefore.off && chatRowBefore.focus === 'modal-close',
+      `With no battle on a server the chat's text box and Send are switched off, and Left and Right leave the cursor on the ×: ${JSON.stringify(chatRowBefore)}`);
     await pad(page, 13);
     check(!upMoved || await chatTitle() === openedTitle, 'Down returns to the opened turn');
     await pad(page, 13);
     check(await chatTitle() === 'Battle start', `Down from the newest turn with lines wraps to Battle start, skipping the empty current turn: ${await chatTitle()}`);
     await pad(page, 12);
     check(await chatTitle() === lastWithLines, `Up from Battle start wraps back to the newest turn with lines: ${await chatTitle()}`);
+    const chatRowAfter = await offRow();
+    check(chatRowAfter.box === chatRowBefore.box && chatRowAfter.send === chatRowBefore.send, `The chat's text box and Send keep their place and size from turn to turn: ${chatRowAfter.box} / ${chatRowAfter.send}`);
     check(!(await fit(page)).length, `Chat turn fits without scrolling: ${await fit(page)}`);
     const chatBox = async () => page.evaluate(() => { const r = document.querySelector('#modal').getBoundingClientRect(); return `${Math.round(r.width)}x${Math.round(r.height)}`; });
     const sizeLatest = await chatBox(); await pad(page, 12); const sizePrevious = await chatBox(); await pad(page, 13);
@@ -1003,6 +1010,80 @@ try {
     `The chat shows the other player's message as plain text in its turn, hides spectators and commands, and clears the unread mark: ${await chatLines()}`);
   await server('>battle-gen9randombattle-12345\n|c:|1700000000|☆mepc36363636|you too');
   check(await chatLines() === 'Offline preview: <img src=x onerror=alert(1)> gl hf / mepc36363636: you too' && await lobby.locator('.chat-message[data-own=true]').count() === 1, 'A message that arrives while the chat is open joins the shown turn, and your own lines are marked');
+  {
+  // Sending chat (v1.51.0). The chat ends with one row: the text box and, to its right, the Send button. The line over the row holds the
+  // reason a message was not sent. None of the three ever moves or changes size.
+  const chatRow = () => lobby.evaluate(() => { const dialog = document.querySelector('#modal').getBoundingClientRect(), turn = document.querySelector('#chat-turn').getBoundingClientRect();
+    const box = document.querySelector('#chat-text'), send = document.querySelector('#send-chat'), notice = document.querySelector('#chat-notice');
+    const spot = el => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round).join(','); };
+    const b = box.getBoundingClientRect(), s = send.getBoundingClientRect(), n = notice.getBoundingClientRect();
+    return {box: spot(box), send: spot(send), notice: spot(notice), turn: spot(document.querySelector('#chat-turn')), sameRow: Math.abs(b.top - s.top) < 1 && Math.abs(b.height - s.height) < 1, sendRight: s.left >= b.right, wider: b.width > s.width * 2,
+      order: turn.bottom <= n.top + 0.5 && n.bottom <= b.top + 0.5, inside: b.left >= dialog.left && s.right <= dialog.right + 0.5 && s.bottom <= dialog.bottom + 0.5, atBottom: dialog.bottom - s.bottom < 24,
+      noticeText: notice.textContent, noticeHeight: Math.round(n.height), noticeColor: getComputedStyle(notice).color, value: box.value, off: box.disabled || send.disabled, sendText: send.textContent, hint: box.placeholder, focus: document.activeElement.id}; });
+  const row = await chatRow();
+  check(row.sameRow && row.sendRight && row.wider && row.order && row.inside && row.atBottom && !row.off && row.sendText === 'Send' && row.hint === 'Tap to type a message' && row.noticeText === '' && row.noticeHeight === 40 && row.focus === 'modal-close' && !(await fit(lobby)).length,
+    `The chat ends with the text box and, to its right on the same row, the Send button, at the bottom of the view; the cursor starts on the ×: ${JSON.stringify(row)}`);
+  // The cursor reaches Send and never the text box: Right and Left go between the × and Send, and Up and Down still turn the turns.
+  await pad(lobby, 15); const onSend = await lobby.evaluate(() => document.activeElement.id);
+  await pad(lobby, 15); const backOnClose = await lobby.evaluate(() => document.activeElement.id);
+  await pad(lobby, 14); const leftToSend = await lobby.evaluate(() => document.activeElement.id);
+  await pad(lobby, 12); const turnedTitle = await lobby.locator('#modal-title').innerText(), turnedRow = await chatRow();
+  check(onSend === 'send-chat' && backOnClose === 'modal-close' && leftToSend === 'send-chat' && turnedTitle !== 'Turn 16' && turnedRow.focus === 'send-chat' && turnedRow.box === row.box && turnedRow.send === row.send && turnedRow.notice === row.notice,
+    `Right and Left move the cursor between the × and Send, never to the text box; Up still turns to the turn before (${turnedTitle}), and the row keeps its place: ${onSend}, ${backOnClose}, ${leftToSend}`);
+  // Tapping the box and typing: the keyboard's Enter sends the message to the battle's room, the box empties and stays the same box with
+  // the typing cursor in it (so the iPad keyboard stays up), and the chat goes to the newest turn, where the message sits.
+  await lobby.locator('#chat-text').click(); await lobby.evaluate(() => { window.keptChatBox = document.querySelector('#chat-text'); });
+  await lobby.keyboard.type('nice catch'); await lobby.keyboard.press('Enter');
+  await lobby.waitForFunction(() => [...document.querySelectorAll('.chat-turn .chat-message')].some(line => line.textContent.includes('nice catch')));
+  const sent = await chatRow();
+  check((await commands()).includes('battle-gen9randombattle-12345|nice catch') && (await chatLines()).endsWith('mepc36363636: nice catch') && await lobby.locator('#modal-title').innerText() === 'Turn 16' && sent.value === '' && sent.focus === 'chat-text'
+    && await lobby.evaluate(() => document.querySelector('#chat-text') === window.keptChatBox) && sent.box === row.box && sent.send === row.send,
+    `Letters typed into the box are text (the "c" does not close the chat), Enter sends the message to the battle's room, the box empties and keeps the typing cursor, and the chat shows the message in the newest turn: ${await chatLines()}`);
+  // A message from the other player while one is being typed redraws the turn's lines and leaves the box, its text and the typing cursor alone.
+  await lobby.keyboard.type('half a');
+  await server('>battle-gen9randombattle-12345\n|c|☆Offline preview|thanks');
+  await lobby.waitForFunction(() => [...document.querySelectorAll('.chat-turn .chat-message')].some(line => line.textContent.includes('thanks')));
+  check(await lobby.evaluate(() => document.querySelector('#chat-text') === window.keptChatBox && document.activeElement === window.keptChatBox && window.keptChatBox.value === 'half a'), 'A message that arrives while one is being typed leaves the text box, its text and the typing cursor alone');
+  // A message that starts with "/" or "!" would be a command to the server. It is not sent; the reason shows in red over the row, the
+  // text stays in the box, and nothing moves.
+  const sentBefore = (await commands()).length;
+  await lobby.locator('#chat-text').fill('/forfeit'); await lobby.keyboard.press('Enter');
+  const slash = await chatRow();
+  await lobby.locator('#chat-text').fill('!dt pikachu'); await lobby.keyboard.press('Enter');
+  const bang = await chatRow();
+  check((await commands()).length === sentBefore && slash.noticeText === 'A message cannot start with "/" or "!".' && bang.noticeText === slash.noticeText && slash.noticeColor === 'rgb(197, 30, 38)' && slash.value === '/forfeit' && slash.box === row.box && slash.send === row.send && slash.notice === row.notice && slash.turn === row.turn,
+    `A message that starts with "/" or "!" is not sent: the reason shows in red over the row, the text stays in the box, and nothing moves: ${slash.noticeText}`);
+  // An empty box sends nothing and says nothing.
+  await lobby.locator('#chat-text').fill('   '); await lobby.keyboard.press('Enter');
+  check((await commands()).length === sentBefore && (await chatRow()).noticeText === '', 'An empty message sends nothing and clears the reason');
+  // The server's own reason for not posting a message shows in the same line. A on Send sends too.
+  await lobby.evaluate(() => { window.refuseChat = '|error|You are muted and cannot talk in this room.'; });
+  await lobby.locator('#chat-text').fill('hello?'); await pad(lobby, 15);
+  const cursorForSend = await lobby.evaluate(() => document.activeElement.id); await pad(lobby, 1);
+  await lobby.waitForFunction(() => document.querySelector('#chat-notice').textContent !== '');
+  const refused = await chatRow();
+  check(cursorForSend === 'send-chat' && (await commands()).includes('battle-gen9randombattle-12345|hello?') && refused.noticeText === 'You are muted and cannot talk in this room.' && refused.value === '' && !(await chatLines()).includes('hello?') && refused.box === row.box && refused.send === row.send && refused.notice === row.notice && refused.turn === row.turn,
+    `A on Send sends the message, and the server's reason for not posting it shows over the row with nothing moving: ${refused.noticeText}`);
+  // A long reason from the server takes the line's two lines and no more.
+  await lobby.evaluate(() => { window.refuseChat = "|error|Moderated chat is set. To speak in this room, your account must be autoconfirmed, which means being registered for at least one week and winning at least one rated game (any game started through the 'Battle!' button)."; });
+  await lobby.locator('#chat-text').fill('anyone?'); await lobby.keyboard.press('Enter');
+  await lobby.waitForFunction(() => document.querySelector('#chat-notice').textContent.startsWith('Moderated'));
+  const longReason = await chatRow();
+  check(longReason.notice === row.notice && longReason.box === row.box && longReason.send === row.send && longReason.turn === row.turn && !(await fit(lobby)).length, `A long reason keeps the line at its two lines, and nothing moves: ${longReason.notice}`);
+  // The next message that the server posts clears the reason.
+  await lobby.locator('#chat-text').fill('gg'); await lobby.keyboard.press('Enter');
+  await lobby.waitForFunction(() => [...document.querySelectorAll('.chat-turn .chat-message')].some(line => line.textContent === 'mepc36363636: gg'));
+  check((await chatRow()).noticeText === '', 'A message that the server posts clears the reason');
+  // A message sent while an earlier turn is shown brings the chat to the newest turn, where the message sits.
+  await pad(lobby, 14); await pad(lobby, 12);
+  const earlier = await lobby.locator('#modal-title').innerText();
+  await lobby.locator('#chat-text').fill('from an earlier turn'); await lobby.keyboard.press('Enter');
+  await lobby.waitForFunction(() => [...document.querySelectorAll('.chat-turn .chat-message')].some(line => line.textContent.includes('from an earlier turn')));
+  check(earlier !== 'Turn 16' && await lobby.locator('#modal-title').innerText() === 'Turn 16', `A message sent from ${earlier} brings the chat to the newest turn, where it sits`);
+  // The controller's cursor goes back to the ×, so the next key is a shortcut again and not text.
+  await pad(lobby, 14); await pad(lobby, 14);
+  check(await lobby.evaluate(() => document.activeElement.id) === 'modal-close', 'Left and Right take the cursor out of the text box');
+  }
   await lobby.keyboard.press('c');
   check(await lobby.locator('#chat-unread').isHidden(), 'Your own message never shows the unread mark');
   await server('>battle-gen9randombattle-12345\n|c|☆Offline preview|nice one');
@@ -1253,8 +1334,9 @@ try {
   await cancel.waitForFunction(() => parseFloat(document.querySelector('#switch-1 .team-hp > span').style.width) < 100, null, {timeout: 15000});
   check(Math.abs(await barWidth('#switch-1') - 150 / 297 * 100) < 0.01, 'After the hit lands the roster bar drains to the renderer HP');
 
-  // Tera has three looks: available (type tint), selected (deeper tint), used (gray, struck through, no dot).
-  const teraLook = () => cancel.evaluate(() => { const el = document.querySelector('#tera'), css = getComputedStyle(el); return {used: el.dataset.used, pressed: el.getAttribute('aria-pressed'), image: css.backgroundImage, color: css.backgroundColor, strike: getComputedStyle(el.querySelector('.tera-type')).textDecorationLine, gem: getComputedStyle(el.querySelector('.tera-gem')).filter, dot: el.querySelectorAll('.tera-active').length}; });
+  // Tera has three looks: available (type tint), selected (pressed in, like the chosen move), used (gray, struck through, no dot).
+  const teraLook = () => cancel.evaluate(() => { const el = document.querySelector('#tera'), css = getComputedStyle(el); return {used: el.dataset.used, pressed: el.getAttribute('aria-pressed'), image: css.backgroundImage, color: css.backgroundColor, strike: getComputedStyle(el.querySelector('.tera-type')).textDecorationLine, gem: getComputedStyle(el.querySelector('.tera-gem')).filter, dot: el.querySelectorAll('.tera-active').length,
+    shadow: css.boxShadow, weight: css.fontWeight, text: css.color, size: `${Math.round(el.getBoundingClientRect().width)}x${Math.round(el.getBoundingClientRect().height)}`}; });
   const teraFree = await teraLook();
   // B switches a selected Tera off again when no choice has been sent, without sending anything or moving the cursor.
   const undoCount = async () => ((await cancel.locator('#test-commands').innerText()).match(/\/undo/g) || []).length;
@@ -1264,6 +1346,26 @@ try {
   await cancel.locator('#move-2').focus(); await pad(cancel, 0);
   check(teraOn.pressed === 'true' && (await teraLook()).pressed === 'false' && await undoCount() === undosBefore && await cancel.evaluate(() => document.activeElement.id) === 'move-1', `B switches off a selected Tera with no choice sent, sends no undo and returns to the first move: ${teraOn.pressed}`);
   check(teraFree.used === 'false' && teraFree.image.includes('gradient') && teraFree.strike === 'none' && teraFree.gem === 'none' && teraFree.dot === 0, `Tera available: type tint, no strike, no dot: ${JSON.stringify(teraFree)}`);
+  // v1.51.0: a selected Tera has the pressed look of the chosen move: the same blue, an inner shadow and heavy text, at the same size.
+  check(teraOn.color === 'rgb(95, 157, 240)' && teraOn.image === 'none' && teraOn.shadow.includes('inset') && teraOn.weight === '800' && teraOn.text === 'rgb(15, 27, 45)' && teraOn.size === teraFree.size,
+    `A selected Tera looks pressed in like the chosen move, and keeps its size: ${JSON.stringify(teraOn)}`);
+  // A move sent with Tera: the chosen move and the Tera button at the right end of the move row both look pressed while the choice waits.
+  await cancel.locator('#tera').click(); await cancel.locator('#move-2').click();
+  await cancel.waitForFunction(() => document.querySelector('#choices').dataset.pending === 'true');
+  const sentWithTera = await cancel.evaluate(() => { const look = el => { const css = getComputedStyle(el); return `${css.backgroundColor} ${css.boxShadow.includes('inset')}`; };
+    return {move: look(document.querySelector('#move-2')), tera: look(document.querySelector('#tera')), other: look(document.querySelector('#move-1')), chosen: document.querySelector('#move-2').dataset.chosen, off: document.querySelector('#tera').disabled}; });
+  check((await cancel.locator('#test-commands').innerText()).includes('/choose move 2 terastallize|') && sentWithTera.chosen === 'true' && sentWithTera.move === 'rgb(95, 157, 240) true' && sentWithTera.tera === sentWithTera.move && sentWithTera.other !== sentWithTera.move && sentWithTera.off && (await teraLook()).size === teraFree.size,
+    `A move sent with Tera shows two pressed buttons in the move row, the move and Tera, while the choice waits: ${JSON.stringify(sentWithTera)}`);
+  await pad(cancel, 0);
+  await cancel.waitForFunction(() => document.querySelector('#choices').dataset.pending === 'false');
+  check((await teraLook()).pressed === 'false' && (await teraLook()).image.includes('gradient'), 'After the undo Tera is off and has its type tint again');
+  // After a page reload the server repeats the choice it holds, and Tera is marked from that.
+  await settled(cancel, () => window.testSocket.onmessage({data: '>battle-gen9randombattle-12345\n|sentchoice|move 2 terastallize'}));
+  await cancel.waitForFunction(() => document.querySelector('#choices').dataset.pending === 'true');
+  const resent = await teraLook();
+  check(resent.pressed === 'true' && resent.color === 'rgb(95, 157, 240)' && await cancel.evaluate(() => document.querySelector('#move-2').dataset.chosen === 'true'), `A choice with Tera that the server repeats after a reload marks the move and Tera again: ${resent.pressed} ${resent.color}`);
+  await pad(cancel, 0);
+  await cancel.waitForFunction(() => document.querySelector('#choices').dataset.pending === 'false');
   await settled(cancel, async () => {
     const {demoRequest} = await import('/src/demo.mjs');
     const active = {...demoRequest.active[0]}; delete active.canTerastallize;

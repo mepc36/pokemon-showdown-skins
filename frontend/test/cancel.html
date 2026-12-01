@@ -41,6 +41,9 @@ window.WebSocket = class {
   }
   send(message) {
     messages.textContent += message + '\n';
+    // Chat: the server posts a message back to the battle's room. window.refuseChat holds a line it answers with instead, once.
+    if (message.startsWith(`${room}|`) && !message.slice(room.length + 1).startsWith('/')) { const text = message.slice(room.length + 1), refusal = window.refuseChat; window.refuseChat = '';
+      queueMicrotask(() => this.onmessage?.({data: `>${room}\n${refusal || `|c|☆mepc36363636|${text}`}`})); }
     if (lobby && message === '|/search gen9randombattle') queueMicrotask(() => this.onmessage?.({data: `>${room}\n|init|battle\n|rated|Rated battle\n${demoLines.join('\n')}\n|request|${JSON.stringify(demoRequest)}`}));
     if (message.endsWith('|/timer on')) queueMicrotask(() => this.onmessage?.({data: `>${room}\n|inactive|Time left: 150 sec this turn | 150 sec total`}));
     if (message.endsWith('|/timer off')) queueMicrotask(() => this.onmessage?.({data: `>${room}\n|inactiveoff|Battle timer is OFF.`}));
