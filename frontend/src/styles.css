@@ -340,6 +340,12 @@ dialog[data-view=chat]{height:min(650px,calc(100dvh - 24px))}
 dialog[data-view=chat][open]{display:flex;flex-direction:column;gap:8px}
 dialog[data-view=chat] #modal-body{display:flex;flex-direction:column;min-height:0;flex:1}
 dialog[data-view=chat] .chat-turn{flex:1;min-height:0;overflow:auto}
+/* v1.51.0: sending chat. The chat view ends with a row that never moves: the text box and, to its right, the Send button, sized like
+   the row of Challenge a user. The line over the row holds the reason a message was not sent, in the red of a lost game; it always
+   keeps its two lines of height, so a reason that appears or goes moves nothing. */
+#modal-body .chat-notice{flex:none;height:40px;margin:8px 0 0;font-size:15px;font-weight:600;line-height:20px;color:#c51e26;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
+.chat-form{flex:none;display:grid;grid-template-columns:minmax(0,1fr) 220px;gap:8px;margin-top:4px}
+#modal-body .chat-form input{width:100%;min-height:48px;padding:9px 12px;font-size:20px}
 
 /* Select menu: rows of three. */
 .menu-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -642,3 +648,7 @@ dialog[data-view=typechart] #modal-body{flex:1;min-height:0;display:flex}
 .team-moves{list-style:none;flex-shrink:0;margin:auto 0 0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,30px);gap:4px}
 #modal-body .team-moves li{margin:0;padding:0 8px;border:1px solid var(--type-border,#c2cbd3);border-radius:5px;background:linear-gradient(100deg,#fff,var(--type-tint,#edf1f5));font-size:14px;font-weight:600;line-height:28px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .team-moves .team-move-empty{border-style:dashed;background:transparent}
+/* v1.51.0: a selected Tera has the pressed look of the move chosen this turn (Martin, 2026-11-30): the same blue, inner shadow and
+   heavy text, from the press on Tera until the turn plays, so a move sent with Tera shows two pressed buttons in the move row.
+   Color and weight only, never size. A doubles battle's Mega button, which sits in the same cell, keeps its own look. */
+.moves:not([data-doubles="true"]) #tera[aria-pressed="true"]:not([data-used="true"]){background:#5f9df0;border-color:#1f55ad;box-shadow:inset 0 3px 8px rgba(16,42,92,.5);color:#0f1b2d;font-weight:800}

@@ -409,6 +409,57 @@ test('the two players\' chat is kept as plain text with its turn; everything els
   f.battle('\n|c|☆Opponent|glhf');
   assert.deepEqual(f.session.state.chat, [{turn: 0, name: 'Opponent', text: 'glhf', own: false}]);
 });
+test('a chat message goes to the battle\'s room as typed, and never as a command', () => {
+  const f = fixture(); f.authenticate();
+  assert.equal(f.session.canChat(), false);
+  assert.throws(() => f.session.chat('hello'), /Chat needs a battle/);
+  f.battle(); f.socket.sent.length = 0;
+  assert.equal(f.session.canChat(), true);
+  assert.equal(f.session.chat('  good   luck | have fun\n'), true);
+  assert.deepEqual(f.socket.sent, [`${room}|good luck | have fun`]);
+  // Nothing is sent for an empty message, and nothing that the server would read as a command.
+  assert.equal(f.session.chat('   '), false);
+  for (const command of ['/forfeit', ' /leave', '!dt pikachu', '//not a command']) assert.throws(() => f.session.chat(command), /cannot start with "\/" or "!"/);
+  assert.throws(() => f.session.chat('x'.repeat(301)), /300 characters at most/);
+  assert.equal(f.session.chat('x'.repeat(300)), true);
+  assert.equal(f.socket.sent.length, 2);
+  // Chat still works after the battle has ended, while the room is open.
+  f.socket.receive(`>${room}\n|win|Opponent`);
+  assert.equal(f.session.chat('gg'), true);
+  assert.equal(f.socket.sent.at(-1), `${room}|gg`);
+});
+test('the server\'s reason for not posting a chat message is kept as plain text, and a posted message clears it', () => {
+  const f = fixture(); f.authenticate(); f.battle();
+  // An |error| line with no chat message waiting is not about the chat.
+  f.socket.receive(`>${room}\n|error|The timer can't be turned off.`);
+  assert.equal(f.session.state.chatNotice, '');
+  f.session.chat('hello');
+  f.socket.receive(`>${room}\n|error|You are muted and cannot talk in this room.`);
+  assert.equal(f.session.state.chatNotice, 'You are muted and cannot talk in this room.');
+  // The next message clears the reason as it is sent; an error about a choice is not a reason.
+  f.session.chat('hello again');
+  assert.equal(f.session.state.chatNotice, '');
+  f.socket.receive(`>${room}\n|error|[Invalid choice] Can't move: You need a switch response`);
+  assert.equal(f.session.state.chatNotice, '');
+  f.socket.receive(`>${room}\n|raw|<strong class="message-throttle-notice">Your message was not sent because you've been typing too quickly.</strong>`);
+  assert.equal(f.session.state.chatNotice, "Your message was not sent because you've been typing too quickly.");
+  f.session.chat('third');
+  f.socket.receive(`>${room}\n|html|<div class="message-error">You must be registered to chat in temporary rooms (like battles).</div>You may register in the <button name="openOptions"><i class="fa fa-cog"></i> Options</button> menu.`);
+  assert.equal(f.session.state.chatNotice, 'You must be registered to chat in temporary rooms (like battles).');
+  f.session.chat('fourth');
+  f.socket.receive("|popup|You can't send a message to this room without being in it.");
+  assert.equal(f.session.state.chatNotice, "You can't send a message to this room without being in it.");
+  // HTML that is not a refusal is never read, and neither is one that arrives with no message waiting.
+  f.socket.receive(`>${room}\n|raw|<strong class="message-throttle-notice">late</strong>\n|html|<b>x</b>`);
+  assert.equal(f.session.state.chatNotice, "You can't send a message to this room without being in it.");
+  // The server posts the message back: nothing was refused.
+  f.session.chat('fifth');
+  f.socket.receive(`>${room}\n|error|You can't send the same message again so soon.`);
+  f.session.chat('sixth');
+  f.socket.receive(`>${room}\n|c|☆mepc36363636|sixth`);
+  assert.equal(f.session.state.chatNotice, '');
+  assert.deepEqual(f.session.state.chat.at(-1), {turn: 0, name: 'mepc36363636', text: 'sixth', own: true});
+});
 
 // VGC doubles. The messages are the ones a Showdown server sent on 2026-11-29.
 const vgcRoom = 'battle-gen9championsvgc2026regmc-2472123';

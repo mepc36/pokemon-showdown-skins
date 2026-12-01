@@ -1,6 +1,6 @@
 import './styles.css';
 import './battle-data.ts';
-import {ShowdownSession} from './session.mjs';
+import {ShowdownSession, CHAT_MESSAGE_LIMIT} from './session.mjs';
 import {ShowdownAuth} from './auth.mjs';
 import {availableChoices, isDoublesRoom, isVgcFormat} from './protocol.mjs';
 import {createDoublesView} from './doubles-view.js';
@@ -144,7 +144,26 @@ function chatMessages(turns) {
 // message counts as read only once the chat has shown the turn it sits in; opening the chat on another turn leaves
 // the mark up. `chatRead.keys` holds the read messages of the current battle room.
 let chatRead = {room: '', keys: new Set()}, chatShown = '';
-const chatStamp = () => `${(state.chat || []).length}|${options.hideFoeChat}`;
+// Sending chat (v1.51.0). The chat view ends with one row: a text box and, to its right, the Send button. The box is
+// typed in by tapping it, which brings up the iPad's own keyboard; the cursor never goes to it. The keyboard's Enter key
+// and the Send button both send. Left and Right move the cursor between the view's × and Send; Up and Down still turn
+// the turns. The line over the row holds the reason a message was not sent: the app's own (a message that starts with
+// "/" or "!" would be a command to the server), or the server's (muted, moderated chat, typing too quickly). The line
+// and the row always keep their place and size.
+// The row is drawn once and then left alone, like the text box of Challenge a user: redrawing it while it is being
+// typed in would close the keyboard.
+let chatError = '', chatOwnBefore = null;
+const canChat = () => !fixture && !!session?.canChat();
+const ownChatCount = () => (state.chat || []).filter(message => message.own).length;
+function sendChat() {
+  const box = $('chat-text');
+  chatError = '';
+  try {
+    if (session.chat(box.value)) { box.value = ''; chatOwnBefore = ownChatCount(); }
+  } catch (error) { chatError = error.message; }
+  if (modal.open && modal.dataset.view === 'chat') showChat();
+}
+const chatStamp = () => `${(state.chat || []).length}|${options.hideFoeChat}|${canChat()}|${chatError || state.chatNotice || ''}`;
 function updateChatUnread() {
   if (chatRead.room !== (state.room || '')) chatRead = {room: state.room || '', keys: new Set()};
   const unread = message => !message.own && !chatRead.keys.has(message.key), mark = $('chat-unread');
@@ -159,6 +178,8 @@ function updateChatUnread() {
   mark.hidden = false;
 }
 function showChat(step = 0) {
+  // Your own message has come back from the server: the chat goes to the newest turn, where the message sits.
+  if (chatOwnBefore !== null && ownChatCount() > chatOwnBefore) { chatOwnBefore = null; if (!step) chatTurn = null; }
   const turns = chatTurns(), messages = chatMessages(turns);
   // The current turn is left out while it has no lines yet, so the chat opens on the newest turn with lines.
   const hasLines = (turn, at) => turn.some(node => node.tagName !== 'H2') || !!messages[at]?.length;
@@ -172,7 +193,18 @@ function showChat(step = 0) {
   // Chat is written as plain text: every character of a name or a message is escaped.
   const lines = turn.filter(node => node.tagName !== 'H2').map(node => node.outerHTML).join('') +
     (messages[index] || []).map(message => `<div class="chat chat-message" data-own="${message.own}"><strong>${escape(message.name)}:</strong> ${escape(message.text)}</div>`).join('');
-  showModal(title, `<div class="chat-turn">${lines || '<p class="small">Nothing happened yet.</p>'}</div>`, 'chat');
+  // The turn's lines are drawn again whenever they change; the row with the text box is drawn once per opening.
+  if (!(modal.open && modal.dataset.view === 'chat' && $('chat-form'))) {
+    chatError = ''; chatOwnBefore = null;
+    showModal(title, `<div id="chat-turn" class="chat-turn"></div><p id="chat-notice" class="chat-notice" role="status"></p>
+      <form id="chat-form" class="chat-form"><input id="chat-text" type="text" maxlength="${CHAT_MESSAGE_LIMIT}" aria-label="Chat message" placeholder="Tap to type a message" enterkeyhint="send" autocomplete="off">${btn('send-chat', 'Send', 'chat-send')}</form>`, 'chat');
+    $('chat-form').onsubmit = event => { event.preventDefault(); sendChat(); };
+  } else $('modal-title').textContent = title;
+  $('chat-turn').innerHTML = lines || '<p class="small">Nothing happened yet.</p>';
+  $('chat-notice').textContent = chatError || state.chatNotice || '';
+  // Without a battle's room there is nobody to write to: the box and the button keep their places and are switched off.
+  $('chat-text').disabled = $('send-chat').disabled = !canChat();
+  if ($('send-chat').disabled && document.activeElement === document.body) $('modal-close').focus({preventScroll: true});
   chatShown = chatStamp();
   if (chatRead.room !== (state.room || '')) chatRead = {room: state.room || '', keys: new Set()};
   for (const message of messages[index] || []) if (!message.own) chatRead.keys.add(message.key);
@@ -1309,7 +1341,10 @@ function render() {
   $('tera').dataset.used = String(teraSpent());
   $('tera').dataset.type = teraType;
   teraLabel = {html: $('tera').innerHTML, type: teraType, disabled: $('tera').disabled, used: $('tera').dataset.used};
-  $('tera').setAttribute('aria-pressed', String(tera));
+  // A selected Tera looks pressed in, like the move chosen this turn (v1.51.0), and stays so while the choice waits.
+  // After a page reload the server repeats the sent choice ("move 2 terastallize"), so the button is marked from that too.
+  const sentTera = !fixture && !!state.pending && /^move .*\bterastallize\b/.test(state.sent || '');
+  $('tera').setAttribute('aria-pressed', String(tera || sentTera));
   $('tera').title = choices.tera ? 'Toggle Terastallize for your next move' : 'This Pokémon’s Tera type; Terastallize is unavailable right now.';
   const canCancel = !fixture && state.pending && request && !request.noCancel && state.authenticated && !state.recovering && !state.ended;
   // No Cancel button in the row: B is cancel. The node stays in #action-slots so B can trigger it.
@@ -1439,7 +1474,12 @@ async function init() {
     }
     if (['up', 'down', 'left', 'right'].includes(action)) {
       if (modal.open && infoPage) { navigateInfo(action); return; }
-      if (modal.open && modal.dataset.view === 'chat') { if (action === 'up') showChat(-1); if (action === 'down') showChat(1); return; }
+      if (modal.open && modal.dataset.view === 'chat') {
+        if (action === 'up') showChat(-1); else if (action === 'down') showChat(1);
+        // Left and Right move the cursor between the × and Send. The text box is typed in by tapping it; the cursor never goes there.
+        else if (!$('send-chat').disabled) (document.activeElement === $('send-chat') ? $('modal-close') : $('send-chat')).focus({preventScroll: true});
+        return;
+      }
       if (modal.open && modal.dataset.view === 'teams' && turnTeamsPage(action)) return;
       if (!modal.open && slideFoeMoves(action)) return;
       navigate(action); return;

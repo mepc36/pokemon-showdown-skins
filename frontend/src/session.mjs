@@ -6,6 +6,14 @@ import {useRecentUser, cleanUserName} from './recent-users.mjs';
 const FORMAT = 'gen9randombattle';
 // The newest chat messages of a battle that are kept; older ones drop off.
 const CHAT_LIMIT = 200;
+// The longest chat message the app sends. The server takes up to 1000 characters (MAX_MESSAGE_LENGTH in server/chat.ts).
+export const CHAT_MESSAGE_LIMIT = 300;
+// The server's reason for not posting a chat message, when it arrives as HTML and not as an |error| line: only the
+// text inside the marked element is read, and it is shown as plain text.
+//   |html|<div class="message-error">You must be registered to chat in temporary rooms (like battles).</div>…
+//   |raw|<strong class="message-throttle-notice">Your message was not sent because you've been typing too quickly.</strong>
+const chatRefusalText = value => (value.match(/class="message-(?:error|throttle-notice)"[^>]*>([^<]*)</)?.[1] || '')
+  .replace(/&(amp|lt|gt|quot|apos|#39|#x27);/g, (_, name) => ({amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", '#39': "'", '#x27': "'"})[name]).trim();
 
 export class ShowdownSession {
   // packTeam turns a team's export text into the packed line "/utm" takes (main.js passes Showdown's own packer).
@@ -23,7 +31,8 @@ export class ShowdownSession {
       // challengers: users whose Gen 9 Random Battle challenge is waiting for an answer, oldest first.
       // challengeNotice: the server's last answer about a challenge (user not found, challenge rejected).
       // chat: what the two players wrote in this battle's room, as {turn, name, text, own}.
-      challengeTo: '', challengeSent: false, challengers: [], challengeNotice: '', chat: [],
+      // chatNotice: the server's reason for not posting the last chat message this app sent, or ''.
+      challengeTo: '', challengeSent: false, challengers: [], challengeNotice: '', chat: [], chatNotice: '',
       // vgc: the Champions VGC format the server offers now, as {id, name}; null until the server has listed its formats.
       // teams: the account's uploaded teams, as [{id, title, format, formatName}]; null until they have been asked for.
       // teamsStatus: '' | 'loading' | 'ready' | the server's words when the teams could not be read.
@@ -62,7 +71,7 @@ export class ShowdownSession {
     Object.assign(this.state, {status: 'Connecting…', authenticated: false, challenge: '', request: null,
       pending: false, searching: false, recovering: !!this.state.room, notice: '',
       challengeTo: '', challengeSent: false, challengers: []});
-    this.awaitingChallengeReply = false; this.forfeitOnStart = ''; this.pendingSearch = null;
+    this.awaitingChallengeReply = false; this.awaitingChatReply = false; this.forfeitOnStart = ''; this.pendingSearch = null;
     this.emit();
     const socket = this.socket = new this.Socket(this.url);
     socket.onopen = () => {
@@ -141,10 +150,10 @@ export class ShowdownSession {
       this.forfeitOnStart = '';
       Object.assign(this.state, {room, ended: false, request: null, pending: false, recovering: true, searching: false, timer: '',
         timerOn: false, timerPending: false, timerSeconds: null, timerRunning: false, foeTimerSeconds: null, teraSides: [],
-        challengeNotice: '', chat: [], sent: ''});
+        challengeNotice: '', chat: [], chatNotice: '', sent: ''});
       this.storage.setItem('ps-mve-room', room); this.turn = 0;
       // The snapshot repeats the room's whole log, so the players, the rated line and the chat are read again from it.
-      this.players = []; this.rated = false; this.awaitingChallengeReply = false;
+      this.players = []; this.rated = false; this.awaitingChallengeReply = false; this.awaitingChatReply = false;
     }
     for (const line of lines) {
       const [type, value] = splitLine(line);
@@ -181,6 +190,9 @@ export class ShowdownSession {
           Object.assign(this.state, {challengeTo: '', challengeSent: false, ...(teamProblems(value) ? {teamProblems: teamProblems(value)} : {challengeNotice: value.replace(/\|+/g, ' ').trim()})});
         } else if (type === 'pm') {
           this.receivePrivateMessage(value);
+        } else if (type === 'popup' && this.awaitingChatReply) {
+          // The server refuses a chat message with a popup when this account is not in the room any more.
+          this.awaitingChatReply = false; this.state.chatNotice = value.replace(/\|+/g, ' ').trim();
         } else if (type === 'nametaken' || type === 'error' || type === 'popup') {
           this.state.notice = value.replace(/\|/g, ' ');
           if (type === 'nametaken') this.state.status = 'Sign in required';
@@ -223,6 +235,11 @@ export class ShowdownSession {
           this.cancel(this.timerReply);
           this.state.timerPending = false;
           if (/\[(Invalid|Unavailable) choice\]/i.test(value)) this.state.pending = false;
+          // The server answers a chat message it does not post with an |error| line in the room (checkChat in
+          // server/chat.ts): "You are muted and cannot talk in this room." An error about a choice is not about the chat.
+          else if (this.awaitingChatReply) { this.awaitingChatReply = false; this.state.chatNotice = value; }
+        } else if ((type === 'html' || type === 'raw') && this.awaitingChatReply && chatRefusalText(value)) {
+          this.awaitingChatReply = false; this.state.chatNotice = chatRefusalText(value);
         } else if (type === 'uhtml' && value.startsWith('otsrequest|') && value.includes('/rejectopenteamsheets') && this.otsRoom !== room) {
           // VGC asks both players at team preview whether to show each other their team sheets. This app always
           // says no, once per battle; reading the sheets is not built yet.
@@ -246,6 +263,8 @@ export class ShowdownSession {
           if (this.players.includes(toID(name)) && text && (!text.startsWith('/') || text.startsWith('//'))) {
             const message = {turn: this.turn, name, text: text.startsWith('//') ? text.slice(1) : text, own: toID(name) === toID(this.expectedUser)};
             this.state.chat = [...this.state.chat, message].slice(-CHAT_LIMIT);
+            // The server posted the message this app sent, so nothing was refused.
+            if (message.own && this.awaitingChatReply) { this.awaitingChatReply = false; this.state.chatNotice = ''; }
           }
         } else if (type === 'turn') {
           this.turn = Number(value) || 0;
@@ -509,6 +528,23 @@ export class ShowdownSession {
       this.state.replayUrl = `https://replay.pokemonshowdown.com/${data.id}${data.password ? `-${data.password}pw` : ''}`;
       this.emit();
     } catch {}
+  }
+  // Chat can be sent while this account is in a battle's room, also after the battle has ended.
+  canChat() { return !!(this.state.authenticated && this.state.room && !this.state.recovering); }
+  // Sends one chat message to the battle's room. Returns false for an empty message, which sends nothing.
+  // A message that starts with "/" or "!" is a command to the server ("/forfeit" gives the battle up, "!dt" posts a
+  // data box), so it is never sent as chat. The server posts the message back as a |c| line, which is what puts it in
+  // the chat; its reason for not posting one lands in state.chatNotice.
+  chat(text) {
+    const message = String(text ?? '').replace(/\s+/g, ' ').trim();
+    if (!message) return false;
+    if (!this.canChat()) throw new Error('Chat needs a battle.');
+    if (/^[/!]/.test(message)) throw new Error('A message cannot start with "/" or "!".');
+    if (message.length > CHAT_MESSAGE_LIMIT) throw new Error(`A message can have ${CHAT_MESSAGE_LIMIT} characters at most.`);
+    this.send(message, this.state.room);
+    this.awaitingChatReply = true; this.state.chatNotice = '';
+    this.emit();
+    return true;
   }
   roomCommand(command) {
     // Saving the replay is the one command that belongs after the battle ends.
