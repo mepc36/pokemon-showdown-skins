@@ -2,7 +2,7 @@ import './styles.css';
 import './battle-data.ts';
 import {ShowdownSession, CHAT_MESSAGE_LIMIT} from './session.mjs';
 import {ShowdownAuth} from './auth.mjs';
-import {availableChoices, isDoublesRoom, isVgcFormat} from './protocol.mjs';
+import {availableChoices, isDoublesRoom, isRandomRoom, isVgcFormat} from './protocol.mjs';
 import {createDoublesView} from './doubles-view.js';
 import {shortFormatName, parseSets} from './teams.mjs';
 import championsData from './champions-moves.json';
@@ -12,7 +12,8 @@ import {readRecord, recordElo, resetRecord, sinceLabel} from './record.mjs';
 import {readRecentUsers, RECENT_USERS_LIMIT} from './recent-users.mjs';
 import {readOptions, writeOption} from './options.mjs';
 import {Music, cryFile, musicActive, replayMusicOver, timerToneDue} from './music.js';
-import {PossibleSets, possibleSets, narrowSets, certainMoves, knowsFourMoves} from './possible-sets.mjs';
+import {PossibleSets, possibleSets, narrowSets, certainMoves, knowsFourMoves, newToSets} from './possible-sets.mjs';
+import {checkForNewerSets, readSavedSets} from './sets-update.mjs';
 import {escapeHtml, facts, typeBadges, moveList, rolePages, roleSplit, movePages, abilityPage, fitMoveDescription, itemIcon, regionalForm} from './info-components.mjs';
 import {demoLines, demoRequest} from './demo.mjs';
 import {moveGroup, typeChart} from './move-groups.mjs';
@@ -65,7 +66,58 @@ function showError(entry) {
   // The cursor returns to where it was before any view opened, not to the view this one replaced.
   if (returnTo) modalReturnFocus = returnTo;
 }
+// Warnings (v1.53.0; Martin, 2026-12-03). A warning is one line in the Errors view. It opens nothing and stops nothing.
+// So that it is seen, a small ⚠️ mark sits over the field with the number of warnings not looked at yet, like "⚠️2". It
+// has the size and the look of the 💬 unread-chat mark and sits right above that mark's place, so neither moves the
+// other. Opening the Errors view takes the mark away. Each `cause` is written once per page load.
+const warned = new Set(); let unseenWarnings = 0;
+function reportWarning(cause, message) {
+  if (warned.has(cause)) return;
+  warned.add(cause);
+  errors.unshift({at: new Date(), where: 'warning', message, stack: ''});
+  if (errors.length > 50) errors.length = 50;
+  unseenWarnings++;
+  // With the Errors view already open the new line joins it, and it counts as looked at.
+  if (modal.open && modal.dataset.view === 'errors') showErrors(); else updateWarningMark();
+}
+function updateWarningMark() {
+  const mark = $('warning-mark');
+  if (unseenWarnings) { mark.innerHTML = `⚠️<strong>${unseenWarnings}</strong>`; mark.setAttribute('aria-label', `${unseenWarnings} ${unseenWarnings === 1 ? 'warning' : 'warnings'} in the Errors view`); }
+  mark.hidden = !unseenWarnings;
+}
+// The sets data keeps itself up to date (sets-update.mjs). The app looks for a newer copy once a day at most, after it
+// has opened, and at once when a random battle shows a Pokémon that the copy does not have (`missing`). The lines it
+// writes, each with the ⚠️ mark:
+//   a newer copy was downloaded and is in use              "Sets data updated."
+//   the daily look failed (GitHub not reached, bad data)   "Could not check for a sets data update."
+//   a Pokémon is missing and no newer copy could be had    "Sets data is out of date: Stantler is missing. Could not update."
+// A changed level or a changed set raises no line of its own: the daily look brings both in, and says "Sets data updated.".
+let setsLookRunning = false;
+const redrawForSets = () => { renderRoster(); if (!doublesMode()) renderMovePreview(); refreshInformation(); };
+async function lookForNewerSets(missing = '') {
+  if (setsLookRunning || !sets.snapshot) return;
+  setsLookRunning = true;
+  const result = await checkForNewerSets({current: sets.snapshot, storage: localStorage, force: !!missing});
+  setsLookRunning = false;
+  if (result.status === 'updated') { sets.use(result); reportWarning(`sets-updated-${result.snapshot.source.commit}`, 'Sets data updated.'); redrawForSets(); }
+  else if (missing) reportWarning('sets-missing', `Sets data is out of date: ${missing} is missing. Could not update.`);
+  else if (result.status === 'failed') reportWarning('sets-look-failed', 'Could not check for a sets data update.');
+}
+// A Pokémon of a random battle that is new to the sets data (newToSets) makes the app look for a newer copy at once,
+// whatever the day's look found. That happens once per page load. A Pokémon that has Transformed shows another
+// species, so it is left out. Each Pokémon is looked up once per snapshot.
+const setsChecked = new Map(); let setsCheckedFor = null, setsForced = false;
+function checkSetsData() {
+  if (fixture || setsForced || setsLookRunning || !arena || !sets.snapshot || !isRandomRoom(state.room)) return;
+  if (setsCheckedFor !== sets.snapshot) { setsChecked.clear(); setsCheckedFor = sets.snapshot; }
+  const inBattle = [...arena.opponents().filter(slot => slot.revealed && !slot.transformed).map(slot => slot.name), ...ownTeam().map(pokemon => pokemon.details.split(',')[0])];
+  for (const name of inBattle) {
+    if (!setsChecked.has(name)) setsChecked.set(name, newToSets(sets.snapshot, name));
+    if (setsChecked.get(name)) { setsForced = true; void lookForNewerSets(name); return; }
+  }
+}
 function showErrors() {
+  unseenWarnings = 0; updateWarningMark();
   showModal('Errors', `${errors.length ? errors.map(entry => errorEntry(entry, false)).join('') : '<p class="empty-info">No errors since the page loaded.</p>'}
     <div class="modal-actions">${btn('clear-errors', 'Clear', 'modal-actions', !errors.length)}</div>`, 'errors');
   $('clear-errors').onclick = () => { errors.length = 0; showErrors(); };
@@ -1226,6 +1278,7 @@ function renderRoster() {
   // The Pokémon chosen to come in is shaded until the server answers.
   const chosenSwitch = !fixture && state.pending && state.chosen?.kind === 'switch' ? state.chosen.index ?? null : null;
   const foeTeraSpent = arena.opponents().some(slot => slot.terastallized);
+  checkSetsData();
   for (const rosterSide of ['own', 'opponent']) {
     const roster = $(rosterSide === 'own' ? 'roster' : 'opponent-roster');
     const team = rosterSide === 'own' ? rosterOrder(ownTeam().map((p, i) => {
@@ -1541,7 +1594,14 @@ async function init() {
   render();
   setInterval(updateTimer, 1000);
   // Their move row lists moves from the sets data (foeMoveSlots), so it is drawn again once that data has loaded.
-  void sets.load().then(() => { renderRoster(); if (!doublesMode()) renderMovePreview(); refreshInformation(); });
+  // The sets data: the copy shipped with the app, or a newer one this browser saved earlier. Then, in the background, the
+  // look for a newer copy (once a day at most). The app never waits for that look.
+  void sets.load().then(shipped => {
+    const saved = shipped ? readSavedSets(localStorage, shipped) : null;
+    if (saved) sets.use(saved);
+    redrawForSets();
+    if (shipped) void lookForNewerSets();
+  });
   startController({ignored: () => ignoreButtons, diagnostic(line) {
     diagnosticLines = [...diagnosticLines.slice(-2), line];
     if ($('input-log')) $('input-log').textContent = diagnosticLines.join('\n');

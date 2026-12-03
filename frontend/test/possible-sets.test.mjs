@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {PossibleSets, possibleSets, possibleMoves, narrowSets, certainMoves, knowsFourMoves, validateSnapshot, percent} from '../src/possible-sets.mjs';
+import {PossibleSets, possibleSets, possibleMoves, narrowSets, certainMoves, knowsFourMoves, newToSets, validateSnapshot, percent} from '../src/possible-sets.mjs';
 import setRules from '../src/set-rules.json' with {type: 'json'};
 import {moveList, rolePages, movePages} from '../src/info-components.mjs';
 const snapshot = JSON.parse(await readFile(new URL('../public/data/gen9randombattle.json', import.meta.url)));
@@ -222,6 +222,23 @@ test('the role page sorts moves into "Always has" and "Could have", and drops po
   assert.equal(knowsFourMoves([{id: 'roost'}, {id: 'outrage'}, {id: 'earthquake'}, {id: 'surf', copied: true}], new Set()), false);
   assert.equal(knowsFourMoves([{id: 'roost'}, {id: 'outrage'}, {id: 'earthquake'}, {id: 'struggle'}], new Set()), false);
   assert.equal(knowsFourMoves(undefined, new Set()), false);
+});
+
+// v1.53.0 (Martin, 2026-12-03): the app carries on with a Pokémon the sets data does not know, and says that the data is out of date.
+test('a Pokémon is new to the sets data only when the snapshot has none of its species', () => {
+  assert.equal(newToSets(snapshot, 'Newmon'), true, 'a Pokémon Showdown added after the snapshot was taken');
+  // An old Pokémon newly added to random battles counts too: without Stantler in the snapshot, Stantler is new, and Wyrdeer is not.
+  const before = structuredClone(snapshot); delete before.pokemon.Stantler;
+  assert.equal(newToSets(before, 'Stantler'), true);
+  assert.equal(newToSets(before, 'Wyrdeer'), false);
+  // No Pokémon of the snapshot is new, at any level: a changed level says nothing.
+  for (const name of Object.keys(snapshot.pokemon)) assert.equal(newToSets(snapshot, name), false, name);
+  // A form the snapshot lists under its species is not new.
+  assert.equal(newToSets(snapshot, 'Vivillon-Fancy'), false);
+  assert.equal(newToSets(snapshot, 'Mimikyu-Busted'), false);
+  // Nothing is said without the data or without a name.
+  assert.equal(newToSets(null, 'Raichu'), false);
+  assert.equal(newToSets(snapshot, ''), false);
 });
 
 test('long move rules stay on one page with the whole text, no footnote and no child menu', () => {

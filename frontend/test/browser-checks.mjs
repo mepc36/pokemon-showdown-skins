@@ -7,6 +7,12 @@ const engineName = process.env.TEST_BROWSER === 'webkit' ? 'webkit' : 'chromium'
 const browser = await (engineName === 'webkit' ? webkit : chromium).launch({headless: true,
   ...(engineName === 'chromium' && process.env.CHROMIUM_PATH ? {executablePath: process.env.CHROMIUM_PATH} : {})});
 await mkdir('test-results', {recursive: true});
+// The app asks GitHub once a day whether newer sets data exists (v1.53.0, src/sets-update.mjs). No check in this file may depend on
+// what GitHub says that day, so every page gets a stand-in that answers "nothing newer". A check about the update itself passes its
+// own stand-in. The answers carry the header GitHub sends, without which the browser would refuse them.
+const fromGitHub = body => ({contentType: 'application/json', headers: {'access-control-allow-origin': '*'}, body: JSON.stringify(body)});
+const nothingNewer = route => route.fulfill(fromGitHub([{sha: '0'.repeat(40), commit: {committer: {date: '2020-01-01T00:00:00Z'}}}]));
+const openPage = async (options, github = nothingNewer) => { const opened = await browser.newPage(options); await opened.route('https://api.github.com/**', github); return opened; };
 // The badge must show the version in package.json, whatever it is, so a version bump never breaks this file.
 const appVersion = `v${JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')).version}`;
 let passed = 0; const failures = [];
@@ -97,7 +103,7 @@ async function gamepad(page) {
 try {
   // The three screen sizes run at the same time, each in its own page, so the block takes as long as one size.
   await Promise.all([{width: 1024, height: 650}, {width: 1180, height: 700}, {width: 1024, height: 540}].map(async viewport => {
-    const page = await browser.newPage({viewport, hasTouch: true, isMobile: true}); await gamepad(page);
+    const page = await openPage({viewport, hasTouch: true, isMobile: true}); await gamepad(page);
     const errors = []; page.on('pageerror', error => errors.push(error.message));
     await page.goto(base); await page.waitForSelector('#switch-1');
     // Side panels: the set label on top, then the names and stats, then one row per multiplier and type, then the status moves.
@@ -299,7 +305,7 @@ try {
     check(await page.locator('#battle-timer').evaluate(el => getComputedStyle(el).color) !== 'rgb(17, 17, 17)', 'Timer is no longer black');
     check(await page.evaluate(() => { const badge = document.querySelector('#app-version'), timer = document.querySelector('#battle-timer'); const wrap = document.querySelector('#arena-wrap').getBoundingClientRect(), r = badge.getBoundingClientRect(); return /^v\d+\.\d+\.\d+$/.test(badge.textContent) && getComputedStyle(badge).color === getComputedStyle(timer).color && r.left - wrap.left < 20 && r.left === timer.getBoundingClientRect().left && timer.getBoundingClientRect().top - r.bottom >= 2 && timer.getBoundingClientRect().top - r.bottom <= 12; }), `Version badge shows a semver in the timer's blue and sits right on top of the timer box: ${await page.locator('#app-version').innerText()}`);
     if (viewport.width === 1024 && viewport.height === 650) {
-      const fresh = await browser.newPage(); await fresh.goto(`${base}/fresh.html`); await fresh.waitForSelector('#switch-1');
+      const fresh = await openPage(); await fresh.goto(`${base}/fresh.html`); await fresh.waitForSelector('#switch-1');
       // The icons must load from the page (Chrome's new-tab tiles want a 192px icon, iPad Chrome the apple-touch-icon).
       for (const href of ['./icons/favicon-32.png', './icons/icon-192.png', './icons/apple-touch-icon.png', './manifest.webmanifest']) {
         const linked = await page.evaluate(h => !!document.querySelector(`head link[href="${h}"]`), href);
@@ -629,7 +635,7 @@ try {
   }));
 
   // Render every real candidate role at the smallest supported landscape size.
-  const pools = await browser.newPage({viewport: {width: 1024, height: 540}, hasTouch: true, isMobile: true});
+  const pools = await openPage({viewport: {width: 1024, height: 540}, hasTouch: true, isMobile: true});
   await pools.goto(base); await pools.waitForSelector('#switch-1');
   await flip(pools); await pools.locator('#opponent-1').focus(); await pools.keyboard.press('i');
   await pools.waitForSelector('.overview-layout');
@@ -702,7 +708,7 @@ try {
   }
   await pools.close();
 
-  const failed = await browser.newPage();
+  const failed = await openPage();
   await failed.route('**/data/gen9randombattle.json', route => route.fulfill({status: 503, body: 'Unavailable'}));
   await failed.goto(base); await failed.waitForSelector('#switch-1');
   await failed.locator('#switch-1').focus(); await failed.keyboard.press('i');
@@ -716,7 +722,7 @@ try {
   check(await failed.locator('.overview-layout').count() === 1, 'Retry restores a possible-role page at the same depth');
   await failed.close();
 
-  const renderer = await browser.newPage();
+  const renderer = await openPage();
   await renderer.goto(`${base}/test/renderer.html`);
   await renderer.waitForFunction(() => typeof document.querySelector('#run').onclick === 'function');
   await renderer.locator('#run').click();
@@ -726,7 +732,7 @@ try {
 
   // Roster marks for the held item (v1.47.0), on the simulated server's battle. 🚫 stands where the item's icon sat once
   // the Pokémon holds nothing; an item that came from another Pokémon shows its icon with no mark; an item that comes back shows its icon again.
-  const items = await browser.newPage();
+  const items = await openPage();
   await items.goto(`${base}/test/cancel.html`); await items.waitForSelector('#switch-1');
   await items.keyboard.press('Space'); await items.locator('#primary').click();
   await items.waitForFunction(() => document.querySelector('#arena-wrap').dataset.room.includes('12345'));
@@ -785,7 +791,7 @@ try {
   await items.close();
 
   // Their move row slides (v1.49.0). The demo's Corviknight has an identified role with five moves and one possible Tera type.
-  const slide = await browser.newPage({viewport: {width: 1000, height: 622}});
+  const slide = await openPage({viewport: {width: 1000, height: 622}});
   await slide.goto(base); await slide.waitForSelector('#switch-1'); await flip(slide);
   await slide.locator('#opponent-2').focus();
   await slide.waitForFunction(() => document.querySelectorAll('#choices .moves .move-preview:not(.unknown-move)').length === 4);
@@ -837,7 +843,7 @@ try {
 
   // Their move row lists moves from the sets data. When the cursor is on their Pokémon before that data has loaded, the row
   // fills in as soon as it has, without the cursor moving.
-  const late = await browser.newPage({viewport: {width: 1000, height: 622}});
+  const late = await openPage({viewport: {width: 1000, height: 622}});
   await late.route('**/data/gen9randombattle.json', async route => { await new Promise(resolve => setTimeout(resolve, 2500)); await route.continue(); });
   await late.goto(base); await late.waitForSelector('#switch-1'); await flip(late);
   await late.locator('#opponent-2').focus();
@@ -849,7 +855,7 @@ try {
 
   // A Terastallization on either side changes both panels at once (Martin, 2026-11-30), on the simulated server's battle.
   // Their Raichu has used Thunder Wave, Tera Blast and Thunderbolt against your Grumpig (Psychic, Thick Fat).
-  const tera = await browser.newPage({viewport: {width: 1000, height: 622}});
+  const tera = await openPage({viewport: {width: 1000, height: 622}});
   await tera.goto(`${base}/test/cancel.html`); await tera.waitForSelector('#switch-1');
   await tera.keyboard.press('Space'); await tera.locator('#primary').click();
   await tera.waitForFunction(() => document.querySelector('#arena-wrap').dataset.room.includes('12345'));
@@ -889,9 +895,90 @@ try {
   await tera.waitForFunction(() => [...document.querySelectorAll('#matchup-own .type-row')].some(line => line.dataset.type === 'Psychic' && line.dataset.factor === '0x'), null, {timeout: 30000}).catch(() => {});
   const teraOwn = await teraRows('0x Thunder Wave');
   check(teraOwn.own.includes('0x Psychic') && teraOwn.own.includes('2x Fairy') && teraOwn.own.includes('.5x Ghost'), `Once their Pokémon Terastallizes into Dark, your Psychic move reads 0x and your other moves are recalculated: ${JSON.stringify(teraOwn.own)}`);
+  // v1.53.0 (Martin, 2026-12-03). A Pokémon that the sets data does not have means Showdown has added it to random battles since.
+  // The app carries on and looks for newer sets data at once. Here GitHub has nothing newer, so the app says that it could not update:
+  // one line in the Errors view, and a small ⚠️ mark with the number of warnings not looked at yet, the size and look of the 💬 chat mark.
+  const fieldPlace = () => tera.evaluate(() => { const box = document.querySelector('#arena-wrap').getBoundingClientRect(); return [box.left, box.top, box.width, box.height].map(Math.round).join(); });
+  const warningMark = () => tera.evaluate(() => { const mark = document.querySelector('#warning-mark'); return mark.hidden ? '' : mark.textContent; });
+  const fieldBeforeWarning = await fieldPlace();
+  // The test battle's Pokémon have made-up levels (Landorus at 76, where the sets data has 75). A level raises no warning.
+  check(await warningMark() === '', `No warning mark while every Pokémon of the battle is in the sets data, whatever its level: ${await warningMark()}`);
+  await teraLines(['|switch|p2a: Newmon|Newmon, L80|100/100']);
+  await tera.waitForFunction(() => { const mark = document.querySelector('#warning-mark'); return !mark.hidden && mark.textContent === '⚠️1'; }, null, {timeout: 30000}).catch(() => {});
+  const markLook = await tera.evaluate(() => { const look = el => { const css = getComputedStyle(el); return [css.fontSize, css.paddingTop, css.paddingLeft, css.borderTopWidth, css.borderTopColor, css.borderTopLeftRadius, css.backgroundColor, css.right].join(); };
+    const mark = document.querySelector('#warning-mark'), chat = document.querySelector('#chat-unread'), chatHidden = chat.hidden;
+    chat.hidden = false;
+    const box = mark.getBoundingClientRect(), chatBox = chat.getBoundingClientRect(), field = document.querySelector('#arena-wrap').getBoundingClientRect();
+    const result = {text: mark.hidden ? '' : mark.textContent, sameLook: look(mark) === look(chat), sameHeight: Math.abs(box.height - chatBox.height) < 1, above: box.bottom <= chatBox.top && box.bottom > chatBox.top - 12,
+      inside: box.left >= field.left && box.right <= field.right && box.top >= field.top && box.bottom <= field.bottom, dialog: !!document.querySelector('dialog[open]'),
+      foe: [...document.querySelectorAll('#opponent-roster .mon-name')].map(el => el.textContent).includes('Newmon')};
+    chat.hidden = chatHidden; return result; });
+  check(markLook.text === '⚠️1' && markLook.foe && !markLook.dialog && await fieldPlace() === fieldBeforeWarning,
+    `A Pokémon that the sets data does not have comes in: the battle carries on, no view opens, the field keeps its place and size, and a ⚠️ mark with the count 1 shows: ${JSON.stringify(markLook)}`);
+  check(markLook.sameLook && markLook.sameHeight && markLook.above && markLook.inside, `The ⚠️ mark has the size and the look of the 💬 chat mark and sits right above that mark's place, inside the field: ${JSON.stringify(markLook)}`);
+  await teraLines(['|switch|p2a: Othermon|Othermon, L99|100/100']);
+  await tera.waitForFunction(() => document.querySelector('#opponent-roster button[data-active="true"] .mon-name')?.textContent === 'Othermon', null, {timeout: 30000}).catch(() => {});
+  await tera.waitForTimeout(500);
+  check(await warningMark() === '⚠️1', `A second missing Pokémon adds no line: the app looks for newer data once per page load: ${await warningMark()}`);
+  await tera.keyboard.press('Tab'); await tera.locator('#errors').click();
+  const warningLines = await tera.evaluate(() => [...document.querySelectorAll('.error-entry')].map(entry => `${entry.querySelector('small').textContent.includes('warning') ? 'warning' : 'error'}|${entry.querySelector('p').textContent}`));
+  check(warningLines.length === 1 && warningLines[0] === 'warning|Sets data is out of date: Newmon is missing. Could not update.' && await warningMark() === '',
+    `The Errors view of the Select menu lists the warning as one line, and no error; opening it takes the ⚠️ mark away: ${JSON.stringify(warningLines)}`);
+  for (let presses = 0; presses < 3 && await tera.locator('dialog[open]').count(); presses++) await tera.keyboard.press('Escape');
+  check(await tera.locator('dialog[open]').count() === 0 && await warningMark() === '' && await fieldPlace() === fieldBeforeWarning, 'After the Errors view closes the mark stays away and the field is where it was');
   await tera.close();
 
-  const lobby = await browser.newPage(); await gamepad(lobby);
+  // v1.53.0 (Martin, 2026-12-03): the sets data keeps itself up to date. After the app has opened, the browser asks GitHub whether
+  // the sets file is newer than ours. Here it is: their Landorus has gained Surf. The app downloads the sets and the rules they were
+  // made from, saves them in the browser, uses them at once, and says "Sets data updated." with the ⚠️ mark.
+  const shippedSets = JSON.parse(await readFile(new URL('../public/data/gen9randombattle.json', import.meta.url), 'utf8'));
+  const newerSets = structuredClone(shippedSets.pokemon); newerSets.Landorus.roles['Fast Attacker'].moves.Surf = 0.5;
+  const newerRules = structuredClone(JSON.parse(await readFile(new URL('../src/set-rules.json', import.meta.url), 'utf8')).pokemon); newerRules.landorus.sets[0].movepool.push('Surf');
+  const githubAsked = [];
+  const hasNewer = route => { const url = route.request().url(); githubAsked.push(url);
+    if (url.includes('/commits?')) return route.fulfill(fromGitHub([{sha: 'a'.repeat(40), commit: {committer: {date: '2030-01-01T00:00:00Z'}}}]));
+    if (url.includes('/contents/vendor/pokemon-showdown?ref=' + 'a'.repeat(40))) return route.fulfill(fromGitHub({type: 'submodule', sha: 'b'.repeat(40)}));
+    return route.abort(); };
+  const updates = await openPage({viewport: {width: 1000, height: 622}}, hasNewer);
+  await updates.route('https://raw.githubusercontent.com/**', route => { const url = route.request().url(); githubAsked.push(url);
+    return route.fulfill(fromGitHub(url.includes(`/pkmn/randbats/${'a'.repeat(40)}/`) ? newerSets : url.includes(`/smogon/pokemon-showdown/${'b'.repeat(40)}/`) ? newerRules : {})); });
+  const markOf = opened => opened.evaluate(() => { const mark = document.querySelector('#warning-mark'); return mark.hidden ? '' : mark.textContent; });
+  const markShows = opened => opened.waitForFunction(() => !document.querySelector('#warning-mark').hidden, null, {timeout: 30000}).catch(() => {});
+  // Every move on the pages of their first Pokémon, Landorus, in the offline preview.
+  const landorusMoves = async opened => { await opened.keyboard.press('2'); await opened.locator('#opponent-1').focus(); await opened.keyboard.press('i'); await opened.waitForSelector('.role-group');
+    const moves = []; for (let turned = 0; turned < 3; turned++) { moves.push(...await opened.evaluate(() => [...document.querySelectorAll('.role-group .compact-move[data-move]')].map(move => move.dataset.move))); await opened.keyboard.press('ArrowDown'); }
+    await opened.keyboard.press('i'); await opened.keyboard.press('1'); return [...new Set(moves)]; };
+  const errorLines = async opened => { await opened.keyboard.press('Tab'); await opened.locator('#errors').click();
+    const lines = await opened.evaluate(() => [...document.querySelectorAll('.error-entry')].map(entry => `${entry.querySelector('small').textContent.includes('warning') ? 'warning' : 'error'}|${entry.querySelector('p').textContent}`));
+    for (let presses = 0; presses < 3 && await opened.locator('dialog[open]').count(); presses++) await opened.keyboard.press('Escape');
+    return lines; };
+  const savedSets = opened => opened.evaluate(() => { const saved = JSON.parse(localStorage.getItem('ps-mve-sets') || 'null'); return {commit: saved?.snapshot?.source?.commit || '', rulesFor: saved?.rules?.source?.randbatsCommit || '', looked: !!localStorage.getItem('ps-mve-sets-check')}; });
+  await updates.goto(base); await updates.waitForSelector('#switch-1'); await markShows(updates);
+  const afterUpdate = {mark: await markOf(updates), asked: githubAsked.length, saved: await savedSets(updates), dialog: await updates.locator('dialog[open]').count()};
+  check(afterUpdate.mark === '⚠️1' && afterUpdate.asked === 4 && afterUpdate.saved.commit === 'a'.repeat(40) && afterUpdate.saved.rulesFor === 'a'.repeat(40) && afterUpdate.saved.looked && afterUpdate.dialog === 0,
+    `Newer sets data on GitHub: the app asks once, downloads the sets and their rules, saves both in the browser, opens no view, and shows the ⚠️ mark with the count 1: ${JSON.stringify(afterUpdate)}`);
+  const updatedMoves = await landorusMoves(updates);
+  check(updatedMoves.includes('surf') && updatedMoves.includes('earthpower'), `The newer data is in use at once: their Landorus now lists Surf among its moves: ${updatedMoves}`);
+  const updatedLines = await errorLines(updates);
+  check(updatedLines.length === 1 && updatedLines[0] === 'warning|Sets data updated.' && await markOf(updates) === '', `The Errors view says "Sets data updated.", and opening it takes the mark away: ${JSON.stringify(updatedLines)}`);
+  // The next page load on the same day: the saved copy is used, GitHub is asked nothing, and nothing is said.
+  githubAsked.length = 0;
+  await updates.reload(); await updates.waitForSelector('#switch-1');
+  await updates.waitForFunction(() => !!document.querySelector('#opponent-1 .mon-name'));
+  const reloadedMoves = await landorusMoves(updates);
+  check(reloadedMoves.includes('surf') && githubAsked.length === 0 && await markOf(updates) === '' && (await errorLines(updates)).length === 0,
+    `After a reload the same day, the saved sets data is used without asking GitHub again, and no mark shows: asked ${githubAsked.length} times; ${reloadedMoves}`);
+  await updates.close();
+  // GitHub cannot be reached: the app carries on with the sets data it has and says so.
+  const unreachable = await openPage({viewport: {width: 1000, height: 622}}, route => route.abort());
+  await unreachable.goto(base); await unreachable.waitForSelector('#switch-1'); await markShows(unreachable);
+  const failedMark = await markOf(unreachable), failedSaved = await savedSets(unreachable), failedMoves = await landorusMoves(unreachable), failedLines = await errorLines(unreachable);
+  check(failedMark === '⚠️1' && failedLines.length === 1 && failedLines[0] === 'warning|Could not check for a sets data update.' && !failedSaved.commit && !failedSaved.looked,
+    `When GitHub cannot be reached the app says "Could not check for a sets data update.", saves nothing, and will look again on the next page load: ${JSON.stringify(failedLines)} ${JSON.stringify(failedSaved)}`);
+  check(failedMoves.includes('earthpower') && !failedMoves.includes('surf'), `It carries on with the sets data shipped with the app: their Landorus lists its moves, without Surf: ${failedMoves}`);
+  await unreachable.close();
+
+  const lobby = await openPage(); await gamepad(lobby);
   await lobby.goto(`${base}/test/cancel.html?lobby`); await lobby.waitForSelector('#switch-1');
   await lobby.setViewportSize({width: 1000, height: 622});
   const commands = async () => (await lobby.locator('#test-commands').innerText()).split('\n').filter(Boolean);
@@ -1183,7 +1270,7 @@ try {
   await lobby.close();
 
   // Find Battle still searches, from a fresh sign-in.
-  const lobby2 = await browser.newPage(); await gamepad(lobby2);
+  const lobby2 = await openPage(); await gamepad(lobby2);
   await lobby2.goto(`${base}/test/cancel.html?lobby`); await lobby2.waitForSelector('#switch-1');
   await lobby2.keyboard.press('Space'); await lobby2.locator('#primary').click();
   await lobby2.waitForFunction(() => document.querySelector('#modal').open && document.querySelector('#primary')?.textContent === 'Find Battle');
@@ -1192,7 +1279,7 @@ try {
   check((await lobby2.locator('#test-commands').innerText()).match(/\/search gen9randombattle/g).length === 1 && await lobby2.locator('dialog[open]').count() === 0, 'Find Battle searches once and closes the menu');
   await lobby2.close();
 
-  const cancel = await browser.newPage(); await gamepad(cancel);
+  const cancel = await openPage(); await gamepad(cancel);
   // Sound checks: every tune is answered with 200 seconds of silence (a WAV file), so music can start without the real MP3s,
   // and the page records each time a tune starts or stops and from which second it starts.
   const silence = Buffer.alloc(44 + 200 * 8000, 128);
@@ -1804,7 +1891,7 @@ try {
   if (engineName === 'chromium') {
   // VGC doubles (v1.40.0). The server is simulated with messages a real Showdown server sent (test/doubles-fixture.json).
   {
-    const doubles = await browser.newPage({viewport: {width: 1180, height: 820}}); await gamepad(doubles);
+    const doubles = await openPage({viewport: {width: 1180, height: 820}}); await gamepad(doubles);
     const doublesErrors = []; doubles.on('pageerror', error => doublesErrors.push(String(error)));
     await doubles.route('**/users/mepc36363636.json', route => route.fulfill({json: {userid: 'mepc36363636', ratings: {gen9randombattle: {elo: 1375.16, gxe: 54.5, w: 228, l: 244}, gen9championsvgc2026regmc: {elo: 1288.4, gxe: 61.2, w: 31, l: 22}}}}));
     // Where the shared parts of the battle screen sit: the field, the move row and its cells, and the team row.
@@ -2165,7 +2252,7 @@ try {
     check(!doublesErrors.length, `The team list and the team view raise no error: ${doublesErrors.join(' ; ')}`);
     await doubles.close();
   }
-  const audio = await browser.newPage();
+  const audio = await openPage();
   await audio.goto(base); await audio.waitForSelector('#switch-1');
   const loop = await settled(audio, async () => {
     const {Music, VOLUME} = await import('/src/music.js');
