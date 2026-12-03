@@ -889,6 +889,39 @@ try {
   await tera.waitForFunction(() => [...document.querySelectorAll('#matchup-own .type-row')].some(line => line.dataset.type === 'Psychic' && line.dataset.factor === '0x'), null, {timeout: 30000}).catch(() => {});
   const teraOwn = await teraRows('0x Thunder Wave');
   check(teraOwn.own.includes('0x Psychic') && teraOwn.own.includes('2x Fairy') && teraOwn.own.includes('.5x Ghost'), `Once their Pokémon Terastallizes into Dark, your Psychic move reads 0x and your other moves are recalculated: ${JSON.stringify(teraOwn.own)}`);
+  // v1.53.0 (Martin, 2026-12-03): "show me a warning when it happens, but ignore it and make sure the app still works". A Pokémon
+  // that the sets data lacks, or lists at another level, means the data is out of date. The app carries on, writes one line in the
+  // Errors view, and shows a small ⚠️ mark with the number of warnings not looked at yet, the size and look of the 💬 chat mark.
+  const fieldPlace = () => tera.evaluate(() => { const box = document.querySelector('#arena-wrap').getBoundingClientRect(); return [box.left, box.top, box.width, box.height].map(Math.round).join(); });
+  const warningMark = () => tera.evaluate(() => { const mark = document.querySelector('#warning-mark'); return mark.hidden ? '' : mark.textContent; });
+  const markReads = text => tera.waitForFunction(wanted => { const mark = document.querySelector('#warning-mark'); return !mark.hidden && mark.textContent === wanted; }, text, {timeout: 30000}).catch(() => {});
+  const fieldBeforeWarning = await fieldPlace();
+  // The test battle's Pokémon have made-up levels (Landorus at 76, where the sets data has 75), so the line about a level is
+  // written when the battle starts. Each cause is written once per page load, however many Pokémon show it.
+  check(await warningMark() === '⚠️1', `A Pokémon at another level than the sets data has it shows the ⚠️ mark with the count 1: ${await warningMark()}`);
+  await teraLines(['|switch|p2a: Newmon|Newmon, L80|100/100']);
+  await markReads('⚠️2');
+  const markLook = await tera.evaluate(() => { const look = el => { const css = getComputedStyle(el); return [css.fontSize, css.paddingTop, css.paddingLeft, css.borderTopWidth, css.borderTopColor, css.borderTopLeftRadius, css.backgroundColor, css.right].join(); };
+    const mark = document.querySelector('#warning-mark'), chat = document.querySelector('#chat-unread'), chatHidden = chat.hidden;
+    chat.hidden = false;
+    const box = mark.getBoundingClientRect(), chatBox = chat.getBoundingClientRect(), field = document.querySelector('#arena-wrap').getBoundingClientRect();
+    const result = {text: mark.hidden ? '' : mark.textContent, sameLook: look(mark) === look(chat), sameHeight: Math.abs(box.height - chatBox.height) < 1, above: box.bottom <= chatBox.top && box.bottom > chatBox.top - 12,
+      inside: box.left >= field.left && box.right <= field.right && box.top >= field.top && box.bottom <= field.bottom, dialog: !!document.querySelector('dialog[open]'),
+      foe: [...document.querySelectorAll('#opponent-roster .mon-name')].map(el => el.textContent).includes('Newmon')};
+    chat.hidden = chatHidden; return result; });
+  check(markLook.text === '⚠️2' && markLook.foe && !markLook.dialog && await fieldPlace() === fieldBeforeWarning,
+    `A Pokémon that the sets data lacks comes in: the battle carries on, no view opens, the field keeps its place and size, and the ⚠️ mark counts 2: ${JSON.stringify(markLook)}`);
+  check(markLook.sameLook && markLook.sameHeight && markLook.above && markLook.inside, `The ⚠️ mark has the size and the look of the 💬 chat mark and sits right above that mark's place, inside the field: ${JSON.stringify(markLook)}`);
+  await teraLines(['|switch|p2a: Vileplume|Vileplume, L99, F|100/100']);
+  await tera.waitForFunction(() => document.querySelector('#opponent-roster button[data-active="true"] .mon-name')?.textContent === 'Vileplume', null, {timeout: 30000}).catch(() => {});
+  check(await warningMark() === '⚠️2', `A second Pokémon at another level adds no line, because that cause is already written: ${await warningMark()}`);
+  await tera.keyboard.press('Tab'); await tera.locator('#errors').click();
+  const warningLines = await tera.evaluate(() => [...document.querySelectorAll('.error-entry')].map(entry => `${entry.querySelector('small').textContent.includes('warning') ? 'warning' : 'error'}|${entry.querySelector('p').textContent}`));
+  check(warningLines.length === 2 && warningLines[0] === 'warning|Sets data is out of date: Newmon is missing. Run npm run refresh:sets.'
+    && /^warning\|Sets data is out of date: \S+ is level \d+ in this battle and level \d+ in our data\. Run npm run refresh:sets\.$/.test(warningLines[1]) && await warningMark() === '',
+    `The Errors view of the Select menu lists one line per cause, newest first, and no error; opening it takes the ⚠️ mark away: ${JSON.stringify(warningLines)}`);
+  for (let presses = 0; presses < 3 && await tera.locator('dialog[open]').count(); presses++) await tera.keyboard.press('Escape');
+  check(await tera.locator('dialog[open]').count() === 0 && await warningMark() === '' && await fieldPlace() === fieldBeforeWarning, 'After the Errors view closes the mark stays away and the field is where it was');
   await tera.close();
 
   const lobby = await browser.newPage(); await gamepad(lobby);

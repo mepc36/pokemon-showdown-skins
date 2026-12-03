@@ -662,3 +662,8 @@ dialog[data-view=typechart] #modal-body{flex:1;min-height:0;display:flex}
    row of moves while it is empty, so the second starts at the same height on every Pokémon's page. */
 .overview-layout .role-group[data-section="always"] .compact-moves{min-height:44px}
 @media(max-height:600px){.overview-layout .role-group[data-section="always"] .compact-moves{min-height:40px}}
+/* v1.53.0: the warning mark (Martin, 2026-12-03: "like chat emoji behavior and size"). It has the unread-chat mark's size and look,
+   with the number of warnings not looked at yet after the ⚠️, and sits right above that mark's place, so neither moves the other. */
+#warning-mark{position:absolute;right:calc(16% + 10px);bottom:50px;z-index:3;padding:2px 10px;border:2px solid #1d4e89;border-radius:14px;background:#eef2f5e6;font-size:22px;line-height:1.2}
+#warning-mark[hidden]{display:none}
+#warning-mark strong{margin-left:5px;font-size:18px;color:#1d4e89}

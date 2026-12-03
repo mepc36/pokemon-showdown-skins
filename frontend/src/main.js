@@ -2,7 +2,7 @@ import './styles.css';
 import './battle-data.ts';
 import {ShowdownSession, CHAT_MESSAGE_LIMIT} from './session.mjs';
 import {ShowdownAuth} from './auth.mjs';
-import {availableChoices, isDoublesRoom, isVgcFormat} from './protocol.mjs';
+import {availableChoices, isDoublesRoom, isRandomRoom, isVgcFormat} from './protocol.mjs';
 import {createDoublesView} from './doubles-view.js';
 import {shortFormatName, parseSets} from './teams.mjs';
 import championsData from './champions-moves.json';
@@ -12,7 +12,7 @@ import {readRecord, recordElo, resetRecord, sinceLabel} from './record.mjs';
 import {readRecentUsers, RECENT_USERS_LIMIT} from './recent-users.mjs';
 import {readOptions, writeOption} from './options.mjs';
 import {Music, cryFile, musicActive, replayMusicOver, timerToneDue} from './music.js';
-import {PossibleSets, possibleSets, narrowSets, certainMoves, knowsFourMoves} from './possible-sets.mjs';
+import {PossibleSets, possibleSets, narrowSets, certainMoves, knowsFourMoves, setsOutOfDate} from './possible-sets.mjs';
 import {escapeHtml, facts, typeBadges, moveList, rolePages, roleSplit, movePages, abilityPage, fitMoveDescription, itemIcon, regionalForm} from './info-components.mjs';
 import {demoLines, demoRequest} from './demo.mjs';
 import {moveGroup, typeChart} from './move-groups.mjs';
@@ -65,7 +65,45 @@ function showError(entry) {
   // The cursor returns to where it was before any view opened, not to the view this one replaced.
   if (returnTo) modalReturnFocus = returnTo;
 }
+// Warnings (v1.53.0; Martin, 2026-12-03: "show me a warning when it happens, but ignore it and make sure the app still
+// works"). A warning is one line in the Errors view. It opens nothing and stops nothing. So that it is seen, a small
+// ⚠️ mark sits over the field with the number of warnings not looked at yet, like "⚠️2". It has the size and the look of
+// the 💬 unread-chat mark and sits right above that mark's place, so neither moves the other. Opening the Errors view
+// takes the mark away. Each cause is written once per page load, under its `cause`, so one stale file does not bring the
+// mark back with every Pokémon that shows it.
+const warned = new Set(); let unseenWarnings = 0;
+function reportWarning(cause, message) {
+  if (warned.has(cause)) return;
+  warned.add(cause);
+  errors.unshift({at: new Date(), where: 'warning', message, stack: ''});
+  if (errors.length > 50) errors.length = 50;
+  unseenWarnings++;
+  // With the Errors view already open the new line joins it, and it counts as looked at.
+  if (modal.open && modal.dataset.view === 'errors') showErrors(); else updateWarningMark();
+}
+function updateWarningMark() {
+  const mark = $('warning-mark');
+  if (unseenWarnings) { mark.innerHTML = `⚠️<strong>${unseenWarnings}</strong>`; mark.setAttribute('aria-label', `${unseenWarnings} ${unseenWarnings === 1 ? 'warning' : 'warnings'} in the Errors view`); }
+  mark.hidden = !unseenWarnings;
+}
+// The warnings so far: the random battle sets data is out of date. A Pokémon in this battle is missing from the
+// snapshot, or its level differs from the snapshot's (setsOutOfDate). Those are two causes, so at most two lines: the
+// first Pokémon that is missing, and the first whose level differs. Each Pokémon is looked up once per snapshot.
+const setsChecked = new Map(); let setsCheckedFor = null;
+function checkSetsData() {
+  if (fixture || !arena || !sets.snapshot || !isRandomRoom(state.room)) return;
+  if (setsCheckedFor !== sets.snapshot) { setsChecked.clear(); setsCheckedFor = sets.snapshot; }
+  const inBattle = [...arena.opponents().filter(slot => slot.revealed && !slot.transformed).map(slot => [slot.name, slot.level]),
+    ...ownTeam().map(pokemon => [pokemon.details.split(',')[0], Number(pokemon.details.match(/, L(\d+)/)?.[1] || 100)])];
+  for (const [name, level] of inBattle) {
+    const key = `${name}|${level}`;
+    if (!setsChecked.has(key)) setsChecked.set(key, setsOutOfDate(sets.snapshot, name, level));
+    const reason = setsChecked.get(key);
+    if (reason) reportWarning(`sets-${reason.kind}`, `Sets data is out of date: ${reason.text}. Run npm run refresh:sets.`);
+  }
+}
 function showErrors() {
+  unseenWarnings = 0; updateWarningMark();
   showModal('Errors', `${errors.length ? errors.map(entry => errorEntry(entry, false)).join('') : '<p class="empty-info">No errors since the page loaded.</p>'}
     <div class="modal-actions">${btn('clear-errors', 'Clear', 'modal-actions', !errors.length)}</div>`, 'errors');
   $('clear-errors').onclick = () => { errors.length = 0; showErrors(); };
@@ -1226,6 +1264,7 @@ function renderRoster() {
   // The Pokémon chosen to come in is shaded until the server answers.
   const chosenSwitch = !fixture && state.pending && state.chosen?.kind === 'switch' ? state.chosen.index ?? null : null;
   const foeTeraSpent = arena.opponents().some(slot => slot.terastallized);
+  checkSetsData();
   for (const rosterSide of ['own', 'opponent']) {
     const roster = $(rosterSide === 'own' ? 'roster' : 'opponent-roster');
     const team = rosterSide === 'own' ? rosterOrder(ownTeam().map((p, i) => {

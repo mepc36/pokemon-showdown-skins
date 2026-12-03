@@ -165,5 +165,22 @@ export function knowsFourMoves(seen = [], certain = new Set()) {
   return new Set([...own, ...certain]).size >= 4;
 }
 
+// Says why the sets data looks out of date for one Pokémon of a random battle, or null when nothing says so (v1.53.0).
+// It returns {kind, text}:
+//   missing  "Newmon is missing"                                           the snapshot has no Pokémon of that species at all
+//   level    "Raichu is level 90 in this battle and level 88 in our data"   the generator's level for it has changed since
+// Every Pokémon of a random battle comes from the generator's sets, so either one means Showdown's sets are newer than
+// the snapshot. The app carries on either way; this only says when `npm run refresh:sets` is due.
+// A form the snapshot lists under another name is not missing: the species counts, not the form. The caller leaves
+// out a Pokémon that has Transformed, which shows another species at its own level.
+export function setsOutOfDate(snapshot, name, level) {
+  if (!snapshot?.pokemon || !name) return null;
+  const species = Dex.species.get(name);
+  const listed = species.exists && Object.keys(snapshot.pokemon).some(entry => Dex.species.get(entry).baseSpecies === species.baseSpecies);
+  if (!listed) return {kind: 'missing', text: `${name} is missing`};
+  const changed = possibleSets(snapshot, name, level).find(set => set.levelMismatch);
+  return changed ? {kind: 'level', text: `${name} is level ${level} in this battle and level ${changed.level} in our data`} : null;
+}
+
 export const percent = weight => weight === 0 ? '0% observed' : weight < 0.001 ? '<0.1%' :
   `${Number((weight * 100).toFixed(1))}%`;
