@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {PossibleSets, possibleSets, possibleMoves, narrowSets, certainMoves, validateSnapshot, percent} from '../src/possible-sets.mjs';
+import {PossibleSets, possibleSets, possibleMoves, narrowSets, certainMoves, knowsFourMoves, validateSnapshot, percent} from '../src/possible-sets.mjs';
 import setRules from '../src/set-rules.json' with {type: 'json'};
 import {moveList, rolePages, movePages} from '../src/info-components.mjs';
 const snapshot = JSON.parse(await readFile(new URL('../public/data/gen9randombattle.json', import.meta.url)));
@@ -179,21 +179,54 @@ test('compact candidates expose names/types without details, actions or markup i
   assert.equal(percent(0), '0% observed'); assert.equal(percent(0.0001), '<0.1%');
 });
 
-test('every sampled Pokémon gets one page with every candidate role and move', () => {
+test('every sampled Pokémon gets one page with every candidate move listed once, in the two sections', () => {
   for (const [name, pokemon] of Object.entries(snapshot.pokemon)) {
     const pages = rolePages({snapshot}, name, pokemon.level);
     assert.equal(pages.length, 1);
-    const expected = possibleSets(snapshot, name, pokemon.level).reduce((sum, set) => sum + set.roles.length, 0);
-    assert.equal((pages[0].content.match(/class="role-heading"/g) || []).length, expected, `${name}: one heading per candidate role`);
+    // v1.52.0: no heading per role any more. "Always has" is always there; "Could have" whenever a possible move is left.
+    const headings = [...pages[0].content.matchAll(/<h3 class="role-heading">([^<]*)/g)].map(match => match[1]);
+    assert.ok(headings.join('|') === '✅ Always has|❓ Could have' || headings.join('|') === '✅ Always has', `${name}: ${headings.join('|')}`);
     for (const move of possibleMoves(possibleSets(snapshot, name, pokemon.level))) {
-      assert.ok(pages.some(p => p.content.includes(`data-move="${move.id}"`)), `${name}: missing ${move.name}`);
+      assert.equal(pages[0].content.split(`data-move="${move.id}"`).length - 1, 1, `${name}: ${move.name} is listed exactly once`);
     }
   }
 });
 
+// v1.52.0 (Martin, 2026-12-03): one move list in two sections instead of one list per role, and no fifth possible move.
+test('the role page sorts moves into "Always has" and "Could have", and drops possible moves once four are known', () => {
+  const sections = content => Object.fromEntries([...content.matchAll(/data-section="(\w+)">.*?<ul class="compact-moves">(.*?)<\/ul>/gs)].map(([, kind, list]) => [kind, [...list.matchAll(/data-move="(\w+)"/g)].map(match => match[1])]));
+  const page = (name, moves) => { const level = snapshot.pokemon[name].level, inference = narrowSets(snapshot, name, level, {moves});
+    return rolePages({snapshot}, name, level, '', inference, {revealed: new Set(moves.map(move => move.id)), certain: certainMoves(snapshot, inference)})[0]; };
+  // Dragonite has three roles that all have Dragon Dance, Earthquake and Outrage; the fourth move is Roost, Iron Head or Tera Blast.
+  const dragonite = page('Dragonite', []);
+  assert.deepEqual(sections(dragonite.content), {always: ['dragondance', 'earthquake', 'outrage'], could: ['ironhead', 'roost', 'terablast']});
+  assert.doesNotMatch(dragonite.content, /Bulky Setup|Setup Sweeper|Tera Blast user/, 'no role names in the move lists');
+  assert.equal(dragonite.roleLabel, '❓ 3 possible roles'); assert.equal(dragonite.identified, false);
+  assert.match(dragonite.content, /data-move="outrage"[^>]*data-revealed="false" data-certain="true" data-candidate="false"/);
+  assert.match(dragonite.content, /data-move="roost"[^>]*data-revealed="false" data-certain="false" data-candidate="true"/);
+  // Roost is seen: the role is identified, four moves are known, and nothing is left to list as possible.
+  const roosted = page('Dragonite', [{id: 'roost'}]);
+  assert.deepEqual(sections(roosted.content), {always: ['roost', 'dragondance', 'earthquake', 'outrage']});
+  assert.equal(roosted.title, `Dragonite · Lv ${snapshot.pokemon.Dragonite.level} · ✅ Bulky Setup`);
+  assert.equal(`${roosted.titleLead}${roosted.roleLabel}`, roosted.title); assert.equal(roosted.identified, true);
+  assert.match(roosted.content, /data-move="roost"[^>]*data-revealed="true"/);
+  // Martin's Vileplume: Sleep Powder, Sludge Bomb, Giga Drain and Strength Sap were out, and Leech Seed was still listed.
+  const vileplume = page('Vileplume', [{id: 'sleeppowder'}, {id: 'sludgebomb'}, {id: 'gigadrain'}, {id: 'strengthsap'}]);
+  assert.deepEqual(sections(vileplume.content), {always: ['sleeppowder', 'sludgebomb', 'gigadrain', 'strengthsap']});
+  assert.doesNotMatch(vileplume.content, /leechseed/);
+  // Before the fourth move is known, both of Vileplume's last-slot moves are still possible.
+  assert.deepEqual(sections(page('Vileplume', [{id: 'sludgebomb'}]).content), {always: ['sludgebomb', 'gigadrain', 'strengthsap'], could: ['leechseed', 'sleeppowder']});
+  // The four-move count: seen moves and moves every remaining set has, without copied moves and Struggle.
+  assert.equal(knowsFourMoves([{id: 'roost'}, {id: 'outrage'}], new Set(['dragondance', 'earthquake'])), true);
+  assert.equal(knowsFourMoves([{id: 'roost'}, {id: 'outrage'}], new Set(['outrage', 'earthquake'])), false, 'a move counts once');
+  assert.equal(knowsFourMoves([{id: 'roost'}, {id: 'outrage'}, {id: 'earthquake'}, {id: 'surf', copied: true}], new Set()), false);
+  assert.equal(knowsFourMoves([{id: 'roost'}, {id: 'outrage'}, {id: 'earthquake'}, {id: 'struggle'}], new Set()), false);
+  assert.equal(knowsFourMoves(undefined, new Set()), false);
+});
+
 test('long move rules stay on one page with the whole text, no footnote and no child menu', () => {
   const description = 'This is an unusually long description of a move and its effects. '.repeat(40).trim();
-  const move = {description, power: 80, accuracy: '100%', pp: '10 base PP', priority: '0', contact: 'No', target: 'User'};
+  const move = {description, power: 80, accuracy: '100%', pp: '16/16', priority: '0', contact: 'No', target: 'User'};
   const cards = movePages(move);
   assert.equal(cards.length, 1);
   assert.ok(cards[0].content.includes(description));

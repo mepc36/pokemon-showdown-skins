@@ -306,6 +306,7 @@ try {
         const status = (await page.request.get(`${base}/${href.slice(2)}`)).status();
         check(linked && status === 200, `${href} is linked in the head and loads (${status})`);
       }
+      check(await page.title() === 'Showdown Pro+', `The browser tab reads "Showdown Pro+" (Martin, 2026-12-03): ${await page.title()}`);
       check(/\?fresh=\d{13}$/.test(fresh.url()) && await fresh.locator('#app-version').innerText() === appVersion, `fresh.html redirects to the app under a timestamped query string: ${fresh.url()}`);
       await fresh.close();
     }
@@ -634,7 +635,7 @@ try {
     await pools.setViewportSize(viewport);
     const coverage = await settled(pools, async () => {
       const {rolePages, roleSplit} = await import('/src/info-components.mjs');
-      const {narrowSets} = await import('/src/possible-sets.mjs');
+      const {narrowSets, certainMoves} = await import('/src/possible-sets.mjs');
       const snapshot = await fetch('/data/gen9randombattle.json').then(r => r.json());
       const el = document.querySelector('#info-content');
       // The page arrows exist only on a panel with several pages; a stand-in lets both layouts be measured.
@@ -644,12 +645,14 @@ try {
       const failures = [], lonely = []; let count = 0, split = 0, mostPages = 1;
       const speedInfo = '<div class="identity-speed"><small>Speed (estimated)</small><strong>312 or 376</strong><small>before modifiers</small></div>';
       for (const [name, pokemon] of Object.entries(snapshot.pokemon)) {
-        const build = counts => rolePages({snapshot}, name, pokemon.level, speedInfo, narrowSets(snapshot, name, pokemon.level), {split: counts});
+        // As the app builds the page: the moves every remaining set has go under "Always has", the rest under "Could have" (v1.52.0).
+        const inference = narrowSets(snapshot, name, pokemon.level);
+        const build = counts => rolePages({snapshot}, name, pokemon.level, speedInfo, inference, {certain: certainMoves(snapshot, inference), split: counts});
         let pages = build(); several(false); el.innerHTML = pages[0].content;
         const roles = el.querySelectorAll('.role-heading').length;
         const wide = [...el.querySelectorAll('.compact-moves')].some(list => getComputedStyle(list).gridTemplateColumns.split(' ').length !== 4);
         const labelled = [...el.querySelectorAll('.role-group')].every(group => group.firstElementChild.matches('.role-heading') && group.firstElementChild.getBoundingClientRect().bottom <= group.querySelector('.compact-moves').getBoundingClientRect().top);
-        if (wide || !labelled) failures.push(`${name}: role name above, four moves to a row`);
+        if (wide || !labelled) failures.push(`${name}: section heading above, four moves to a row`);
         let emptyFirst = false;
         if (el.scrollHeight > el.clientHeight) { several(true); const counts = roleSplit(el); emptyFirst = counts[0] === 0; pages = build(counts); split++; mostPages = Math.max(mostPages, pages.length); }
         if (emptyFirst) lonely.push(name);
@@ -658,13 +661,13 @@ try {
           el.innerHTML = page.content; shown += el.querySelectorAll('.role-heading').length;
           if (el.scrollHeight > el.clientHeight + 2 || el.scrollWidth > el.clientWidth + 2) failures.push(`${name}/${page.label}: ${el.scrollHeight}/${el.clientHeight}`);
         }
-        if (shown !== roles) failures.push(`${name}: ${shown} of ${roles} roles shown`);
+        if (shown !== roles) failures.push(`${name}: ${shown} of ${roles} sections shown`);
         count++;
       }
       several(false);
       return {count, split, mostPages, failures, lonely};
     });
-    check(!coverage.failures.length, `All ${coverage.count} Pokémon show every candidate role without clipping at ${viewport.width}×${viewport.height}, role name above rows of four moves (${coverage.split} need more than one page, at most ${coverage.mostPages}; first page without a role: ${coverage.lonely}): ${coverage.failures.slice(0, 10)}`);
+    check(!coverage.failures.length, `All ${coverage.count} Pokémon show both move sections without clipping at ${viewport.width}×${viewport.height}, each heading above rows of four moves (${coverage.split} need more than one page, at most ${coverage.mostPages}; first page without a section: ${coverage.lonely}): ${coverage.failures.slice(0, 10)}`);
   }
   await pools.setViewportSize({width: 1024, height: 540});
   await settled(pools, async () => {
@@ -854,8 +857,21 @@ try {
     await tera.waitForFunction(`(${read})().foe.join('|').includes(${JSON.stringify(wanted)})`, null, {timeout: 30000}).catch(() => {}); return tera.evaluate(read); };
   await teraLines(['|switch|p2a: Raichu|Raichu, L88, M|100/100', '|move|p2a: Raichu|Thunder Wave|p1a: Grumpig|[miss]', '|move|p2a: Raichu|Tera Blast|p1a: Grumpig|[miss]', '|move|p2a: Raichu|Thunderbolt|p1a: Grumpig|[miss]', '|turn|17']);
   const teraBefore = await teraRows('🌀 Thunder Wave');
+  // v1.52.0 (Martin, 2026-12-03): it should be easier to tell that their Tera is used up. One string per Tera badge on the Foe row:
+  // the Pokémon, the type, whether the badge has the used-up look, then what decides its look and its size.
+  const foeTeraBadges = () => tera.evaluate(() => [...document.querySelectorAll('#opponent-roster .roster-tera')].map(badge => { const css = getComputedStyle(badge);
+    return {who: badge.closest('button').querySelector('.mon-name').textContent, type: badge.dataset.type, spent: badge.dataset.spent, line: css.textDecorationLine, background: css.backgroundColor, color: css.color,
+      size: [css.fontSize, css.fontWeight, css.paddingTop, css.paddingLeft, css.borderTopWidth, css.lineHeight].join()}; }));
+  const badgesOpen = await foeTeraBadges();
   await teraLines(['|-terastallize|p2a: Raichu|Ice']);
   const teraTheirs = await teraRows('.5x Ice');
+  const badgesSpent = await foeTeraBadges(), badgeOf = (list, who) => list.find(badge => badge.who === who);
+  check(badgesOpen.length >= 1 && badgesOpen.every(badge => badge.spent === 'false' && badge.line === 'none') && !!badgeOf(badgesOpen, 'Corviknight'),
+    `While their side can still Terastallize, no Tera badge on the Foe row is grayed or struck through: ${JSON.stringify(badgesOpen.map(badge => `${badge.who} ${badge.type} ${badge.spent}`))}`);
+  check(badgeOf(badgesSpent, 'Raichu')?.type === 'Ice' && badgeOf(badgesSpent, 'Raichu').spent === 'false' && badgeOf(badgesSpent, 'Raichu').line === 'none'
+    && badgesSpent.filter(badge => badge.who !== 'Raichu').length >= 1 && badgesSpent.filter(badge => badge.who !== 'Raichu').every(badge => badge.spent === 'true' && badge.line === 'line-through' && badge.background === 'rgb(227, 230, 234)' && badge.color === 'rgb(123, 135, 148)'),
+    `Once their Raichu has Terastallized, its Tera badge keeps its color, and every other Tera badge on the Foe row is gray with its type struck through, like your own used Tera button: ${JSON.stringify(badgesSpent.map(badge => `${badge.who} ${badge.type} ${badge.spent} ${badge.line}`))}`);
+  check(badgeOf(badgesSpent, 'Corviknight').size === badgeOf(badgesOpen, 'Corviknight').size, `A used-up Tera badge keeps its size: ${badgeOf(badgesSpent, 'Corviknight').size}`);
   // Their Pokémon that Terastallized: the Tera row is a box tinted in the type's color with the type's name inside, as on your side.
   const foeUsed = await tera.evaluate(() => { const row = document.querySelector('#matchup-foe .matchup-tera'), css = getComputedStyle(row), probe = document.createElement('span'); probe.dataset.type = 'Ice'; probe.style.cssText = 'background:var(--type-tint);border:1px solid var(--type-border)'; row.parentElement.append(probe);
     const tint = getComputedStyle(probe).backgroundColor; probe.remove(); return {state: row.dataset.state, text: row.textContent, gems: row.querySelectorAll('img.tera-gem').length, background: css.backgroundColor, tint}; });
@@ -1266,8 +1282,9 @@ try {
   await flip(cancel); await cancel.locator('#opponent-4').focus(); await cancel.keyboard.press('i');
   // Roles that do not fit under the facts and stats continue on further pages; the ability page comes after them. Down turns the page and does not wrap.
   const rolePageCount = -1 + Number((await cancel.locator('#prev-info-page + span').count() ? await cancel.locator('#prev-info-page + span').innerText() : 'Page 1 / 1').match(/\/ (\d+)/)[1]);
-  const roleRows = [], facts = [], pageCandidates = [];
+  const roleRows = [], facts = [], pageCandidates = [], sectionNames = [];
   for (let shown = 0; shown < rolePageCount; shown++) {
+    sectionNames.push(...await cancel.locator('.role-group .role-heading').allInnerTexts());
     roleRows.push(...await cancel.evaluate(() => [...document.querySelectorAll('.role-group')].map(group => [...group.querySelectorAll('.compact-move[data-move]')].map(li => li.dataset.move))));
     facts.push(await cancel.locator('#info-content .info-facts').count());
     pageCandidates.push(await cancel.locator('.compact-move[data-candidate="true"]').count());
@@ -1277,13 +1294,20 @@ try {
   check(await cancel.locator('.ability-entry').count() >= 1 && await cancel.locator('.role-group, #info-content .info-facts').count() === 0 && (await cancel.locator('#modal-title').innerText()).includes('❓') && (await cancel.locator('.identity-types .type-badge').count()) >= 1 && await cancel.evaluate(() => { const el = document.querySelector('#info-content'); return el.scrollHeight <= el.clientHeight + 2; }), `After the opponent's role pages comes the ability page, under the same title and banner: ${(await cancel.locator('.ability-entry strong').allInnerTexts()).join(', ')}`);
   for (let shown = 0; shown < rolePageCount; shown++) await cancel.keyboard.press('ArrowUp');
   check(pageCandidates.some(count => count > 0), `Before a role is identified, the possible moves on the role pages carry ❓ too (candidates per page): ${pageCandidates}`);
-  check(roleRows.length >= 2 && roleRows[0].filter(id => roleRows.every(row => row.includes(id))).every((id, i) => roleRows.every(row => row[i] === id)), 'Moves shared by every candidate role come first, in the same order, in each role');
-  check(await cancel.locator('[data-info-tab], .inspection-tabs').count() === 0 && rolePageCount >= 2 && facts[0] > 0 && facts.slice(1).every(count => count === 0) && (await cancel.locator('#modal-title').innerText()).includes('❓') && (await cancel.locator('#modal-title').innerText()).includes('possible roles'), `Ambiguous opponent lists every matching role with the ❓ badge; the facts and stats sit on page 1 only: ${roleRows.length} roles on ${rolePageCount} pages`);
+  // v1.52.0 (Martin, 2026-12-03): one move list in two sections instead of one list per role, so no move is listed twice.
+  check(sectionNames.join('|') === '✅ Always has|❓ Could have' && roleRows.length === 2 && roleRows[0].length >= 1 && roleRows[1].length >= 2 && new Set(roleRows.flat()).size === roleRows.flat().length,
+    `An opponent's page lists its moves once each, under "Always has" and "Could have", with no heading per role: ${sectionNames.join(' | ')}: ${roleRows.map(row => row.join(',')).join(' / ')}`);
+  check(await cancel.evaluate(() => getComputedStyle(document.querySelector('#modal-title .title-role')).color === getComputedStyle(document.querySelector('#modal-title')).color), 'A role that is not identified yet keeps the title\'s own color');
+  check(await cancel.locator('[data-info-tab], .inspection-tabs').count() === 0 && rolePageCount >= 1 && facts[0] > 0 && facts.slice(1).every(count => count === 0) && (await cancel.locator('#modal-title').innerText()).includes('❓') && (await cancel.locator('#modal-title').innerText()).includes('possible roles'), `An opponent with several possible roles has the ❓ badge and their count in the title; the facts and stats sit on page 1 only: ${roleRows.length} sections on ${rolePageCount} pages`);
   await cancel.evaluate(() => window.testSocket.onmessage({data: '>battle-gen9randombattle-12345\n|move|p2a: Raichu|Tera Blast|p1a: Grumpig\n|turn|18'}));
   await cancel.waitForFunction(() => document.querySelector('#modal-title').textContent.includes('✅'));
   const inferredTera = cancel.locator('.info-facts > div').filter({has: cancel.getByText('Tera', {exact: true})});
   check(await inferredTera.locator('dd').innerText() === 'Ice' && await inferredTera.getAttribute('data-cue') === 'green', 'A unique live move infers the fixed Tera and marks it green');
-  check(await cancel.locator('.role-group').count() === 1 && await cancel.locator('.overview-layout').count() === 1 && (await cancel.locator('#modal-title').innerText()).includes('✅ Tera Blast user'), 'Live inference removes incompatible roles, leaving one role row with the ✅ badge');
+  const identifiedPage = await cancel.evaluate(() => ({headings: [...document.querySelectorAll('.role-group .role-heading')].map(heading => heading.textContent).join('|'), layouts: document.querySelectorAll('.overview-layout').length,
+    role: document.querySelector('#modal-title .title-role')?.textContent || '', color: getComputedStyle(document.querySelector('#modal-title .title-role')).color, title: document.querySelector('#modal-title').textContent}));
+  check('✅ Always has|❓ Could have'.startsWith(identifiedPage.headings) && identifiedPage.headings !== '' && identifiedPage.layouts === 1 && identifiedPage.title.includes('✅ Tera Blast user') && identifiedPage.role === '✅ Tera Blast user',
+    `Live inference removes incompatible roles: the title names the one role with the ✅ badge, and the move sections name no role: ${JSON.stringify(identifiedPage)}`);
+  check(identifiedPage.color === 'rgb(32, 128, 68)', `An identified role in the title is green (#208044), not the title's black: ${identifiedPage.color}`);
   check(await cancel.locator('#opponent-4').getAttribute('data-cue') === 'green', 'Identified opponent gets a green roster border');
   check(!(await fit(cancel)).length, `Inferred overview fits the smallest viewport: ${await fit(cancel)}`);
   check(await cancel.locator('.compact-move[data-revealed="true"]').count() >= 1 && await cancel.evaluate(() => getComputedStyle(document.querySelector('.compact-move[data-revealed="true"] strong'), '::after').content.includes('✅')), 'Seen moves on the role page carry the ✅ mark');
@@ -1514,6 +1538,42 @@ try {
   const alolaIcon = await cancel.evaluate(() => [...document.querySelectorAll('#opponent-roster button')].find(button => button.querySelector('.mon-name')?.textContent === 'Ninetales').querySelector('.picon').getAttribute('style'));
   check(alolaIcon.includes('-200px -2880px'), `A regional form's roster icon is its own (Ninetales-Alola is icon 1157), not the base species': ${alolaIcon}`);
   check((await cancel.locator('#opponent-roster button:has(.form-tag) .roster-ability').innerText()) === 'Snow Warning' && await cancel.locator('#opponent-roster button:has(.form-tag) .roster-item.inferred').count() === 1, 'Opponent roster shows the ability and item every remaining set agrees on, marked inferred');
+  // v1.52.0 (Martin, 2026-12-03). A Pokémon has four moves, so once four are known no other move is listed as possible. Their
+  // Ninetales-Alola always has Aurora Veil, Blizzard and Moonblast; its fourth move is Encore, Freeze-Dry or Nasty Plot.
+  // His Vileplume had four moves out and still listed Leech Seed with a ❓, because its role's sets allow it.
+  await cancel.keyboard.press('2');
+  const ninetalesId = await cancel.evaluate(() => [...document.querySelectorAll('#opponent-roster button')].find(button => button.querySelector('.mon-name')?.textContent === 'Ninetales').id);
+  await cancel.locator(`#${ninetalesId}`).focus(); await cancel.keyboard.press('i'); await cancel.waitForSelector('.role-group');
+  const moveSections = () => cancel.evaluate(() => Object.fromEntries([...document.querySelectorAll('.role-group')].map(group => [group.dataset.section, [...group.querySelectorAll('.compact-move[data-move]')].map(move => `${move.dataset.move}${move.dataset.candidate === 'true' ? '?' : ''}`).join()])));
+  const beforeFourth = await moveSections();
+  check(beforeFourth.always === 'auroraveil,blizzard,moonblast' && beforeFourth.could === 'encore?,freezedry?,nastyplot?' && (await cancel.locator('#modal-title').innerText()).includes('❓ 2 possible roles'),
+    `With three moves known, their Ninetales lists them under "Always has" and its three possible fourth moves under "Could have": ${JSON.stringify(beforeFourth)}`);
+  await cancel.evaluate(() => window.testSocket.onmessage({data: '>battle-gen9randombattle-12345\n|move|p2a: Ninetales|Encore|p1a: Palossand|[miss]'}));
+  await cancel.waitForFunction(() => document.querySelector('#modal-title').textContent.includes('✅ Fast Support'), null, {timeout: 30000});
+  const afterFourth = await moveSections();
+  check(afterFourth.always === 'encore,auroraveil,blizzard,moonblast' && !('could' in afterFourth) && await cancel.locator('#info-content .compact-move[data-candidate="true"]').count() === 0 && !(await fit(cancel)).length,
+    `Once Encore is seen, four moves are known: the page lists those four and no possible move, though the role's sets also allow Nasty Plot: ${JSON.stringify(afterFourth)}`);
+  await cancel.keyboard.press('i');
+  await cancel.waitForFunction(id => document.querySelector('#choices .moves').dataset.owner === id && document.querySelectorAll('#choices .moves .move-preview').length === 4, ninetalesId);
+  const fullRow = await cancel.evaluate(() => ({moves: [...document.querySelectorAll('#choices .moves .move-preview strong')].map(strong => strong.textContent).join(), candidates: document.querySelectorAll('#choices .moves .move-preview[data-candidate]').length,
+    more: document.querySelectorAll('#choices .moves .more-mark').length, panel: [...document.querySelectorAll('#matchup-foe .move-line')].map(line => line.textContent.trim()).join(' / ')}));
+  check(fullRow.moves === 'Encore,Aurora Veil,Blizzard,Moonblast' && fullRow.candidates === 0 && fullRow.more === 0 && fullRow.panel.includes('✅') && !fullRow.panel.includes('❓'),
+    `With four moves known, the move buttons along the bottom show those four with no ❓ and no count of further moves, and their side panel has no ❓ row: ${JSON.stringify(fullRow)}`);
+  // v1.52.0 (Martin, 2026-12-03): a move page shows PP as PP remaining over full PP, like 15/20, and never "base PP". Their PP is
+  // counted from the uses the battle has shown: Encore has 8 PP in full and was used once.
+  const ppShown = page => page.evaluate(() => [...document.querySelectorAll('#info-content .info-facts > div')].find(fact => fact.querySelector('dt').textContent.includes('PP'))?.querySelector('dd').textContent || '');
+  await cancel.locator('#preview-move-1').focus(); await cancel.keyboard.press('i'); await cancel.waitForFunction(() => document.querySelector('dialog[open] #modal-title')?.textContent === 'Encore');
+  const encorePP = await ppShown(cancel);
+  await cancel.keyboard.press('ArrowRight'); await cancel.waitForFunction(() => document.querySelector('dialog[open] #modal-title')?.textContent === 'Aurora Veil');
+  const veilPP = await ppShown(cancel);
+  check(encorePP === '7/8' && veilPP === '32/32' && !/base PP/.test(await cancel.locator('#info-content').innerText()), `Their move's page counts its PP down from full: Encore, used once, reads ${encorePP}; Aurora Veil, not used yet, reads ${veilPP}`);
+  await cancel.keyboard.press('i'); await cancel.keyboard.press('1');
+  await cancel.waitForFunction(() => /^move-\d$/.test(document.activeElement.id));
+  const ownButtonPP = await cancel.evaluate(() => document.activeElement.querySelector('small span:last-child').textContent);
+  await cancel.keyboard.press('i'); await cancel.waitForSelector('dialog[open] .move-detail-layout');
+  const ownPagePP = await ppShown(cancel);
+  check(/^\d+\/\d+$/.test(ownPagePP) && (!/^\d/.test(ownButtonPP) || ownPagePP === ownButtonPP.replace(' PP', '').replace(/ /g, '')), `Your own move's page reads PP remaining over full PP, the numbers on its move button when the button has them: ${ownPagePP} (button: ${ownButtonPP})`);
+  await cancel.keyboard.press('i');
   await cancel.keyboard.press('Tab');
   await cancel.keyboard.press('Escape');
   check(await cancel.locator('#tera').isVisible(), 'Tera shows during the battle');
@@ -1646,6 +1706,55 @@ try {
   check(finished.own[0] === 'Palossand:A:36' && finished.own[1] === 'Grumpig::51' && finished.foe[0] === 'Ninetales:A:100' && finished.foe[4] === 'Rotom-Wash:F:0', `At the last turn both rosters show the final result again: ${finished.own} / ${finished.foe}`);
   await cancel.locator('#next-turn').click(); await cancel.locator('#end-turn').click();
   check(await cancel.locator('.replay-row #first-turn').count() === 1, 'Next turn and Last turn seek without error');
+  // v1.52.0: the PP on a move page follows the replay. At the last turn their Raichu's Thunderbolt has lost what it used; paused at
+  // the first turn, before Raichu came in, it is full.
+  const raichuThunderbolt = async () => {
+    await cancel.keyboard.press('2'); await cancel.locator('#opponent-4').focus();
+    await cancel.waitForFunction(() => document.querySelector('#choices .moves').dataset.owner === 'opponent-4' && document.querySelectorAll('#choices .moves .move-preview').length === 4);
+    const id = await cancel.evaluate(() => [...document.querySelectorAll('#choices .moves .move-preview')].find(button => button.querySelector('strong')?.textContent === 'Thunderbolt')?.id);
+    await cancel.locator(`#${id}`).focus(); await cancel.keyboard.press('i'); await cancel.waitForFunction(() => document.querySelector('dialog[open] #modal-title')?.textContent === 'Thunderbolt');
+    const pp = await ppShown(cancel); await cancel.keyboard.press('i'); await cancel.keyboard.press('1'); return pp;
+  };
+  const ppAtEnd = await raichuThunderbolt();
+  await cancel.locator('#first-turn').click(); await cancel.waitForTimeout(600);
+  const ppAtStart = await raichuThunderbolt();
+  check(/^\d+\/24$/.test(ppAtEnd) && Number(ppAtEnd.split('/')[0]) < 24 && ppAtStart === '24/24', `During a replay a move's PP is what it was at that point: their Raichu's Thunderbolt reads ${ppAtStart} at the first turn and ${ppAtEnd} at the last`);
+  // v1.52.0 (Martin, 2026-12-03): the chat opens on the turn the replay is showing, with everything that happened in that turn,
+  // and never moves by itself. The log on the page only reaches the replay's turn, so the chat reads the whole battle's log.
+  const replayTurn = () => cancel.evaluate(() => document.querySelector('#arena .turn')?.innerText || '');
+  const logCount = () => cancel.evaluate(() => document.querySelectorAll('#hidden-log .inner > *').length);
+  const pageHeadings = () => cancel.evaluate(() => [...document.querySelectorAll('#hidden-log h2')].map(heading => heading.textContent));
+  const firstTurn = await replayTurn(), pausedLog = await logCount();
+  await cancel.keyboard.press('c');
+  const chatAtFirst = {title: await shownTurn(), lines: await cancel.locator('#chat-turn > :not(p.small)').count()};
+  check(chatAtFirst.title === firstTurn && chatAtFirst.lines >= 1, `Paused on the replay's first turn, the chat opens on that turn and shows what happened in it: replay on ${firstTurn}, chat on ${chatAtFirst.title} with ${chatAtFirst.lines} lines`);
+  await pad(cancel, 13);
+  const chatNext = await shownTurn();
+  check(chatNext !== firstTurn && /^Turn \d+$/.test(chatNext) && !(await pageHeadings()).includes(chatNext) && await cancel.locator('#chat-turn > :not(p.small)').count() >= 1 && await replayTurn() === firstTurn,
+    `Down in the chat reaches the turns after the replay's turn, read from the whole battle's log; the replay stays where it is: chat on ${chatNext}, replay on ${await replayTurn()}`);
+  await pad(cancel, 12);
+  check(await shownTurn() === firstTurn, `Up returns to the replay's turn: ${await shownTurn()}`);
+  await cancel.keyboard.press('c'); await cancel.waitForTimeout(1500);
+  check(await cancel.locator('dialog[open]').count() === 0 && await logCount() === pausedLog && await replayTurn() === firstTurn, 'A replay that was paused when the chat opened is still paused after the chat closes');
+  await cancel.locator('#next-turn').click(); await cancel.waitForTimeout(600);
+  const secondTurn = await replayTurn();
+  await cancel.keyboard.press('c');
+  check(secondTurn !== firstTurn && await shownTurn() === secondTurn, `After Next turn the chat opens on the replay's new turn: replay on ${secondTurn}, chat on ${await shownTurn()}`);
+  await cancel.keyboard.press('c');
+  // A replay that is running is heldReplay while the chat is open and carries on when the chat closes.
+  const beforeRun = await logCount();
+  await cancel.locator('#play').click();
+  await cancel.waitForFunction(count => document.querySelectorAll('#hidden-log .inner > *').length > count, beforeRun, {timeout: 60000});
+  await cancel.keyboard.press('c'); await cancel.waitForTimeout(300);
+  const heldReplay = {log: await logCount(), turn: await replayTurn(), chat: await shownTurn()};
+  await cancel.waitForTimeout(4000);
+  check(heldReplay.chat === heldReplay.turn && await logCount() === heldReplay.log && await replayTurn() === heldReplay.turn && await shownTurn() === heldReplay.chat,
+    `Opening the chat holds a running replay: for four seconds nothing more plays, and the chat stays on ${heldReplay.chat}, the replay's turn`);
+  await cancel.keyboard.press('c');
+  const resumed = await cancel.waitForFunction(count => document.querySelectorAll('#hidden-log .inner > *').length > count, heldReplay.log, {timeout: 60000}).then(() => true, () => false);
+  check(resumed && await cancel.locator('dialog[open]').count() === 0, 'Closing the chat lets the held replay carry on from where it stopped');
+  await cancel.locator('#end-turn').click();
+  if (engineName === 'chromium') await cancel.waitForFunction(() => !window.tuneLog.playing, null, {timeout: 15000});
   check((await cancel.locator('.replay-row > button').allInnerTexts()).every((t, i) => t.trim().startsWith(['🔁', '⏮️', '◀️', '⏯️', '▶️', '⏭️', '🔗'][i])), 'Replay controls lead with their emojis');
   // Leave the finished battle with the cursor on a benched Pokémon (slot 3, also benched in the next battle), which previews it.
   // The next battle must not start on that slot or its preview.
@@ -1848,7 +1957,8 @@ try {
       && await doubles.evaluate(() => document.querySelector('#tera').dataset.mega) === 'ready' && !shown.targets && JSON.stringify(await places()) === battlePlaces,
       'Y on a target opens that Pokémon\'s page; picking the target brings the move row and the team row back for the right Pokémon, which has a Mega, so its Mega button shows and can be pressed');
     await press('ArrowRight', 'ArrowRight', 'ArrowRight', 'i'); await doubles.waitForFunction(() => document.querySelector('dialog[open] #modal-title')?.textContent === 'Protect');
-    check(/5 base PP|\/ 8/.test(await doubles.locator('#info-content').innerText()) && !/10 base PP/.test(await doubles.locator('#info-content').innerText()), 'A move page in a VGC battle shows Pokémon Champions\' numbers: Protect has 8 PP, not Gen 9\'s');
+    const protectPP = await doubles.evaluate(() => [...document.querySelectorAll('#info-content .info-facts > div')].find(fact => fact.querySelector('dt').textContent.includes('PP'))?.querySelector('dd').textContent);
+    check(/^\d+\/8$/.test(protectPP) && !/base PP/.test(await doubles.locator('#info-content').innerText()), `A move page in a VGC battle shows Pokémon Champions' numbers: Protect has 8 PP in full, not Gen 9's 16, as PP remaining over full PP: ${protectPP}`);
     await press('Escape', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft');
     await press('ArrowLeft', 'Enter');
     check(await doubles.evaluate(() => document.activeElement.id === 'tera' && document.querySelector('#tera').getAttribute('aria-pressed') === 'true') && JSON.stringify(await places()) === battlePlaces, 'A on Mega switches it on and keeps the cursor there');

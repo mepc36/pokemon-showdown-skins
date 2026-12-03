@@ -154,5 +154,16 @@ export function certainMoves(snapshot, inference) {
   return roles.map(always).reduce((kept, next) => new Set([...kept].filter(move => next.has(move))));
 }
 
+// A Pokémon has four moves. Once four of them are known (seen in the battle, or in every remaining set), no other move
+// is possible, so nothing is listed as a possible move any more. Martin's Vileplume (2026-12-03) had shown Sleep Powder,
+// Sludge Bomb, Giga Drain and Strength Sap, and Leech Seed was still listed with a ❓ because its role's sets allow it.
+//   seen     the moves the battle has shown, as [{id, copied}]; a copied move (Transform, Mimic) is not one of the four,
+//            and neither is Struggle
+//   certain  ids of unseen moves every remaining set has (certainMoves)
+export function knowsFourMoves(seen = [], certain = new Set()) {
+  const own = seen.filter(move => !move.copied).map(move => Dex.moves.get(move.id || move.name).id).filter(move => move !== 'struggle');
+  return new Set([...own, ...certain]).size >= 4;
+}
+
 export const percent = weight => weight === 0 ? '0% observed' : weight < 0.001 ? '<0.1%' :
   `${Number((weight * 100).toFixed(1))}%`;

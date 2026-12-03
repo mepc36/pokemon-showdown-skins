@@ -652,3 +652,13 @@ dialog[data-view=typechart] #modal-body{flex:1;min-height:0;display:flex}
    heavy text, from the press on Tera until the turn plays, so a move sent with Tera shows two pressed buttons in the move row.
    Color and weight only, never size. A doubles battle's Mega button, which sits in the same cell, keeps its own look. */
 .moves:not([data-doubles="true"]) #tera[aria-pressed="true"]:not([data-used="true"]){background:#5f9df0;border-color:#1f55ad;box-shadow:inset 0 3px 8px rgba(16,42,92,.5);color:#0f1b2d;font-weight:800}
+/* v1.52.0: their Tera is used up (Martin, 2026-12-03). Once one of their Pokémon has Terastallized, the Tera badge of every other
+   Pokémon on the Foe row takes the look of your own used Tera button (v1.12.0): flat gray, the type struck through. The Pokémon
+   that Terastallized keeps its badge in color. Color and a line only; no badge changes size. */
+#opponent-roster .roster-tera[data-spent="true"]{background:#e3e6ea;border-color:#b9c0c8;color:#7b8794;text-decoration:line-through}
+/* v1.52.0: an identified role in the title of an opponent's page is green, the green that already marks what is identified. */
+#modal-title .title-role.identified{color:#208044}
+/* v1.52.0: an opponent's page lists its moves in two sections, "Always has" and "Could have". The first keeps the height of one
+   row of moves while it is empty, so the second starts at the same height on every Pokémon's page. */
+.overview-layout .role-group[data-section="always"] .compact-moves{min-height:44px}
+@media(max-height:600px){.overview-layout .role-group[data-section="always"] .compact-moves{min-height:40px}}
