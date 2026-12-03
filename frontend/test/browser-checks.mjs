@@ -310,7 +310,10 @@ try {
       check(/\?fresh=\d{13}$/.test(fresh.url()) && await fresh.locator('#app-version').innerText() === appVersion, `fresh.html redirects to the app under a timestamped query string: ${fresh.url()}`);
       await fresh.close();
     }
-    check(await page.evaluate(() => getComputedStyle(document.querySelector('#battle-timer')).alignItems === 'flex-start' && [...document.querySelectorAll('.timer-who')].every(el => getComputedStyle(el).textAlign === 'left')), 'Timer rows are left-justified');
+    // Chrome 158 reports `align-items:flex-start` under its new name, `flow-start`; Chrome 151, which Playwright 1.62.1 brings, still
+    // says `flex-start` (Chromium's "Intent to Ship: CSS flow-start and flow-end alignment keywords", October 2026: the two names
+    // mean the same, and either one is reported as flow-start). Both names pass, so a newer browser does not fail this check.
+    check(await page.evaluate(() => ['flex-start', 'flow-start'].includes(getComputedStyle(document.querySelector('#battle-timer')).alignItems) && [...document.querySelectorAll('.timer-who')].every(el => getComputedStyle(el).textAlign === 'left')), 'Timer rows are left-justified');
     check(await page.locator('.moves > #tera').count() === 1 && await page.locator('.command-heading, #prompt').count() === 0 && await page.locator('#tera').evaluate(el => el.getBoundingClientRect().right > document.querySelector('#move-4').getBoundingClientRect().right), 'Tera sits at the right end of the move row and the heading row is gone');
     check(await page.evaluate(() => { const widths = [...document.querySelectorAll('.moves > button')].map(b => Math.round(b.getBoundingClientRect().width)).filter(Boolean); return widths.length === 5 && new Set(widths).size === 1 && !document.querySelector('.moves > #undo'); }), 'Four moves and Tera share one width; there is no Cancel button in the row');
     check(await page.locator('#roster button[data-cue]:not([data-cue=""])').count() === 0, 'Own roster no longer carries speed cue borders');
