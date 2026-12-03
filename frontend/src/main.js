@@ -939,9 +939,26 @@ function teraMarkup(type) {
   return `<span class="tera-type">${escape(type)}</span>${gem}`;
 }
 
+// What their move row shows, as one string: the moves with their marks, how many are hidden on each side, and the Tera
+// type. The row is drawn again only when this string changes (refreshFoeMoveRow).
+const foeRowStamp = foe => JSON.stringify([foe.moves.map(move => [move.id, !!move.candidate]), foe.before, foe.after, foe.teraType]);
+let foeRowShown = '';
+// Their move row follows the battle while the cursor stays on their Pokémon (v1.52.1). The field learns of a move
+// when its animation plays, which is seconds after the turn's lines arrived and the screen was drawn for them. Before
+// this, the row kept what it showed until the cursor moved: their Ninetales used Encore, the side panel listed Encore
+// with ✅, and the move buttons still showed Encore with ❓ and "+2▶". Now the row is drawn again as soon as it would
+// read differently, and never otherwise. A cursor on one of the four buttons stays on that button.
+function refreshFoeMoveRow() {
+  if (doublesMode() || !foeMoveIndex || !document.querySelector('#choices .moves')) return;
+  if (foeRowStamp(foeMoveSlots(arena?.opponents()[foeMoveIndex - 1], foeMoveOffset)) === foeRowShown) return;
+  const focused = /^preview-move-\d$/.test(document.activeElement?.id || '') ? document.activeElement.id : '';
+  renderMovePreview();
+  if (focused) $(focused)?.focus({preventScroll: true});
+}
 function renderMovePreview() {
   const row = document.querySelector('#choices .moves');
   if (!row) return;
+  foeRowShown = '';
   for (const el of row.querySelectorAll('.move-preview')) el.remove();
   // The roster button of the Pokémon whose moves the row shows: theirs under the cursor, your benched one under the
   // cursor, or your active one. The d-pad reads it to go from the move row back down to that button (controller.mjs).
@@ -955,6 +972,7 @@ function renderMovePreview() {
   if (foeMoveIndex) {
     const slot = arena?.opponents()[foeMoveIndex - 1];
     const foe = foeMoveSlots(slot, foeMoveOffset); foeMoveOffset = foe.before;
+    foeRowShown = foeRowStamp(foe);
     row.dataset.preview = 'true';
     $('tera').innerHTML = teraMarkup(foe.teraType || 'Unknown'); $('tera').dataset.type = foe.teraType || 'Unknown'; $('tera').disabled = true; $('tera').dataset.used = 'false';
     row.insertAdjacentHTML('afterbegin', Array.from({length: 4}, (_, i) => previewMoveButton(foe.moves[i], i, foe.moves[i]?.candidate ? "Not selectable: possible move, not certain" : "Not selectable: opponent's move", foe.moves[i]?.candidate ? 'data-candidate="true"' : foe.moves[i] ? 'data-seen="true"' : '', '', {before: i === 0 ? foe.before : 0, after: i === 3 ? foe.after : 0})).join(''));
@@ -1487,6 +1505,7 @@ async function init() {
   onCry((species, delay) => { if (!document.hidden) music.cry(cryFile(species), delay); });
   arena = new Arena($('arena'), $('hidden-log'), () => {
     renderRoster();
+    refreshFoeMoveRow();
     refreshMoveHints();
     refreshInformation();
     // A replay ends when it reaches the last step; that lands here.

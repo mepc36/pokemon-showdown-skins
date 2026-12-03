@@ -1551,17 +1551,27 @@ try {
   const beforeFourth = await moveSections();
   check(beforeFourth.always === 'auroraveil,blizzard,moonblast' && beforeFourth.could === 'encore?,freezedry?,nastyplot?' && (await cancel.locator('#modal-title').innerText()).includes('❓ 2 possible roles'),
     `With three moves known, their Ninetales lists them under "Always has" and its three possible fourth moves under "Could have": ${JSON.stringify(beforeFourth)}`);
-  await cancel.evaluate(() => window.testSocket.onmessage({data: '>battle-gen9randombattle-12345\n|move|p2a: Ninetales|Encore|p1a: Palossand|[miss]'}));
-  await cancel.waitForFunction(() => document.querySelector('#modal-title').textContent.includes('✅ Fast Support'), null, {timeout: 30000});
+  await cancel.keyboard.press('i');
+  await cancel.waitForFunction(id => document.querySelector('#choices .moves').dataset.owner === id && document.querySelectorAll('#choices .moves .move-preview').length === 4, ninetalesId);
+  // v1.52.1: the move buttons follow the battle while the cursor stays on their Pokémon. The field learns of Encore when its
+  // animation plays, which is after your own move's animation here, as in a real turn: the turn's lines arrive together, and the
+  // screen has already been drawn for them by then. CI run #266 failed here on v1.52.0: the side panel listed Encore with ✅ while
+  // the move buttons still showed "Aurora Veil, Blizzard, Moonblast, Encore ❓ +2▶" until the cursor moved.
+  await cancel.locator('#preview-move-2').focus();
+  await cancel.evaluate(() => window.testSocket.onmessage({data: '>battle-gen9randombattle-12345\n|move|p1a: Palossand|Earth Power|p2a: Ninetales|[miss]\n|move|p2a: Ninetales|Encore|p1a: Palossand|[miss]'}));
+  await cancel.waitForFunction(() => document.querySelector('#matchup-foe').textContent.includes('Encore✅'), null, {timeout: 30000});
+  const fullRow = await cancel.evaluate(() => ({moves: [...document.querySelectorAll('#choices .moves .move-preview strong')].map(strong => strong.textContent).join(), candidates: document.querySelectorAll('#choices .moves .move-preview[data-candidate]').length,
+    more: document.querySelectorAll('#choices .moves .more-mark').length, focus: document.activeElement.id, panel: [...document.querySelectorAll('#matchup-foe .move-line')].map(line => line.textContent.trim()).join(' / ')}));
+  check(fullRow.moves === 'Encore,Aurora Veil,Blizzard,Moonblast' && fullRow.candidates === 0 && fullRow.more === 0 && fullRow.panel.includes('✅') && !fullRow.panel.includes('❓'),
+    `With four moves known, the move buttons along the bottom show those four with no ❓ and no count of further moves, and their side panel has no ❓ row: ${JSON.stringify(fullRow)}`);
+  check(fullRow.focus === 'preview-move-2', `The move buttons were drawn again under the cursor, which stayed on the second button: ${fullRow.focus}`);
+  await cancel.locator(`#${ninetalesId}`).focus(); await cancel.keyboard.press('i');
+  await cancel.waitForFunction(() => document.querySelector('dialog[open] #modal-title')?.textContent.includes('✅ Fast Support'), null, {timeout: 30000});
   const afterFourth = await moveSections();
   check(afterFourth.always === 'encore,auroraveil,blizzard,moonblast' && !('could' in afterFourth) && await cancel.locator('#info-content .compact-move[data-candidate="true"]').count() === 0 && !(await fit(cancel)).length,
     `Once Encore is seen, four moves are known: the page lists those four and no possible move, though the role's sets also allow Nasty Plot: ${JSON.stringify(afterFourth)}`);
   await cancel.keyboard.press('i');
   await cancel.waitForFunction(id => document.querySelector('#choices .moves').dataset.owner === id && document.querySelectorAll('#choices .moves .move-preview').length === 4, ninetalesId);
-  const fullRow = await cancel.evaluate(() => ({moves: [...document.querySelectorAll('#choices .moves .move-preview strong')].map(strong => strong.textContent).join(), candidates: document.querySelectorAll('#choices .moves .move-preview[data-candidate]').length,
-    more: document.querySelectorAll('#choices .moves .more-mark').length, panel: [...document.querySelectorAll('#matchup-foe .move-line')].map(line => line.textContent.trim()).join(' / ')}));
-  check(fullRow.moves === 'Encore,Aurora Veil,Blizzard,Moonblast' && fullRow.candidates === 0 && fullRow.more === 0 && fullRow.panel.includes('✅') && !fullRow.panel.includes('❓'),
-    `With four moves known, the move buttons along the bottom show those four with no ❓ and no count of further moves, and their side panel has no ❓ row: ${JSON.stringify(fullRow)}`);
   // v1.52.0 (Martin, 2026-12-03): a move page shows PP as PP remaining over full PP, like 15/20, and never "base PP". Their PP is
   // counted from the uses the battle has shown: Encore has 8 PP in full and was used once.
   const ppShown = page => page.evaluate(() => [...document.querySelectorAll('#info-content .info-facts > div')].find(fact => fact.querySelector('dt').textContent.includes('PP'))?.querySelector('dd').textContent || '');
