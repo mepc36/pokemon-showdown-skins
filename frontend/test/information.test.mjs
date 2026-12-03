@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {moveInformation, opponentSlots, rosterOrder, pokemonSpeed, replaySlots} from '../src/information.mjs';
+import {moveInformation, fullPP, opponentSlots, rosterOrder, pokemonSpeed, replaySlots} from '../src/information.mjs';
+import {Dex} from '@pkmn/dex';
 
 test('unrevealed opponent slots stay unknown without inferred sets', () => {
   const slots = opponentSlots({pokemon: []});
@@ -15,7 +16,7 @@ test('unrevealed opponent slots stay unknown without inferred sets', () => {
   assert.deepEqual(knownSpecies.moves, []);
 });
 
-test('public opponent HP, fainting, reveals and copied moves are represented without exact PP', () => {
+test('public opponent HP, fainting, reveals and copied moves are represented, each move with the PP it has used', () => {
   const pokemon = {speciesForme: 'Rotom-Wash', hp: 16, maxhp: 48, status: 'par',
     ability: 'Levitate', prevItem: 'Leftovers', prevItemEffect: 'knocked off',
     terastallized: 'Electric', moveTrack: [['Hydro Pump', 2], ['*Shadow Ball', 1]]};
@@ -26,7 +27,7 @@ test('public opponent HP, fainting, reveals and copied moves are represented wit
   assert.equal(p.item, '');
   assert.equal(p.previousItem, 'Leftovers');
   assert.equal(p.teraType, 'Electric');
-  assert.deepEqual(p.moves, [{id: 'hydropump', name: 'Hydro Pump', copied: false}, {id: 'shadowball', name: 'Shadow Ball', copied: true}]);
+  assert.deepEqual(p.moves, [{id: 'hydropump', name: 'Hydro Pump', copied: false, used: 2}, {id: 'shadowball', name: 'Shadow Ball', copied: true, used: 1}]);
   pokemon.fainted = true;
   assert.equal(opponentSlots(side)[0].health, 'Fainted');
   assert.equal(opponentSlots(side)[0].percent, 0);
@@ -37,7 +38,7 @@ test('move information uses current request PP and distinguishes baseline from v
   const move = moveInformation('shadowball', {pp: 2, maxpp: 24, disabled: true});
   assert.equal(move.power, 80);
   assert.equal(move.accuracy, '100%');
-  assert.equal(move.pp, '2 / 24');
+  assert.equal(move.pp, '2/24');
   assert.equal(move.disabled, true);
   assert.match(move.description, /20%/);
   assert.equal(moveInformation('nastyplot').power, '—');
@@ -47,7 +48,33 @@ test('move information uses current request PP and distinguishes baseline from v
   assert.equal(moveInformation('dragonrage').power, '40 damage');
   assert.equal(moveInformation('fissure').power, 'One-hit KO');
   assert.equal(moveInformation('quickattack').priority, '+1');
-  assert.equal(moveInformation('shadowball').pp, '15 base PP');
+  assert.equal(moveInformation('shadowball').pp, '24/24', 'a move nobody has used reads full over full');
+});
+
+// v1.52.0 (Martin, 2026-12-03): the move page shows PP remaining over full PP, like 15/20 or 0/1, and never "base PP".
+test('PP reads as remaining over full for every Pokémon, counted from the PP the battle has shown used', () => {
+  // Full PP as Showdown's tooltip works it out: raised by three fifths, except a move with 1 PP or one that takes no PP Ups.
+  assert.equal(fullPP(Dex.moves.get('shadowball')), 24);
+  assert.equal(fullPP(Dex.moves.get('fireblast')), 8);
+  assert.equal(fullPP(Dex.moves.get('revivalblessing')), 1);
+  assert.equal(fullPP(Dex.moves.get('shadowball'), {copied: true}), 5, 'a move copied by Transform has 5');
+  // A Pokémon Champions battle: (PP / 5 + 1) * 4, on a PP capped at 20.
+  assert.equal(fullPP({pp: 5}, {champions: true}), 8);
+  assert.equal(fullPP({pp: 40}, {champions: true}), 20);
+  assert.equal(fullPP({pp: 1}, {champions: true}), 1);
+  // Their move: full PP less what they have been seen to use. Two uses of Fire Blast leave 6/8.
+  assert.equal(moveInformation('fireblast', null, null, {used: 2}).pp, '6/8');
+  assert.equal(moveInformation('fireblast', null, null, {used: 0}).pp, '8/8');
+  assert.equal(moveInformation('fireblast', null, null, {used: 11}).pp, '0/8', 'never below zero');
+  assert.equal(moveInformation('fireblast', null, null, {used: Infinity}).pp, '0/8', 'Showdown marks a move known to be empty with Infinity');
+  assert.equal(moveInformation('revivalblessing', null, null, {used: 1}).pp, '0/1');
+  assert.equal(moveInformation('shadowball', null, null, {used: 1, copied: true}).pp, '4/5');
+  // Your benched Pokémon: the full PP the server sent, and the lower of its last sent count and the counted one.
+  assert.equal(moveInformation('shadowball', {maxpp: 24}, null, {used: 3, left: 22}).pp, '21/24', 'the battle showed a use after the last request');
+  assert.equal(moveInformation('shadowball', {maxpp: 24}, null, {used: 1, left: 20}).pp, '20/24', 'the server knew of a loss the count missed');
+  // Your Pokémon on the field: the server's own numbers win over any count.
+  assert.equal(moveInformation('shadowball', {pp: 15, maxpp: 24}, null, {used: 1}).pp, '15/24');
+  for (const text of [moveInformation('protect').pp, moveInformation('protect', {pp: 3, maxpp: 16}).pp, moveInformation('protect', null, null, {used: 2}).pp]) assert.doesNotMatch(text, /base PP| \/ |—/);
 });
 
 test('own Speed follows request identity rather than renderer party order', () => {
@@ -310,10 +337,11 @@ test('a Pokémon that leaves under Gastro Acid or Neutralizing Gas is known to h
 
 test('a format\'s move changes replace the Gen 9 numbers only when they are passed in', async () => {
   const champions = JSON.parse(await (await import('node:fs/promises')).readFile(new URL('../src/champions-moves.json', import.meta.url), 'utf8'));
-  assert.equal(moveInformation('protect').pp, '10 base PP');
-  assert.equal(moveInformation('protect', null, champions.moves.protect).pp, `${champions.moves.protect.pp} base PP`);
+  assert.equal(moveInformation('protect').pp, '16/16');
+  const full = (champions.moves.protect.pp / 5 + 1) * 4;
+  assert.equal(moveInformation('protect', null, champions.moves.protect, {champions: true}).pp, `${full}/${full}`);
   assert.notEqual(champions.moves.protect.pp, 10);
-  assert.equal(moveInformation('protect', null, null).pp, '10 base PP', 'a random battle passes no changes');
+  assert.equal(moveInformation('protect', null, null).pp, '16/16', 'a random battle passes no changes');
 });
 
 test('during a replay their roster keeps what the whole battle showed and follows the replay for what changes', () => {
@@ -322,12 +350,14 @@ test('during a replay their roster keeps what the whole battle showed and follow
   const hidden = index => ({index, revealed: false, name: 'Not revealed', moves: []});
   // The end of the battle: Landorus fainted after showing two moves and its Tera type; Raichu came in later and ate its berry.
   const known = [slot(1, 'Landorus', {fainted: true, percent: 0, health: 'Fainted', ability: 'Sheer Force', baseAbility: 'Sheer Force', item: 'Life Orb', teraType: 'Poison', terastallized: 'Poison', types: ['Poison'],
-      moves: [{id: 'earthpower', name: 'Earth Power'}, {id: 'sludgewave', name: 'Sludge Wave'}]}),
+      moves: [{id: 'earthpower', name: 'Earth Power', used: 5}, {id: 'sludgewave', name: 'Sludge Wave', used: 3}]}),
     slot(2, 'Raichu', {percent: 40, health: '~40% HP', previousItem: 'Sitrus Berry', previousItemEffect: 'eaten', moves: [{id: 'thunderbolt', name: 'Thunderbolt'}]}), hidden(3)];
   // The first turn of the replay: only Landorus is out, at 90%, and nothing else is known yet.
-  const early = replaySlots([slot(1, 'Landorus', {active: true, percent: 90, health: '~90% HP', types: ['Ground', 'Flying'], moves: [{id: 'earthpower', name: 'Earth Power'}]}), hidden(2), hidden(3)], known);
+  const early = replaySlots([slot(1, 'Landorus', {active: true, percent: 90, health: '~90% HP', types: ['Ground', 'Flying'], moves: [{id: 'earthpower', name: 'Earth Power', used: 1}]}), hidden(2), hidden(3)], known);
   assert.deepEqual([early[0].active, early[0].fainted, early[0].percent, early[0].types.join('/'), early[0].terastallized], [true, false, 90, 'Ground/Flying', '']);
   assert.deepEqual([early[0].ability, early[0].item, early[0].teraType, early[0].moves.map(move => move.name).join('/')], ['Sheer Force', 'Life Orb', 'Poison', 'Earth Power/Sludge Wave']);
+  // The PP a move has used follows the replay: one Earth Power so far, and Sludge Wave has not been used yet (v1.52.0).
+  assert.deepEqual(early[0].moves.map(move => move.used), [1, 0]);
   // Raichu has not come in yet: it is on the bench at full HP, still holding the berry it eats later.
   assert.deepEqual([early[1].revealed, early[1].name, early[1].active, early[1].percent, early[1].item, early[1].previousItem, early[1].moves[0].name], [true, 'Raichu', false, 100, 'Sitrus Berry', '', 'Thunderbolt']);
   assert.equal(early[2].revealed, false);

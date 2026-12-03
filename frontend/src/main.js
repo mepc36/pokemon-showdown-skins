@@ -12,7 +12,7 @@ import {readRecord, recordElo, resetRecord, sinceLabel} from './record.mjs';
 import {readRecentUsers, RECENT_USERS_LIMIT} from './recent-users.mjs';
 import {readOptions, writeOption} from './options.mjs';
 import {Music, cryFile, musicActive, replayMusicOver, timerToneDue} from './music.js';
-import {PossibleSets, possibleSets, narrowSets, certainMoves} from './possible-sets.mjs';
+import {PossibleSets, possibleSets, narrowSets, certainMoves, knowsFourMoves} from './possible-sets.mjs';
 import {escapeHtml, facts, typeBadges, moveList, rolePages, roleSplit, movePages, abilityPage, fitMoveDescription, itemIcon, regionalForm} from './info-components.mjs';
 import {demoLines, demoRequest} from './demo.mjs';
 import {moveGroup, typeChart} from './move-groups.mjs';
@@ -92,6 +92,7 @@ function updateTimer() {
 function showModal(title, content, view = '') {
   const previousFocus = modal.open ? document.activeElement?.id : '';
   if (!modal.open) modalReturnFocus = document.activeElement?.id || '';
+  if (view !== 'chat') releaseReplay();
   infoPage = null; modal.dataset.view = view;
   $('modal-title').textContent = title; $('modal-body').innerHTML = content;
   if (!modal.open) modal.showModal();
@@ -101,6 +102,7 @@ function showModal(title, content, view = '') {
 function closeModal() {
   infoPage = null;
   modal.close();
+  releaseReplay();
   const target = $(modalReturnFocus);
   (target && !target.disabled ? target : document.querySelector('#choices button:not(:disabled)'))?.focus({preventScroll: true});
 }
@@ -109,11 +111,32 @@ modal.addEventListener('cancel', event => { event.preventDefault(); closeModal()
 
 // Chat: a modal that shows one turn of Showdown's battle log at a time. Showdown writes the whole
 // log into #hidden-log; each turn starts with an <h2 class="battle-history">Turn N</h2> heading.
+// During a replay the log on the page only reaches the turn the replay is on, so the turns are read from the copy of
+// the whole battle's log that the renderer kept (arena.logNodes): every turn then has all of its lines.
 let chatTurn = null; // index of the shown turn; null = the latest turn
 function chatTurns() {
   const turns = [[]];
-  for (const node of $('hidden-log').querySelectorAll('.inner > *')) { if (node.tagName === 'H2') turns.push([]); turns.at(-1).push(node); }
+  for (const node of arena ? arena.logNodes() : $('hidden-log').querySelectorAll('.inner > *')) { if (node.tagName === 'H2') turns.push([]); turns.at(-1).push(node); }
   return turns.filter(turn => turn.length);
+}
+// Opening the chat (Martin, 2026-12-03). In a live battle it opens on the newest turn that has lines. During a replay
+// it opens on the turn the replay is showing: the replay on turn 2 opens the chat on Turn 2, with everything that
+// happened in turn 2. A replay that is running is held for as long as the chat is open and carries on when the chat
+// closes, so the turn on the field never moves on behind the chat. A replay that was already paused stays paused.
+let chatHeldReplay = false;
+function openChat() {
+  chatTurn = null;
+  if (arena?.replaying) {
+    if (arena.replayRunning) { arena.pause(); chatHeldReplay = true; }
+    const at = chatTurns().findIndex(turn => turnNumber(turn) === arena.turn);
+    chatTurn = at >= 0 ? at : arena.turn < 1 ? 0 : null;
+  }
+  showChat();
+}
+function releaseReplay() {
+  if (!chatHeldReplay) return;
+  chatHeldReplay = false;
+  if (arena?.replaying) arena.play();
 }
 // What the two players wrote, placed with the turn it was written in. The log is drawn as the animation plays, so a
 // message can be ahead of the log; until its turn has a heading it sits with the newest turn that has one.
@@ -641,9 +664,9 @@ function showInfo(page) {
   // `extra` holds the pages that follow a revealed Pokémon's own pages: its ability page.
   let title, banner = '', pages, roles = null, extra = [];
   if (page.kind === 'move') {
-    const current = doublesMode() ? doublesView.moveEntry(page.id) : currentRequest()?.active?.[0]?.moves?.find(m => m.id === page.id);
+    const {current, count} = movePP(page);
     // A VGC battle is played with Pokémon Champions' numbers; a random battle with plain Gen 9's.
-    const move = moveInformation(page.id, current, doublesMode() ? championsData.moves[page.id] || null : null);
+    const move = moveInformation(page.id, current, doublesMode() ? championsData.moves[page.id] || null : null, {...count, champions: doublesMode()});
     title = move.name;
     const categoryEmoji = {Physical: '⚔️', Special: '✨', Status: '🌀'}[move.category] || '';
     banner = `<div class="inspection-banner move-banner">${typeBadges([move.type])}<strong>${categoryEmoji} ${escape(move.category)}</strong></div>`;
@@ -695,8 +718,8 @@ function showInfo(page) {
           ${statCells ? `<div class="stats-layout">${facts(statCells)}</div>` : `<div class="stats-layout">${speedInfo}</div>`}
           <h3>${own ? 'Moves' : 'Revealed moves'}</h3>${moveList(moves.slice(i * 4, i * 4 + 4), 4)}</div>`,
         note: moves.some(m => m.copied) ? '* Copied move' : own ? '' : plain ? 'Only what this battle has revealed is shown.' : inference?.identified ? `Role inferred: ${inference.role}. Unrevealed moves/items remain candidates.` : inference?.status === 'unmatched' ? 'Reveals do not match this snapshot; showing all candidates.' : 'Unrevealed information stays unknown.'}));
-      // Opponents get one page per role: revealed facts on top, that role's possible sets below, revealed moves highlighted.
-      if (!own && !plain) { roles = split => rolePages(sets, slot.name, slot.level, statCells ? `<div class="stats-layout">${facts(statCells)}</div>` : `<div class="stats-layout">${speedInfo}</div>`, inference, {known: {ability, item: p.item, previousItem: p.previousItem, teraType: p.teraType, inferredTera: inference?.teraType}, revealed: new Set(moves.map(m => moveInformation(m.id).id)), certain: certainMoves(sets.snapshot, inference), split}); pages = roles(); }
+      // An opponent's page: revealed facts on top, then its moves in two sections, "Always has" and "Could have" (rolePages).
+      if (!own && !plain) { roles = split => rolePages(sets, slot.name, slot.level, statCells ? `<div class="stats-layout">${facts(statCells)}</div>` : `<div class="stats-layout">${speedInfo}</div>`, inference, {known: {ability, item: p.item, previousItem: p.previousItem, teraType: p.teraType, inferredTera: inference?.teraType}, revealed: new Set(moves.filter(m => !m.copied).map(m => moveInformation(m.id).id)), certain: certainMoves(sets.snapshot, inference), split}); pages = roles(); }
     }
   }
   let tab;
@@ -709,11 +732,14 @@ function showInfo(page) {
     const nav = `<div class="inspection-footer">${single ? '' : `<div class="inspection-paging"><button id="prev-info-page" aria-label="Previous page">${pagingArrows[0]}</button><span>Page ${tab + 1} / ${pages.length}</span><button id="next-info-page" aria-label="Next page">${pagingArrows[1]}</button></div>`}
       ${page.kind === 'pokemon' ? '<div class="inspection-paging"><button id="prev-info-mon" aria-label="Previous Pokémon">←</button><span>Pokémon</span><button id="next-info-mon" aria-label="Next Pokémon">→</button></div>' : ''}<span><kbd>B</kbd> Close</span></div>`;
     showModal(current.title || title, `${banner}<div id="info-content">${current.content}</div>${current.note ? `<p class="inspection-note">${escape(current.note)}</p>` : ''}${nav}`, page.kind);
+    // An opponent's page names its role in the title. An identified role is drawn in green (Martin, 2026-12-03: identified
+    // roles should stand out, not black); the title's text is the same either way.
+    if (current.roleLabel) $('modal-title').innerHTML = `${escape(current.titleLead)}<span class="title-role${current.identified ? ' identified' : ''}">${escape(current.roleLabel)}</span>`;
   };
   // The ability page keeps the title of the first page, role badge included.
-  const withExtra = list => [...list, ...extra.map(added => ({...added, title: list[0].title}))];
+  const withExtra = list => [...list, ...extra.map(added => ({...added, title: list[0].title, titleLead: list[0].titleLead, roleLabel: list[0].roleLabel, identified: list[0].identified}))];
   pages = withExtra(pages);
-  // Opponent roles that do not fit on one page move to further pages (Up/Down). The split is measured on the
+  // A move section of an opponent's page that does not fit on the first page moves to a further page (Up/Down). The split is measured on the
   // first page as drawn, with the page arrows that the ability page always brings.
   if (roles) {
     const requested = page.tab;
@@ -730,6 +756,34 @@ function showInfo(page) {
     $('retry-sets').onclick = () => { const loading = sets.load(); showInfo(infoPage); void loading.then(refreshInformation); };
     $('retry-sets').focus({preventScroll: true});
   }
+}
+
+// The PP a move page shows, as PP remaining over full PP. `page.owner` is the Pokémon the page was opened from:
+// {side: 'own' or 'opponent', index}. It returns what moveInformation() takes: `current` and `count`.
+//   your Pokémon on the field, in a live battle   the server's own numbers, the same as on its move button
+//   your other Pokémon, and every replay          full PP less the PP the battle has shown spent; in a live battle the
+//                                                 count the server sent when that Pokémon last chose a move is used
+//                                                 when it is lower
+//   their Pokémon                                 full PP less the PP the battle has shown spent (Martin, 2026-12-03)
+// A move that has not been used reads full over full, like 24/24. A page opened without an owner reads as before
+// v1.52.0: the server's numbers when your Pokémon on the field has the move.
+function movePP(page) {
+  const owner = page.owner;
+  const onField = () => doublesMode() ? doublesView.moveEntry(page.id) : currentRequest()?.active?.[0]?.moves?.find(move => move.id === page.id);
+  if (!owner) return {current: onField(), count: {}};
+  if (owner.side === 'opponent') {
+    const known = foes().find(slot => slot.index === owner.index)?.moves?.find(move => move.id === page.id);
+    return {current: null, count: {used: known?.used || 0, copied: !!known?.copied}};
+  }
+  const pokemon = ownTeam()[owner.index - 1];
+  if (!pokemon) return {current: onField(), count: {}};
+  const finished = !fixture && !!arena?.finished;
+  // Doubles: each of your Pokémon on the field has its own entry in the request.
+  const sent = finished || !pokemon.active ? null : doublesMode() ? state.request?.active?.[pokemon.serverIndex - 1]?.moves?.find(move => move.id === page.id) : onField();
+  if (Number.isFinite(sent?.pp)) return {current: sent, count: {}};
+  const last = lastMovesByPokemon.get(pokemon.ident)?.find(move => move.id === page.id);
+  return {current: Number.isFinite(last?.maxpp) ? {maxpp: last.maxpp} : null,
+    count: {used: fixture ? 0 : arena?.ownPPUsed(pokemon.ident, page.id) || 0, left: finished ? undefined : last?.pp}};
 }
 
 // A move page fits its description to the space it has, so a new screen size fits it again.
@@ -772,15 +826,16 @@ function info(index) {
   const moveIndex = Number(focusedId.match(/^move-(\d+)$/)?.[1]);
   const move = shownMoves.find(shown => shown.index === moveIndex);
   // `moves` lists the ids of the same Pokémon's moves, for left/right on the move page.
-  if (move) { showInfo({kind: 'move', id: move.id, moves: shownMoves.map(shown => shown.id)}); return; }
+  // `owner` is the Pokémon the move belongs to, for the PP on the move page: here the one of yours on the field.
+  if (move) { showInfo({kind: 'move', id: move.id, moves: shownMoves.map(shown => shown.id), owner: {side: 'own', index: ownTeam().findIndex(pokemon => arena ? arena.ownActive(pokemon) : pokemon.active) + 1}}); return; }
   // A grayed preview move belongs to the previewed opponent, or to the previewed bench Pokémon.
   const previewMoveIndex = Number(focusedId.match(/^preview-move-(\d+)$/)?.[1]);
   const foe = foeMoveIndex ? foeMoveSlots(arena?.opponents()[foeMoveIndex - 1], foeMoveOffset) : null;
   const foeMove = foe?.moves[previewMoveIndex - 1];
-  if (foeMove?.id) { showInfo({kind: 'move', id: foeMove.id, moves: foe.all.map(known => known.id)}); return; }
+  if (foeMove?.id) { showInfo({kind: 'move', id: foeMove.id, moves: foe.all.map(known => known.id), owner: {side: 'opponent', index: foeMoveIndex}}); return; }
   const previewMoves = previewIndex && !foeMoveIndex ? knownMoves('own', previewIndex) : [];
   const previewMove = previewMoves[previewMoveIndex - 1];
-  if (previewMove) showInfo({kind: 'move', id: previewMove.id, moves: previewMoves.map(known => known.id)});
+  if (previewMove) showInfo({kind: 'move', id: previewMove.id, moves: previewMoves.map(known => known.id), owner: {side: 'own', index: previewIndex}});
 }
 document.addEventListener('focusin', event => {
   if (doublesMode()) return; // doubles-view.js has its own
@@ -832,7 +887,9 @@ function foeMoveSlots(slot, offset = 0) {
   const revealedIds = new Set(revealed.map(m => moveInformation(m.id).id));
   const certain = certainMoves(sets.snapshot, inference);
   const pool = [...new Map((inference?.sets || []).flatMap(set => set.roles.flatMap(role => Object.keys(role.moves))).map(name => moveInformation(name)).filter(move => !revealedIds.has(move.id)).map(move => [move.id, move])).values()];
-  const candidates = pool.map(move => ({id: move.id, name: move.name, type: move.type, candidate: !certain.has(move.id)})).sort((first, second) => Number(first.candidate) - Number(second.candidate));
+  // A Pokémon has four moves: once four are known, no possible move is listed any more (knowsFourMoves).
+  const full = knowsFourMoves(revealed, certain);
+  const candidates = pool.map(move => ({id: move.id, name: move.name, type: move.type, candidate: !certain.has(move.id)})).filter(move => !full || !move.candidate).sort((first, second) => Number(first.candidate) - Number(second.candidate));
   // `all` is every revealed move and every candidate; `moves` is the four the row shows now.
   const all = [...revealed, ...candidates], before = Math.max(0, Math.min(offset, all.length - 4));
   return {moves: all.slice(before, before + 4), all, before, after: Math.max(0, all.length - before - 4), teraType: slot?.teraType || inference?.teraType || ''};
@@ -1024,7 +1081,9 @@ function renderMatchup() {
   // ✅ marks the type of a move we know they have: seen, or in every remaining set. ❓ marks the type of every other
   // possible move, before and after the role is identified.
   const certainFoeMoves = certainMoves(sets.snapshot, foeInference);
-  const candidates = foeInference ? foeInference.sets.flatMap(set => set.roles.flatMap(role => Object.keys(role.moves))).map(move => moveInformation(move)) : [];
+  // A Pokémon has four moves: once four are known, no possible move is listed any more (knowsFourMoves).
+  const foeMovesFull = knowsFourMoves(foeSlot?.moves, certainFoeMoves);
+  const candidates = foeInference ? foeInference.sets.flatMap(set => set.roles.flatMap(role => Object.keys(role.moves))).map(move => moveInformation(move)).filter(move => !foeMovesFull || certainFoeMoves.has(move.id)) : [];
   const foeMoves = foeSlot ? [...(foeSlot.moves || []).map(move => ({id: move.id, name: move.name, cue: '✅'})),
     ...[...new Map(candidates.filter(move => !seen.has(move.id)).map(move => [move.id, {id: move.id, name: move.name, cue: certainFoeMoves.has(move.id) ? '✅' : '❓'}])).values()]] : [];
   // While their ability is not revealed, every ability their remaining sets allow is tried; with no sets data, every ability of the species.
@@ -1148,6 +1207,7 @@ function renderRoster() {
   const choices = availableChoices(request);
   // The Pokémon chosen to come in is shaded until the server answers.
   const chosenSwitch = !fixture && state.pending && state.chosen?.kind === 'switch' ? state.chosen.index ?? null : null;
+  const foeTeraSpent = arena.opponents().some(slot => slot.terastallized);
   for (const rosterSide of ['own', 'opponent']) {
     const roster = $(rosterSide === 'own' ? 'roster' : 'opponent-roster');
     const team = rosterSide === 'own' ? rosterOrder(ownTeam().map((p, i) => {
@@ -1185,7 +1245,11 @@ function renderRoster() {
       const held = itemLost ? `<span class="roster-item-mark roster-item-lost" title="Lost ${escape(p.previousItem)}">🚫</span>`
         : itemName ? `<span class="roster-item-box">${itemIcon(itemName, `item-icon roster-item${itemInferred ? ' inferred' : ''}`)}</span>` : '';
       const teraType = shown ? p.teraType || inference?.teraType || '' : '';
-      const teraBadge = teraType ? `<span class="type-badge roster-tera${!p.teraType && inference?.teraType ? ' inferred' : ''}" data-type="${escape(teraType)}" title="Tera ${escape(teraType)}">${escape(teraType)}</span>` : '';
+      // Their Tera is used up once one of their Pokémon has Terastallized (Martin, 2026-12-03: it should be easier to tell).
+      // From then on the Tera badge of every other Pokémon on the Foe row is gray with its type struck through, the look of
+      // your own Tera button once your Tera is used. The Pokémon that Terastallized keeps its badge in color.
+      const teraSpentBadge = rosterSide === 'opponent' && foeTeraSpent && !p.terastallized;
+      const teraBadge = teraType ? `<span class="type-badge roster-tera${!p.teraType && inference?.teraType ? ' inferred' : ''}" data-type="${escape(teraType)}" data-spent="${teraSpentBadge}" title="Tera ${escape(teraType)}${teraSpentBadge ? ', used up' : ''}">${escape(teraType)}</span>` : '';
       const details = ability || held || teraBadge ? `<span class="roster-details" aria-hidden="true"><small class="roster-ability${abilityInferred ? ' inferred' : ''}">${escape(ability)}</small><span class="roster-held">${held}${teraBadge}</span></span>` : '';
       return btn(`${rosterSide === 'own' ? 'switch' : 'opponent'}-${p.index}`, `${icon}<strong>${p.revealed ? nameTag(p.name) : '<span class="mon-name">Unknown</span>'}${status ? `<small class="status-tag">${escape(status)}</small>` : ''}</strong>${details}${p.percent != null ? `<span class="team-hp" aria-hidden="true" data-health="${p.percent <= 20 ? 'critical' : p.percent <= 50 ? 'low' : 'healthy'}"><span style="width:${p.percent}%"></span></span>` : ''}`, `team-${rosterSide}`, false,
         `data-unavailable="${!p.canSwitch}" data-chosen="${rosterSide === 'own' && chosenSwitch !== null && p.serverIndex === chosenSwitch}" data-fainted="${!!p.fainted}" data-active="${!!p.active}" data-cue="${speed.cue || ''}" title="${escape(speed.label || '')}" aria-label="${rosterSide === 'opponent' ? `Opponent slot ${p.index}, ` : ''}${escape(p.name)}, ${escape(spoken)}.${ability ? ` ${abilityInferred ? 'Likely ' : ''}${escape(ability)}.` : ''}${itemName ? ` ${itemInferred ? 'Likely ' : ''}${escape(itemName)}.` : ''}${itemLost ? ` Lost ${escape(p.previousItem)}.` : ''}${teraType ? ` Tera ${escape(teraType)}.` : ''} ${escape(speed.label || '')} ${p.canSwitch ? 'Switch Pokémon' : ''}"`);
@@ -1529,7 +1593,7 @@ async function init() {
     // The top left bumper shows the own row and puts the cursor on the own active Pokémon's first move.
     // The top right bumper shows the opponent row and puts the cursor on their active Pokémon's roster button.
     // Each also does that while its row is already showing. Y opens the page of whatever is under the cursor.
-    ({home: () => { showTeam('own'); focusFirstMove(); }, foe: () => showTeam('opponent'), info, tools: showMenu, battle: showBattleMenu, chat: () => { chatTurn = null; showChat(); }})[action]?.();
+    ({home: () => { showTeam('own'); focusFirstMove(); }, foe: () => showTeam('opponent'), info, tools: showMenu, battle: showBattleMenu, chat: openChat})[action]?.();
   }});
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { music.update(false); return; }

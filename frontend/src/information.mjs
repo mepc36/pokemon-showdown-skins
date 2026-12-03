@@ -8,9 +8,18 @@ const targets = {normal: 'One adjacent Pokémon', self: 'User', allAdjacent: 'Al
 // These are reference values, not a damage calculator or predictions about hidden sets.
 // `changes` holds the fields a format changes for this move (Pokémon Champions changes power, accuracy, PP or type
 // for some moves: src/champions-moves.json). Without it the move is plain Gen 9, as in a random battle.
-export function moveInformation(id, currentMove, changes = null) {
+// PP reads as PP remaining over full PP, like "15/24" or "0/1" (Martin, 2026-12-03); the words "base PP" are gone.
+//   currentMove  the server's own entry for a move of your Pokémon on the field: its `pp` and `maxpp` are exact.
+//   count        for every other move: {used, copied, champions, left}. `used` is the PP the battle has shown spent
+//                (Showdown's moveTrack), taken off the full PP (fullPP). `left` is a PP count the server sent earlier
+//                for this move; the lower of the two is shown, since each can miss what the other saw.
+export function moveInformation(id, currentMove, changes = null, count = {}) {
   const plain = Dex.moves.get(id);
   const move = changes ? {...plain, ...changes} : plain;
+  const full = Number.isFinite(currentMove?.maxpp) ? currentMove.maxpp : fullPP(move, count);
+  const spent = Array.isArray(count.used) ? Math.max(...count.used) : count.used || 0;
+  const counted = Math.max(0, full - spent);
+  const left = Number.isFinite(currentMove?.pp) ? currentMove.pp : Number.isFinite(count.left) ? Math.min(count.left, counted) : counted;
   const power = move.category === 'Status' ? '—' : move.damage === 'level' ? 'User’s level' :
     typeof move.damage === 'number' ? `${move.damage} damage` : move.ohko ? 'One-hit KO' :
     move.basePower || 'Variable';
@@ -18,10 +27,21 @@ export function moveInformation(id, currentMove, changes = null) {
     power, accuracy: move.accuracy === true ? 'No accuracy check' : `${move.accuracy}%`,
     priority: move.priority > 0 ? `+${move.priority}` : String(move.priority),
     target: targets[move.target] || move.target,
-    pp: currentMove ? `${currentMove.pp ?? '—'} / ${currentMove.maxpp ?? '—'}` : `${move.pp} base PP`,
+    pp: `${left}/${full}`,
     contact: move.flags?.contact ? 'Yes' : 'No', disabled: !!currentMove?.disabled,
     description: move.desc || move.shortDesc || 'No additional description available.',
     summary: move.shortDesc || move.desc || ''};
+}
+
+// A move's full PP, worked out the way Showdown's own tooltip does it (getPPUseText in
+// vendor/pokemon-showdown/battle-tooltips.ts). Every move comes with its PP raised by three fifths (Shadow Ball: 15
+// becomes 24), except a move with 1 PP and a move that takes no PP Ups. A Pokémon Champions battle caps the PP at 20
+// and gives (PP / 5 + 1) * 4. A move copied by Transform has 5.
+export function fullPP(move, {champions = false, copied = false} = {}) {
+  if (copied) return 5;
+  const base = champions ? Math.min(move.pp, 20) : move.pp;
+  if (base === 1 || move.noPPBoosts) return base;
+  return champions ? (base / 5 + 1) * 4 : base * 8 / 5;
 }
 
 // An ability's name and whole description, for the ability page.
@@ -182,9 +202,10 @@ export function opponentSlots(side) {
       teraType: pokemon.terastallized || pokemon.teraType || '',
       // Set once this Pokémon has Terastallized, to the type it became.
       terastallized: pokemon.terastallized || '',
-      // moveTrack contains publicly observed moves. A '*' marks a copied move.
-      moves: (pokemon.moveTrack || []).map(([name]) => ({id: Dex.moves.get(name.replace(/^\*/, '')).id,
-        name: Dex.moves.get(name.replace(/^\*/, '')).name, copied: name.startsWith('*')}))};
+      // moveTrack contains publicly observed moves. A '*' marks a copied move. `used` is the PP the battle has shown
+      // spent on the move, as Showdown counts it (2 for a use against Pressure; Infinity once it is known to be empty).
+      moves: (pokemon.moveTrack || []).map(([name, used]) => ({id: Dex.moves.get(name.replace(/^\*/, '')).id,
+        name: Dex.moves.get(name.replace(/^\*/, '')).name, copied: name.startsWith('*'), used: used || 0}))};
   });
 }
 
@@ -193,7 +214,8 @@ export function opponentSlots(side) {
 //   current  their slots at the replay's current point (opponentSlots)
 //   known    their slots at the end of the battle
 // From the end of the battle: which Pokémon they have, every move seen, the ability, the item and the Tera type.
-// From the current point: who is on the field, HP, status, fainted, types, and whether it has Terastallized yet.
+// From the current point: who is on the field, HP, status, fainted, types, whether it has Terastallized yet, and the
+// PP each move has used so far (none for a move the replay has not shown yet).
 // A Pokémon that has not come in yet at the current point is on the bench at full HP. An item shows as lost only from
 // the point where it was lost; before that the Pokémon holds it. A slot whose Pokémon differs between the two (Illusion)
 // is left as the replay has it.
@@ -206,7 +228,8 @@ export function replaySlots(current, known) {
       status: now.status, types: now.types, terastallized: now.terastallized, transformed: now.transformed}
       : {active: false, fainted: false, faintedOnField: false, percent: 100, health: '~100% HP', status: '', types: Dex.species.get(end.name).types, terastallized: '', transformed: false};
     const lost = !!now && !now.item && !!now.previousItem;
-    return {...end, ...state,
+    const usedNow = move => now?.moves?.find(shown => shown.id === move.id && shown.copied === move.copied)?.used || 0;
+    return {...end, ...state, moves: end.moves.map(move => ({...move, used: usedNow(move)})),
       ability: now?.ability || end.baseAbility || end.ability, baseAbility: now?.baseAbility || end.baseAbility,
       item: lost ? '' : now?.item || end.item || end.previousItem, previousItem: lost ? now.previousItem : '',
       previousItemEffect: lost ? now.previousItemEffect : '', itemEffect: now?.itemEffect || '',

@@ -28,6 +28,7 @@ export function createDoublesView(ctx) {
   let shownSide = 'own';     // the team row that shows
   let preview = null;        // {side, index}: the roster Pokémon under the cursor whose moves fill the move row
   let rowMoves = [];         // the moves the move row shows right now, for the move page
+  let rowOwner = null;       // {side, index}: whose moves those are when the row previews a roster Pokémon, for the PP on the move page
   let rowTargets = null;     // the target cells the move row shows right now
   let aimedId = '';          // the target button the cursor was last on, for the side panels while a view is open over it
   let landed = '';           // the request the cursor has been placed for, so a redraw never moves it again
@@ -184,9 +185,10 @@ export function createDoublesView(ctx) {
 
   // The move row's four cells for the state the battle is in.
   function rowCells(now) {
-    rowMoves = []; rowTargets = null;
+    rowMoves = []; rowTargets = null; rowOwner = null;
     const current = state(), team = request()?.side?.pokemon || [];
     if (preview && now.kind !== 'team' && !atPreview()) {
+      rowOwner = {side: preview.side, index: preview.index};
       const moves = preview.side === 'own' ? knownMoves(ctx.ownTeam()[preview.index - 1]) : (arena.opponentsPlain().find(slot => slot.index === preview.index)?.moves || []).map((move, at) => ({...move, index: at + 1}));
       rowMoves = moves;
       return {kind: 'preview', html: fourCells(moves.slice(0, 4).map(previewMove), at => previewMove(null, at))};
@@ -318,7 +320,7 @@ export function createDoublesView(ctx) {
     if (slot) { ctx.showInfo({kind: 'pokemon', side: slot[1] === 'switch' ? 'own' : 'opponent', index: Number(slot[2])}); return; }
     const moveAt = Number(id.match(/^(?:preview-)?move-(\d+)$/)?.[1]);
     const move = rowMoves[moveAt - 1];
-    if (move?.id) { ctx.showInfo({kind: 'move', id: move.id, moves: rowMoves.filter(shown => shown.id).map(shown => shown.id)}); return; }
+    if (move?.id) { ctx.showInfo({kind: 'move', id: move.id, moves: rowMoves.filter(shown => shown.id).map(shown => shown.id), ...(rowOwner ? {owner: rowOwner} : {})}); return; }
     if (/^target-\d$/.test(id) && rowTargets) {
       const cells = document.activeElement.dataset.cells.split(' '), who = rowTargets.who[cells[0]];
       if (cells.length === 1 && who?.index) ctx.showInfo({kind: 'pokemon', side: who.side, index: who.index});

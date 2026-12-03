@@ -57,7 +57,7 @@ export class Arena {
   setFit(fit) { this.fit = fit === 'original' ? 'original' : 'wide'; this.resize(); }
   reset(room) {
     this.battle?.destroy();
-    this.room = room; this.finished = false; this.known = null; this.ownKnown = null; this.ownEnd = null;
+    this.room = room; this.finished = false; this.known = null; this.ownKnown = null; this.ownEnd = null; this.endLog = null;
     this.battle = new Battle({id: room, $frame: window.$(this.frame), $logFrame: window.$(this.log), paused: false, autoresize: false});
     this.battle.subscribe(() => this.scheduleUpdate());
     // Showdown opens its own tooltip box when a Pokémon on the field is hovered, touched or long-pressed.
@@ -138,6 +138,18 @@ export class Arena {
     this.known = this.currentOpponents();
     // Your own side at the end: full HP and the item each Pokémon had lost, which the last request no longer says.
     this.ownEnd = new Map(this.battle.mySide.pokemon.map(pokemon => [pokemon.ident, {maxhp: pokemon.maxhp, lostItem: pokemon.item ? '' : pokemon.prevItem || ''}]));
+    // The whole battle's log, copied before the replay empties it: a replay that goes back writes the log again only
+    // up to the turn it stops on. The chat reads this copy during a replay, so every turn has all of its lines.
+    this.endLog = [...this.log.querySelectorAll('.inner > *')].map(node => node.cloneNode(true));
+  }
+  // The log's lines in order: the whole battle's during a replay, otherwise the lines on the page.
+  logNodes() { return this.replaying && this.endLog ? this.endLog : [...this.log.querySelectorAll('.inner > *')]; }
+  // The PP the battle has shown one of your Pokémon spend on a move, as Showdown counts it from the battle's lines
+  // (2 for a use against Pressure). It follows the animation and a replay. `ident` is like "p1: Gengar".
+  ownPPUsed(ident, moveId) {
+    const client = this.battle?.mySide?.pokemon?.find(pokemon => pokemon.ident === ident);
+    const row = (client?.moveTrack || []).find(([name]) => Dex.moves.get(name.replace(/^\*/, '')).id === moveId);
+    return row?.[1] || 0;
   }
   // Your own Pokémon's private data (stats, moves, ability, item, Tera type), by request index. Showdown sets it to
   // null whenever a replay goes back. After the battle it is put back in a form that follows the replay (Martin,
@@ -461,6 +473,10 @@ export class Arena {
   get atEnd() { return !this.battle || this.battle.atQueueEnd; }
   // Play on from wherever the replay is paused.
   play() { if (this.battle) { this.battle.play(); this.followAnimations(); } }
+  // True while a replay is running by itself: the battle has ended, the field is behind the end, and it is not paused.
+  get replayRunning() { return this.replaying && !this.battle.paused; }
+  // Hold the replay where it is. play() carries on from there.
+  pause() { if (this.battle) { this.battle.pause(); this.onUpdate(); } }
   // End-of-battle controls: jump to a turn and hold there.
   get turn() { return this.battle?.turn ?? 0; }
   // Turn 0 is the pre-battle state; paused there, Showdown shows its own Play overlay. Paused seeks stop at turn 1.
