@@ -667,3 +667,6 @@ dialog[data-view=typechart] #modal-body{flex:1;min-height:0;display:flex}
 #warning-mark{position:absolute;right:calc(16% + 10px);bottom:50px;z-index:3;padding:2px 10px;border:2px solid #1d4e89;border-radius:14px;background:#eef2f5e6;font-size:22px;line-height:1.2}
 #warning-mark[hidden]{display:none}
 #warning-mark strong{margin-left:5px;font-size:18px;color:#1d4e89}
+/* v1.53.1: their identified role at the top of their side panel is green, the green of the identified role in the title of their page
+   (Martin, 2026-12-03). Color only. Your own panel's role and a role that is not identified keep their color. */
+#matchup-foe .matchup-role.identified{color:#208044}
