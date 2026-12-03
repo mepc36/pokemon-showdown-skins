@@ -34,6 +34,11 @@ export function validateSnapshot(snapshot) {
   return snapshot;
 }
 
+// The generator's rules that narrowSets reads: the ones shipped with the app, or a newer copy the browser downloaded
+// together with a newer snapshot (sets-update.mjs). The two always change together.
+let activeRules = setRules;
+export function useRules(rules) { activeRules = rules || setRules; }
+
 export class PossibleSets {
   constructor({fetcher = (...args) => fetch(...args), url = './data/gen9randombattle.json'} = {}) {
     this.fetcher = fetcher; this.url = url; this.status = 'idle'; this.snapshot = null;
@@ -53,6 +58,8 @@ export class PossibleSets {
     });
     return this.pending;
   }
+  // Puts a newer copy in the place of the shipped one: the snapshot and the rules it was made from (sets-update.mjs).
+  use({snapshot, rules}) { this.snapshot = snapshot; this.status = 'ready'; useRules(rules); }
 }
 
 // The generator builds these sets from the base species and then hands out one of its forms at random (`getForme()`
@@ -107,7 +114,7 @@ export function possibleMoves(sets) {
 // Eliminate incompatible generator definitions, never low-frequency options.
 // A role can contain several definitions, and one definition can still allow
 // several moves/Tera types. Keep those distinctions when marking an inference.
-export function narrowSets(snapshot, name, level, reveals = {}, rules = setRules) {
+export function narrowSets(snapshot, name, level, reveals = {}, rules = activeRules) {
   const all = possibleSets(snapshot, name, level);
   const unchanged = status => ({sets: all, status, identified: false, teraType: '', count: null});
   if (!all.length || reveals.transformed || rules.source.randbatsCommit !== snapshot?.source?.commit ||
@@ -165,21 +172,18 @@ export function knowsFourMoves(seen = [], certain = new Set()) {
   return new Set([...own, ...certain]).size >= 4;
 }
 
-// Says why the sets data looks out of date for one Pokémon of a random battle, or null when nothing says so (v1.53.0).
-// It returns {kind, text}:
-//   missing  "Newmon is missing"                                           the snapshot has no Pokémon of that species at all
-//   level    "Raichu is level 90 in this battle and level 88 in our data"   the generator's level for it has changed since
-// Every Pokémon of a random battle comes from the generator's sets, so either one means Showdown's sets are newer than
-// the snapshot. The app carries on either way; this only says when `npm run refresh:sets` is due.
-// A form the snapshot lists under another name is not missing: the species counts, not the form. The caller leaves
-// out a Pokémon that has Transformed, which shows another species at its own level.
-export function setsOutOfDate(snapshot, name, level) {
-  if (!snapshot?.pokemon || !name) return null;
+// True when a Pokémon of a random battle is new to the sets data: the snapshot has no Pokémon of that species at all
+// (v1.53.0). Every Pokémon of a random battle comes from the generator's sets, so this means Showdown has added it to
+// random battles since the snapshot was taken, as it did with Bisharp in 2025 and Stantler in 2026. It does not
+// matter whether the Pokémon is new to the games or an old one newly added. The app carries on either way, and looks
+// for newer sets data at once (sets-update.mjs).
+// A form that the snapshot lists under its species is not new: the species counts, not the form. A changed level is
+// not looked at here (Martin, 2026-12-03): Showdown changes levels every month, and the daily look for newer data
+// brings those in.
+export function newToSets(snapshot, name) {
+  if (!snapshot?.pokemon || !name) return false;
   const species = Dex.species.get(name);
-  const listed = species.exists && Object.keys(snapshot.pokemon).some(entry => Dex.species.get(entry).baseSpecies === species.baseSpecies);
-  if (!listed) return {kind: 'missing', text: `${name} is missing`};
-  const changed = possibleSets(snapshot, name, level).find(set => set.levelMismatch);
-  return changed ? {kind: 'level', text: `${name} is level ${level} in this battle and level ${changed.level} in our data`} : null;
+  return !(species.exists && Object.keys(snapshot.pokemon).some(entry => Dex.species.get(entry).baseSpecies === species.baseSpecies));
 }
 
 export const percent = weight => weight === 0 ? '0% observed' : weight < 0.001 ? '<0.1%' :
