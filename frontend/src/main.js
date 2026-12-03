@@ -1046,7 +1046,7 @@ const cols = (first, second) => `<div class="matchup-cols" aria-hidden="true"><s
 // Both names sit above the columns: the attacker over ⚔️, the defender over 🛡️.
 const names = (first, second) => `<h4 class="matchup-names"><span>${nameTag(first, 'form-tag panel-form-tag')}</span><span>${nameTag(second, 'form-tag panel-form-tag')}</span></h4>`;
 // Their label starts with a mark that shows at a glance whether the role is known: ❓ until it is, ✅ once it is.
-const role = (present, inference, marked = false) => `<p class="matchup-role">${!present ? '' : `${marked ? `${inference?.identified ? '✅' : '❓'} ` : ''}${inference?.identified ? escape(inference.role) : 'Role Unknown'}`}</p>`;
+const role = (present, inference, marked = false) => `<p class="matchup-role${present && marked && inference?.identified ? ' identified' : ''}">${!present ? '' : `${marked ? `${inference?.identified ? '✅' : '❓'} ` : ''}${inference?.identified ? escape(inference.role) : 'Role Unknown'}`}</p>`;
 // Your moves against their Pokémon; every move their remaining sets allow against your Pokémon.
 // A damaging move is a row of three parts: the multiplier (green or red), the move's type as Showdown's type label
 // from public/types, drawn one and a half times its size, then the marks: ✅ for a type they are known to have a move of (seen, or in every remaining set), ❓
