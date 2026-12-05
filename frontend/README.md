@@ -123,7 +123,7 @@ With the approved client ID configured:
 
 ## Dependencies and architecture
 
-`src/session.mjs` owns the wire protocol. `src/auth.mjs` handles authorization. `src/controller.mjs` handles focus and button edges. `src/renderer.js` is the small boundary around the pinned upstream renderer. `src/information.mjs` adapts its public opponent state and provides move reference data. `src/main.js` and the stylesheet own the UI. The full official frontend is not embedded or forked.
+`src/session.mjs` owns the wire protocol. `src/auth.mjs` handles authorization. `src/controller.mjs` handles focus and button edges. `src/renderer.js` is the small boundary around the pinned upstream renderer. `src/information.mjs` adapts its public opponent state and provides move reference data. `src/main.js` starts the app and wires buttons and events to the views in `src/views/`, which draw the UI with the stylesheet; `docs/code-map.md` says which file holds what. The full official frontend is not embedded or forked.
 
 `vendor/manifest.json` records exact file URLs and checksums; `vendor/upstream.json` records repository revisions. Two tiny local bridge modules supply renderer configuration. A Vite transform defers circular animation aliases for ESM and removes Node-only global exports from the browser build. Copied battle CSS uses absolute official asset URLs. These are the only integration adaptations; there are no selectors aimed at the live Showdown client.
 

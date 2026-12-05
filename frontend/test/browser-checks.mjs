@@ -3,7 +3,9 @@
 //   npm run test:browser                              every part, one after the other
 //   TEST_AT_ONCE=4 npm run test:browser               every part, four at a time
 //   npm run test:browser -- sign-in challenges-and-chat   only the named parts
-// Each entry is a part's file name and whether it runs in Chromium only.
+// Each entry is a part's file name and whether it runs in Chromium only. Only `audio` does: a key press starts the
+// audio in Chromium alone. `doubles` and `sign-in` run in WebKit too since v1.57.0 (Martin, 2026-12-05): Chrome on
+// the iPad is built on WebKit, and until then neither was ever tested in it.
 import assert from 'node:assert/strict';
 import {readdir, readFile} from 'node:fs/promises';
 import {browser, check, currentPart, engineName, results} from './browser/support.mjs';
@@ -18,8 +20,8 @@ const parts = [
   ['sets-update', false],
   ['challenges-and-chat', false],
   ['live-battle', false],
-  ['doubles', true],
-  ['sign-in', true],
+  ['doubles', false],
+  ['sign-in', false],
   ['audio', true],
 ];
 const wanted = process.argv.slice(2);

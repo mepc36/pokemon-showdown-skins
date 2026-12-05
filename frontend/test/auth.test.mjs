@@ -245,6 +245,28 @@ test('an answer with a part missing saves nothing', async t => {
   }
 });
 
+test('an answer for another account than the app is set up for is refused and saves nothing', async t => {
+  const answerFor = (page, user) => ({
+    data: {type: 'ps-oauth', state: stateOf(page), assertion: 'good-assertion', token: 'token-9', user},
+  });
+  const other = browser(t);
+  t.mock.timers.enable({apis: ['setInterval', 'setTimeout']});
+  const refused = new ShowdownAuth('app-id').assertion('4|abc', true, 'mepc36363636');
+  other.message(answerFor(other, 'someoneelse'));
+  await assert.rejects(refused, /Choose the mepc36363636 account on Showdown\./);
+  assert.equal(other.saved(), null);
+  assert.equal(other.popup.closed, true);
+  assert.equal(other.listeners.size, 0);
+  t.mock.timers.reset();
+  // Showdown may write the same account's name with capitals and spaces.
+  const same = browser(t);
+  t.mock.timers.enable({apis: ['setInterval', 'setTimeout']});
+  const signedIn = new ShowdownAuth('app-id').assertion('4|abc', true, 'mepc36363636');
+  same.message(answerFor(same, 'MEPC 36363636'));
+  assert.deepEqual(await signedIn, {assertion: 'good-assertion', user: 'MEPC 36363636'});
+  assert.equal(same.saved().token, 'token-9');
+});
+
 test('a popup the person closes ends the sign-in at the next look, 600 ms apart', async t => {
   const page = browser(t);
   t.mock.timers.enable({apis: ['setInterval', 'setTimeout']});

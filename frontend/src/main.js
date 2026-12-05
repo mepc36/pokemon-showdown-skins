@@ -11,7 +11,7 @@ import {PlayerRating} from './rating.mjs';
 import {cryFile} from './music.js';
 import {readSavedSets} from './sets-update.mjs';
 import {assetPath, missingAssetWarning} from './assets.mjs';
-import {fitMoveDescription} from './info-components.mjs';
+import {fitMoveDescription, fitFoePage} from './info-components.mjs';
 import {demoLines, demoRequest} from './demo.mjs';
 import {app} from './app-state.js';
 import {$, modal, closeModal} from './ui.js';
@@ -46,9 +46,11 @@ modal.addEventListener('cancel', event => {
 new MutationObserver(refreshChat).observe($('hidden-log'), {childList: true, subtree: true});
 $('challenge-a').onclick = () => pressChallenge('a');
 $('challenge-b').onclick = () => pressChallenge('b');
-// A move page fits its description to the space it has, so a new screen size fits it again.
+// A move page fits its description to the space it has, and an opponent's page its size, so a new screen size fits
+// them again.
 window.addEventListener('resize', () => {
   if (modal.open && app.infoPage) fitMoveDescription($('info-content'));
+  if (modal.open && app.infoPage && modal.dataset.foePage === 'true') fitFoePage($('info-content'));
 });
 document.addEventListener('focusin', event => {
   if (doublesMode()) return; // doubles-view.js has its own

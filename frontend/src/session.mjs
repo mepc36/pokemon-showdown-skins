@@ -228,7 +228,7 @@ export class ShowdownSession {
     this.state.status = 'Signing in…';
     this.emit();
     try {
-      const result = await this.auth.assertion(challenge, interactive);
+      const result = await this.auth.assertion(challenge, interactive, this.expectedUser);
       if (epoch !== this.epoch || this.state.challenge !== challenge || this.stopped) return;
       if (toID(result.user) !== toID(this.expectedUser))
         throw new Error(`Choose the ${this.expectedUser} account on Showdown.`);

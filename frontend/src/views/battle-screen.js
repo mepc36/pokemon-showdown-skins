@@ -59,7 +59,7 @@ export function choose(kind, index) {
   });
 }
 // The overlays on the field that every battle format shares: an incoming challenge, a sent one, the server's last
-// answer about a challenge, the search, the unread-chat mark, and their name.
+// answer about a challenge, the search, the unread-chat mark, and their name in their side panel.
 function drawOverlays() {
   // Searching shows as an overlay on the field, so nothing below it moves.
   // An incoming challenge, a sent challenge that waits for its answer, and the server's last answer about a challenge
@@ -77,8 +77,8 @@ function drawOverlays() {
   $('challenge-overlay').hidden = !challengeStatus || !!challenger;
   $('search-overlay').hidden = app.fixture || !app.state.searching || !!challenger;
   updateChatUnread();
-  // Their name stands under the Turn badge at the top left of the field, as "vs Name" (Martin, 2026-12-05: names can
-  // help him tell whether the opponent is a bot). It is drawn over the field, so it takes no room and moves nothing.
+  // Their name stands at the bottom of their side panel, as "vs Name" (Martin, 2026-12-05: names can help him tell
+  // whether the opponent is a bot). The panel always keeps the room for it, so it moves nothing (styles.css).
   const name = app.arena?.foeName(app.config?.username) || '',
     mark = $('foe-name');
   mark.textContent = name ? `vs ${name}` : '';

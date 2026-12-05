@@ -3,4 +3,3 @@ dist/
 .env.local
 .DS_Store
 test-results/
-public/audio/
