@@ -4,7 +4,7 @@ import {BattleSound} from '../vendor/pokemon-showdown/battle-sound';
 import {PokemonSprite} from '../vendor/pokemon-showdown/battle-animations';
 import {Dex} from '../vendor/pokemon-showdown/battle-dex';
 import {BattlePokemonIconIndexes, BattlePokemonIconIndexesLeft} from '../vendor/pokemon-showdown/battle-dex-data';
-import {isBattleEvent} from './protocol.mjs';
+import {isBattleEvent, toID} from './protocol.mjs';
 import {opponentSlots, replaySlots, regeneratorEstimate, leftWithAbilityOff, pokemonSpeed, ownPokemonStats, ownDisplayedHealth, ownExactHealth} from './information.mjs';
 import {narrowSets} from './possible-sets.mjs';
 import {moveCue, speedCue} from './battle-hints.mjs';
@@ -79,7 +79,17 @@ export class Arena {
     const scaleX = Math.min(width / 640, scaleY * (this.fit === 'wide' ? 1.25 : 1));
     this.frame.style.transform = `scale(${scaleX}, ${scaleY})`;
     this.frame.style.left = `${(width - 640 * scaleX) / 2}px`;
+    // Where the scaled field starts and how far it is scaled, for what is drawn over it at a place of the field
+    // (their name under the Turn badge).
+    parent.style.setProperty('--field-left', `${(width - 640 * scaleX) / 2}px`);
+    parent.style.setProperty('--field-scale-x', String(scaleX)); parent.style.setProperty('--field-scale-y', String(scaleY));
     parent.style.height = `${360 * scaleY}px`;
+  }
+  // The other player's name, as the battle's |player| lines gave it; '' before one arrived. `ownName` is this account's
+  // name: until the first request says which side is yours, the far side can still be your own.
+  foeName(ownName = '') {
+    const ownId = toID(ownName);
+    return [this.battle?.farSide, this.battle?.nearSide].find(side => side?.name && toID(side.name) !== ownId)?.name || '';
   }
   receive({room, lines, snapshot, request}) {
     if (snapshot || !this.battle || this.room !== room) this.reset(room);

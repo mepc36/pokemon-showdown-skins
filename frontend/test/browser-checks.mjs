@@ -304,6 +304,15 @@ try {
     check(await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector('#switch-1 strong')).fontSize)) >= 14.5, 'Roster names are larger');
     check(await page.locator('#battle-timer').evaluate(el => getComputedStyle(el).color) !== 'rgb(17, 17, 17)', 'Timer is no longer black');
     check(await page.evaluate(() => { const badge = document.querySelector('#app-version'), timer = document.querySelector('#battle-timer'); const wrap = document.querySelector('#arena-wrap').getBoundingClientRect(), r = badge.getBoundingClientRect(); return /^v\d+\.\d+\.\d+$/.test(badge.textContent) && getComputedStyle(badge).color === getComputedStyle(timer).color && r.left - wrap.left < 20 && r.left === timer.getBoundingClientRect().left && timer.getBoundingClientRect().top - r.bottom >= 2 && timer.getBoundingClientRect().top - r.bottom <= 12; }), `Version badge shows a semver in the timer's blue and sits right on top of the timer box: ${await page.locator('#app-version').innerText()}`);
+    // v1.54.0 (Martin, 2026-12-05): their name stands under the Turn badge at the top left of the field, as "vs Name". It is drawn over
+    // the field, starts where the badge starts, and touches neither Pokémon's name and HP bar.
+    await page.waitForSelector('#arena .turn');
+    const foeName = await page.evaluate(() => { const name = document.querySelector('#foe-name'), wrap = document.querySelector('#arena-wrap').getBoundingClientRect(), box = name.getBoundingClientRect(), badge = document.querySelector('#arena .turn').getBoundingClientRect();
+      return {text: name.textContent, hidden: name.hidden, position: getComputedStyle(name).position, left: Math.round(box.left - badge.left), gap: Math.round(box.top - badge.bottom), inside: box.left >= wrap.left && box.right <= wrap.right && box.bottom <= wrap.bottom,
+        blue: getComputedStyle(name).color === getComputedStyle(document.querySelector('#app-version')).color,
+        clear: [...document.querySelectorAll('#arena .statbar')].every(bar => { const other = bar.getBoundingClientRect(); return other.left >= box.right || other.right <= box.left || other.top >= box.bottom || other.bottom <= box.top; })}; });
+    check(foeName.text === 'vs Offline preview' && !foeName.hidden && foeName.position === 'absolute' && Math.abs(foeName.left) <= 1 && foeName.gap >= 2 && foeName.gap <= 8 && foeName.inside && foeName.blue && foeName.clear,
+      `Their name stands right under the Turn badge as "vs Name", in the version badge's blue, drawn over the field and clear of both HP bars at ${viewport.width}×${viewport.height}: ${JSON.stringify(foeName)}`);
     if (viewport.width === 1024 && viewport.height === 650) {
       const fresh = await openPage(); await fresh.goto(`${base}/fresh.html`); await fresh.waitForSelector('#switch-1');
       // The icons must load from the page (Chrome's new-tab tiles want a 192px icon, iPad Chrome the apple-touch-icon).
@@ -1986,6 +1995,8 @@ try {
       'The fourth pick enables Start and moves the cursor onto it, and nothing on the screen has moved');
     await press('Enter'); await stepIs('move');
     shown = await row(); commands = await sent();
+    // v1.54.0: their name is on the field in a VGC battle too, at the same place.
+    check(await doubles.evaluate(() => { const name = document.querySelector('#foe-name'); return !name.hidden && name.textContent === 'vs Opponent'; }), 'A VGC battle shows their name over the field as "vs Name"');
     check(commands.includes('battle-gen9championsvgc2026regmc-12345|/choose team 1642|2') && shown.cells.join() === 'move-1:Grassy Glide,move-2:Fake Out,move-3:Wood Hammer,move-4:U-turn,tera(off)(hidden):Mega' && shown.focus === 'move-1'
       && shown.own.join() === 'Rillaboom:AT,Starmie:A,Wyrdeer:u,Feraligatr:u' && await doubles.evaluate(() => getComputedStyle(document.querySelector('#tera')).visibility) === 'hidden',
       'Start sends the four picks in order; the battle opens on the left Pokémon\'s moves with the cursor on the first, its team button marked as the one choosing, and no Mega button for a Pokémon without a Mega');

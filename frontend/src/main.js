@@ -1546,6 +1546,13 @@ function updateMusic() {
 }
 document.addEventListener('keydown', event => { if (!event.repeat && event.isTrusted) music.unlock(); });
 
+// Their name stands under the Turn badge at the top left of the field, as "vs Name" (Martin, 2026-12-05: names can
+// help him tell whether the opponent is a bot). It is drawn over the field, so it takes no room and moves nothing.
+function refreshFoeName() {
+  const name = arena?.foeName(config?.username) || '', mark = $('foe-name');
+  mark.textContent = name ? `vs ${name}` : ''; mark.hidden = !name;
+}
+
 async function init() {
   // The version badge tells a fresh deploy from an iPad cache hit. Bump package.json on every release.
   $('app-version').textContent = typeof __APP_VERSION__ === 'string' ? `v${__APP_VERSION__}` : '';
@@ -1558,6 +1565,7 @@ async function init() {
   onCry((species, delay) => { if (!document.hidden) music.cry(cryFile(species), delay); });
   arena = new Arena($('arena'), $('hidden-log'), () => {
     renderRoster();
+    refreshFoeName();
     refreshFoeMoveRow();
     refreshMoveHints();
     refreshInformation();
