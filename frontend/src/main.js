@@ -14,7 +14,7 @@ import {readOptions, writeOption} from './options.mjs';
 import {Music, cryFile, musicActive, replayMusicOver, timerToneDue} from './music.js';
 import {PossibleSets, possibleSets, narrowSets, certainMoves, knowsFourMoves, newToSets} from './possible-sets.mjs';
 import {checkForNewerSets, readSavedSets} from './sets-update.mjs';
-import {escapeHtml, facts, typeBadges, moveList, rolePages, roleSplit, movePages, abilityPage, fitMoveDescription, itemIcon, regionalForm} from './info-components.mjs';
+import {escapeHtml, facts, typeBadges, moveList, rolePages, movePages, abilityPage, fitMoveDescription, itemIcon, regionalForm} from './info-components.mjs';
 import {demoLines, demoRequest} from './demo.mjs';
 import {moveGroup, typeChart} from './move-groups.mjs';
 import {panelRows, factorLabel, hitsEachTarget} from './immunity.mjs';
@@ -724,7 +724,7 @@ function showStats(load = true) {
 
 function showInfo(page) {
   // `extra` holds the pages that follow a revealed Pokémon's own pages: its ability page.
-  let title, banner = '', pages, roles = null, extra = [];
+  let title, banner = '', pages, foePage = false, extra = [];
   if (page.kind === 'move') {
     const {current, count} = movePP(page);
     // A VGC battle is played with Pokémon Champions' numbers; a random battle with plain Gen 9's.
@@ -780,8 +780,9 @@ function showInfo(page) {
           ${statCells ? `<div class="stats-layout">${facts(statCells)}</div>` : `<div class="stats-layout">${speedInfo}</div>`}
           <h3>${own ? 'Moves' : 'Revealed moves'}</h3>${moveList(moves.slice(i * 4, i * 4 + 4), 4)}</div>`,
         note: moves.some(m => m.copied) ? '* Copied move' : own ? '' : plain ? 'Only what this battle has revealed is shown.' : inference?.identified ? `Role inferred: ${inference.role}. Unrevealed moves/items remain candidates.` : inference?.status === 'unmatched' ? 'Reveals do not match this snapshot; showing all candidates.' : 'Unrevealed information stays unknown.'}));
-      // An opponent's page: revealed facts on top, then its moves in two sections, "Always has" and "Could have" (rolePages).
-      if (!own && !plain) { roles = split => rolePages(sets, slot.name, slot.level, statCells ? `<div class="stats-layout">${facts(statCells)}</div>` : `<div class="stats-layout">${speedInfo}</div>`, inference, {known: {ability, item: p.item, previousItem: p.previousItem, teraType: p.teraType, inferredTera: inference?.teraType}, revealed: new Set(moves.filter(m => !m.copied).map(m => moveInformation(m.id).id)), certain: certainMoves(sets.snapshot, inference), split}); pages = roles(); }
+      // An opponent's page: revealed facts on top, then its moves in two sections, "Always has" and "Could have" (rolePages),
+      // all on one page. The dialog is marked as such a page (data-foe-page), which sizes its rows so that every Pokémon's moves fit.
+      if (!own && !plain) { foePage = true; pages = rolePages(sets, slot.name, slot.level, statCells ? `<div class="stats-layout">${facts(statCells)}</div>` : `<div class="stats-layout">${speedInfo}</div>`, inference, {known: {ability, item: p.item, previousItem: p.previousItem, teraType: p.teraType, inferredTera: inference?.teraType}, revealed: new Set(moves.filter(m => !m.copied).map(m => moveInformation(m.id).id)), certain: certainMoves(sets.snapshot, inference)}); }
     }
   }
   let tab;
@@ -794,6 +795,7 @@ function showInfo(page) {
     const nav = `<div class="inspection-footer">${single ? '' : `<div class="inspection-paging"><button id="prev-info-page" aria-label="Previous page">${pagingArrows[0]}</button><span>Page ${tab + 1} / ${pages.length}</span><button id="next-info-page" aria-label="Next page">${pagingArrows[1]}</button></div>`}
       ${page.kind === 'pokemon' ? '<div class="inspection-paging"><button id="prev-info-mon" aria-label="Previous Pokémon">←</button><span>Pokémon</span><button id="next-info-mon" aria-label="Next Pokémon">→</button></div>' : ''}<span><kbd>B</kbd> Close</span></div>`;
     showModal(current.title || title, `${banner}<div id="info-content">${current.content}</div>${current.note ? `<p class="inspection-note">${escape(current.note)}</p>` : ''}${nav}`, page.kind);
+    modal.dataset.foePage = String(foePage);
     // An opponent's page names its role in the title. An identified role is drawn in green (Martin, 2026-12-03: identified
     // roles should stand out, not black); the title's text is the same either way.
     if (current.roleLabel) $('modal-title').innerHTML = `${escape(current.titleLead)}<span class="title-role${current.identified ? ' identified' : ''}">${escape(current.roleLabel)}</span>`;
@@ -801,14 +803,6 @@ function showInfo(page) {
   // The ability page keeps the title of the first page, role badge included.
   const withExtra = list => [...list, ...extra.map(added => ({...added, title: list[0].title, titleLead: list[0].titleLead, roleLabel: list[0].roleLabel, identified: list[0].identified}))];
   pages = withExtra(pages);
-  // A move section of an opponent's page that does not fit on the first page moves to a further page (Up/Down). The split is measured on the
-  // first page as drawn, with the page arrows that the ability page always brings.
-  if (roles) {
-    const requested = page.tab;
-    page = {...page, tab: 0}; draw();
-    if ($('info-content').scrollHeight > $('info-content').clientHeight) pages = withExtra(roles(roleSplit($('info-content'))));
-    page = {...page, tab: requested};
-  }
   draw();
   infoPage = {...page, tab, total: pages.length};
   if (page.kind === 'move' || pages[tab].key === 'ability') fitMoveDescription($('info-content'));

@@ -648,49 +648,62 @@ try {
   await pools.goto(base); await pools.waitForSelector('#switch-1');
   await flip(pools); await pools.locator('#opponent-1').focus(); await pools.keyboard.press('i');
   await pools.waitForSelector('.overview-layout');
-  // Every Pokémon in the snapshot with all of its candidate roles, at the short test screen and at Martin's iPad Chrome size.
+  // v1.54.0 (Martin, 2026-12-04 and 2026-12-05): every Pokémon in the snapshot, built as the app builds its page before any move is seen
+  // (the state with the most moves), at the short test screen and at his iPad Chrome size. Both move sections are on the one page with
+  // the facts and the stats, so the ability page is always page 2. The moves stand in four columns that sit in the middle of the page
+  // as a block; every row fills from the left column, a row of one move too; no name is cut; no box carries ✅ or ❓; a section with no
+  // move reads "None" in the middle.
   for (const viewport of [{width: 1024, height: 540}, {width: 1000, height: 622}]) {
     await pools.setViewportSize(viewport);
     const coverage = await settled(pools, async () => {
-      const {rolePages, roleSplit} = await import('/src/info-components.mjs');
+      const {rolePages} = await import('/src/info-components.mjs');
       const {narrowSets, certainMoves} = await import('/src/possible-sets.mjs');
       const snapshot = await fetch('/data/gen9randombattle.json').then(r => r.json());
-      const el = document.querySelector('#info-content');
-      // The page arrows exist only on a panel with several pages; a stand-in lets both layouts be measured.
-      let paging = document.querySelector('#prev-info-page')?.parentElement;
-      if (!paging) { paging = document.createElement('div'); paging.className = 'inspection-paging'; paging.innerHTML = '<button>↑</button><span>Page 1 / 2</span><button>↓</button>'; document.querySelector('.inspection-footer').prepend(paging); }
-      const several = on => { paging.style.display = on ? '' : 'none'; };
-      const failures = [], lonely = []; let count = 0, split = 0, mostPages = 1;
-      const speedInfo = '<div class="identity-speed"><small>Speed (estimated)</small><strong>312 or 376</strong><small>before modifiers</small></div>';
+      const el = document.querySelector('#info-content'), stats = el.querySelector('.stats-layout').outerHTML;
+      const failures = []; let count = 0, most = 0, none = 0, lone = 0;
       for (const [name, pokemon] of Object.entries(snapshot.pokemon)) {
-        // As the app builds the page: the moves every remaining set has go under "Always has", the rest under "Could have" (v1.52.0).
         const inference = narrowSets(snapshot, name, pokemon.level);
-        const build = counts => rolePages({snapshot}, name, pokemon.level, speedInfo, inference, {certain: certainMoves(snapshot, inference), split: counts});
-        let pages = build(); several(false); el.innerHTML = pages[0].content;
-        const roles = el.querySelectorAll('.role-heading').length;
-        const wide = [...el.querySelectorAll('.compact-moves')].some(list => getComputedStyle(list).gridTemplateColumns.split(' ').length !== 4);
-        const labelled = [...el.querySelectorAll('.role-group')].every(group => group.firstElementChild.matches('.role-heading') && group.firstElementChild.getBoundingClientRect().bottom <= group.querySelector('.compact-moves').getBoundingClientRect().top);
-        if (wide || !labelled) failures.push(`${name}: section heading above, four moves to a row`);
-        let emptyFirst = false;
-        if (el.scrollHeight > el.clientHeight) { several(true); const counts = roleSplit(el); emptyFirst = counts[0] === 0; pages = build(counts); split++; mostPages = Math.max(mostPages, pages.length); }
-        if (emptyFirst) lonely.push(name);
-        let shown = 0;
-        for (const page of pages) {
-          el.innerHTML = page.content; shown += el.querySelectorAll('.role-heading').length;
-          if (el.scrollHeight > el.clientHeight + 2 || el.scrollWidth > el.clientWidth + 2) failures.push(`${name}/${page.label}: ${el.scrollHeight}/${el.clientHeight}`);
+        const pages = rolePages({snapshot}, name, pokemon.level, stats, inference, {certain: certainMoves(snapshot, inference)});
+        el.innerHTML = pages[0].content; count++;
+        const page = el.getBoundingClientRect(), groups = [...el.querySelectorAll('.role-group')];
+        const problems = [];
+        if (pages.length !== 1) problems.push(`${pages.length} pages`);
+        if (groups.map(group => group.dataset.section).join() !== 'always,could' || groups.some(group => !group.firstElementChild.matches('.role-heading'))) problems.push('both headings');
+        if (el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1) problems.push(`runs over by ${el.scrollHeight - el.clientHeight}px`);
+        let columns = null;
+        for (const group of groups) {
+          const boxes = [...group.querySelectorAll('.compact-move')].map(box => box.getBoundingClientRect()), empty = group.querySelector('.no-moves');
+          most = Math.max(most, boxes.length);
+          if (!boxes.length) {
+            none++;
+            const word = empty?.getBoundingClientRect();
+            if (!empty || empty.textContent !== 'None' || Math.abs(word.left + word.width / 2 - (page.left + page.width / 2)) > 1 || getComputedStyle(empty).justifyContent !== 'center') problems.push(`${group.dataset.section}: None in the middle`);
+            continue;
+          }
+          if (empty) problems.push(`${group.dataset.section}: None beside moves`);
+          if (boxes.length < 4) lone++;
+          // The four columns, read from this page's fullest list, or from the list's own grid when no list has four moves.
+          const lefts = getComputedStyle(group.querySelector('.compact-moves')).gridTemplateColumns.split(' ');
+          if (lefts.length !== 4) problems.push(`${group.dataset.section}: ${lefts.length} columns`);
+          const width = boxes[0].width, gap = parseFloat(getComputedStyle(group.querySelector('.compact-moves')).columnGap), first = page.left + (page.width - 4 * width - 3 * gap) / 2;
+          columns ??= first;
+          if (Math.abs(first - columns) > 1) problems.push(`${group.dataset.section}: columns moved`);
+          boxes.forEach((box, at) => { if (Math.abs(box.left - (first + at % 4 * (width + gap))) > 1 || Math.abs(box.width - width) > 1) problems.push(`${group.dataset.section}: box ${at + 1} out of its column`); });
+          if (gap < 20 || width > 210) problems.push(`${group.dataset.section}: ${width}px boxes, ${gap}px apart`);
+          for (const move of group.querySelectorAll('.move-name')) { if (move.scrollWidth > move.clientWidth + 1) problems.push(`${move.textContent} is cut`); }
+          if ([...group.querySelectorAll('.compact-move strong')].some(move => !['none', 'normal', '""'].includes(getComputedStyle(move, '::after').content))) problems.push(`${group.dataset.section}: a mark in a box`);
         }
-        if (shown !== roles) failures.push(`${name}: ${shown} of ${roles} sections shown`);
-        count++;
+        if (problems.length) failures.push(`${name}: ${[...new Set(problems)].join(', ')}`);
       }
-      several(false);
-      return {count, split, mostPages, failures, lonely};
+      return {count, most, none, lone, failures};
     });
-    check(!coverage.failures.length, `All ${coverage.count} Pokémon show both move sections without clipping at ${viewport.width}×${viewport.height}, each heading above rows of four moves (${coverage.split} need more than one page, at most ${coverage.mostPages}; first page without a section: ${coverage.lonely}): ${coverage.failures.slice(0, 10)}`);
+    check(!coverage.failures.length && coverage.count > 500 && coverage.most === 20 && coverage.none > 0 && coverage.lone > 0,
+      `All ${coverage.count} Pokémon show facts, stats and both move sections on one page at ${viewport.width}×${viewport.height}: four columns in the middle of the page, every row filled from the left, no name cut, no mark in a box, and "None" under an empty heading (most moves in a section: ${coverage.most}; sections reading None: ${coverage.none}; sections with fewer than four moves: ${coverage.lone}): ${coverage.failures.slice(0, 10).join(' | ')}`);
   }
   await pools.setViewportSize({width: 1024, height: 540});
   await settled(pools, async () => {
     const {rolePages} = await import('/src/info-components.mjs'); const snapshot = await fetch('/data/gen9randombattle.json').then(r => r.json());
-    document.querySelector('#info-content').innerHTML = rolePages({snapshot}, 'Raichu', snapshot.pokemon.Raichu.level, document.querySelector('.identity-speed')?.outerHTML || '')[0].content;
+    document.querySelector('#info-content').innerHTML = rolePages({snapshot}, 'Mew', snapshot.pokemon.Mew.level, document.querySelector('#info-content .stats-layout').outerHTML)[0].content;
   });
   await pools.screenshot({path: `test-results/${engineName}-largest-pool.png`});
   // Every move in the game, in a real move page, at the short test screen and at Martin's iPad Chrome size.
@@ -1380,9 +1393,11 @@ try {
     check(cries.join() === 'raichu' && cryDelays.length === 1 && cryDelays[0] > 0 && cryDelays[0] < 2, `A Pokémon that switches in sounds its cry once, timed to its appearance: ${cries}, ${cryDelays.map(delay => delay.toFixed(2))} seconds after the switch`);
   }
   await flip(cancel); await cancel.locator('#opponent-4').focus(); await cancel.keyboard.press('i');
-  // Roles that do not fit under the facts and stats continue on further pages; the ability page comes after them. Down turns the page and does not wrap.
+  // v1.54.0: the facts, the stats and both move sections are one page for every Pokémon, and the ability page comes right after it. Down
+  // turns the page and does not wrap. (Before, a section that did not fit went to a further page.)
   const rolePageCount = -1 + Number((await cancel.locator('#prev-info-page + span').count() ? await cancel.locator('#prev-info-page + span').innerText() : 'Page 1 / 1').match(/\/ (\d+)/)[1]);
   const roleRows = [], facts = [], pageCandidates = [], sectionNames = [];
+  check(rolePageCount === 1 && (await cancel.locator('.inspection-footer').innerText()).includes('Page 1 / 2'), `An opponent's page has two pages, the moves and then the ability: ${rolePageCount + 1}`);
   for (let shown = 0; shown < rolePageCount; shown++) {
     sectionNames.push(...await cancel.locator('.role-group .role-heading').allInnerTexts());
     roleRows.push(...await cancel.evaluate(() => [...document.querySelectorAll('.role-group')].map(group => [...group.querySelectorAll('.compact-move[data-move]')].map(li => li.dataset.move))));
@@ -1391,9 +1406,9 @@ try {
     check(await cancel.evaluate(() => { const el = document.querySelector('#info-content'); return el.scrollHeight <= el.clientHeight + 2; }), `Role page ${shown + 1} of ${rolePageCount} fits without clipping`);
     await cancel.keyboard.press('ArrowDown');
   }
-  check(await cancel.locator('.ability-entry').count() >= 1 && await cancel.locator('.role-group, #info-content .info-facts').count() === 0 && (await cancel.locator('#modal-title').innerText()).includes('❓') && (await cancel.locator('.identity-types .type-badge').count()) >= 1 && await cancel.evaluate(() => { const el = document.querySelector('#info-content'); return el.scrollHeight <= el.clientHeight + 2; }), `After the opponent's role pages comes the ability page, under the same title and banner: ${(await cancel.locator('.ability-entry strong').allInnerTexts()).join(', ')}`);
+  check(await cancel.locator('.ability-entry').count() >= 1 && await cancel.locator('.role-group, #info-content .info-facts').count() === 0 && (await cancel.locator('#modal-title').innerText()).includes('❓') && (await cancel.locator('.identity-types .type-badge').count()) >= 1 && await cancel.evaluate(() => { const el = document.querySelector('#info-content'); return el.scrollHeight <= el.clientHeight + 2; }), `After the opponent's page of moves comes the ability page, under the same title and banner: ${(await cancel.locator('.ability-entry strong').allInnerTexts()).join(', ')}`);
   for (let shown = 0; shown < rolePageCount; shown++) await cancel.keyboard.press('ArrowUp');
-  check(pageCandidates.some(count => count > 0), `Before a role is identified, the possible moves on the role pages carry ❓ too (candidates per page): ${pageCandidates}`);
+  check(pageCandidates.some(count => count > 0), `Before a role is identified, the page lists possible moves too (candidates on the page): ${pageCandidates}`);
   // v1.52.0 (Martin, 2026-12-03): one move list in two sections instead of one list per role, so no move is listed twice.
   check(sectionNames.join('|') === '✅ Always has|❓ Could have' && roleRows.length === 2 && roleRows[0].length >= 1 && roleRows[1].length >= 2 && new Set(roleRows.flat()).size === roleRows.flat().length,
     `An opponent's page lists its moves once each, under "Always has" and "Could have", with no heading per role: ${sectionNames.join(' | ')}: ${roleRows.map(row => row.join(',')).join(' / ')}`);
@@ -1410,13 +1425,15 @@ try {
   check(identifiedPage.color === 'rgb(32, 128, 68)', `An identified role in the title is green (#208044), not the title's black: ${identifiedPage.color}`);
   check(await cancel.locator('#opponent-4').getAttribute('data-cue') === 'green', 'Identified opponent gets a green roster border');
   check(!(await fit(cancel)).length, `Inferred overview fits the smallest viewport: ${await fit(cancel)}`);
-  check(await cancel.locator('.compact-move[data-revealed="true"]').count() >= 1 && await cancel.evaluate(() => getComputedStyle(document.querySelector('.compact-move[data-revealed="true"] strong'), '::after').content.includes('✅')), 'Seen moves on the role page carry the ✅ mark');
+  // v1.54.0 (Martin, 2026-12-05): the move boxes of an opponent's page carry no ✅ or ❓; the heading over them says which kind a move is.
+  check(await cancel.locator('.compact-move[data-revealed="true"]').count() >= 1 && await cancel.evaluate(() => [...document.querySelectorAll('.role-group .compact-move strong')].every(name => ['none', 'normal', '""'].includes(getComputedStyle(name, '::after').content))
+    && [...document.querySelectorAll('.role-heading')].map(heading => heading.firstChild.textContent).join('|') === '✅ Always has|❓ Could have'), 'No move box on an opponent\'s page carries a mark, seen moves included; the two headings carry ✅ and ❓');
   check(await cancel.evaluate(() => { const strong = document.querySelector('.overview-layout .compact-move[data-revealed="true"] strong'), name = strong.querySelector('.move-name'), widthBefore = strong.style.width;
     strong.style.width = '60px';
     const cut = name.scrollWidth > name.clientWidth && getComputedStyle(name).textOverflow === 'ellipsis', room = strong.getBoundingClientRect().width - name.getBoundingClientRect().width;
     strong.style.width = widthBefore;
-    return cut && room >= 12; }), 'When a role page move name is cut off, only the name gets the ellipsis and the ✅ keeps its space after it');
-  check(await cancel.evaluate(() => { const items = [...document.querySelectorAll('.role-group .compact-move[data-move]')]; const unseen = items.filter(li => li.dataset.revealed !== 'true'); const after = li => getComputedStyle(li.querySelector('strong'), '::after').content; return unseen.length >= 1 && unseen.every(li => li.dataset.certain === 'true' ? li.dataset.candidate === 'false' && after(li).includes('✅') : li.dataset.candidate === 'true' && after(li).includes('❓')) && items.filter(li => li.dataset.revealed === 'true').every(li => li.dataset.candidate === 'false'); }), 'On the role page an unseen move that every remaining set has carries ✅, and every other unseen move carries ❓, as in the battle screen\'s move row');
+    return cut && room >= 0; }), 'When a move name on an opponent\'s page is cut off, the name ends in an ellipsis inside its box');
+  check(await cancel.evaluate(() => { const items = [...document.querySelectorAll('.role-group .compact-move[data-move]')]; const unseen = items.filter(li => li.dataset.revealed !== 'true'); const after = li => getComputedStyle(li.querySelector('strong'), '::after').content; const under = li => li.closest('.role-group').dataset.section; return unseen.length >= 1 && unseen.every(li => li.dataset.certain === 'true' ? li.dataset.candidate === 'false' && under(li) === 'always' : li.dataset.candidate === 'true' && under(li) === 'could') && items.filter(li => li.dataset.revealed === 'true').every(li => li.dataset.candidate === 'false' && under(li) === 'always'); }), 'On an opponent\'s page a seen move and an unseen move that every remaining set has stand under "Always has", and every other unseen move under "Could have"');
   check(await cancel.evaluate(() => { const items = [...document.querySelectorAll('.compact-move:not(.unknown-move)')]; const firstUnseen = items.findIndex(li => li.dataset.revealed !== 'true'); return items[0]?.dataset.revealed === 'true' && items.slice(Math.max(firstUnseen, 0)).every(li => firstUnseen < 0 || li.dataset.revealed !== 'true'); }), 'Seen moves come first in the role page move list');
   await cancel.keyboard.press('i'); await cancel.locator('#opponent-3').focus(); await cancel.locator('#opponent-4').focus();
   const foeRow = await cancel.evaluate(() => { const b = [...document.querySelectorAll('.move-preview')]; return {total: b.length, revealed: b.filter(x => !x.dataset.candidate && !x.classList.contains('more-moves') && !x.classList.contains('unknown-move')).length, candidates: b.filter(x => x.dataset.candidate).length, more: b.filter(x => x.classList.contains('more-moves')).length, shown: b.map(x => x.querySelector('strong')?.textContent || ''), after: b[3]?.querySelector('.more-mark[data-side=after]')?.textContent || '', blanks: b.filter(x => x.classList.contains('unknown-move')).length}; });
@@ -1668,8 +1685,9 @@ try {
   await cancel.locator(`#${ninetalesId}`).focus(); await cancel.keyboard.press('i');
   await cancel.waitForFunction(() => document.querySelector('dialog[open] #modal-title')?.textContent.includes('✅ Fast Support'), null, {timeout: 30000});
   const afterFourth = await moveSections();
-  check(afterFourth.always === 'encore,auroraveil,blizzard,moonblast' && !('could' in afterFourth) && await cancel.locator('#info-content .compact-move[data-candidate="true"]').count() === 0 && !(await fit(cancel)).length,
-    `Once Encore is seen, four moves are known: the page lists those four and no possible move, though the role's sets also allow Nasty Plot: ${JSON.stringify(afterFourth)}`);
+  check(afterFourth.always === 'encore,auroraveil,blizzard,moonblast' && afterFourth.could === '' && await cancel.locator('#info-content .compact-move[data-candidate="true"]').count() === 0 && !(await fit(cancel)).length
+    && await cancel.locator('#info-content .role-group[data-section="could"] .no-moves').innerText() === 'None' && (await cancel.locator('.inspection-footer').innerText()).includes('Page 1 / 2'),
+    `Once Encore is seen, four moves are known: the page lists those four, and "Could have" keeps its heading and reads None, though the role's sets also allow Nasty Plot; the ability is still page 2: ${JSON.stringify(afterFourth)}`);
   await cancel.keyboard.press('i');
   await cancel.waitForFunction(id => document.querySelector('#choices .moves').dataset.owner === id && document.querySelectorAll('#choices .moves .move-preview').length === 4, ninetalesId);
   // v1.52.0 (Martin, 2026-12-03): a move page shows PP as PP remaining over full PP, like 15/20, and never "base PP". Their PP is
