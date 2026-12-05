@@ -28,10 +28,41 @@ export const nothingNewer = route =>
 // real thing: the item sheet check below lets its one file through (where the bucket can be reached), and the check of the
 // warning itself answers one sprite as the bucket answers for a file it does not have.
 export const clearDot = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
-export const fromBucket = route =>
-  !process.env.SKIP_REMOTE_ASSETS && route.request().url().includes('/sprites/itemicons-sheet.png')
+// The tunes and cries come from the bucket too (v1.56.0, src/music.js). A sound must be a sound, or the browser cannot
+// decode it and the app adds its ⚠️ warning. So a tune is answered with 200 seconds of silence, which is longer than
+// every tune's loop, and a cry with one second of it: a short file is ready at once, however busy the machine is.
+// Both are WAV files. The page reads them with fetch from another address than its own, which the header allows.
+const silence = seconds => {
+  const wav = Buffer.alloc(44 + seconds * 8000, 128);
+  wav.write('RIFF', 0);
+  wav.writeUInt32LE(wav.length - 8, 4);
+  wav.write('WAVEfmt ', 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(8000, 24);
+  wav.writeUInt32LE(8000, 28);
+  wav.writeUInt16LE(1, 32);
+  wav.writeUInt16LE(8, 34);
+  wav.write('data', 36);
+  wav.writeUInt32LE(wav.length - 44, 40);
+  return wav;
+};
+const tuneSilence = silence(200),
+  crySilence = silence(1);
+export const fromBucket = route => {
+  const address = route.request().url();
+  const sound = /\/audio\/cries\/[^/]+\.mp3$/.test(address)
+    ? crySilence
+    : /\/audio\/[^/]+\.mp3$/.test(address)
+      ? tuneSilence
+      : null;
+  if (sound)
+    return route.fulfill({contentType: 'audio/wav', headers: {'access-control-allow-origin': '*'}, body: sound});
+  return !process.env.SKIP_REMOTE_ASSETS && address.includes('/sprites/itemicons-sheet.png')
     ? route.continue()
     : route.fulfill({contentType: 'image/gif', headers: {'access-control-allow-origin': '*'}, body: clearDot});
+};
 export const openPage = async (options, github = nothingNewer) => {
   const opened = await browser.newPage(options);
   await opened.route('https://api.github.com/**', github);

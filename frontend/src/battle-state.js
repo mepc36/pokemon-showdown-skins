@@ -6,8 +6,10 @@ import {Music, musicActive, replayMusicOver} from './music.js';
 import {PossibleSets, narrowSets} from './possible-sets.mjs';
 import {demoRequest} from './demo.mjs';
 import {knownOwnMoves, stableOwnOrder} from './information.mjs';
+import {assetPath, missingAssetWarning} from './assets.mjs';
 import {app} from './app-state.js';
 import {$} from './ui.js';
+import {reportWarning} from './views/errors.js';
 
 // The last move list the server sent for each own Pokémon, by ident, with PP as of that request.
 export const lastMovesByPokemon = new Map();
@@ -15,7 +17,13 @@ export const doublesMode = () => !app.fixture && !!app.doublesView && isDoublesR
 // The opponent's roster: a random battle fills gaps from its sets data, a doubles battle reads the renderer alone.
 export const foes = () => (doublesMode() ? app.arena.opponentsPlain() : app.arena.opponents());
 // Music is always enabled, including on devices with the old saved mute setting.
-export const music = new Music(undefined, {storage: null});
+// A tune or a cry that does not load from the assets bucket adds one warning line that names the file, as a picture
+// does (main.js): the ⚠️ mark shows, the battle carries on, and the app has no second place to load the sound from.
+// One line per page load, for the first sound that did not load. Pictures have their own line.
+export const music = new Music(undefined, {
+  storage: null,
+  onMissing: address => reportWarning('asset-sound', missingAssetWarning(assetPath(address) || address)),
+});
 export const sets = new PossibleSets();
 // The room the offline preview's test battle plays in, before any real battle.
 export const DEMO_ROOM = `battle-${RANDOM.id}-0`;

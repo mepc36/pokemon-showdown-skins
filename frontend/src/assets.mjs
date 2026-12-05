@@ -5,10 +5,11 @@
 //
 // This is the only place the bucket's address is written as code. These read it:
 //   - vite.config.js puts it into the pinned renderer when the app is built (sprites, move effects, backgrounds);
-//   - scripts/fetch-vendor.mjs puts it into the two pinned stylesheets it downloads (weather pictures, type icons).
-// Three files hold the address as plain text, because nothing builds them: public/vendor/battle.css,
-// public/vendor/sim-types.css and vendor/manifest.json (the tunes and cries an install downloads), plus one line of
-// src/styles.css (the item icons). test/assets.test.mjs fails when any of them names another address.
+//   - scripts/fetch-vendor.mjs puts it into the two pinned stylesheets it downloads (weather pictures, type icons);
+//   - src/music.js builds the address of every tune and cry from it (v1.56.0).
+// Two files hold the address as plain text, because nothing builds them: public/vendor/battle.css and
+// public/vendor/sim-types.css, plus one line of src/styles.css (the item icons). test/assets.test.mjs fails when any
+// of them names another address.
 // To move to another bucket: change the line below, replace the old address in those files, and update the two
 // stylesheets' checksums in vendor/manifest.json.
 export const ASSETS_BASE = 'https://showdownpro-assets.s3.amazonaws.com/';

@@ -1,5 +1,5 @@
-// The music loop and the public rating call. Chromium only: audio unlock from key presses is only known to work there.
-import {base, openPage, check, settled} from './support.mjs';
+// The music loop, the real tunes at the assets bucket, and the public rating call. Chromium only: audio unlock from key presses is only known to work there.
+import {base, openPage, check, settled, ASSETS_BASE} from './support.mjs';
 
 export default async function () {
   const audio = await openPage();
@@ -36,29 +36,36 @@ export default async function () {
       loop.nonzero,
     'Native Web Audio crosses the pinned loop boundary without silence or replaying the intro',
   );
-  const actualAudio = await settled(audio, async () => {
-    const {TRACKS} = await import('/src/music.js');
-    const unusable = [];
-    for (const track of TRACKS) {
-      const response = await fetch(track.url, {
-        mode: 'cors',
-        credentials: 'omit',
-        signal: AbortSignal.timeout(30000),
-      });
-      if (!response.ok) {
-        unusable.push(`${track.url}: HTTP ${response.status}`);
-        continue;
+  // v1.56.0: the tunes come from the assets bucket while the app runs, and no checksum guards them at install any more.
+  // This check reads the real 19 files: the page's own fetch must be allowed to read them from another address than
+  // its own, each must decode, and each must be longer than its loop. Every other page gets silence in their place.
+  // SKIP_REMOTE_ASSETS=1 skips this where the assets bucket is unreachable; CI always runs it, against the real bucket.
+  if (!process.env.SKIP_REMOTE_ASSETS) {
+    await audio.route(`${ASSETS_BASE}audio/*.mp3`, route => route.continue());
+    const actualAudio = await settled(audio, async () => {
+      const {TRACKS} = await import('/src/music.js');
+      const unusable = [];
+      for (const track of TRACKS) {
+        const response = await fetch(track.url, {
+          mode: 'cors',
+          credentials: 'omit',
+          signal: AbortSignal.timeout(30000),
+        });
+        if (!response.ok) {
+          unusable.push(`${track.url}: HTTP ${response.status}`);
+          continue;
+        }
+        const buffer = await new OfflineAudioContext(2, 1, 44100).decodeAudioData(await response.arrayBuffer());
+        if (buffer.duration <= track.loopEnd)
+          unusable.push(`${track.url}: ${buffer.duration.toFixed(2)} seconds, loop ends at ${track.loopEnd}`);
       }
-      const buffer = await new OfflineAudioContext(2, 1, 44100).decodeAudioData(await response.arrayBuffer());
-      if (buffer.duration <= track.loopEnd)
-        unusable.push(`${track.url}: ${buffer.duration.toFixed(2)} seconds, loop ends at ${track.loopEnd}`);
-    }
-    return {count: TRACKS.length, unusable};
-  });
-  check(
-    actualAudio.count === 19 && !actualAudio.unusable.length,
-    `All ${actualAudio.count} packaged official MP3s fetch from the app origin, decode, and run past their loop end: ${actualAudio.unusable.join('; ')}`,
-  );
+      return {count: TRACKS.length, unusable};
+    });
+    check(
+      actualAudio.count === 19 && !actualAudio.unusable.length,
+      `All ${actualAudio.count} tunes are read from the assets bucket by the app's page, decode, and run past their loop end: ${actualAudio.unusable.join('; ')}`,
+    );
+  }
   // Live third-party call. pokemonshowdown.com throttles shared CI runner IPs now and then, so this
   // warns with the real HTTP status instead of failing the build; parseRating is covered by unit tests.
   const publicRating = await settled(audio, async () => {

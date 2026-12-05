@@ -1,6 +1,6 @@
 // A Terastallization changes both side panels; then the warnings about sets data that is out of date
 // (the line in the Errors view and the ⚠️ mark over the field).
-import {base, openPage, check, ASSETS_BASE, missingAssetWarning} from './support.mjs';
+import {base, engineName, openPage, check, ASSETS_BASE, missingAssetWarning} from './support.mjs';
 
 export default async function () {
   // A Terastallization on either side changes both panels at once (Martin, 2026-11-30), on the simulated server's battle.
@@ -265,10 +265,10 @@ export default async function () {
   // shows the still sprites of sprites/gen5 (it never loads the size table that the renderer needs for the moving ones). Here the
   // bucket answers for Garchomp's sprites as it answers for a file it does not have. Garchomp comes in: the battle carries on, and
   // one warning line names the file. A second sprite that fails adds no line.
-  await tera.route(`${ASSETS_BASE}**/garchomp*`, route =>
+  await tera.route(`${ASSETS_BASE}sprites/**/garchomp*`, route =>
     route.fulfill({status: 403, contentType: 'application/xml', body: '<Error><Code>AccessDenied</Code></Error>'}),
   );
-  await tera.route(`${ASSETS_BASE}**/dragonite*`, route =>
+  await tera.route(`${ASSETS_BASE}sprites/**/dragonite*`, route =>
     route.fulfill({status: 403, contentType: 'application/xml', body: '<Error><Code>AccessDenied</Code></Error>'}),
   );
   await teraLines(['|switch|p2a: Garchomp|Garchomp, L77, M|100/100']);
@@ -322,5 +322,74 @@ export default async function () {
   );
   for (let presses = 0; presses < 3 && (await tera.locator('dialog[open]').count()); presses++)
     await tera.keyboard.press('Escape');
+  // v1.56.0 (Martin, 2026-12-05): tunes and cries come from the assets bucket too, and a sound that does not load is
+  // shown the way a picture is. Here the bucket answers for Pikachu's cry as it answers for a file it does not have.
+  // Pikachu comes in: the battle carries on, and one warning line names the cry. A second cry that fails adds no line.
+  // Chromium only: a key press starts the audio there, and without audio the app asks for no cry.
+  if (engineName === 'chromium') {
+    const denied = route =>
+      route.fulfill({
+        status: 403,
+        contentType: 'application/xml',
+        headers: {'access-control-allow-origin': '*'},
+        body: '<Error><Code>AccessDenied</Code></Error>',
+      });
+    const asked = [];
+    tera.on('request', request => {
+      const cry = request.url().match(/\/audio\/cries\/([a-z0-9-]+)\.mp3/);
+      if (cry) asked.push(request.url());
+    });
+    await tera.route(`${ASSETS_BASE}audio/cries/pikachu.mp3`, denied);
+    await tera.route(`${ASSETS_BASE}audio/cries/snorlax.mp3`, denied);
+    await teraLines(['|switch|p2a: Pikachu|Pikachu, L92, M|100/100']);
+    await tera
+      .waitForFunction(
+        () => {
+          const mark = document.querySelector('#warning-mark');
+          return !mark.hidden && mark.textContent === '⚠️1';
+        },
+        null,
+        {timeout: 30000},
+      )
+      .catch(() => {});
+    const missingCry = {
+      mark: await warningMark(),
+      dialog: (await tera.locator('dialog[open]').count()) > 0,
+      asked: asked.filter(address => address.includes('pikachu')),
+    };
+    check(
+      missingCry.mark === '⚠️1' &&
+        !missingCry.dialog &&
+        (await fieldPlace()) === fieldBeforeWarning &&
+        missingCry.asked.length === 1 &&
+        missingCry.asked[0] === `${ASSETS_BASE}audio/cries/pikachu.mp3`,
+      `A cry that the bucket does not have: the battle carries on, no view opens, the field keeps its place and size, and the ⚠️ mark shows the count 1: ${JSON.stringify(missingCry)}`,
+    );
+    await teraLines(['|switch|p2a: Snorlax|Snorlax, L82, M|100/100']);
+    for (let wait = 0; wait < 100 && !asked.some(address => address.includes('snorlax')); wait++)
+      await tera.waitForTimeout(100);
+    await tera.waitForTimeout(500);
+    check(
+      asked.some(address => address.includes('snorlax')) && (await warningMark()) === '⚠️1',
+      `A second cry that does not load adds no line: ${await warningMark()}`,
+    );
+    await tera.keyboard.press('Tab');
+    await tera.locator('#errors').click();
+    const cryLines = await tera.evaluate(() =>
+      [...document.querySelectorAll('.error-entry')].map(
+        entry =>
+          `${entry.querySelector('small').textContent.includes('warning') ? 'warning' : 'error'}|${entry.querySelector('p').textContent}`,
+      ),
+    );
+    check(
+      cryLines.length === 3 &&
+        cryLines[0] === `warning|${missingAssetWarning('audio/cries/pikachu.mp3')}` &&
+        cryLines[1] === `warning|${missingAssetWarning('sprites/gen5/garchomp.png')}` &&
+        (await warningMark()) === '',
+      `The Errors view names the cry that did not load, above the picture's line, and no error: ${JSON.stringify(cryLines)}`,
+    );
+    for (let presses = 0; presses < 3 && (await tera.locator('dialog[open]').count()); presses++)
+      await tera.keyboard.press('Escape');
+  }
   await tera.close();
 }

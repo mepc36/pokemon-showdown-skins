@@ -86,7 +86,7 @@
 - `src/possible-sets.mjs` narrows a random battle Pokémon's possible roles and moves from the sets data.
 - `src/sets-update.mjs` downloads newer sets data and saves it in the browser.
 - `src/doubles.mjs` builds a doubles choice one step at a time.
-- `src/music.js` picks and loops the battle themes and plays cries.
+- `src/music.js` picks and loops the battle themes and plays cries. It loads each sound from the assets bucket when it is first needed.
 - `src/controller.mjs` turns controller buttons and keys into actions and moves the cursor.
 - `src/demo.mjs` is the test battle the offline preview shows.
 
@@ -95,7 +95,7 @@
 - `public/data/gen9randombattle.json` and `src/set-rules.json` are the random battle sets and their rules. `npm run refresh:sets` refreshes both.
 - `src/champions-moves.json` holds the moves that Pokémon Champions changes. `scripts/refresh-champions.cjs` makes it.
 - `src/showdown-ui-data.json` holds item icon positions and type chart data taken from Showdown's server files at a pinned commit.
-- `scripts/fetch-vendor.mjs` runs after `npm ci`. It checks every pinned file and downloads the tunes and cries.
+- `scripts/fetch-vendor.mjs` runs after `npm ci`. It checks every pinned file against its checksum. It downloads no sound: the app loads tunes and cries from the assets bucket while it runs.
 
 ## Unit tests
 
@@ -120,7 +120,7 @@
 - `live-battle` checks a whole battle: sounds, choices, Tera, waiting, Ladder stats, the replay.
 - `doubles` checks a VGC battle. It runs in Chromium only.
 - `sign-in` checks signing in, Setup and the Controller check. It runs in Chromium only.
-- `audio` checks the music loop. It runs in Chromium only.
+- `audio` checks the music loop and reads the 19 real tunes from the assets bucket. It runs in Chromium only.
 - `test/cancel.html`, `test/doubles.html` and `test/sign-in.html` are test pages that stand in for Showdown's server.
 
 ## Adding things
