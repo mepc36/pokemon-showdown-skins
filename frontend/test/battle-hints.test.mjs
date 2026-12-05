@@ -14,7 +14,10 @@ test('unknown and overlapping Speed estimates never claim a tie or an advantage'
 
 test('status immunity, unclassified moves and resisted attacks have distinct rules', () => {
   const attack = {category: 'Special', target: 'normal'};
-  assert.deepEqual([0, 0.5, 1, 2, 4, null].map(n => moveCue(attack, n)), ['red', '', 'yellow', 'green', 'green', '']);
+  assert.deepEqual(
+    [0, 0.5, 1, 2, 4, null].map(n => moveCue(attack, n)),
+    ['red', '', 'yellow', 'green', 'green', ''],
+  );
   const status = {...attack, category: 'Status'};
   assert.equal(moveCue(status, 0), 'red');
   assert.equal(moveCue(status, null), 'yellow');

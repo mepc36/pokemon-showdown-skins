@@ -5,7 +5,16 @@ import {PokemonSprite} from '../vendor/pokemon-showdown/battle-animations';
 import {Dex} from '../vendor/pokemon-showdown/battle-dex';
 import {BattlePokemonIconIndexes, BattlePokemonIconIndexesLeft} from '../vendor/pokemon-showdown/battle-dex-data';
 import {isBattleEvent, toID} from './protocol.mjs';
-import {opponentSlots, replaySlots, regeneratorEstimate, leftWithAbilityOff, pokemonSpeed, ownPokemonStats, ownDisplayedHealth, ownExactHealth} from './information.mjs';
+import {
+  opponentSlots,
+  replaySlots,
+  regeneratorEstimate,
+  leftWithAbilityOff,
+  pokemonSpeed,
+  ownPokemonStats,
+  ownDisplayedHealth,
+  ownExactHealth,
+} from './information.mjs';
 import {narrowSets} from './possible-sets.mjs';
 import {moveCue, speedCue} from './battle-hints.mjs';
 import {ignoresTargetAbility, breakable, extraBlock, thousandArrowsFactor, flyingPressFactor} from './immunity.mjs';
@@ -28,11 +37,14 @@ BattleSound.setMute(true);
 // the species and the seconds until the Pokémon appears, and main.js has music.js play the cry. Nothing is
 // reported while the renderer skips animations (a seek, a snapshot).
 let cryHandler = () => {};
-export function onCry(handler) { cryHandler = handler; }
+export function onCry(handler) {
+  cryHandler = handler;
+}
 const {animSummon, animDragIn} = PokemonSprite.prototype;
 PokemonSprite.prototype.animSummon = function (pokemon, slot, instant) {
   // The Pokémon leaves its ball 300 ms into the animation, which itself waits for whatever is still playing.
-  if (this.scene.animating && !instant) cryHandler(pokemon.getSpecies(), (this.scene.timeOffset + 300 / this.scene.acceleration) / 1000);
+  if (this.scene.animating && !instant)
+    cryHandler(pokemon.getSpecies(), (this.scene.timeOffset + 300 / this.scene.acceleration) / 1000);
   return animSummon.call(this, pokemon, slot, instant);
 };
 PokemonSprite.prototype.animDragIn = function (pokemon, slot) {
@@ -43,22 +55,40 @@ PokemonSprite.prototype.animDragIn = function (pokemon, slot) {
 
 export class Arena {
   constructor(frame, log, onUpdate = () => {}) {
-    this.frame = frame; this.log = log;
+    this.frame = frame;
+    this.log = log;
     this.onUpdate = onUpdate;
     // Returns the random-battle sets data once it has loaded (main.js sets this); null until then.
     this.setsSnapshot = () => null;
     this.fit = 'wide';
     this.observer = new ResizeObserver(() => this.resize());
     this.observer.observe(frame.parentElement);
-    for (const selector of ['.arena-top', '.command-panel', 'footer']) { const el = document.querySelector(selector); if (el) this.observer.observe(el); }
+    for (const selector of ['.arena-top', '.command-panel', 'footer']) {
+      const el = document.querySelector(selector);
+      if (el) this.observer.observe(el);
+    }
     window.addEventListener('resize', () => this.resize());
     window.visualViewport?.addEventListener('resize', () => this.resize());
   }
-  setFit(fit) { this.fit = fit === 'original' ? 'original' : 'wide'; this.resize(); }
+  setFit(fit) {
+    this.fit = fit === 'original' ? 'original' : 'wide';
+    this.resize();
+  }
   reset(room) {
     this.battle?.destroy();
-    this.room = room; this.finished = false; this.known = null; this.ownKnown = null; this.ownEnd = null; this.endLog = null;
-    this.battle = new Battle({id: room, $frame: window.$(this.frame), $logFrame: window.$(this.log), paused: false, autoresize: false});
+    this.room = room;
+    this.finished = false;
+    this.known = null;
+    this.ownKnown = null;
+    this.ownEnd = null;
+    this.endLog = null;
+    this.battle = new Battle({
+      id: room,
+      $frame: window.$(this.frame),
+      $logFrame: window.$(this.log),
+      paused: false,
+      autoresize: false,
+    });
     this.battle.subscribe(() => this.scheduleUpdate());
     // Showdown opens its own tooltip box when a Pokémon on the field is hovered, touched or long-pressed.
     // This app shows that information on the R3 pages, so the field's tooltip listeners are removed.
@@ -69,12 +99,18 @@ export class Arena {
   resize() {
     const parent = this.frame.parentElement;
     const width = parent.clientWidth;
-    const below = ['.command-panel', 'footer'].reduce((sum, selector) => sum + (document.querySelector(selector)?.offsetHeight || 0), 0);
+    const below = ['.command-panel', 'footer'].reduce(
+      (sum, selector) => sum + (document.querySelector(selector)?.offsetHeight || 0),
+      0,
+    );
     // visualViewport follows Safari's toolbars. Reserve measured controls, never
     // cover the player's Pokémon with the dock or retain a stale maximum height.
     const viewportHeight = window.visualViewport?.height || window.innerHeight;
     const safeBottom = parseFloat(getComputedStyle(document.getElementById('app')).paddingBottom) || 0;
-    const available = Math.max(0, viewportHeight - (parent.getBoundingClientRect().top + window.scrollY) - below - safeBottom);
+    const available = Math.max(
+      0,
+      viewportHeight - (parent.getBoundingClientRect().top + window.scrollY) - below - safeBottom,
+    );
     const scaleY = Math.min(width / 640, width >= 600 ? available / 360 : Infinity);
     const scaleX = Math.min(width / 640, scaleY * (this.fit === 'wide' ? 1.25 : 1));
     this.frame.style.transform = `scale(${scaleX}, ${scaleY})`;
@@ -82,14 +118,17 @@ export class Arena {
     // Where the scaled field starts and how far it is scaled, for what is drawn over it at a place of the field
     // (their name under the Turn badge).
     parent.style.setProperty('--field-left', `${(width - 640 * scaleX) / 2}px`);
-    parent.style.setProperty('--field-scale-x', String(scaleX)); parent.style.setProperty('--field-scale-y', String(scaleY));
+    parent.style.setProperty('--field-scale-x', String(scaleX));
+    parent.style.setProperty('--field-scale-y', String(scaleY));
     parent.style.height = `${360 * scaleY}px`;
   }
   // The other player's name, as the battle's |player| lines gave it; '' before one arrived. `ownName` is this account's
   // name: until the first request says which side is yours, the far side can still be your own.
   foeName(ownName = '') {
     const ownId = toID(ownName);
-    return [this.battle?.farSide, this.battle?.nearSide].find(side => side?.name && toID(side.name) !== ownId)?.name || '';
+    return (
+      [this.battle?.farSide, this.battle?.nearSide].find(side => side?.name && toID(side.name) !== ownId)?.name || ''
+    );
   }
   receive({room, lines, snapshot, request}) {
     if (snapshot || !this.battle || this.room !== room) this.reset(room);
@@ -118,7 +157,10 @@ export class Arena {
   scheduleUpdate() {
     if (this.updateQueued) return;
     this.updateQueued = true;
-    queueMicrotask(() => { this.updateQueued = false; this.onUpdate(); });
+    queueMicrotask(() => {
+      this.updateQueued = false;
+      this.onUpdate();
+    });
   }
   // The renderer only notifies on turn boundaries. While it is still animating
   // a chunk, refresh the custom rosters a few times a second so their HP bars
@@ -127,7 +169,10 @@ export class Arena {
     if (this.following) return;
     this.following = setInterval(() => {
       this.onUpdate();
-      if (!this.battle || this.battle.atQueueEnd) { clearInterval(this.following); this.following = 0; }
+      if (!this.battle || this.battle.atQueueEnd) {
+        clearInterval(this.following);
+        this.following = 0;
+      }
     }, 250);
   }
   // The opponent's roster. A benched Pokémon known to have Regenerator shows the HP it left with plus the heal
@@ -137,23 +182,33 @@ export class Arena {
   opponents() {
     const slots = this.currentOpponents();
     if (!this.battle || !this.finished) return slots;
-    if (this.battle.atQueueEnd) { this.known = slots; return slots; }
+    if (this.battle.atQueueEnd) {
+      this.known = slots;
+      return slots;
+    }
     return this.known ? replaySlots(slots, this.known) : slots;
   }
   // Before a replay goes back, the end of the battle is read once, so its knowledge is there for every earlier turn,
   // also when the last turn was still playing.
   rememberEnd() {
-    if (!this.battle || !this.finished || this.known && this.ownEnd) return;
+    if (!this.battle || !this.finished || (this.known && this.ownEnd)) return;
     if (!this.battle.atQueueEnd) this.battle.seekTurn(Infinity);
     this.known = this.currentOpponents();
     // Your own side at the end: full HP and the item each Pokémon had lost, which the last request no longer says.
-    this.ownEnd = new Map(this.battle.mySide.pokemon.map(pokemon => [pokemon.ident, {maxhp: pokemon.maxhp, lostItem: pokemon.item ? '' : pokemon.prevItem || ''}]));
+    this.ownEnd = new Map(
+      this.battle.mySide.pokemon.map(pokemon => [
+        pokemon.ident,
+        {maxhp: pokemon.maxhp, lostItem: pokemon.item ? '' : pokemon.prevItem || ''},
+      ]),
+    );
     // The whole battle's log, copied before the replay empties it: a replay that goes back writes the log again only
     // up to the turn it stops on. The chat reads this copy during a replay, so every turn has all of its lines.
     this.endLog = [...this.log.querySelectorAll('.inner > *')].map(node => node.cloneNode(true));
   }
   // The log's lines in order: the whole battle's during a replay, otherwise the lines on the page.
-  logNodes() { return this.replaying && this.endLog ? this.endLog : [...this.log.querySelectorAll('.inner > *')]; }
+  logNodes() {
+    return this.replaying && this.endLog ? this.endLog : [...this.log.querySelectorAll('.inner > *')];
+  }
   // The PP the battle has shown one of your Pokémon spend on a move, as Showdown counts it from the battle's lines
   // (2 for a use against Pressure). It follows the animation and a replay. `ident` is like "p1: Gengar".
   ownPPUsed(ident, moveId) {
@@ -175,17 +230,27 @@ export class Arena {
     const end = this.ownEnd || new Map();
     battle.myPokemon = this.ownKnown.map(known => {
       const now = () => battle.mySide.pokemon.find(pokemon => pokemon.ident === known.ident);
-      const full = end.get(known.ident)?.maxhp || known.maxhp || 100, lostLater = end.get(known.ident)?.lostItem || '';
+      const full = end.get(known.ident)?.maxhp || known.maxhp || 100,
+        lostLater = end.get(known.ident)?.lostItem || '';
       const read = {
         active: client => !!client && battle.mySide.active.includes(client),
         fainted: client => !!client?.fainted,
-        hp: client => client ? client.hp : full, maxhp: client => client ? client.maxhp : full, status: client => client?.status || '',
-        condition: client => !client ? `${full}/${full}` : client.fainted ? '0 fnt' : `${client.hp}/${client.maxhp}${client.status ? ` ${client.status}` : ''}`,
+        hp: client => (client ? client.hp : full),
+        maxhp: client => (client ? client.maxhp : full),
+        status: client => client?.status || '',
+        condition: client =>
+          !client
+            ? `${full}/${full}`
+            : client.fainted
+              ? '0 fnt'
+              : `${client.hp}/${client.maxhp}${client.status ? ` ${client.status}` : ''}`,
         terastallized: client => client?.terastallized || '',
-        item: client => client && !client.item && client.prevItem ? '' : Dex.items.get(client?.item || known.item || lostLater).id,
+        item: client =>
+          client && !client.item && client.prevItem ? '' : Dex.items.get(client?.item || known.item || lostLater).id,
       };
       const copy = {...known};
-      for (const [field, value] of Object.entries(read)) Object.defineProperty(copy, field, {get: () => value(now()), enumerable: true, configurable: true});
+      for (const [field, value] of Object.entries(read))
+        Object.defineProperty(copy, field, {get: () => value(now()), enumerable: true, configurable: true});
       return copy;
     });
     return battle.myPokemon;
@@ -194,7 +259,8 @@ export class Arena {
   ownItemNow(pokemon) {
     if (!this.finished) return {item: pokemon?.item || '', previous: this.ownItemState(pokemon).previous};
     // No request follows the last turn, so the field's own Pokémon decides whether the item is gone.
-    const server = this.own()?.find(entry => entry.ident === pokemon?.ident), client = this.battle?.mySide?.pokemon?.find(p => p.ident === pokemon?.ident);
+    const server = this.own()?.find(entry => entry.ident === pokemon?.ident),
+      client = this.battle?.mySide?.pokemon?.find(p => p.ident === pokemon?.ident);
     const lost = !!client && !client.item && !!client.prevItem;
     return {item: lost ? '' : server?.item || '', previous: lost ? client.prevItem : ''};
   }
@@ -219,13 +285,19 @@ export class Arena {
     const battle = this.battle;
     if (!battle) return new Set();
     if (this.leavers?.battle !== battle || this.leavers.step !== battle.currentStep) {
-      this.leavers = {battle, step: battle.currentStep, idents: leftWithAbilityOff(battle.stepQueue.slice(0, battle.currentStep))};
+      this.leavers = {
+        battle,
+        step: battle.currentStep,
+        idents: leftWithAbilityOff(battle.stepQueue.slice(0, battle.currentStep)),
+      };
     }
     return this.leavers.idents;
   }
   // Replaying = the battle ended and the renderer is behind its queue end. The renderer's own `ended`
   // flag is cleared whenever a replay seeks backwards, so the result seen in the log decides.
-  get replaying() { return !!this.battle && this.finished && !this.battle.atQueueEnd; }
+  get replaying() {
+    return !!this.battle && this.finished && !this.battle.atQueueEnd;
+  }
   // After the battle the roster marks whoever is on the field at the replay's current point.
   ownActive(pokemon) {
     if (!this.finished) return !!pokemon?.active;
@@ -233,22 +305,40 @@ export class Arena {
     return !!client && this.battle.mySide.active.includes(client);
   }
   // Once the battle has a result there is no newer request, so the renderer's copy alone is read (see ownDisplayedHealth).
-  ownHealth(pokemon) { return ownDisplayedHealth(this.battle, pokemon, this.replaying, !this.finished); }
-  ownExactHealth(pokemon) { return ownExactHealth(this.battle, pokemon, this.replaying, !this.finished); }
-  speed(side, index) { this.own(); return pokemonSpeed(this.battle, side, index); }
-  stats(index) { this.own(); return ownPokemonStats(this.battle, index); }
+  ownHealth(pokemon) {
+    return ownDisplayedHealth(this.battle, pokemon, this.replaying, !this.finished);
+  }
+  ownExactHealth(pokemon) {
+    return ownExactHealth(this.battle, pokemon, this.replaying, !this.finished);
+  }
+  speed(side, index) {
+    this.own();
+    return pokemonSpeed(this.battle, side, index);
+  }
+  stats(index) {
+    this.own();
+    return ownPokemonStats(this.battle, index);
+  }
   ownView(index, tera = false) {
-    const battle = this.battle, server = this.own()?.[index - 1];
+    const battle = this.battle,
+      server = this.own()?.[index - 1];
     // A live battle shows nothing while the field is behind the newest request. After the battle your data follows the replay (own()).
-    if (!server || !battle.atQueueEnd && !this.finished || server.fainted || /fnt/.test(server.condition || '')) return null;
+    if (!server || (!battle.atQueueEnd && !this.finished) || server.fainted || /fnt/.test(server.condition || ''))
+      return null;
     const client = battle.mySide.pokemon.find(p => p.ident === server.ident);
     if (server.active && (!client || !battle.mySide.active.includes(client))) return null;
     if (client?.volatiles.transform) return null;
     // A read-only view lets the official calculations inspect unrevealed bench
     // Pokémon without constructing sprites or changing renderer battle state.
     const view = Object.assign(Object.create(Pokemon.prototype), {
-      volatiles: {}, turnstatuses: {}, movestatuses: {}, boosts: {}, moddedType: [],
-      ...(server.active ? client : {}), ...server, side: battle.mySide,
+      volatiles: {},
+      turnstatuses: {},
+      movestatuses: {},
+      boosts: {},
+      moddedType: [],
+      ...(server.active ? client : {}),
+      ...server,
+      side: battle.mySide,
       ability: server.ability || client?.ability || server.baseAbility || '',
       item: Dex.items.get(server.item).name,
       terastallized: tera ? server.teraType : client?.terastallized || (server.terastallized ? server.teraType : ''),
@@ -256,51 +346,82 @@ export class Arena {
     return {view, server};
   }
   moveHint(index, id, tera = false) {
-    const own = this.ownView(index, tera), target = this.battle?.farSide.active[0];
+    const own = this.ownView(index, tera),
+      target = this.battle?.farSide.active[0];
     if (!own || !target || target.fainted) return {};
-    const tooltips = this.battle.scene.tooltips, move = this.battle.dex.moves.get(id);
+    const tooltips = this.battle.scene.tooltips,
+      move = this.battle.dex.moves.get(id);
     const [type, category] = tooltips.getMoveType(move, new ModifiableValue(this.battle, own.view, own.server));
     const factor = tooltips.getMoveEffectiveness(own.view, move, type, category, target);
     const cue = moveCue({...move, category}, factor);
-    const label = !cue ? '' : factor === 0 ? 'Immune / blocked' : category === 'Status' ? 'No known immunity' : `${factor}× effectiveness`;
+    const label = !cue
+      ? ''
+      : factor === 0
+        ? 'Immune / blocked'
+        : category === 'Status'
+          ? 'No known immunity'
+          : `${factor}× effectiveness`;
     return {cue, label, type, factor, target: target.getSpeciesForme()};
   }
   // Doubles. The four Pokémon on the field as the screen shows them. The far side is drawn mirrored: its first
   // slot is on the right and its second on the left. A slot with nobody standing in it is null.
   fieldSlots() {
-    const standing = pokemon => pokemon && !pokemon.fainted ? pokemon : null;
-    const own = this.battle?.mySide?.active || [], foe = this.battle?.farSide?.active || [];
-    return {ownLeft: standing(own[0]), ownRight: standing(own[1]), foeLeft: standing(foe[1]), foeRight: standing(foe[0])};
+    const standing = pokemon => (pokemon && !pokemon.fainted ? pokemon : null);
+    const own = this.battle?.mySide?.active || [],
+      foe = this.battle?.farSide?.active || [];
+    return {
+      ownLeft: standing(own[0]),
+      ownRight: standing(own[1]),
+      foeLeft: standing(foe[1]),
+      foeRight: standing(foe[0]),
+    };
   }
   // Doubles. Every message of this battle received so far, played or not (see standing() in doubles.mjs).
-  lines() { return this.battle?.stepQueue || []; }
+  lines() {
+    return this.battle?.stepQueue || [];
+  }
   // Doubles. The renderer's copy of an opponent's Pokémon by species, for the type calculation; team preview has
   // listed every one of them, so the copy exists before the Pokémon's switch-in has been played.
   foeBySpecies(species) {
     const base = name => Dex.species.get(name).baseSpecies || name;
     const team = this.battle?.farSide?.pokemon || [];
-    return team.find(pokemon => pokemon.speciesForme === species) || team.find(pokemon => base(pokemon.speciesForme) === base(species)) || null;
+    return (
+      team.find(pokemon => pokemon.speciesForme === species) ||
+      team.find(pokemon => base(pokemon.speciesForme) === base(species)) ||
+      null
+    );
   }
   // Doubles. The opponent's roster as the renderer knows it, with no guesses from the random-battle sets data.
   // Team preview shows all of their Pokémon, so every slot has a species from the start. `seen` is true once a
   // Pokémon has been on the field in this battle; one that has not been seen has no HP to show. Once as many have
   // been seen as they brought, the rest stayed home (`home`). `position` is where an active one stands on the screen.
   opponentsPlain() {
-    const side = this.battle?.farSide, field = this.fieldSlots();
+    const side = this.battle?.farSide,
+      field = this.fieldSlots();
     const brought = side?.totalPokemon || 6;
-    const slots = opponentSlots(side).slice(0, Math.max(brought, side?.pokemon?.length || 0, 1)).map(slot => {
-      const pokemon = side?.pokemon?.[slot.index - 1], seen = !!pokemon?.ident;
-      return {...slot, seen, position: pokemon && pokemon === field.foeLeft ? 'left' : pokemon && pokemon === field.foeRight ? 'right' : '',
-        ...(slot.revealed && !seen ? {percent: null, health: 'Not seen in this battle'} : {})};
-    });
+    const slots = opponentSlots(side)
+      .slice(0, Math.max(brought, side?.pokemon?.length || 0, 1))
+      .map(slot => {
+        const pokemon = side?.pokemon?.[slot.index - 1],
+          seen = !!pokemon?.ident;
+        return {
+          ...slot,
+          seen,
+          position:
+            pokemon && pokemon === field.foeLeft ? 'left' : pokemon && pokemon === field.foeRight ? 'right' : '',
+          ...(slot.revealed && !seen ? {percent: null, health: 'Not seen in this battle'} : {}),
+        };
+      });
     const seenCount = slots.filter(slot => slot.seen).length;
     return slots.map(slot => ({...slot, home: slot.revealed && !slot.seen && seenCount >= brought}));
   }
   // target: the opposing Pokémon to compare against; their active Pokémon unless a benched one is given.
   speedHint(index, snapshot, target = this.battle?.farSide.active[0]) {
     const own = this.ownView(index);
-    if (!own || !target || target.fainted || target.volatiles.transform || !Number.isFinite(own.server.stats?.spe)) return {};
-    const battle = this.battle, tooltips = battle.scene.tooltips;
+    if (!own || !target || target.fainted || target.volatiles.transform || !Number.isFinite(own.server.stats?.spe))
+      return {};
+    const battle = this.battle,
+      tooltips = battle.scene.tooltips;
     // Only the sets that still fit what this Pokémon has revealed (its moves, ability and Tera type) count. A set
     // that can hold a Choice Scarf keeps the Scarf in the estimate until a reveal rules that set out. When the
     // reveals fit no known set, narrowSets hands back every set.
@@ -308,8 +429,14 @@ export class Arena {
     const roles = narrowSets(snapshot, target.getSpeciesForme(), target.level, reveals).sets.flatMap(set => set.roles);
     // Hidden options widen the estimate; independent options are never treated
     // as evidence that a particular complete set has been revealed.
-    const abilities = target.ability ? [target.ability] : [...new Set(roles.flatMap(role => Object.keys(role.abilities)))];
-    const items = target.item ? [target.item] : target.prevItem ? [''] : [...new Set(roles.flatMap(role => Object.keys(role.items || {'': 1})))];
+    const abilities = target.ability
+      ? [target.ability]
+      : [...new Set(roles.flatMap(role => Object.keys(role.abilities)))];
+    const items = target.item
+      ? [target.item]
+      : target.prevItem
+        ? ['']
+        : [...new Set(roles.flatMap(role => Object.keys(role.items || {'': 1})))];
     if (!abilities.length || !items.length) return {};
     const range = tooltips.getSpeedRange(target);
     const bases = [range.min, range.ev84];
@@ -318,15 +445,28 @@ export class Arena {
     const opponentCalculator = Object.create(tooltips);
     opponentCalculator.battle = Object.assign(Object.create(battle), {mySide: battle.farSide, farSide: battle.mySide});
     const candidates = [];
-    for (const spe of bases) for (const ability of abilities) for (const item of items) {
-      const server = {speciesForme: target.speciesForme, ability, item, hp: target.hp, maxhp: target.maxhp,
-        stats: {atk: 1, def: 1, spa: 1, spd: 1, spe}};
-      candidates.push(opponentCalculator.calculateModifiedStats(target, server).spe);
-    }
+    for (const spe of bases)
+      for (const ability of abilities)
+        for (const item of items) {
+          const server = {
+            speciesForme: target.speciesForme,
+            ability,
+            item,
+            hp: target.hp,
+            maxhp: target.maxhp,
+            stats: {atk: 1, def: 1, spa: 1, spd: 1, spe},
+          };
+          candidates.push(opponentCalculator.calculateModifiedStats(target, server).spe);
+        }
     const value = tooltips.calculateModifiedStats(own.view, own.server).spe;
     const cue = speedCue(value, candidates);
     const relation = {green: 'Faster', yellow: 'Same Speed', red: 'Slower'}[cue] || 'Speed uncertain';
-    return {cue, value, fastest: Math.max(...candidates), label: `${relation} vs ${target.getSpeciesForme()} (${Math.min(...candidates)}–${Math.max(...candidates)} estimated). Includes known modifiers and possible hidden items/abilities; not move priority or Trick Room.`};
+    return {
+      cue,
+      value,
+      fastest: Math.max(...candidates),
+      label: `${relation} vs ${target.getSpeciesForme()} (${Math.min(...candidates)}–${Math.max(...candidates)} estimated). Includes known modifiers and possible hidden items/abilities; not move priority or Trick Room.`,
+    };
   }
   // Side-panel matchup: one own Pokémon (by request index) against the opposing
   // active Pokémon. Own values are exact request stats; opposing values are the
@@ -341,22 +481,34 @@ export class Arena {
     // no such Pokémon then, so its stats are the plain estimate from what the end of the battle showed (replaySlots).
     const later = !target?.speciesForme && foeIndex && this.finished ? this.known?.[foeIndex - 1] : null;
     if (server?.stats && later?.revealed) {
-      const base = Dex.species.get(later.name).baseStats, plain = stat => Math.floor(Math.floor(2 * base[stat] + 31 + 21) * later.level / 100) + 5;
+      const base = Dex.species.get(later.name).baseStats,
+        plain = stat => Math.floor((Math.floor(2 * base[stat] + 31 + 21) * later.level) / 100) + 5;
       const foe = Object.fromEntries(['atk', 'def', 'spa', 'spd', 'spe'].map(stat => [stat, plain(stat)]));
-      return {own: {...server.stats}, foe, foeName: later.name, first: server.stats.spe > foe.spe ? 'own' : server.stats.spe < foe.spe ? 'foe' : 'tie'};
+      return {
+        own: {...server.stats},
+        foe,
+        foeName: later.name,
+        first: server.stats.spe > foe.spe ? 'own' : server.stats.spe < foe.spe ? 'foe' : 'tie',
+      };
     }
-    if (!server?.stats || !target?.speciesForme || !foeIndex && target.fainted) return null;
+    if (!server?.stats || !target?.speciesForme || (!foeIndex && target.fainted)) return null;
     const species = target.getSpecies();
-    const estimate = base => Math.floor(Math.floor(2 * base + 31 + 21) * target.level / 100) + 5;
-    const foe = Object.fromEntries(['atk', 'def', 'spa', 'spd', 'spe'].map(stat => [stat, estimate(species.baseStats[stat])]));
+    const estimate = base => Math.floor((Math.floor(2 * base + 31 + 21) * target.level) / 100) + 5;
+    const foe = Object.fromEntries(
+      ['atk', 'def', 'spa', 'spd', 'spe'].map(stat => [stat, estimate(species.baseStats[stat])]),
+    );
     // A benched opponent under the cursor gets the same estimate as their active Pokémon: its possible items and
     // abilities, and the field as it is now. A fainted one keeps the plain estimate.
     const speedHint = this.speedHint(index, snapshot, target);
     const ownSpeed = speedHint.value || server.stats.spe;
     const foeSpeed = speedHint.fastest || foe.spe;
     foe.spe = foeSpeed;
-    return {own: {...server.stats, spe: ownSpeed}, foe, foeName: target.getSpeciesForme(),
-      first: ownSpeed > foeSpeed ? 'own' : ownSpeed < foeSpeed ? 'foe' : 'tie'};
+    return {
+      own: {...server.stats, spe: ownSpeed},
+      foe,
+      foeName: target.getSpeciesForme(),
+      first: ownSpeed > foeSpeed ? 'own' : ownSpeed < foeSpeed ? 'foe' : 'tie',
+    };
   }
   // Exact own stats for the side panel when no opponent is on the field.
   // Random-battle opponents: 31 IVs, 85 EVs, neutral nature, the same estimate the side panels use.
@@ -364,7 +516,7 @@ export class Arena {
     const target = this.battle?.farSide.pokemon?.[index - 1];
     const species = target?.speciesForme ? this.battle.dex.species.get(target.speciesForme) : null;
     if (!species?.baseStats) return null;
-    const estimate = base => Math.floor(Math.floor(2 * base + 31 + 21) * target.level / 100) + 5;
+    const estimate = base => Math.floor((Math.floor(2 * base + 31 + 21) * target.level) / 100) + 5;
     return Object.fromEntries(['atk', 'def', 'spa', 'spd'].map(stat => [stat, estimate(species.baseStats[stat])]));
   }
   // Side panels. A read-only copy of one of your Pokémon, for Showdown's own calculations. Unlike ownView it is also
@@ -372,14 +524,21 @@ export class Arena {
   // On the field it carries what the renderer tracks (type changes, Substitute, Gastro Acid); on the bench it has
   // the request's status and HP.
   panelView(index) {
-    const battle = this.battle, server = this.own()?.[index - 1];
+    const battle = this.battle,
+      server = this.own()?.[index - 1];
     if (!server) return null;
     const client = battle.mySide.pokemon.find(p => p.ident === server.ident);
     const onField = !!client && battle.mySide.active.includes(client);
     const benchStatus = String(server.condition || '').match(/^\d+\/\d+ (\w+)$/)?.[1] || '';
     const view = Object.assign(Object.create(Pokemon.prototype), {
-      volatiles: {}, turnstatuses: {}, movestatuses: {}, boosts: {}, moddedType: [],
-      ...(onField ? client : {}), ...server, side: battle.mySide,
+      volatiles: {},
+      turnstatuses: {},
+      movestatuses: {},
+      boosts: {},
+      moddedType: [],
+      ...(onField ? client : {}),
+      ...server,
+      side: battle.mySide,
       ability: server.ability || client?.ability || server.baseAbility || '',
       item: Dex.items.get(server.item).name,
       status: onField ? client.status || '' : benchStatus,
@@ -396,32 +555,64 @@ export class Arena {
   // Returns {type, category, factor}. A status move has factor 0 when the defender is immune and 1 otherwise.
   // changedType: the move's type in the format being played when that differs from Gen 9 (Pokémon Champions).
   moveEffect(attacker, attackerServer, defender, moveId, changedType = '') {
-    const battle = this.battle, tooltips = battle.scene.tooltips, known = battle.dex.moves.get(moveId);
-    const move = changedType ? Object.assign(Object.create(Object.getPrototypeOf(known)), known, {type: changedType}) : known;
-    let type = move.type, category = move.category;
-    try { [type, category] = tooltips.getMoveType(move, new ModifiableValue(battle, attacker, attackerServer)); } catch { /* keep the move's own type */ }
+    const battle = this.battle,
+      tooltips = battle.scene.tooltips,
+      known = battle.dex.moves.get(moveId);
+    const move = changedType
+      ? Object.assign(Object.create(Object.getPrototypeOf(known)), known, {type: changedType})
+      : known;
+    let type = move.type,
+      category = move.category;
+    try {
+      [type, category] = tooltips.getMoveType(move, new ModifiableValue(battle, attacker, attackerServer));
+    } catch {
+      /* keep the move's own type */
+    }
     const sourceAbility = attacker.effectiveAbility(attackerServer);
     // Mold Breaker, Mycelium Might and Moongeist Beam ignore a breakable ability: the defender is read with no ability.
     const ignores = ignoresTargetAbility(move.id, category, sourceAbility) && breakable(defender.effectiveAbility());
     const target = ignores ? Object.assign(Object.create(defender), {ability: '', baseAbility: ''}) : defender;
     // Showdown's calculation drops every ability for a Mold Breaker, Comatose and Shields Down included. Which
     // ability is ignored is decided above, so the attacker is handed over without its Mold Breaker.
-    const source = /^(Mold Breaker|Teravolt|Turboblaze)$/.test(sourceAbility) ? Object.assign(Object.create(attacker), {effectiveAbility: () => ''}) : attacker;
-    const targetTypes = target.getTypeList(), grounded = target.isGrounded(), targetAbility = target.effectiveAbility();
+    const source = /^(Mold Breaker|Teravolt|Turboblaze)$/.test(sourceAbility)
+      ? Object.assign(Object.create(attacker), {effectiveAbility: () => ''})
+      : attacker;
+    const targetTypes = target.getTypeList(),
+      grounded = target.isGrounded(),
+      targetAbility = target.effectiveAbility();
     let factor;
     if (move.id === 'thousandarrows') factor = thousandArrowsFactor(targetTypes);
     else {
       factor = tooltips.getMoveEffectiveness(source, move, type, category, target);
       if (move.id === 'flyingpress' && factor) factor *= flyingPressFactor(targetTypes);
     }
-    if (extraBlock({moveId: move.id, category, moveType: type, sourceAbility, sourceFullHp: attacker.maxhp > 0 && attacker.hp === attacker.maxhp, sourceGrounded: attacker.isGrounded(attackerServer),
-      targetAbility, targetTypes, targetStatus: target.status || '', grounded,
-      electricTerrain: battle.hasPseudoWeather('Electric Terrain'), mistyTerrain: battle.hasPseudoWeather('Misty Terrain'),
-      psychicTerrain: battle.hasPseudoWeather('Psychic Terrain'), grassyTerrain: battle.hasPseudoWeather('Grassy Terrain'),
-      safeguard: !!target.side?.sideConditions?.safeguard, mist: !!target.side?.sideConditions?.mist,
-      sourceLevel: attacker.level || 0, targetLevel: target.level || 0, sourceGender: attacker.gender || '', targetGender: target.gender || '',
-      // Their Pokémon is known to hold nothing only once the battle has shown it lose its item.
-      targetItemless: !target.item && (!!target.itemKnown || !!target.prevItem)})) factor = 0;
+    if (
+      extraBlock({
+        moveId: move.id,
+        category,
+        moveType: type,
+        sourceAbility,
+        sourceFullHp: attacker.maxhp > 0 && attacker.hp === attacker.maxhp,
+        sourceGrounded: attacker.isGrounded(attackerServer),
+        targetAbility,
+        targetTypes,
+        targetStatus: target.status || '',
+        grounded,
+        electricTerrain: battle.hasPseudoWeather('Electric Terrain'),
+        mistyTerrain: battle.hasPseudoWeather('Misty Terrain'),
+        psychicTerrain: battle.hasPseudoWeather('Psychic Terrain'),
+        grassyTerrain: battle.hasPseudoWeather('Grassy Terrain'),
+        safeguard: !!target.side?.sideConditions?.safeguard,
+        mist: !!target.side?.sideConditions?.mist,
+        sourceLevel: attacker.level || 0,
+        targetLevel: target.level || 0,
+        sourceGender: attacker.gender || '',
+        targetGender: target.gender || '',
+        // Their Pokémon is known to hold nothing only once the battle has shown it lose its item.
+        targetItemless: !target.item && (!!target.itemKnown || !!target.prevItem),
+      })
+    )
+      factor = 0;
     if (category === 'Status') return {type, category, factor: factor === 0 ? 0 : 1};
     // Tera Shell: at full HP every hit that would do normal or super effective damage is resisted instead.
     if (targetAbility === 'Tera Shell' && target.maxhp > 0 && target.hp === target.maxhp && factor >= 1) factor = 0.5;
@@ -440,27 +631,46 @@ export class Arena {
       const foe = named || (foeIndex ? this.battle?.farSide.pokemon?.[foeIndex - 1] : this.battle?.farSide.active[0]);
       if (!own || !foe?.speciesForme) return null;
       const known = !!(foe.ability || foe.baseAbility);
-      const variants = known || !abilities.length ? [foe] : abilities.map(ability => Object.assign(Object.create(foe), {ability}));
-      const serverFor = pokemon => ({speciesForme: pokemon.speciesForme, item: pokemon.item || '', ability: pokemon.ability || '', baseAbility: pokemon.baseAbility || '',
-        moves: [], stats: {atk: 1, def: 1, spa: 1, spd: 1, spe: 1}, hp: pokemon.hp, maxhp: pokemon.maxhp});
-      const effect = (pokemon, id) => side === 'own' ? this.moveEffect(own.view, own.server, pokemon, id, typeOf(id)) : this.moveEffect(pokemon, serverFor(pokemon), own.view, id, typeOf(id));
+      const variants =
+        known || !abilities.length ? [foe] : abilities.map(ability => Object.assign(Object.create(foe), {ability}));
+      const serverFor = pokemon => ({
+        speciesForme: pokemon.speciesForme,
+        item: pokemon.item || '',
+        ability: pokemon.ability || '',
+        baseAbility: pokemon.baseAbility || '',
+        moves: [],
+        stats: {atk: 1, def: 1, spa: 1, spd: 1, spe: 1},
+        hp: pokemon.hp,
+        maxhp: pokemon.maxhp,
+      });
+      const effect = (pokemon, id) =>
+        side === 'own'
+          ? this.moveEffect(own.view, own.server, pokemon, id, typeOf(id))
+          : this.moveEffect(pokemon, serverFor(pokemon), own.view, id, typeOf(id));
       return moves.map(move => {
         const results = variants.map(variant => effect(variant, move.id));
         const agree = results.every(result => result.type === results[0].type && result.factor === results[0].factor);
         const result = agree ? results[0] : effect(foe, move.id);
         return {...move, ...result, blocked: result.category === 'Status' && result.factor === 0, uncertain: !agree};
       });
-    } catch { return null; }
+    } catch {
+      return null;
+    }
   }
   // Doubles. Moves of one of your Pokémon into another of yours (its partner, or itself for a move like Protect),
   // both by request index. Both abilities are known, so no entry is uncertain. Returns null when a Pokémon is missing.
   allyEntries(index, partnerIndex, moves, typeOf = () => '') {
     try {
-      const own = this.panelView(index), partner = this.panelView(partnerIndex);
+      const own = this.panelView(index),
+        partner = this.panelView(partnerIndex);
       if (!own || !partner) return null;
-      return moves.map(move => { const result = this.moveEffect(own.view, own.server, partner.view, move.id, typeOf(move.id));
-        return {...move, ...result, blocked: result.category === 'Status' && result.factor === 0, uncertain: false}; });
-    } catch { return null; }
+      return moves.map(move => {
+        const result = this.moveEffect(own.view, own.server, partner.view, move.id, typeOf(move.id));
+        return {...move, ...result, blocked: result.category === 'Status' && result.factor === 0, uncertain: false};
+      });
+    } catch {
+      return null;
+    }
   }
   // What happened to the held item of one of your Pokémon, as the renderer saw it: the item it lost (Knock Off, a
   // berry it ate) and how it got the one it holds now ('tricked', 'stolen', 'bestowed', 'found', ...).
@@ -477,19 +687,55 @@ export class Arena {
     const tracked = client?.getTypeList?.();
     return tracked?.length ? tracked : Dex.species.get(pokemon?.details?.split(',')[0] || '').types || [];
   }
-  ownStats(index) { const server = this.own()?.[index - 1]; return server?.stats ? {...server.stats} : null; }
-  replay() { if (this.battle) { this.rememberEnd(); this.battle.seekTurn(0); this.battle.play(); this.followAnimations(); } }
+  ownStats(index) {
+    const server = this.own()?.[index - 1];
+    return server?.stats ? {...server.stats} : null;
+  }
+  replay() {
+    if (this.battle) {
+      this.rememberEnd();
+      this.battle.seekTurn(0);
+      this.battle.play();
+      this.followAnimations();
+    }
+  }
   // True once the renderer has shown everything in the log: the live battle is caught up, or a replay has reached its last step.
-  get atEnd() { return !this.battle || this.battle.atQueueEnd; }
+  get atEnd() {
+    return !this.battle || this.battle.atQueueEnd;
+  }
   // Play on from wherever the replay is paused.
-  play() { if (this.battle) { this.battle.play(); this.followAnimations(); } }
+  play() {
+    if (this.battle) {
+      this.battle.play();
+      this.followAnimations();
+    }
+  }
   // True while a replay is running by itself: the battle has ended, the field is behind the end, and it is not paused.
-  get replayRunning() { return this.replaying && !this.battle.paused; }
+  get replayRunning() {
+    return this.replaying && !this.battle.paused;
+  }
   // Hold the replay where it is. play() carries on from there.
-  pause() { if (this.battle) { this.battle.pause(); this.onUpdate(); } }
+  pause() {
+    if (this.battle) {
+      this.battle.pause();
+      this.onUpdate();
+    }
+  }
   // End-of-battle controls: jump to a turn and hold there.
-  get turn() { return this.battle?.turn ?? 0; }
+  get turn() {
+    return this.battle?.turn ?? 0;
+  }
   // Turn 0 is the pre-battle state; paused there, Showdown shows its own Play overlay. Paused seeks stop at turn 1.
-  seekTurn(turn) { if (this.battle) { this.rememberEnd(); this.battle.seekTurn(Math.max(1, turn)); this.battle.pause(); this.followAnimations(); this.onUpdate(); } }
-  icon(name) { return Dex.getPokemonIcon(name); }
+  seekTurn(turn) {
+    if (this.battle) {
+      this.rememberEnd();
+      this.battle.seekTurn(Math.max(1, turn));
+      this.battle.pause();
+      this.followAnimations();
+      this.onUpdate();
+    }
+  }
+  icon(name) {
+    return Dex.getPokemonIcon(name);
+  }
 }

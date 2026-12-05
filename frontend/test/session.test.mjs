@@ -8,55 +8,118 @@ import {demoRequest} from '../src/demo.mjs';
 const room = 'battle-gen9randombattle-12345';
 const request = () => structuredClone(demoRequest);
 function fixture(options = {}) {
-  const sockets = [], timers = new Map(), values = new Map();
+  const sockets = [],
+    timers = new Map(),
+    values = new Map();
   class Socket {
-    readyState = 0; sent = [];
-    constructor() { sockets.push(this); }
-    open() { this.readyState = 1; this.onopen?.(); }
-    send(message) { assert.equal(this.readyState, 1); this.sent.push(message); }
-    close() { this.readyState = 3; this.onclose?.(); }
-    receive(message) { this.onmessage?.({data: message}); }
+    readyState = 0;
+    sent = [];
+    constructor() {
+      sockets.push(this);
+    }
+    open() {
+      this.readyState = 1;
+      this.onopen?.();
+    }
+    send(message) {
+      assert.equal(this.readyState, 1);
+      this.sent.push(message);
+    }
+    close() {
+      this.readyState = 3;
+      this.onclose?.();
+    }
+    receive(message) {
+      this.onmessage?.({data: message});
+    }
   }
-  const auth = options.auth || {hasToken: () => false, assertion: async () => ({assertion: 'signed-assertion', user: 'mepc36363636'})};
+  const auth = options.auth || {
+    hasToken: () => false,
+    assertion: async () => ({assertion: 'signed-assertion', user: 'mepc36363636'}),
+  };
   const snapshots = [];
-  const session = new ShowdownSession({url: 'wss://test.invalid', username: 'mepc36363636', Socket, auth,
-    storage: {getItem: key => values.get(key), setItem: (key, value) => values.set(key, value), removeItem: key => values.delete(key)},
-    schedule: callback => { const key = Symbol(); timers.set(key, callback); return key; }, cancel: key => timers.delete(key),
-    onState: state => snapshots.push(state), ...options});
+  const session = new ShowdownSession({
+    url: 'wss://test.invalid',
+    username: 'mepc36363636',
+    Socket,
+    auth,
+    storage: {
+      getItem: key => values.get(key),
+      setItem: (key, value) => values.set(key, value),
+      removeItem: key => values.delete(key),
+    },
+    schedule: callback => {
+      const key = Symbol();
+      timers.set(key, callback);
+      return key;
+    },
+    cancel: key => timers.delete(key),
+    onState: state => snapshots.push(state),
+    ...options,
+  });
   session.connect();
-  const socket = sockets.at(-1); socket.open(); socket.receive('|challstr|4|challenge');
-  return {session, socket, sockets, snapshots, timers, values,
-    authenticate() { socket.receive('|updateuser|mepc36363636|1|1'); },
+  const socket = sockets.at(-1);
+  socket.open();
+  socket.receive('|challstr|4|challenge');
+  return {
+    session,
+    socket,
+    sockets,
+    snapshots,
+    timers,
+    values,
+    authenticate() {
+      socket.receive('|updateuser|mepc36363636|1|1');
+    },
     // A ladder battle: the server marks it as rated. `rated: false` is a battle from a challenge.
-    battle(extra = '', {rated = true, id = room} = {}) { socket.receive(`>${id}\n|init|battle\n|player|p1|mepc36363636|1|\n|player|p2|Opponent|2|${rated ? '\n|rated|Rated battle' : ''}\n|request|${JSON.stringify(request())}${extra}`); },
+    battle(extra = '', {rated = true, id = room} = {}) {
+      socket.receive(
+        `>${id}\n|init|battle\n|player|p1|mepc36363636|1|\n|player|p2|Opponent|2|${rated ? '\n|rated|Rated battle' : ''}\n|request|${JSON.stringify(request())}${extra}`,
+      );
+    },
   };
 }
 
 test('room routing preserves payload pipes', () => {
-  assert.deepEqual(parsePacket(`>${room}\n|request|{}\n|sentchoice|move 1`), {room, lines: ['|request|{}', '|sentchoice|move 1']});
+  assert.deepEqual(parsePacket(`>${room}\n|request|{}\n|sentchoice|move 1`), {
+    room,
+    lines: ['|request|{}', '|sentchoice|move 1'],
+  });
 });
 test('timer toggle follows server acknowledgement and ignores duplicate requests', () => {
-  const f = fixture(); f.authenticate(); f.battle();
-  f.session.toggleTimer(); f.session.toggleTimer();
+  const f = fixture();
+  f.authenticate();
+  f.battle();
+  f.session.toggleTimer();
+  f.session.toggleTimer();
   assert.equal(f.socket.sent.filter(value => value.endsWith('|/timer on')).length, 1);
   assert.equal(f.session.state.timerOn, false);
   f.socket.receive(`>${room}\n|inactive|Time left: 150 sec this turn | 150 sec total`);
-  assert.equal(f.session.state.timerOn, true); assert.equal(f.session.state.timerPending, false);
+  assert.equal(f.session.state.timerOn, true);
+  assert.equal(f.session.state.timerPending, false);
   assert.equal(f.session.timerRemaining(f.session.state.timerAt + 20000), 130);
-  f.session.toggleTimer(); assert.equal(f.socket.sent.at(-1), `${room}|/timer off`);
+  f.session.toggleTimer();
+  assert.equal(f.socket.sent.at(-1), `${room}|/timer off`);
   f.socket.receive(`>${room}\n|inactiveoff|Battle timer is OFF.`);
-  assert.equal(f.session.state.timerOn, false); assert.equal(f.session.timerRemaining(), null);
+  assert.equal(f.session.state.timerOn, false);
+  assert.equal(f.session.timerRemaining(), null);
 });
 test('their clock shows only what the server announced this turn', () => {
-  const start = fixture(); start.authenticate(); start.battle();
+  const start = fixture();
+  start.authenticate();
+  start.battle();
   assert.equal(start.session.state.foeTimerSeconds, null);
   start.socket.receive(`>${room}\n|inactive|Time left: 150 sec this turn | 150 sec total`);
   assert.equal(start.session.state.foeTimerSeconds, null, 'our own clock says nothing about theirs');
   start.socket.receive(`>${room}\n|inactive|Opponent has 120 seconds left.`);
   start.socket.receive(`>${room}\n|inactive|Time left: 150 sec this turn | 160 sec total`);
-  assert.equal(start.session.state.foeTimerSeconds, 120, 'a later message about our clock leaves their announced value alone');
+  assert.equal(
+    start.session.state.foeTimerSeconds,
+    120,
+    'a later message about our clock leaves their announced value alone',
+  );
   start.socket.receive(`>${room}\n|turn|4`);
-  assert.equal(start.session.state.foeTimerSeconds, null, 'a new turn drops last turn\'s value');
+  assert.equal(start.session.state.foeTimerSeconds, null, "a new turn drops last turn's value");
   start.socket.receive(`>${room}\n|turn|5\n|inactive|Opponent has 25 seconds left this turn.`);
   assert.equal(start.session.state.foeTimerSeconds, 25, 'a low clock is announced again right after the turn line');
   start.socket.receive(`>${room}\n|-message|mepc36363636 lost due to inactivity.`);
@@ -65,48 +128,69 @@ test('their clock shows only what the server announced this turn', () => {
   assert.equal(start.session.state.foeTimerSeconds, 0, 'their timeout shows 0');
 });
 test('opponent timer warnings never replace our clock and new rooms reset it', () => {
-  const f = fixture(); f.authenticate(); f.battle();
+  const f = fixture();
+  f.authenticate();
+  f.battle();
   f.socket.receive(`>${room}\n|inactive|Time left: 120 sec this turn | 150 sec total`);
   assert.equal(f.session.state.foeTimerSeconds, null);
   f.socket.receive(`>${room}\n|inactive|Opponent has 15 seconds left.`);
-  assert.equal(f.session.state.timerSeconds, 120); assert.equal(f.session.state.foeTimerSeconds, 15);
+  assert.equal(f.session.state.timerSeconds, 120);
+  assert.equal(f.session.state.foeTimerSeconds, 15);
   f.socket.receive(`>${room}\n|inactive|mepc36363636 has 30 seconds left.`);
   assert.equal(f.session.state.timerSeconds, 30);
-  f.session.choose('move', 1); assert.equal(f.session.state.timerRunning, false);
-  f.session.undo(); assert.equal(f.session.state.timerRunning, true);
-  f.socket.receive(`>${room}\n|win|mepc36363636`); f.session.search();
-  assert.equal(f.session.state.timerOn, false); assert.equal(f.session.state.foeTimerSeconds, null);
+  f.session.choose('move', 1);
+  assert.equal(f.session.state.timerRunning, false);
+  f.session.undo();
+  assert.equal(f.session.state.timerRunning, true);
+  f.socket.receive(`>${room}\n|win|mepc36363636`);
+  f.session.search();
+  assert.equal(f.session.state.timerOn, false);
+  assert.equal(f.session.state.foeTimerSeconds, null);
 });
 test('a silently ignored timer-off request remains on and allows retry', () => {
-  const f = fixture(); f.authenticate(); f.battle();
+  const f = fixture();
+  f.authenticate();
+  f.battle();
   f.socket.receive(`>${room}\n|inactive|Battle timer is ON (requested by Opponent).`);
   f.session.toggleTimer();
   assert.equal(f.session.state.timerPending, true);
   [...f.timers.values()].at(-1)();
-  assert.equal(f.session.state.timerPending, false); assert.equal(f.session.state.timerOn, true);
+  assert.equal(f.session.state.timerPending, false);
+  assert.equal(f.session.state.timerOn, true);
   f.session.toggleTimer();
   assert.equal(f.socket.sent.filter(value => value.endsWith('|/timer off')).length, 2);
 });
 test('search is gated on server-confirmed identity and blocks registered bots first', async () => {
-  const f = fixture(); await f.session.login();
+  const f = fixture();
+  await f.session.login();
   assert.throws(() => f.session.search());
   assert.equal(f.socket.sent[0], '|/trn mepc36363636,0,signed-assertion');
-  f.authenticate(); f.session.search();
+  f.authenticate();
+  f.session.search();
   assert.deepEqual(f.socket.sent.slice(-3), ['|/noreply /blockbots', '|/utm null', '|/search gen9randombattle']);
 });
 test('another account does not unlock matchmaking', () => {
-  const f = fixture(); f.socket.receive('|updateuser|someoneelse|1|1');
+  const f = fixture();
+  f.socket.receive('|updateuser|someoneelse|1|1');
   assert.throws(() => f.session.search());
 });
 test('legal moves use current rqid; duplicate press cannot submit twice', () => {
-  const f = fixture(); f.authenticate(); f.battle(); f.session.choose('move', 1, true);
+  const f = fixture();
+  f.authenticate();
+  f.battle();
+  f.session.choose('move', 1, true);
   assert.equal(f.socket.sent.at(-1), `${room}|/choose move 1 terastallize|1`);
   assert.throws(() => f.session.choose('move', 2));
 });
 test('forced switches, trapping, fainting, and revival restrict available choices', () => {
-  const r = request(); r.active[0].trapped = true;
-  assert.equal(availableChoices(r).switches.some(p => p.enabled), false);
-  delete r.active; r.forceSwitch = [true];
+  const r = request();
+  r.active[0].trapped = true;
+  assert.equal(
+    availableChoices(r).switches.some(p => p.enabled),
+    false,
+  );
+  delete r.active;
+  r.forceSwitch = [true];
   assert.equal(availableChoices(r).moves.length, 0);
   r.side.pokemon[1].condition = '0 fnt';
   assert.throws(() => choiceCommand(r, 'switch', 2));
@@ -114,93 +198,164 @@ test('forced switches, trapping, fainting, and revival restrict available choice
   assert.equal(choiceCommand(r, 'switch', 2), '/choose switch 2|1');
 });
 test('wait requests and disabled moves cannot be selected', () => {
-  const r = request(); r.active[0].moves[0].disabled = true;
+  const r = request();
+  r.active[0].moves[0].disabled = true;
   assert.throws(() => choiceCommand(r, 'move', 1));
-  r.wait = true; assert.throws(() => choiceCommand(r, 'move', 2));
+  r.wait = true;
+  assert.throws(() => choiceCommand(r, 'move', 2));
 });
 test('restored request + sentchoice is exposed atomically as pending', () => {
-  const f = fixture(); f.authenticate(); const before = f.snapshots.length;
+  const f = fixture();
+  f.authenticate();
+  const before = f.snapshots.length;
   f.battle('\n|sentchoice|move 2');
-  assert.equal(f.snapshots.length, before + 1); assert.equal(f.snapshots.at(-1).pending, true);
+  assert.equal(f.snapshots.length, before + 1);
+  assert.equal(f.snapshots.at(-1).pending, true);
   assert.throws(() => f.session.choose('move', 1));
 });
 test('the chosen move or switch is kept while the choice is pending, and read back after a reconnect', () => {
-  const live = fixture(); live.authenticate(); live.battle(); live.session.choose('move', 2);
+  const live = fixture();
+  live.authenticate();
+  live.battle();
+  live.session.choose('move', 2);
   assert.deepEqual(live.session.state.chosen, {kind: 'move', index: 2});
-  const chosenAfterReconnect = sentchoice => { const restored = fixture(); restored.authenticate(); restored.battle(`\n|sentchoice|${sentchoice}`); return restored.session.state.chosen; };
+  const chosenAfterReconnect = sentchoice => {
+    const restored = fixture();
+    restored.authenticate();
+    restored.battle(`\n|sentchoice|${sentchoice}`);
+    return restored.session.state.chosen;
+  };
   assert.deepEqual(chosenAfterReconnect('move 2 terastallize'), {kind: 'move', index: 2});
   assert.deepEqual(chosenAfterReconnect('move thunderbolt'), {kind: 'move', id: 'thunderbolt'});
   assert.deepEqual(chosenAfterReconnect('switch 4'), {kind: 'switch', index: 4});
 });
 test('invalid choice unlocks a revised same-rqid request', () => {
-  const f = fixture(); f.authenticate(); f.battle(); f.session.choose('move', 1);
-  const revised = request(); revised.active[0].moves[0].disabled = true;
+  const f = fixture();
+  f.authenticate();
+  f.battle();
+  f.session.choose('move', 1);
+  const revised = request();
+  revised.active[0].moves[0].disabled = true;
   f.socket.receive(`>${room}\n|error|[Unavailable choice] Move disabled\n|request|${JSON.stringify(revised)}`);
   assert.equal(f.session.state.pending, false);
-  assert.throws(() => f.session.choose('move', 1)); f.session.choose('move', 2);
+  assert.throws(() => f.session.choose('move', 1));
+  f.session.choose('move', 2);
 });
 test('reconnect authenticates and rejoins but never replays a submitted choice', () => {
-  const f = fixture(); f.authenticate(); f.battle(); f.session.choose('move', 1);
-  f.session.connect(); const second = f.sockets.at(-1); second.open();
-  assert.equal(f.session.state.request, null); assert.equal(f.session.state.recovering, true);
-  second.receive('|challstr|4|new-challenge'); second.receive('|updateuser|mepc36363636|1|1');
+  const f = fixture();
+  f.authenticate();
+  f.battle();
+  f.session.choose('move', 1);
+  f.session.connect();
+  const second = f.sockets.at(-1);
+  second.open();
+  assert.equal(f.session.state.request, null);
+  assert.equal(f.session.state.recovering, true);
+  second.receive('|challstr|4|new-challenge');
+  second.receive('|updateuser|mepc36363636|1|1');
   assert.deepEqual(second.sent, ['|/noreply /blockbots', `|/join ${room}`]);
   second.receive(`>${room}\n|init|battle\n|request|${JSON.stringify(request())}\n|sentchoice|move 1`);
-  assert.equal(f.session.state.pending, true); assert.equal(second.sent.some(x => x.includes('/choose')), false);
+  assert.equal(f.session.state.pending, true);
+  assert.equal(
+    second.sent.some(x => x.includes('/choose')),
+    false,
+  );
 });
 test('late assertion from an old connection is discarded', async () => {
   let resolve;
-  const f = fixture({auth: {hasToken: () => false, assertion: () => new Promise(r => { resolve = r; })}});
-  const signingIn = f.session.login(); f.session.connect(); f.sockets.at(-1).open();
-  resolve({assertion: 'stale', user: 'mepc36363636'}); await signingIn;
+  const f = fixture({
+    auth: {
+      hasToken: () => false,
+      assertion: () =>
+        new Promise(r => {
+          resolve = r;
+        }),
+    },
+  });
+  const signingIn = f.session.login();
+  f.session.connect();
+  f.sockets.at(-1).open();
+  resolve({assertion: 'stale', user: 'mepc36363636'});
+  await signingIn;
   assert.equal(f.sockets.at(-1).sent.length, 0);
 });
 test('disconnect locks inputs, and an unrelated room cannot alter the battle request', () => {
-  const f = fixture(); f.authenticate(); f.battle();
+  const f = fixture();
+  f.authenticate();
+  f.battle();
   f.socket.receive('>battle-gen9randombattle-999\n|request|{"rqid":5}');
   assert.equal(f.session.state.request.rqid, 1);
-  f.socket.close(); assert.equal(f.session.state.request, null);
+  f.socket.close();
+  assert.equal(f.session.state.request, null);
   assert.throws(() => f.session.choose('move', 1));
 });
 test('expired battle is forgotten without silently starting another match', () => {
-  const f = fixture(); f.authenticate(); f.battle();
+  const f = fixture();
+  f.authenticate();
+  f.battle();
   f.socket.receive(`>${room}\n|noinit|nonexistent|Room unavailable`);
-  assert.equal(f.session.state.room, ''); assert.equal(f.values.has('ps-mve-room'), false);
+  assert.equal(f.session.state.room, '');
+  assert.equal(f.values.has('ps-mve-room'), false);
   assert.equal(f.session.state.searching, false);
 });
 test('a finished battle is counted once as a win or a loss, and the own rating line feeds the peak Elo', () => {
-  const f = fixture(); f.authenticate(); f.battle();
-  f.socket.receive(`>${room}\n|win|Opponent`); f.socket.receive(`>${room}\n|win|Opponent`);
-  f.socket.receive(`>${room}\n|raw|Opponent's rating: 1700 &rarr; <strong>1720</strong><br />(+20 for winning)\n|raw|mepc36363636's rating: 1432 &rarr; <strong>1412</strong><br />(-20 for losing)`);
+  const f = fixture();
+  f.authenticate();
+  f.battle();
+  f.socket.receive(`>${room}\n|win|Opponent`);
+  f.socket.receive(`>${room}\n|win|Opponent`);
+  f.socket.receive(
+    `>${room}\n|raw|Opponent's rating: 1700 &rarr; <strong>1720</strong><br />(+20 for winning)\n|raw|mepc36363636's rating: 1432 &rarr; <strong>1412</strong><br />(-20 for losing)`,
+  );
   const saved = JSON.parse(f.values.get('ps-mve-record'));
-  assert.equal(saved.wins, 0); assert.equal(saved.losses, 1); assert.equal(saved.peak, 1432);
+  assert.equal(saved.wins, 0);
+  assert.equal(saved.losses, 1);
+  assert.equal(saved.peak, 1432);
 });
 test('battle end allows an explicit next search and removes recovery marker', () => {
-  const f = fixture(); f.authenticate(); f.battle(); f.socket.receive(`>${room}\n|win|mepc36363636`);
-  assert.equal(f.session.state.ended, true); assert.equal(f.values.has('ps-mve-room'), false);
-  f.session.search(); assert.equal(f.socket.sent.at(-1), '|/search gen9randombattle');
+  const f = fixture();
+  f.authenticate();
+  f.battle();
+  f.socket.receive(`>${room}\n|win|mepc36363636`);
+  assert.equal(f.session.state.ended, true);
+  assert.equal(f.values.has('ps-mve-room'), false);
+  f.session.search();
+  assert.equal(f.socket.sent.at(-1), '|/search gen9randombattle');
 });
 test('chat and raw HTML never enter the renderer', () => {
-  for (const line of ['|c|somebody|hello', '|raw|<img src=x>', '|html|<script>', '|uhtml|x|y', '|users|x']) assert.equal(isBattleEvent(line), false);
-  for (const line of ['|move|p1a: A|Tackle|p2a: B', '|-damage|p1a: A|50/100', '|win|A']) assert.equal(isBattleEvent(line), true);
+  for (const line of ['|c|somebody|hello', '|raw|<img src=x>', '|html|<script>', '|uhtml|x|y', '|users|x'])
+    assert.equal(isBattleEvent(line), false);
+  for (const line of ['|move|p1a: A|Tackle|p2a: B', '|-damage|p1a: A|50/100', '|win|A'])
+    assert.equal(isBattleEvent(line), true);
 });
 test('holding confirm only triggers once until released', () => {
   assert.deepEqual(risingEdges([false, true], [false, false]), [1]);
   assert.deepEqual(risingEdges([false, true], [false, true]), []);
 });
 test('undo uses a command separator, unlocks locally, and respects noCancel', () => {
-  const f = fixture(); f.authenticate(); f.battle(); f.session.choose('move', 1); f.session.undo();
+  const f = fixture();
+  f.authenticate();
+  f.battle();
+  f.session.choose('move', 1);
+  f.session.undo();
   assert.equal(f.socket.sent.at(-1), `${room}|/undo |1`);
   assert.equal(f.session.state.pending, false);
-  f.session.choose('move', 2); f.session.state.request.noCancel = true;
-  const count = f.socket.sent.length; f.session.undo();
+  f.session.choose('move', 2);
+  f.session.state.request.noCancel = true;
+  const count = f.socket.sent.length;
+  f.session.undo();
   assert.equal(f.socket.sent.length, count);
 });
 
 test('a remembered room that the server no longer lists gives way to the live battle', () => {
   // The client remembers an old battle. On login the server lists only a new one and sends its snapshot first.
-  const f = fixture(); f.session.state.room = 'battle-gen9randombattle-111'; f.values.set('ps-mve-room', 'battle-gen9randombattle-111');
-  f.session.connect(); const socket = f.sockets.at(-1); socket.open(); socket.receive('|challstr|4|challenge');
+  const f = fixture();
+  f.session.state.room = 'battle-gen9randombattle-111';
+  f.values.set('ps-mve-room', 'battle-gen9randombattle-111');
+  f.session.connect();
+  const socket = f.sockets.at(-1);
+  socket.open();
+  socket.receive('|challstr|4|challenge');
   socket.receive('|updateuser|mepc36363636|1|1');
   assert.equal(f.session.state.room, 'battle-gen9randombattle-111');
   socket.receive(`|updatesearch|${JSON.stringify({searching: [], games: {[room]: '[Gen 9] Random Battle'}})}`);
@@ -212,17 +367,25 @@ test('a remembered room that the server no longer lists gives way to the live ba
 });
 
 test('a finished remembered battle still listed by the server does not block a newer live one', () => {
-  const f = fixture(); f.authenticate(); f.battle();
+  const f = fixture();
+  f.authenticate();
+  f.battle();
   f.socket.receive(`>${room}\n|win|Opponent`);
   const next = 'battle-gen9randombattle-222';
-  f.socket.receive(`|updatesearch|${JSON.stringify({searching: [], games: {[room]: '[Gen 9] Random Battle', [next]: '[Gen 9] Random Battle'}})}`);
+  f.socket.receive(
+    `|updatesearch|${JSON.stringify({searching: [], games: {[room]: '[Gen 9] Random Battle', [next]: '[Gen 9] Random Battle'}})}`,
+  );
   assert.equal(f.session.state.room, next);
   assert.equal(f.session.state.ended, false);
 });
 
 test('a remembered battle the server lists no game for is forgotten, so Find Battle works', () => {
-  const f = fixture(); f.session.state.room = 'battle-gen9randombattle-111';
-  f.session.connect(); const socket = f.sockets.at(-1); socket.open(); socket.receive('|challstr|4|challenge');
+  const f = fixture();
+  f.session.state.room = 'battle-gen9randombattle-111';
+  f.session.connect();
+  const socket = f.sockets.at(-1);
+  socket.open();
+  socket.receive('|challstr|4|challenge');
   socket.receive('|updateuser|mepc36363636|1|1');
   assert.equal(f.session.state.recovering, true);
   socket.receive(`|updatesearch|${JSON.stringify({searching: [], games: null})}`);
@@ -233,7 +396,9 @@ test('a remembered battle the server lists no game for is forgotten, so Find Bat
 });
 
 test('a side that Terastallized stays recorded for the battle, and a new battle starts clean', () => {
-  const f = fixture(); f.authenticate(); f.battle();
+  const f = fixture();
+  f.authenticate();
+  f.battle();
   assert.deepEqual(f.session.state.teraSides, []);
   f.socket.receive(`>${room}\n|-terastallize|p2a: Landorus|Water`);
   assert.deepEqual(f.session.state.teraSides, ['p2']);
@@ -254,86 +419,146 @@ test('a challenge is sent with no team, confirmed by the server, and saved to th
   assert.throws(() => f.session.challenge(' | '), /Type a user name/);
   f.session.challenge(' Rival,| ');
   assert.deepEqual(f.socket.sent.slice(-2), ['|/utm null', '|/challenge Rival, gen9randombattle']);
-  assert.equal(f.session.state.challengeTo, 'Rival'); assert.equal(f.session.state.challengeSent, false);
-  assert.equal(f.values.has('ps-mve-recent-users'), false, 'a name is saved only once the server confirms the challenge');
+  assert.equal(f.session.state.challengeTo, 'Rival');
+  assert.equal(f.session.state.challengeSent, false);
+  assert.equal(
+    f.values.has('ps-mve-recent-users'),
+    false,
+    'a name is saved only once the server confirms the challenge',
+  );
   assert.throws(() => f.session.challenge('Someone else'), 'one challenge at a time');
   assert.throws(() => f.session.search(), 'no search while a challenge is waiting');
   f.socket.receive(pm(' mepc36363636', '+RIVAL@!', `/challenge ${challengeLine}`));
-  assert.equal(f.session.state.challengeTo, 'RIVAL'); assert.equal(f.session.state.challengeSent, true);
+  assert.equal(f.session.state.challengeTo, 'RIVAL');
+  assert.equal(f.session.state.challengeSent, true);
   assert.deepEqual(JSON.parse(f.values.get('ps-mve-recent-users')), ['RIVAL']);
   // Accepted: the server ends the challenge and opens the battle.
   f.socket.receive(pm(' mepc36363636', '+RIVAL', '/challenge'));
-  assert.equal(f.session.state.challengeTo, ''); assert.equal(f.session.state.challengeSent, false);
+  assert.equal(f.session.state.challengeTo, '');
+  assert.equal(f.session.state.challengeSent, false);
   assert.equal(f.session.state.challengeNotice, '');
 });
-test('a refused challenge shows the server\'s own words and saves no name', () => {
-  const f = fixture(); f.authenticate();
+test("a refused challenge shows the server's own words and saves no name", () => {
+  const f = fixture();
+  f.authenticate();
   f.session.challenge('Nobody');
   f.socket.receive("|popup|The user 'Nobody' was not found.");
-  assert.equal(f.session.state.challengeTo, ''); assert.equal(f.session.state.challengeNotice, "The user 'Nobody' was not found.");
+  assert.equal(f.session.state.challengeTo, '');
+  assert.equal(f.session.state.challengeNotice, "The user 'Nobody' was not found.");
   assert.equal(f.values.has('ps-mve-recent-users'), false);
   // A popup that answers nothing this app asked stays out of the challenge notice.
   f.socket.receive('|popup|Something unrelated');
   assert.equal(f.session.state.challengeNotice, "The user 'Nobody' was not found.");
-  f.session.clearChallengeNotice(); assert.equal(f.session.state.challengeNotice, '');
-  f.session.challenge('Rival'); f.socket.receive(pm(' mepc36363636', ' Rival', `/challenge ${challengeLine}`));
-  f.socket.receive(pm(' Rival', ' mepc36363636', '/nonotify Rival rejected the challenge.') + '\n' + pm(' mepc36363636', ' Rival', '/challenge'));
-  assert.equal(f.session.state.challengeTo, ''); assert.equal(f.session.state.challengeNotice, 'Rival rejected the challenge.');
-  f.session.challenge('Rival'); assert.equal(f.session.state.challengeNotice, '', 'a new challenge clears the last answer');
+  f.session.clearChallengeNotice();
+  assert.equal(f.session.state.challengeNotice, '');
+  f.session.challenge('Rival');
   f.socket.receive(pm(' mepc36363636', ' Rival', `/challenge ${challengeLine}`));
-  f.socket.receive(pm(' mepc36363636', ' Rival', '/text Challenge cancelled because Rival disconnected.') + '\n' + pm(' mepc36363636', ' Rival', '/challenge'));
+  f.socket.receive(
+    pm(' Rival', ' mepc36363636', '/nonotify Rival rejected the challenge.') +
+      '\n' +
+      pm(' mepc36363636', ' Rival', '/challenge'),
+  );
+  assert.equal(f.session.state.challengeTo, '');
+  assert.equal(f.session.state.challengeNotice, 'Rival rejected the challenge.');
+  f.session.challenge('Rival');
+  assert.equal(f.session.state.challengeNotice, '', 'a new challenge clears the last answer');
+  f.socket.receive(pm(' mepc36363636', ' Rival', `/challenge ${challengeLine}`));
+  f.socket.receive(
+    pm(' mepc36363636', ' Rival', '/text Challenge cancelled because Rival disconnected.') +
+      '\n' +
+      pm(' mepc36363636', ' Rival', '/challenge'),
+  );
   assert.equal(f.session.state.challengeNotice, 'Challenge cancelled because Rival disconnected.');
 });
 test('a sent challenge can be cancelled', () => {
-  const f = fixture(); f.authenticate();
-  f.session.cancelChallenge(); assert.equal(f.socket.sent.some(value => value.includes('/cancelchallenge')), false);
-  f.session.challenge('Rival'); f.socket.receive(pm(' mepc36363636', ' Rival', `/challenge ${challengeLine}`));
+  const f = fixture();
+  f.authenticate();
   f.session.cancelChallenge();
-  assert.equal(f.socket.sent.at(-1), '|/cancelchallenge Rival'); assert.equal(f.session.state.challengeTo, '');
-  f.socket.receive(pm(' mepc36363636', ' Rival', '/log mepc36363636 cancelled the challenge.') + '\n' + pm(' mepc36363636', ' Rival', '/challenge'));
+  assert.equal(
+    f.socket.sent.some(value => value.includes('/cancelchallenge')),
+    false,
+  );
+  f.session.challenge('Rival');
+  f.socket.receive(pm(' mepc36363636', ' Rival', `/challenge ${challengeLine}`));
+  f.session.cancelChallenge();
+  assert.equal(f.socket.sent.at(-1), '|/cancelchallenge Rival');
+  assert.equal(f.session.state.challengeTo, '');
+  f.socket.receive(
+    pm(' mepc36363636', ' Rival', '/log mepc36363636 cancelled the challenge.') +
+      '\n' +
+      pm(' mepc36363636', ' Rival', '/challenge'),
+  );
   assert.equal(f.session.state.challengeNotice, '');
 });
 test('incoming challenges queue up, and each is accepted or rejected by name', () => {
-  const f = fixture(); f.authenticate();
+  const f = fixture();
+  f.authenticate();
   f.socket.receive(pm(' Friend', ' mepc36363636', `/challenge ${challengeLine}`));
   f.socket.receive(pm(' Friend', ' mepc36363636', `/challenge ${challengeLine}`));
   f.socket.receive(pm('%Other One', ' mepc36363636', `/challenge ${challengeLine}`));
   f.socket.receive(pm(' Doubles Fan', ' mepc36363636', '/challenge gen9doublesou|gen9doublesou|||'));
   f.socket.receive(pm(' Stranger', ' Somebody', `/challenge ${challengeLine}`));
-  assert.deepEqual(f.session.state.challengers, ['Friend', 'Other One'], 'only Gen 9 Random Battle challenges to this account, once each');
+  assert.deepEqual(
+    f.session.state.challengers,
+    ['Friend', 'Other One'],
+    'only Gen 9 Random Battle challenges to this account, once each',
+  );
   f.session.rejectChallenge('friend');
-  assert.equal(f.socket.sent.at(-1), '|/reject Friend'); assert.deepEqual(f.session.state.challengers, ['Other One']);
+  assert.equal(f.socket.sent.at(-1), '|/reject Friend');
+  assert.deepEqual(f.session.state.challengers, ['Other One']);
   assert.throws(() => f.session.acceptChallenge('Friend'), 'a challenge that is gone cannot be accepted');
-  f.session.search(); f.session.acceptChallenge('Other One');
-  assert.deepEqual(f.socket.sent.slice(-3), ['|/cancelsearch', '|/utm null', '|/accept Other One'], 'accepting cancels the running search first');
-  assert.deepEqual(f.session.state.challengers, []); assert.equal(f.session.state.searching, false);
+  f.session.search();
+  f.session.acceptChallenge('Other One');
+  assert.deepEqual(
+    f.socket.sent.slice(-3),
+    ['|/cancelsearch', '|/utm null', '|/accept Other One'],
+    'accepting cancels the running search first',
+  );
+  assert.deepEqual(f.session.state.challengers, []);
+  assert.equal(f.session.state.searching, false);
   assert.deepEqual(JSON.parse(f.values.get('ps-mve-recent-users')), ['Other One']);
   // The challenger cancelled first: the server says so in a popup.
   f.socket.receive('|popup|otherone is not challenging you. Maybe they cancelled before you accepted?');
-  assert.equal(f.session.state.challengeNotice, 'otherone is not challenging you. Maybe they cancelled before you accepted?');
+  assert.equal(
+    f.session.state.challengeNotice,
+    'otherone is not challenging you. Maybe they cancelled before you accepted?',
+  );
 });
 test('accepting a challenge cancels the challenge this account sent', () => {
-  const f = fixture(); f.authenticate();
-  f.session.challenge('Rival'); f.socket.receive(pm(' mepc36363636', ' Rival', `/challenge ${challengeLine}`));
+  const f = fixture();
+  f.authenticate();
+  f.session.challenge('Rival');
+  f.socket.receive(pm(' mepc36363636', ' Rival', `/challenge ${challengeLine}`));
   f.socket.receive(pm(' Friend', ' mepc36363636', `/challenge ${challengeLine}`));
   f.session.acceptChallenge('Friend');
   assert.deepEqual(f.socket.sent.slice(-3), ['|/cancelchallenge Rival', '|/utm null', '|/accept Friend']);
   assert.equal(f.session.state.challengeTo, '');
 });
 test('a challenger who cancels leaves the list', () => {
-  const f = fixture(); f.authenticate();
+  const f = fixture();
+  f.authenticate();
   f.socket.receive(pm(' Friend', ' mepc36363636', `/challenge ${challengeLine}`));
-  f.socket.receive(pm(' Friend', ' mepc36363636', '/log Friend cancelled the challenge.') + '\n' + pm(' Friend', ' mepc36363636', '/challenge'));
+  f.socket.receive(
+    pm(' Friend', ' mepc36363636', '/log Friend cancelled the challenge.') +
+      '\n' +
+      pm(' Friend', ' mepc36363636', '/challenge'),
+  );
   assert.deepEqual(f.session.state.challengers, []);
 });
 test('accepting a challenge during a battle forfeits that battle only once the new battle has started', () => {
-  const f = fixture(); f.authenticate(); f.battle();
+  const f = fixture();
+  f.authenticate();
+  f.battle();
   f.socket.receive(pm(' Friend', ' mepc36363636', `/challenge ${challengeLine}`));
   assert.deepEqual(f.session.state.challengers, ['Friend'], 'the challenge is known during the battle');
   assert.throws(() => f.session.challenge('Rival'), 'no challenge can be sent during a battle');
   f.session.acceptChallenge('Friend');
   assert.deepEqual(f.socket.sent.slice(-2), ['|/utm null', '|/accept Friend']);
-  assert.equal(f.socket.sent.some(value => value.endsWith('|/forfeit')), false, 'nothing is forfeited until the server starts the new battle');
+  assert.equal(
+    f.socket.sent.some(value => value.endsWith('|/forfeit')),
+    false,
+    'nothing is forfeited until the server starts the new battle',
+  );
   assert.equal(f.session.state.room, room);
   // The server lists both games, then opens the new room.
   const friendly = 'battle-gen9randombattle-777';
@@ -341,65 +566,100 @@ test('accepting a challenge during a battle forfeits that battle only once the n
   assert.equal(f.session.state.room, room, 'the game list alone does not leave the running battle');
   f.battle('', {rated: false, id: friendly});
   assert.deepEqual(f.socket.sent.slice(-2), [`${room}|/forfeit`, `${room}|/leave`]);
-  assert.equal(f.session.state.room, friendly); assert.equal(f.session.state.ended, false);
+  assert.equal(f.session.state.room, friendly);
+  assert.equal(f.session.state.ended, false);
   const saved = JSON.parse(f.values.get('ps-mve-record'));
-  assert.equal(saved.losses, 1, 'the forfeited ladder battle is a loss'); assert.equal(saved.wins, 0);
+  assert.equal(saved.losses, 1, 'the forfeited ladder battle is a loss');
+  assert.equal(saved.wins, 0);
   // The old room's own result line arrives late and changes nothing.
   f.socket.receive(`>${room}\n|win|Opponent`);
-  assert.equal(f.session.state.ended, false); assert.equal(JSON.parse(f.values.get('ps-mve-record')).losses, 1);
+  assert.equal(f.session.state.ended, false);
+  assert.equal(JSON.parse(f.values.get('ps-mve-record')).losses, 1);
 });
 test('a refused accept during a battle forfeits nothing, even if another battle opens later', () => {
-  const f = fixture(); f.authenticate(); f.battle();
+  const f = fixture();
+  f.authenticate();
+  f.battle();
   f.socket.receive(pm(' Friend', ' mepc36363636', `/challenge ${challengeLine}`));
   f.session.acceptChallenge('Friend');
   f.socket.receive('|popup|friend is not challenging you. Maybe they cancelled before you accepted?');
-  assert.equal(f.session.state.challengeNotice, 'friend is not challenging you. Maybe they cancelled before you accepted?');
+  assert.equal(
+    f.session.state.challengeNotice,
+    'friend is not challenging you. Maybe they cancelled before you accepted?',
+  );
   f.socket.receive(`|updatesearch|${JSON.stringify({searching: [], games: {[room]: 'a'}})}`);
   f.battle('', {rated: false, id: 'battle-gen9randombattle-777'});
-  assert.equal(f.socket.sent.some(value => value.endsWith('|/forfeit')), false);
+  assert.equal(
+    f.socket.sent.some(value => value.endsWith('|/forfeit')),
+    false,
+  );
   assert.equal(f.session.state.room, room, 'the running battle is kept');
   assert.equal(f.values.has('ps-mve-record'), false);
 });
 test('accepting right as the running battle ends forfeits nothing and counts its real result', () => {
-  const f = fixture(); f.authenticate(); f.battle();
+  const f = fixture();
+  f.authenticate();
+  f.battle();
   f.socket.receive(pm(' Friend', ' mepc36363636', `/challenge ${challengeLine}`));
   f.session.acceptChallenge('Friend');
   f.socket.receive(`>${room}\n|win|mepc36363636`);
   f.battle('', {rated: false, id: 'battle-gen9randombattle-777'});
-  assert.equal(f.socket.sent.some(value => value.endsWith('|/forfeit')), false);
+  assert.equal(
+    f.socket.sent.some(value => value.endsWith('|/forfeit')),
+    false,
+  );
   assert.ok(f.socket.sent.includes(`${room}|/leave`));
   const saved = JSON.parse(f.values.get('ps-mve-record'));
-  assert.equal(saved.wins, 1); assert.equal(saved.losses, 0);
+  assert.equal(saved.wins, 1);
+  assert.equal(saved.losses, 0);
 });
 test('a challenge is accepted between battles with no forfeit', () => {
-  const f = fixture(); f.authenticate(); f.battle();
+  const f = fixture();
+  f.authenticate();
+  f.battle();
   f.socket.receive(`>${room}\n|win|Opponent`);
   f.socket.receive(pm(' Friend', ' mepc36363636', `/challenge ${challengeLine}`));
-  f.session.acceptChallenge('Friend'); assert.equal(f.socket.sent.at(-1), '|/accept Friend');
+  f.session.acceptChallenge('Friend');
+  assert.equal(f.socket.sent.at(-1), '|/accept Friend');
   f.battle('', {rated: false, id: 'battle-gen9randombattle-777'});
-  assert.equal(f.socket.sent.some(value => value.endsWith('|/forfeit')), false);
+  assert.equal(
+    f.socket.sent.some(value => value.endsWith('|/forfeit')),
+    false,
+  );
 });
 test('a disconnect forgets the challenges; the server sends the open ones again after the login', () => {
-  const f = fixture(); f.authenticate();
-  f.session.challenge('Rival'); f.socket.receive(pm(' mepc36363636', ' Rival', `/challenge ${challengeLine}`));
+  const f = fixture();
+  f.authenticate();
+  f.session.challenge('Rival');
+  f.socket.receive(pm(' mepc36363636', ' Rival', `/challenge ${challengeLine}`));
   f.socket.receive(pm(' Friend', ' mepc36363636', `/challenge ${challengeLine}`));
   f.socket.close();
-  assert.equal(f.session.state.challengeTo, ''); assert.deepEqual(f.session.state.challengers, []);
+  assert.equal(f.session.state.challengeTo, '');
+  assert.deepEqual(f.session.state.challengers, []);
 });
-test('a battle from a challenge leaves the finished battle\'s room and stays out of the wins and losses', () => {
-  const f = fixture(); f.authenticate(); f.battle();
+test("a battle from a challenge leaves the finished battle's room and stays out of the wins and losses", () => {
+  const f = fixture();
+  f.authenticate();
+  f.battle();
   f.socket.receive(`>${room}\n|win|mepc36363636`);
   assert.equal(JSON.parse(f.values.get('ps-mve-record')).wins, 1);
   const friendly = 'battle-gen9randombattle-777';
   f.battle('', {rated: false, id: friendly});
-  assert.ok(f.socket.sent.includes(`${room}|/leave`)); assert.equal(f.session.state.room, friendly);
+  assert.ok(f.socket.sent.includes(`${room}|/leave`));
+  assert.equal(f.session.state.room, friendly);
   f.socket.receive(`>${friendly}\n|win|Opponent`);
   const saved = JSON.parse(f.values.get('ps-mve-record'));
-  assert.equal(saved.wins, 1); assert.equal(saved.losses, 0); assert.deepEqual(saved.recent, ['W']);
+  assert.equal(saved.wins, 1);
+  assert.equal(saved.losses, 0);
+  assert.deepEqual(saved.recent, ['W']);
 });
-test('the two players\' chat is kept as plain text with its turn; everything else in the room is not chat', () => {
-  const f = fixture(); f.authenticate(); f.battle();
-  f.socket.receive(`>${room}\n|c|☆Opponent|glhf\n|turn|3\n|c:|1700000000|☆mepc36363636|you too | <b>really</b>\n|c|+Spectator|hi all\n|c|☆Opponent|/me waves\n|c|☆Opponent|//not a command\n|c|~|/log something\n|raw|<b>x</b>`);
+test("the two players' chat is kept as plain text with its turn; everything else in the room is not chat", () => {
+  const f = fixture();
+  f.authenticate();
+  f.battle();
+  f.socket.receive(
+    `>${room}\n|c|☆Opponent|glhf\n|turn|3\n|c:|1700000000|☆mepc36363636|you too | <b>really</b>\n|c|+Spectator|hi all\n|c|☆Opponent|/me waves\n|c|☆Opponent|//not a command\n|c|~|/log something\n|raw|<b>x</b>`,
+  );
   assert.deepEqual(f.session.state.chat, [
     {turn: 0, name: 'Opponent', text: 'glhf', own: false},
     {turn: 3, name: 'mepc36363636', text: 'you too | <b>really</b>', own: true},
@@ -409,17 +669,20 @@ test('the two players\' chat is kept as plain text with its turn; everything els
   f.battle('\n|c|☆Opponent|glhf');
   assert.deepEqual(f.session.state.chat, [{turn: 0, name: 'Opponent', text: 'glhf', own: false}]);
 });
-test('a chat message goes to the battle\'s room as typed, and never as a command', () => {
-  const f = fixture(); f.authenticate();
+test("a chat message goes to the battle's room as typed, and never as a command", () => {
+  const f = fixture();
+  f.authenticate();
   assert.equal(f.session.canChat(), false);
   assert.throws(() => f.session.chat('hello'), /Chat needs a battle/);
-  f.battle(); f.socket.sent.length = 0;
+  f.battle();
+  f.socket.sent.length = 0;
   assert.equal(f.session.canChat(), true);
   assert.equal(f.session.chat('  good   luck | have fun\n'), true);
   assert.deepEqual(f.socket.sent, [`${room}|good luck | have fun`]);
   // Nothing is sent for an empty message, and nothing that the server would read as a command.
   assert.equal(f.session.chat('   '), false);
-  for (const command of ['/forfeit', ' /leave', '!dt pikachu', '//not a command']) assert.throws(() => f.session.chat(command), /cannot start with "\/" or "!"/);
+  for (const command of ['/forfeit', ' /leave', '!dt pikachu', '//not a command'])
+    assert.throws(() => f.session.chat(command), /cannot start with "\/" or "!"/);
   assert.throws(() => f.session.chat('x'.repeat(301)), /300 characters at most/);
   assert.equal(f.session.chat('x'.repeat(300)), true);
   assert.equal(f.socket.sent.length, 2);
@@ -428,8 +691,10 @@ test('a chat message goes to the battle\'s room as typed, and never as a command
   assert.equal(f.session.chat('gg'), true);
   assert.equal(f.socket.sent.at(-1), `${room}|gg`);
 });
-test('the server\'s reason for not posting a chat message is kept as plain text, and a posted message clears it', () => {
-  const f = fixture(); f.authenticate(); f.battle();
+test("the server's reason for not posting a chat message is kept as plain text, and a posted message clears it", () => {
+  const f = fixture();
+  f.authenticate();
+  f.battle();
   // An |error| line with no chat message waiting is not about the chat.
   f.socket.receive(`>${room}\n|error|The timer can't be turned off.`);
   assert.equal(f.session.state.chatNotice, '');
@@ -441,10 +706,14 @@ test('the server\'s reason for not posting a chat message is kept as plain text,
   assert.equal(f.session.state.chatNotice, '');
   f.socket.receive(`>${room}\n|error|[Invalid choice] Can't move: You need a switch response`);
   assert.equal(f.session.state.chatNotice, '');
-  f.socket.receive(`>${room}\n|raw|<strong class="message-throttle-notice">Your message was not sent because you've been typing too quickly.</strong>`);
+  f.socket.receive(
+    `>${room}\n|raw|<strong class="message-throttle-notice">Your message was not sent because you've been typing too quickly.</strong>`,
+  );
   assert.equal(f.session.state.chatNotice, "Your message was not sent because you've been typing too quickly.");
   f.session.chat('third');
-  f.socket.receive(`>${room}\n|html|<div class="message-error">You must be registered to chat in temporary rooms (like battles).</div>You may register in the <button name="openOptions"><i class="fa fa-cog"></i> Options</button> menu.`);
+  f.socket.receive(
+    `>${room}\n|html|<div class="message-error">You must be registered to chat in temporary rooms (like battles).</div>You may register in the <button name="openOptions"><i class="fa fa-cog"></i> Options</button> menu.`,
+  );
   assert.equal(f.session.state.chatNotice, 'You must be registered to chat in temporary rooms (like battles).');
   f.session.chat('fourth');
   f.socket.receive("|popup|You can't send a message to this room without being in it.");
@@ -463,77 +732,136 @@ test('the server\'s reason for not posting a chat message is kept as plain text,
 
 // VGC doubles. The messages are the ones a Showdown server sent on 2026-11-29.
 const vgcRoom = 'battle-gen9championsvgc2026regmc-2472123';
-const FORMATS = '|formats|,1|S/V Singles|[Gen 9] Random Battle,4f|,1|Champions|[Gen 9 Champions] VGC 2026 Reg M-C,5e|[Gen 9 Champions] VGC 2026 Reg M-C (Bo3),1e|[Gen 9 Champions] VGC 2026 Reg M-B,5c';
-const teamPage = id => `>view-team-${id}\n|init|html\n|title|[Team] ${id}\n|pagehtml|<div class="ladder pad"><strong>round-team (Private)</strong><br /><small>Format: [Gen 9 Champions] VGC 2026 Reg M-C</small><br /><hr /><psicon pokemon="Greninja" /> <br />Greninja @ Focus Sash <psicon item="Focus Sash" />  <br />Ability: Protean  <br />- Round  <br /></div>`;
+const FORMATS =
+  '|formats|,1|S/V Singles|[Gen 9] Random Battle,4f|,1|Champions|[Gen 9 Champions] VGC 2026 Reg M-C,5e|[Gen 9 Champions] VGC 2026 Reg M-C (Bo3),1e|[Gen 9 Champions] VGC 2026 Reg M-B,5c';
+const teamPage = id =>
+  `>view-team-${id}\n|init|html\n|title|[Team] ${id}\n|pagehtml|<div class="ladder pad"><strong>round-team (Private)</strong><br /><small>Format: [Gen 9 Champions] VGC 2026 Reg M-C</small><br /><hr /><psicon pokemon="Greninja" /> <br />Greninja @ Focus Sash <psicon item="Focus Sash" />  <br />Ability: Protean  <br />- Round  <br /></div>`;
 test('a random battle search is sent exactly as before', () => {
-  const f = fixture(); f.authenticate(); f.socket.sent.length = 0;
+  const f = fixture();
+  f.authenticate();
+  f.socket.sent.length = 0;
   f.session.search();
   assert.deepEqual(f.socket.sent, ['|/noreply /blockbots', '|/utm null', '|/search gen9randombattle']);
 });
-test('the VGC format comes from the server\'s list of formats', () => {
-  const f = fixture(); f.authenticate();
+test("the VGC format comes from the server's list of formats", () => {
+  const f = fixture();
+  f.authenticate();
   assert.equal(f.session.state.vgc, null);
   f.socket.receive(FORMATS);
   assert.deepEqual(f.session.state.vgc, {id: 'gen9championsvgc2026regmc', name: '[Gen 9 Champions] VGC 2026 Reg M-C'});
 });
-test('a VGC search reads the chosen team from the account, packs it, and searches the server\'s VGC format', () => {
+test("a VGC search reads the chosen team from the account, packs it, and searches the server's VGC format", () => {
   const packed = [];
-  const f = fixture({packTeam: text => { packed.push(text); return 'Greninja||focussash|protean|round|||||||'; }}); f.authenticate(); f.socket.receive(FORMATS);
+  const f = fixture({
+    packTeam: text => {
+      packed.push(text);
+      return 'Greninja||focussash|protean|round|||||||';
+    },
+  });
+  f.authenticate();
+  f.socket.receive(FORMATS);
   f.socket.sent.length = 0;
   f.session.searchVgc(1931733);
-  assert.deepEqual(f.socket.sent, ['|/join view-team-1931733']); assert.equal(f.session.state.searching, true);
+  assert.deepEqual(f.socket.sent, ['|/join view-team-1931733']);
+  assert.equal(f.session.state.searching, true);
   f.socket.receive('|updatesearch|{"searching":[],"games":null}');
   assert.equal(f.session.state.searching, true, 'the search still counts as running while the team is being read');
   f.socket.receive(teamPage(1931733));
   assert.deepEqual(packed, ['Greninja @ Focus Sash\nAbility: Protean\n- Round']);
-  assert.deepEqual(f.socket.sent.slice(1), ['|/noreply /blockbots', '|/utm Greninja||focussash|protean|round|||||||', '|/search gen9championsvgc2026regmc']);
+  assert.deepEqual(f.socket.sent.slice(1), [
+    '|/noreply /blockbots',
+    '|/utm Greninja||focussash|protean|round|||||||',
+    '|/search gen9championsvgc2026regmc',
+  ]);
   f.socket.receive('|updatesearch|{"searching":["gen9championsvgc2026regmc"],"games":null}');
-  assert.equal(f.session.state.searching, true); assert.equal(f.session.state.teamProblems, null);
+  assert.equal(f.session.state.searching, true);
+  assert.equal(f.session.state.teamProblems, null);
 });
-test('a team the server rejects ends the search and keeps the server\'s reasons', () => {
-  const f = fixture({packTeam: () => 'packed'}); f.authenticate(); f.socket.receive(FORMATS);
-  f.session.searchVgc(5); f.socket.receive(teamPage(5));
-  f.socket.receive('|popup|Your team was rejected for the following reasons:||||- You must bring at least 6 Pokémon (your team has 1).||- Greninja has more than 32 Stat Points in HP.');
+test("a team the server rejects ends the search and keeps the server's reasons", () => {
+  const f = fixture({packTeam: () => 'packed'});
+  f.authenticate();
+  f.socket.receive(FORMATS);
+  f.session.searchVgc(5);
+  f.socket.receive(teamPage(5));
+  f.socket.receive(
+    '|popup|Your team was rejected for the following reasons:||||- You must bring at least 6 Pokémon (your team has 1).||- Greninja has more than 32 Stat Points in HP.',
+  );
   assert.equal(f.session.state.searching, false);
-  assert.deepEqual(f.session.state.teamProblems, ['You must bring at least 6 Pokémon (your team has 1).', 'Greninja has more than 32 Stat Points in HP.']);
-  f.session.clearTeamProblems(); assert.equal(f.session.state.teamProblems, null);
+  assert.deepEqual(f.session.state.teamProblems, [
+    'You must bring at least 6 Pokémon (your team has 1).',
+    'Greninja has more than 32 Stat Points in HP.',
+  ]);
+  f.session.clearTeamProblems();
+  assert.equal(f.session.state.teamProblems, null);
 });
 test('a team that cannot be read, a missing format and a missing team each stop the VGC search with a reason', () => {
-  const f = fixture({packTeam: () => ''}); f.authenticate();
+  const f = fixture({packTeam: () => ''});
+  f.authenticate();
   assert.throws(() => f.session.searchVgc(5), /VGC format/);
   f.socket.receive(FORMATS);
   assert.throws(() => f.session.searchVgc(undefined), /Choose a team/);
   f.session.searchVgc(5);
-  f.socket.receive('>view-team-5\n|init|html\n|pagehtml|<div class="pad"><p class="message-error">No team with the ID 5 was found.</p></div>');
-  assert.equal(f.session.state.searching, false); assert.deepEqual(f.session.state.teamProblems, ['No team with the ID 5 was found.']);
+  f.socket.receive(
+    '>view-team-5\n|init|html\n|pagehtml|<div class="pad"><p class="message-error">No team with the ID 5 was found.</p></div>',
+  );
+  assert.equal(f.session.state.searching, false);
+  assert.deepEqual(f.session.state.teamProblems, ['No team with the ID 5 was found.']);
   assert.ok(!f.socket.sent.some(line => line.startsWith('|/search')));
-  f.session.searchVgc(5); f.session.cancelSearch(); f.socket.receive(teamPage(5));
-  assert.ok(!f.socket.sent.some(line => line.startsWith('|/search')), 'a cancelled search does not start when its team arrives');
+  f.session.searchVgc(5);
+  f.session.cancelSearch();
+  f.socket.receive(teamPage(5));
+  assert.ok(
+    !f.socket.sent.some(line => line.startsWith('|/search')),
+    'a cancelled search does not start when its team arrives',
+  );
 });
-test('the account\'s teams are listed from the server\'s page', () => {
-  const f = fixture(); f.authenticate();
+test("the account's teams are listed from the server's page", () => {
+  const f = fixture();
+  f.authenticate();
   f.session.loadTeams();
-  assert.equal(f.socket.sent.at(-1), '|/join view-teams-all-mepc36363636-200'); assert.equal(f.session.state.teamsStatus, 'loading');
-  f.socket.receive(`>view-teams-all-mepc36363636-200\n|init|html\n|pagehtml|<div class="ladder pad"><h2>mepc36363636's last 30 teams</h2><hr /><strong>round-team (Private)</strong><br /><small>Format: [Gen 9 Champions] VGC 2026 Reg M-B</small><br /><a class="subtle" href="/view-team-1931733-abcdefghij0123456789">x</a><hr />`);
-  assert.deepEqual(f.session.state.teams, [{id: 1931733, title: 'round-team', format: 'gen9championsvgc2026regmb', formatName: '[Gen 9 Champions] VGC 2026 Reg M-B'}]);
+  assert.equal(f.socket.sent.at(-1), '|/join view-teams-all-mepc36363636-200');
+  assert.equal(f.session.state.teamsStatus, 'loading');
+  f.socket.receive(
+    `>view-teams-all-mepc36363636-200\n|init|html\n|pagehtml|<div class="ladder pad"><h2>mepc36363636's last 30 teams</h2><hr /><strong>round-team (Private)</strong><br /><small>Format: [Gen 9 Champions] VGC 2026 Reg M-B</small><br /><a class="subtle" href="/view-team-1931733-abcdefghij0123456789">x</a><hr />`,
+  );
+  assert.deepEqual(f.session.state.teams, [
+    {
+      id: 1931733,
+      title: 'round-team',
+      format: 'gen9championsvgc2026regmb',
+      formatName: '[Gen 9 Champions] VGC 2026 Reg M-B',
+    },
+  ]);
   assert.equal(f.session.state.teamsStatus, 'ready');
   f.session.loadTeams();
-  f.socket.receive('>view-teams-all-mepc36363636-200\n|init|html\n|pagehtml|<div class="pad"><p class="message-error">The teams database is currently disabled.</p></div>');
-  assert.equal(f.session.state.teamsStatus, 'The teams database is currently disabled.'); assert.equal(f.session.state.teams.length, 1, 'the last list read is kept');
+  f.socket.receive(
+    '>view-teams-all-mepc36363636-200\n|init|html\n|pagehtml|<div class="pad"><p class="message-error">The teams database is currently disabled.</p></div>',
+  );
+  assert.equal(f.session.state.teamsStatus, 'The teams database is currently disabled.');
+  assert.equal(f.session.state.teams.length, 1, 'the last list read is kept');
 });
 test('a VGC battle is joined, its choices are sent as whole lines, and open team sheets are declined once', () => {
-  const f = fixture(); f.authenticate(); f.socket.sent.length = 0;
+  const f = fixture();
+  f.authenticate();
+  f.socket.sent.length = 0;
   const preview = {teamPreview: true, maxChosenTeamSize: 4, rqid: 2, side: {id: 'p1', pokemon: []}};
-  f.socket.receive(`>${vgcRoom}\n|init|battle\n|player|p1|mepc36363636|1|\n|player|p2|Opponent|2|\n|rated|Rated battle\n|teampreview|4\n|uhtml|otsrequest|<button name="send" value="/acceptopenteamsheets">Accept</button><button name="send" value="/rejectopenteamsheets">Deny</button>\n|request|${JSON.stringify(preview)}`);
+  f.socket.receive(
+    `>${vgcRoom}\n|init|battle\n|player|p1|mepc36363636|1|\n|player|p2|Opponent|2|\n|rated|Rated battle\n|teampreview|4\n|uhtml|otsrequest|<button name="send" value="/acceptopenteamsheets">Accept</button><button name="send" value="/rejectopenteamsheets">Deny</button>\n|request|${JSON.stringify(preview)}`,
+  );
   assert.equal(f.session.state.room, vgcRoom);
   assert.deepEqual(f.socket.sent, [`${vgcRoom}|/rejectopenteamsheets`]);
   f.socket.receive(`>${vgcRoom}\n|uhtml|otsrequest|<button name="send" value="/rejectopenteamsheets">Deny</button>`);
   assert.equal(f.socket.sent.length, 1, 'the same battle is not answered twice');
   f.session.chooseLine('team 3152');
-  assert.equal(f.socket.sent.at(-1), `${vgcRoom}|/choose team 3152|2`); assert.equal(f.session.state.pending, true); assert.equal(f.session.state.sent, 'team 3152');
+  assert.equal(f.socket.sent.at(-1), `${vgcRoom}|/choose team 3152|2`);
+  assert.equal(f.session.state.pending, true);
+  assert.equal(f.session.state.sent, 'team 3152');
   assert.throws(() => f.session.chooseLine('team 1234'), /Wait for the current battle request/);
-  f.socket.receive(`>${vgcRoom}\n|request|${JSON.stringify({rqid: 4, active: [{moves: []}, {moves: []}], side: {id: 'p1', pokemon: []}})}`);
-  assert.equal(f.session.state.pending, false); assert.equal(f.session.state.sent, '');
+  f.socket.receive(
+    `>${vgcRoom}\n|request|${JSON.stringify({rqid: 4, active: [{moves: []}, {moves: []}], side: {id: 'p1', pokemon: []}})}`,
+  );
+  assert.equal(f.session.state.pending, false);
+  assert.equal(f.session.state.sent, '');
   assert.throws(() => f.session.chooseLine('move 1|9'), /cannot be sent/);
   f.session.chooseLine('move 2 2, move 1 1 mega');
   assert.equal(f.socket.sent.at(-1), `${vgcRoom}|/choose move 2 2, move 1 1 mega|4`);
@@ -541,8 +869,11 @@ test('a VGC battle is joined, its choices are sent as whole lines, and open team
   assert.equal(f.session.state.sent, 'move 2 2, move 1 1 mega');
 });
 test('a VGC ladder battle stays out of the Gen 9 Random Battle wins and losses', () => {
-  const f = fixture(); f.authenticate();
-  f.socket.receive(`>${vgcRoom}\n|init|battle\n|player|p1|mepc36363636|1|\n|player|p2|Opponent|2|\n|rated|Rated battle\n|win|mepc36363636`);
+  const f = fixture();
+  f.authenticate();
+  f.socket.receive(
+    `>${vgcRoom}\n|init|battle\n|player|p1|mepc36363636|1|\n|player|p2|Opponent|2|\n|rated|Rated battle\n|win|mepc36363636`,
+  );
   assert.equal(f.session.state.ended, true);
   assert.equal(f.values.get('ps-mve-record'), undefined);
   f.battle('\n|win|mepc36363636', {id: 'battle-gen9randombattle-777'});
@@ -552,69 +883,120 @@ test('a VGC ladder battle stays out of the Gen 9 Random Battle wins and losses',
 const VGC = 'gen9championsvgc2026regmc';
 const withTeam = f => f.values.set('ps-mve-vgc-team', JSON.stringify({id: 7, title: 'round-team'}));
 test('a VGC challenge reads the team from the account, sends it, and then challenges in the VGC format', () => {
-  const f = fixture({packTeam: () => 'packed'}); f.authenticate(); f.socket.receive(FORMATS);
+  const f = fixture({packTeam: () => 'packed'});
+  f.authenticate();
+  f.socket.receive(FORMATS);
   assert.throws(() => f.session.challenge('Rival', true), /Pick a team/);
-  withTeam(f); f.socket.sent.length = 0;
+  withTeam(f);
+  f.socket.sent.length = 0;
   f.session.challenge('Rival', true);
-  assert.deepEqual(f.socket.sent, ['|/join view-team-7']); assert.equal(f.session.state.challengeTo, 'Rival');
+  assert.deepEqual(f.socket.sent, ['|/join view-team-7']);
+  assert.equal(f.session.state.challengeTo, 'Rival');
   f.socket.receive(teamPage(7));
   assert.deepEqual(f.socket.sent.slice(1), ['|/utm packed', `|/challenge Rival, ${VGC}`]);
   f.socket.receive('|popup|Your team was rejected for the following reasons:||||- Greninja is banned.');
-  assert.equal(f.session.state.challengeTo, ''); assert.deepEqual(f.session.state.teamProblems, ['Greninja is banned.']);
+  assert.equal(f.session.state.challengeTo, '');
+  assert.deepEqual(f.session.state.teamProblems, ['Greninja is banned.']);
   assert.equal(f.session.state.challengeNotice, '');
 });
 test('a VGC challenge cancelled before its team arrives is never sent', () => {
-  const f = fixture({packTeam: () => 'packed'}); f.authenticate(); f.socket.receive(FORMATS); withTeam(f);
-  f.session.challenge('Rival', true); f.session.cancelChallenge(); f.socket.receive(teamPage(7));
+  const f = fixture({packTeam: () => 'packed'});
+  f.authenticate();
+  f.socket.receive(FORMATS);
+  withTeam(f);
+  f.session.challenge('Rival', true);
+  f.session.cancelChallenge();
+  f.socket.receive(teamPage(7));
   assert.ok(!f.socket.sent.some(line => line.startsWith('|/challenge') || line.startsWith('|/cancelchallenge')));
   assert.equal(f.session.state.challengeTo, '');
 });
 test('a random battle challenge is unchanged by the VGC format and team', () => {
-  const f = fixture({packTeam: () => 'packed'}); f.authenticate(); f.socket.receive(FORMATS); withTeam(f); f.socket.sent.length = 0;
+  const f = fixture({packTeam: () => 'packed'});
+  f.authenticate();
+  f.socket.receive(FORMATS);
+  withTeam(f);
+  f.socket.sent.length = 0;
   f.session.challenge('Rival');
   assert.deepEqual(f.socket.sent, ['|/utm null', '|/challenge Rival, gen9randombattle']);
 });
 test('an incoming VGC challenge shows only for the current regulation and only with a team picked', () => {
-  const f = fixture({packTeam: () => 'packed'}); f.authenticate(); f.socket.receive(FORMATS);
+  const f = fixture({packTeam: () => 'packed'});
+  f.authenticate();
+  f.socket.receive(FORMATS);
   f.socket.receive(pm(' Rival', ' mepc36363636', `/challenge ${VGC}|${VGC}|||`));
   assert.deepEqual(f.session.state.challengers, [], 'no team is picked, so there is nothing to answer with');
   withTeam(f);
-  f.socket.receive(pm(' Old Reg', ' mepc36363636', '/challenge gen9championsvgc2026regmb|gen9championsvgc2026regmb|||'));
+  f.socket.receive(
+    pm(' Old Reg', ' mepc36363636', '/challenge gen9championsvgc2026regmb|gen9championsvgc2026regmb|||'),
+  );
   f.socket.receive(pm(' Rival', ' mepc36363636', `/challenge ${VGC}|${VGC}|||`));
-  assert.deepEqual(f.session.state.challengers, ['Rival']); assert.equal(f.session.state.challengeFormats.rival, VGC);
+  assert.deepEqual(f.session.state.challengers, ['Rival']);
+  assert.equal(f.session.state.challengeFormats.rival, VGC);
 });
 test('accepting a VGC challenge reads the team from the account again and sends it before accepting', () => {
-  const f = fixture({packTeam: () => 'packed'}); f.authenticate(); f.socket.receive(FORMATS); withTeam(f);
-  f.socket.receive(pm(' Rival', ' mepc36363636', `/challenge ${VGC}|${VGC}|||`)); f.socket.sent.length = 0;
+  const f = fixture({packTeam: () => 'packed'});
+  f.authenticate();
+  f.socket.receive(FORMATS);
+  withTeam(f);
+  f.socket.receive(pm(' Rival', ' mepc36363636', `/challenge ${VGC}|${VGC}|||`));
+  f.socket.sent.length = 0;
   f.session.acceptChallenge('Rival');
   assert.deepEqual(f.socket.sent, ['|/join view-team-7']);
   f.socket.receive(teamPage(7));
   assert.deepEqual(f.socket.sent.slice(1), ['|/utm packed', '|/accept Rival']);
-  f.socket.receive(pm(' Friend', ' mepc36363636', '/challenge gen9randombattle|gen9randombattle|||')); f.socket.sent.length = 0;
+  f.socket.receive(pm(' Friend', ' mepc36363636', '/challenge gen9randombattle|gen9randombattle|||'));
+  f.socket.sent.length = 0;
   f.session.acceptChallenge('Friend');
-  assert.deepEqual(f.socket.sent, ['|/utm null', '|/accept Friend'], 'a random battle challenge is accepted at once, with no team');
+  assert.deepEqual(
+    f.socket.sent,
+    ['|/utm null', '|/accept Friend'],
+    'a random battle challenge is accepted at once, with no team',
+  );
 });
-test('a VGC battle\'s result is kept apart from the random battle record', () => {
-  const f = fixture(); f.authenticate(); const vgcRoom = `battle-${VGC}-777`;
-  f.battle('', {id: vgcRoom}); f.socket.receive(`>${vgcRoom}\n|win|mepc36363636`);
+test("a VGC battle's result is kept apart from the random battle record", () => {
+  const f = fixture();
+  f.authenticate();
+  const vgcRoom = `battle-${VGC}-777`;
+  f.battle('', {id: vgcRoom});
+  f.socket.receive(`>${vgcRoom}\n|win|mepc36363636`);
   f.socket.receive(`>${vgcRoom}\n|raw|mepc36363636's rating: 1200 &rarr; <strong>1224</strong><br />(+24 for winning)`);
   assert.equal(f.values.has('ps-mve-record'), false);
   const saved = JSON.parse(f.values.get(`ps-mve-record:${VGC}`));
-  assert.equal(saved.wins, 1); assert.equal(saved.losses, 0); assert.equal(saved.peak, 1224); assert.deepEqual(saved.recent, ['W']);
+  assert.equal(saved.wins, 1);
+  assert.equal(saved.losses, 0);
+  assert.equal(saved.peak, 1224);
+  assert.deepEqual(saved.recent, ['W']);
 });
 test('a battle restored after team preview does not answer the open team sheets question again', () => {
-  const f = fixture(); f.authenticate(); const vgcRoom = `battle-${VGC}-888`; f.socket.sent.length = 0;
-  f.socket.receive(`>${vgcRoom}\n|init|battle\n|player|p1|mepc36363636|1|\n|player|p2|Opponent|2|\n|teampreview|4\n|uhtml|otsrequest|<button name="send" value="/rejectopenteamsheets">Deny</button>\n|uhtmlchange|otsrequest|\n|start\n|turn|1\n|request|${JSON.stringify(request())}`);
+  const f = fixture();
+  f.authenticate();
+  const vgcRoom = `battle-${VGC}-888`;
+  f.socket.sent.length = 0;
+  f.socket.receive(
+    `>${vgcRoom}\n|init|battle\n|player|p1|mepc36363636|1|\n|player|p2|Opponent|2|\n|teampreview|4\n|uhtml|otsrequest|<button name="send" value="/rejectopenteamsheets">Deny</button>\n|uhtmlchange|otsrequest|\n|start\n|turn|1\n|request|${JSON.stringify(request())}`,
+  );
   assert.ok(!f.socket.sent.some(line => line.includes('rejectopenteamsheets')));
 });
 test('a team can be read to look at it, without starting a search or a challenge', () => {
-  const f = fixture({packTeam: () => 'packed'}); f.authenticate(); f.socket.receive(FORMATS); f.socket.sent.length = 0;
+  const f = fixture({packTeam: () => 'packed'});
+  f.authenticate();
+  f.socket.receive(FORMATS);
+  f.socket.sent.length = 0;
   f.session.viewTeam(7);
-  assert.deepEqual(f.socket.sent, ['|/join view-team-7']); assert.equal(f.session.state.teamView.status, 'loading');
+  assert.deepEqual(f.socket.sent, ['|/join view-team-7']);
+  assert.equal(f.session.state.teamView.status, 'loading');
   f.socket.receive(teamPage(7));
-  assert.deepEqual(f.session.state.teamView, {id: 7, status: 'ready', title: 'round-team', text: 'Greninja @ Focus Sash\nAbility: Protean\n- Round'});
-  assert.deepEqual(f.socket.sent, ['|/join view-team-7'], 'nothing else is sent'); assert.equal(f.session.state.searching, false);
+  assert.deepEqual(f.session.state.teamView, {
+    id: 7,
+    status: 'ready',
+    title: 'round-team',
+    text: 'Greninja @ Focus Sash\nAbility: Protean\n- Round',
+  });
+  assert.deepEqual(f.socket.sent, ['|/join view-team-7'], 'nothing else is sent');
+  assert.equal(f.session.state.searching, false);
   f.session.viewTeam(8);
-  f.socket.receive('>view-team-8\n|init|html\n|pagehtml|<div class="pad"><p class="message-error">No team with the ID 8 was found.</p></div>');
+  f.socket.receive(
+    '>view-team-8\n|init|html\n|pagehtml|<div class="pad"><p class="message-error">No team with the ID 8 was found.</p></div>',
+  );
   assert.equal(f.session.state.teamView.status, 'No team with the ID 8 was found.');
 });

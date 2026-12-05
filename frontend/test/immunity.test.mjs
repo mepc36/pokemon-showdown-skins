@@ -1,19 +1,44 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {ignoresTargetAbility, breakable, inflictedStatus, loweredStats, hitsEachTarget, extraBlock, thousandArrowsFactor, flyingPressFactor, factorLabel, panelRows} from '../src/immunity.mjs';
+import {
+  ignoresTargetAbility,
+  breakable,
+  inflictedStatus,
+  loweredStats,
+  hitsEachTarget,
+  extraBlock,
+  thousandArrowsFactor,
+  flyingPressFactor,
+  factorLabel,
+  panelRows,
+} from '../src/immunity.mjs';
 
 const blocked = situation => extraBlock({category: 'Status', ...situation});
 
-test('Mold Breaker, Mycelium Might and three moves ignore the target\'s ability', () => {
-  for (const ability of ['Mold Breaker', 'Teravolt', 'Turboblaze']) assert.equal(ignoresTargetAbility('earthquake', 'Physical', ability), true);
+test("Mold Breaker, Mycelium Might and three moves ignore the target's ability", () => {
+  for (const ability of ['Mold Breaker', 'Teravolt', 'Turboblaze'])
+    assert.equal(ignoresTargetAbility('earthquake', 'Physical', ability), true);
   assert.equal(ignoresTargetAbility('spore', 'Status', 'Mycelium Might'), true);
   assert.equal(ignoresTargetAbility('gigadrain', 'Special', 'Mycelium Might'), false);
-  for (const move of ['moongeistbeam', 'sunsteelstrike', 'photongeyser']) assert.equal(ignoresTargetAbility(move, 'Special', 'Pressure'), true);
+  for (const move of ['moongeistbeam', 'sunsteelstrike', 'photongeyser'])
+    assert.equal(ignoresTargetAbility(move, 'Special', 'Pressure'), true);
   assert.equal(ignoresTargetAbility('earthquake', 'Physical', 'Sheer Force'), false);
 });
 
 test('only breakable abilities are ignored', () => {
-  for (const ability of ['Levitate', 'Volt Absorb', 'Flash Fire', 'Storm Drain', 'Water Absorb', 'Wonder Guard', 'Good as Gold', 'Immunity', 'Purifying Salt', 'Queenly Majesty']) assert.equal(breakable(ability), true, ability);
+  for (const ability of [
+    'Levitate',
+    'Volt Absorb',
+    'Flash Fire',
+    'Storm Drain',
+    'Water Absorb',
+    'Wonder Guard',
+    'Good as Gold',
+    'Immunity',
+    'Purifying Salt',
+    'Queenly Majesty',
+  ])
+    assert.equal(breakable(ability), true, ability);
   for (const ability of ['Comatose', 'Shields Down', '']) assert.equal(breakable(ability), false, ability);
 });
 
@@ -32,7 +57,10 @@ test('types block the status moves they are immune to, and Corrosion overrides p
   assert.equal(blocked({moveId: 'toxic', targetTypes: ['Poison', 'Flying']}), true);
   assert.equal(blocked({moveId: 'toxic', targetTypes: ['Water']}), false);
   assert.equal(blocked({moveId: 'toxic', targetTypes: ['Steel'], sourceAbility: 'Corrosion'}), false);
-  assert.equal(blocked({moveId: 'toxic', targetTypes: ['Steel'], sourceAbility: 'Corrosion', targetAbility: 'Immunity'}), true);
+  assert.equal(
+    blocked({moveId: 'toxic', targetTypes: ['Steel'], sourceAbility: 'Corrosion', targetAbility: 'Immunity'}),
+    true,
+  );
   assert.equal(blocked({moveId: 'willowisp', targetTypes: ['Fire']}), true);
   assert.equal(blocked({moveId: 'willowisp', targetTypes: ['Fire'], sourceAbility: 'Corrosion'}), true);
   assert.equal(blocked({moveId: 'glare', targetTypes: ['Electric']}), true);
@@ -42,10 +70,26 @@ test('types block the status moves they are immune to, and Corrosion overrides p
 });
 
 test('abilities block the status they protect from', () => {
-  const cases = [['toxic', 'Immunity'], ['toxic', 'Pastel Veil'], ['thunderwave', 'Limber'], ['spore', 'Insomnia'], ['spore', 'Vital Spirit'], ['yawn', 'Sweet Veil'],
-    ['willowisp', 'Water Veil'], ['willowisp', 'Water Bubble'], ['willowisp', 'Thermal Exchange'], ['confuseray', 'Own Tempo'], ['taunt', 'Oblivious'], ['toxic', 'Magic Bounce'], ['taunt', 'Magic Bounce']];
-  for (const [moveId, targetAbility] of cases) assert.equal(blocked({moveId, targetAbility, targetTypes: ['Normal']}), true, `${moveId} into ${targetAbility}`);
-  for (const targetAbility of ['Comatose', 'Purifying Salt']) for (const moveId of ['toxicthread', 'yawn', 'willowisp']) assert.equal(blocked({moveId, targetAbility, targetTypes: ['Normal']}), true, `${moveId} into ${targetAbility}`);
+  const cases = [
+    ['toxic', 'Immunity'],
+    ['toxic', 'Pastel Veil'],
+    ['thunderwave', 'Limber'],
+    ['spore', 'Insomnia'],
+    ['spore', 'Vital Spirit'],
+    ['yawn', 'Sweet Veil'],
+    ['willowisp', 'Water Veil'],
+    ['willowisp', 'Water Bubble'],
+    ['willowisp', 'Thermal Exchange'],
+    ['confuseray', 'Own Tempo'],
+    ['taunt', 'Oblivious'],
+    ['toxic', 'Magic Bounce'],
+    ['taunt', 'Magic Bounce'],
+  ];
+  for (const [moveId, targetAbility] of cases)
+    assert.equal(blocked({moveId, targetAbility, targetTypes: ['Normal']}), true, `${moveId} into ${targetAbility}`);
+  for (const targetAbility of ['Comatose', 'Purifying Salt'])
+    for (const moveId of ['toxicthread', 'yawn', 'willowisp'])
+      assert.equal(blocked({moveId, targetAbility, targetTypes: ['Normal']}), true, `${moveId} into ${targetAbility}`);
   assert.equal(blocked({moveId: 'taunt', targetAbility: 'Purifying Salt', targetTypes: ['Normal']}), false);
   assert.equal(blocked({moveId: 'willowisp', targetAbility: 'Immunity', targetTypes: ['Normal']}), false);
   assert.equal(blocked({moveId: 'toxic', targetAbility: 'Limber', targetTypes: ['Normal']}), false);
@@ -63,20 +107,83 @@ test('Wind Rider and the priority blockers stop damaging moves too', () => {
     assert.equal(extraBlock({moveId: 'extremespeed', category: 'Physical', targetAbility: ability}), true);
     assert.equal(extraBlock({moveId: 'earthquake', category: 'Physical', targetAbility: ability}), false);
     // Prankster gives a status move priority.
-    assert.equal(extraBlock({moveId: 'taunt', category: 'Status', sourceAbility: 'Prankster', targetAbility: ability}), true);
+    assert.equal(
+      extraBlock({moveId: 'taunt', category: 'Status', sourceAbility: 'Prankster', targetAbility: ability}),
+      true,
+    );
     assert.equal(extraBlock({moveId: 'taunt', category: 'Status', targetAbility: ability}), false);
   }
   // Priority from the user's ability or the field counts too.
-  assert.equal(extraBlock({moveId: 'drainingkiss', category: 'Special', sourceAbility: 'Triage', targetAbility: 'Queenly Majesty'}), true);
+  assert.equal(
+    extraBlock({
+      moveId: 'drainingkiss',
+      category: 'Special',
+      sourceAbility: 'Triage',
+      targetAbility: 'Queenly Majesty',
+    }),
+    true,
+  );
   assert.equal(extraBlock({moveId: 'drainingkiss', category: 'Special', targetAbility: 'Queenly Majesty'}), false);
-  assert.equal(extraBlock({moveId: 'bravebird', category: 'Physical', moveType: 'Flying', sourceAbility: 'Gale Wings', sourceFullHp: true, targetAbility: 'Armor Tail'}), true);
-  assert.equal(extraBlock({moveId: 'bravebird', category: 'Physical', moveType: 'Flying', sourceAbility: 'Gale Wings', sourceFullHp: false, targetAbility: 'Armor Tail'}), false);
-  assert.equal(extraBlock({moveId: 'grassyglide', category: 'Physical', grassyTerrain: true, targetAbility: 'Dazzling'}), true);
-  assert.equal(extraBlock({moveId: 'grassyglide', category: 'Physical', grassyTerrain: false, targetAbility: 'Dazzling'}), false);
-  assert.equal(extraBlock({moveId: 'drainingkiss', category: 'Special', sourceAbility: 'Triage', psychicTerrain: true, grounded: true}), true);
-  assert.equal(extraBlock({moveId: 'drainingkiss', category: 'Special', sourceAbility: 'Triage', psychicTerrain: true, grounded: false}), false);
+  assert.equal(
+    extraBlock({
+      moveId: 'bravebird',
+      category: 'Physical',
+      moveType: 'Flying',
+      sourceAbility: 'Gale Wings',
+      sourceFullHp: true,
+      targetAbility: 'Armor Tail',
+    }),
+    true,
+  );
+  assert.equal(
+    extraBlock({
+      moveId: 'bravebird',
+      category: 'Physical',
+      moveType: 'Flying',
+      sourceAbility: 'Gale Wings',
+      sourceFullHp: false,
+      targetAbility: 'Armor Tail',
+    }),
+    false,
+  );
+  assert.equal(
+    extraBlock({moveId: 'grassyglide', category: 'Physical', grassyTerrain: true, targetAbility: 'Dazzling'}),
+    true,
+  );
+  assert.equal(
+    extraBlock({moveId: 'grassyglide', category: 'Physical', grassyTerrain: false, targetAbility: 'Dazzling'}),
+    false,
+  );
+  assert.equal(
+    extraBlock({
+      moveId: 'drainingkiss',
+      category: 'Special',
+      sourceAbility: 'Triage',
+      psychicTerrain: true,
+      grounded: true,
+    }),
+    true,
+  );
+  assert.equal(
+    extraBlock({
+      moveId: 'drainingkiss',
+      category: 'Special',
+      sourceAbility: 'Triage',
+      psychicTerrain: true,
+      grounded: false,
+    }),
+    false,
+  );
   // A move that does not target the Pokémon is never blocked by it.
-  assert.equal(extraBlock({moveId: 'stealthrock', category: 'Status', sourceAbility: 'Prankster', targetAbility: 'Queenly Majesty'}), false);
+  assert.equal(
+    extraBlock({
+      moveId: 'stealthrock',
+      category: 'Status',
+      sourceAbility: 'Prankster',
+      targetAbility: 'Queenly Majesty',
+    }),
+    false,
+  );
   assert.equal(extraBlock({moveId: 'swordsdance', category: 'Status', targetAbility: 'Magic Bounce'}), false);
 });
 
@@ -88,7 +195,10 @@ test('the field and an existing status block a status move', () => {
   assert.equal(blocked({moveId: 'toxic', targetTypes: ['Water'], mistyTerrain: true, grounded: true}), true);
   assert.equal(blocked({moveId: 'confuseray', targetTypes: ['Water'], mistyTerrain: true, grounded: true}), true);
   assert.equal(blocked({moveId: 'toxic', targetTypes: ['Water'], safeguard: true}), true);
-  assert.equal(blocked({moveId: 'toxic', targetTypes: ['Water'], safeguard: true, sourceAbility: 'Infiltrator'}), false);
+  assert.equal(
+    blocked({moveId: 'toxic', targetTypes: ['Water'], safeguard: true, sourceAbility: 'Infiltrator'}),
+    false,
+  );
   assert.equal(blocked({moveId: 'taunt', targetTypes: ['Water'], safeguard: true}), false);
 });
 
@@ -98,36 +208,76 @@ test('a move that only lowers stats names the stats', () => {
   assert.deepEqual(loweredStats('partingshot'), ['atk', 'spa']);
   assert.deepEqual(loweredStats('sandattack'), ['accuracy']);
   // Not a pure stat-lowering move: it does something else too, or raises a stat, or is a damaging move.
-  for (const move of ['toxicthread', 'defog', 'strengthsap', 'swagger', 'swordsdance', 'spicyextract', 'psychic', 'toxic']) assert.deepEqual(loweredStats(move), [], move);
+  for (const move of [
+    'toxicthread',
+    'defog',
+    'strengthsap',
+    'swagger',
+    'swordsdance',
+    'spicyextract',
+    'psychic',
+    'toxic',
+  ])
+    assert.deepEqual(loweredStats(move), [], move);
 });
 
 test('moves that fail for a reason other than an immunity are blocked', () => {
   const into = (moveId, targetAbility, more = {}) => blocked({moveId, targetAbility, targetTypes: ['Normal'], ...more});
-  assert.equal(into('trick', 'Sticky Hold'), true); assert.equal(into('switcheroo', 'Sticky Hold'), true); assert.equal(into('trick', 'Levitate'), false);
-  assert.equal(into('whirlwind', 'Suction Cups'), true); assert.equal(into('roar', 'Guard Dog'), true); assert.equal(into('roar', 'Levitate'), false);
+  assert.equal(into('trick', 'Sticky Hold'), true);
+  assert.equal(into('switcheroo', 'Sticky Hold'), true);
+  assert.equal(into('trick', 'Levitate'), false);
+  assert.equal(into('whirlwind', 'Suction Cups'), true);
+  assert.equal(into('roar', 'Guard Dog'), true);
+  assert.equal(into('roar', 'Levitate'), false);
   // Stat drops: every stat, or only the one the ability protects.
-  for (const ability of ['Clear Body', 'White Smoke', 'Full Metal Body', 'Mirror Armor']) { assert.equal(into('charm', ability), true, ability); assert.equal(into('tickle', ability), true, ability); }
-  assert.equal(into('charm', 'Hyper Cutter'), true); assert.equal(into('tickle', 'Hyper Cutter'), false); assert.equal(into('screech', 'Hyper Cutter'), false);
-  assert.equal(into('screech', 'Big Pecks'), true); assert.equal(into('sandattack', 'Keen Eye'), true); assert.equal(into('sandattack', 'Illuminate'), true); assert.equal(into('charm', 'Keen Eye'), false);
-  assert.equal(into('partingshot', 'Clear Body'), true); assert.equal(into('partingshot', 'Mirror Armor'), false);
-  assert.equal(into('charm', 'Levitate'), false); assert.equal(into('swordsdance', 'Clear Body'), false);
-  assert.equal(into('charm', 'Flower Veil', {targetTypes: ['Grass']}), true); assert.equal(into('charm', 'Flower Veil'), false);
-  assert.equal(into('charm', '', {mist: true}), true); assert.equal(into('charm', '', {mist: true, sourceAbility: 'Infiltrator'}), false); assert.equal(into('toxic', '', {mist: true}), false);
+  for (const ability of ['Clear Body', 'White Smoke', 'Full Metal Body', 'Mirror Armor']) {
+    assert.equal(into('charm', ability), true, ability);
+    assert.equal(into('tickle', ability), true, ability);
+  }
+  assert.equal(into('charm', 'Hyper Cutter'), true);
+  assert.equal(into('tickle', 'Hyper Cutter'), false);
+  assert.equal(into('screech', 'Hyper Cutter'), false);
+  assert.equal(into('screech', 'Big Pecks'), true);
+  assert.equal(into('sandattack', 'Keen Eye'), true);
+  assert.equal(into('sandattack', 'Illuminate'), true);
+  assert.equal(into('charm', 'Keen Eye'), false);
+  assert.equal(into('partingshot', 'Clear Body'), true);
+  assert.equal(into('partingshot', 'Mirror Armor'), false);
+  assert.equal(into('charm', 'Levitate'), false);
+  assert.equal(into('swordsdance', 'Clear Body'), false);
+  assert.equal(into('charm', 'Flower Veil', {targetTypes: ['Grass']}), true);
+  assert.equal(into('charm', 'Flower Veil'), false);
+  assert.equal(into('charm', '', {mist: true}), true);
+  assert.equal(into('charm', '', {mist: true, sourceAbility: 'Infiltrator'}), false);
+  assert.equal(into('toxic', '', {mist: true}), false);
   // Attract needs opposite genders; a Ghost type cannot be trapped.
-  assert.equal(into('attract', '', {sourceGender: 'M', targetGender: 'F'}), false); assert.equal(into('attract', '', {sourceGender: 'F', targetGender: 'F'}), true); assert.equal(into('attract', '', {sourceGender: 'M', targetGender: 'N'}), true);
-  assert.equal(into('meanlook', '', {targetTypes: ['Ghost']}), true); assert.equal(into('meanlook', '', {targetTypes: ['Dark']}), false);
+  assert.equal(into('attract', '', {sourceGender: 'M', targetGender: 'F'}), false);
+  assert.equal(into('attract', '', {sourceGender: 'F', targetGender: 'F'}), true);
+  assert.equal(into('attract', '', {sourceGender: 'M', targetGender: 'N'}), true);
+  assert.equal(into('meanlook', '', {targetTypes: ['Ghost']}), true);
+  assert.equal(into('meanlook', '', {targetTypes: ['Dark']}), false);
   // Moves that change an ability.
-  assert.equal(into('gastroacid', 'Comatose'), true); assert.equal(into('gastroacid', 'Levitate'), false);
-  assert.equal(into('worryseed', 'Insomnia'), true); assert.equal(into('worryseed', 'Truant'), true); assert.equal(into('worryseed', 'Levitate'), false);
-  assert.equal(into('simplebeam', 'Simple'), true); assert.equal(into('skillswap', 'Wonder Guard'), true); assert.equal(into('skillswap', 'Levitate'), false);
+  assert.equal(into('gastroacid', 'Comatose'), true);
+  assert.equal(into('gastroacid', 'Levitate'), false);
+  assert.equal(into('worryseed', 'Insomnia'), true);
+  assert.equal(into('worryseed', 'Truant'), true);
+  assert.equal(into('worryseed', 'Levitate'), false);
+  assert.equal(into('simplebeam', 'Simple'), true);
+  assert.equal(into('skillswap', 'Wonder Guard'), true);
+  assert.equal(into('skillswap', 'Levitate'), false);
   assert.equal(into('skillswap', 'Levitate', {sourceAbility: 'Wonder Guard'}), true);
-  assert.equal(into('entrainment', 'Levitate', {sourceAbility: 'Levitate'}), true); assert.equal(into('entrainment', 'Levitate', {sourceAbility: 'Pressure'}), false);
+  assert.equal(into('entrainment', 'Levitate', {sourceAbility: 'Levitate'}), true);
+  assert.equal(into('entrainment', 'Levitate', {sourceAbility: 'Pressure'}), false);
   assert.equal(into('roleplay', 'Wonder Guard'), true);
 });
 
 test('a one-hit KO move fails into a higher level, and Poltergeist into a Pokémon with no item', () => {
-  const ohko = (sourceLevel, targetLevel) => extraBlock({moveId: 'sheercold', category: 'Special', sourceLevel, targetLevel});
-  assert.equal(ohko(80, 88), true); assert.equal(ohko(88, 80), false); assert.equal(ohko(84, 84), false); assert.equal(ohko(0, 84), false);
+  const ohko = (sourceLevel, targetLevel) =>
+    extraBlock({moveId: 'sheercold', category: 'Special', sourceLevel, targetLevel});
+  assert.equal(ohko(80, 88), true);
+  assert.equal(ohko(88, 80), false);
+  assert.equal(ohko(84, 84), false);
+  assert.equal(ohko(0, 84), false);
   assert.equal(extraBlock({moveId: 'earthquake', category: 'Physical', sourceLevel: 80, targetLevel: 88}), false);
   assert.equal(extraBlock({moveId: 'poltergeist', category: 'Physical', targetItemless: true}), true);
   assert.equal(extraBlock({moveId: 'poltergeist', category: 'Physical', targetItemless: false}), false);
@@ -142,8 +292,10 @@ test('Thousand Arrows and Flying Press have their own type rules', () => {
 });
 
 test('a move that hits several Pokémon each in its own right is told apart from a field or side move', () => {
-  for (const move of ['rockslide', 'earthquake', 'discharge', 'icywind', 'darkvoid']) assert.equal(hitsEachTarget(move), true, move);
-  for (const move of ['fakeout', 'protect', 'raindance', 'tailwind', 'stealthrock', 'helpinghand']) assert.equal(hitsEachTarget(move), false, move);
+  for (const move of ['rockslide', 'earthquake', 'discharge', 'icywind', 'darkvoid'])
+    assert.equal(hitsEachTarget(move), true, move);
+  for (const move of ['fakeout', 'protect', 'raindance', 'tailwind', 'stealthrock', 'helpinghand'])
+    assert.equal(hitsEachTarget(move), false, move);
 });
 
 test('multipliers read the way the panel prints them', () => {
@@ -162,15 +314,43 @@ test('moves with the same multiplier and type share one row, and status moves ke
     {id: 'recover', name: 'Recover', cue: '✅', type: 'Normal', category: 'Status', factor: 1},
     {id: 'scald', name: 'Scald', type: 'Water', category: 'Special', factor: 1, uncertain: true},
   ]);
-  assert.deepEqual(rows.map(row => row.kind === 'type' ? `${row.label}${row.uncertain ? '?' : ''} ${row.type} ${row.cues.join('')}`.trim() : `${row.blocked ? '0x' : '🌀'} ${row.name} ${row.cue}`.trim()),
-    ['4x Ground', '2x Fire ✅❓', '1x? Water', '.5x Water ❓', '🌀 Recover ✅', '0x Toxic ❓']);
+  assert.deepEqual(
+    rows.map(row =>
+      row.kind === 'type'
+        ? `${row.label}${row.uncertain ? '?' : ''} ${row.type} ${row.cues.join('')}`.trim()
+        : `${row.blocked ? '0x' : '🌀'} ${row.name} ${row.cue}`.trim(),
+    ),
+    ['4x Ground', '2x Fire ✅❓', '1x? Water', '.5x Water ❓', '🌀 Recover ✅', '0x Toxic ❓'],
+  );
   assert.deepEqual(rows[1].moves, ['fireblast', 'eruption', 'flamethrower']);
   // A status row carries its own move's mark. The status moves we know they have (✅) stand above the ones they may
   // have (❓), whatever order they came in (Martin, 2026-12-04).
-  assert.deepEqual(rows.filter(row => row.kind === 'status').map(row => row.cue), ['✅', '❓']);
-  const mixed = panelRows(['Spikes ❓', 'Toxic ✅', 'Taunt ❓', 'Recover ✅', 'Protect ✅'].map(text => { const [name, cue] = text.split(' '); return {id: name.toLowerCase(), name, cue, category: 'Status', factor: 1}; }));
-  assert.deepEqual(mixed.map(row => `${row.name} ${row.cue}`), ['Toxic ✅', 'Recover ✅', 'Protect ✅', 'Spikes ❓', 'Taunt ❓']);
+  assert.deepEqual(
+    rows.filter(row => row.kind === 'status').map(row => row.cue),
+    ['✅', '❓'],
+  );
+  const mixed = panelRows(
+    ['Spikes ❓', 'Toxic ✅', 'Taunt ❓', 'Recover ✅', 'Protect ✅'].map(text => {
+      const [name, cue] = text.split(' ');
+      return {id: name.toLowerCase(), name, cue, category: 'Status', factor: 1};
+    }),
+  );
+  assert.deepEqual(
+    mixed.map(row => `${row.name} ${row.cue}`),
+    ['Toxic ✅', 'Recover ✅', 'Protect ✅', 'Spikes ❓', 'Taunt ❓'],
+  );
   // Your own status rows carry no mark and keep the order of your moves.
-  assert.deepEqual(panelRows(['Wish', 'Protect', 'Aromatherapy'].map(name => ({id: name.toLowerCase(), name, cue: '', category: 'Status', factor: 1}))).map(row => row.name), ['Wish', 'Protect', 'Aromatherapy']);
+  assert.deepEqual(
+    panelRows(
+      ['Wish', 'Protect', 'Aromatherapy'].map(name => ({
+        id: name.toLowerCase(),
+        name,
+        cue: '',
+        category: 'Status',
+        factor: 1,
+      })),
+    ).map(row => row.name),
+    ['Wish', 'Protect', 'Aromatherapy'],
+  );
   assert.deepEqual(panelRows([]), []);
 });

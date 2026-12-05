@@ -2,12 +2,14 @@
   "name": "showdown-controller-mve",
   "private": true,
   "type": "module",
-  "version": "1.55.1",
+  "version": "1.55.2",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "postinstall": "node scripts/fetch-vendor.mjs",
     "build": "vite build",
     "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "test": "node --test test/*.test.mjs",
     "refresh:sets": "node scripts/refresh-sets.mjs",
     "test:browser": "node test/browser-checks.mjs"
@@ -21,6 +23,7 @@
     "eslint": "9.39.5",
     "globals": "17.15.0",
     "playwright": "1.62.1",
+    "prettier": "3.10.2",
     "vite": "8.2.0"
   }
 }

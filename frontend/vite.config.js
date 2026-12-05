@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite';
+import {defineConfig} from 'vite';
 import {readFileSync} from 'node:fs';
 import {ASSETS_BASE} from './src/assets.mjs';
 const {version} = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
@@ -13,34 +13,60 @@ const swap = (source, from, to, file) => {
   return source.replaceAll(from, to);
 };
 export const upstreamEsm = {
-  name: 'upstream-animation-aliases', enforce: 'pre',
+  name: 'upstream-animation-aliases',
+  enforce: 'pre',
   transform(source, id) {
     if (!id.includes('/vendor/pokemon-showdown/')) return;
     // Bundlers can inject a require shim; that must not activate Node-only globals.
     source = source.replaceAll("if (typeof require === 'function')", 'if (false)');
     if (id.endsWith('/battle-dex.ts')) {
       // Every sprite, icon sheet, type picture, trainer and background address starts with one of these two.
-      source = swap(source, "return `${prefix}//${window.Config ? Config.routes.client : 'play.pokemonshowdown.com'}/`;",
-        `return ${JSON.stringify(ASSETS_BASE)};`, 'battle-dex.ts');
-      source = swap(source, "return `${protocol}//${window.Config ? Config.routes.client : 'play.pokemonshowdown.com'}/fx/`;",
-        `return ${JSON.stringify(`${ASSETS_BASE}fx/`)};`, 'battle-dex.ts');
+      source = swap(
+        source,
+        "return `${prefix}//${window.Config ? Config.routes.client : 'play.pokemonshowdown.com'}/`;",
+        `return ${JSON.stringify(ASSETS_BASE)};`,
+        'battle-dex.ts',
+      );
+      source = swap(
+        source,
+        "return `${protocol}//${window.Config ? Config.routes.client : 'play.pokemonshowdown.com'}/fx/`;",
+        `return ${JSON.stringify(`${ASSETS_BASE}fx/`)};`,
+        'battle-dex.ts',
+      );
     }
     if (id.endsWith('/battle-animations.ts')) {
       // Upstream prefixes effect sprite URLs only if window.Dex exists while this module evaluates.
       // In our ESM graph battle-dex is still in its import cycle at that point, so prefix unconditionally.
       source = swap(source, 'if (!window.Dex || !Dex.resourcePrefix) return;', '', 'battle-animations.ts');
-      source = swap(source, 'BattleEffects[id].url = Dex.fxPrefix + BattleEffects[id].url;',
-        `BattleEffects[id].url = ${JSON.stringify(`${ASSETS_BASE}fx/`)} + BattleEffects[id].url;`, 'battle-animations.ts');
+      source = swap(
+        source,
+        'BattleEffects[id].url = Dex.fxPrefix + BattleEffects[id].url;',
+        `BattleEffects[id].url = ${JSON.stringify(`${ASSETS_BASE}fx/`)} + BattleEffects[id].url;`,
+        'battle-animations.ts',
+      );
       // Upstream writes this one address with two slashes. Showdown's server reads that as one; a bucket does not.
-      source = swap(source, '${Dex.resourcePrefix}/sprites/misc/', '${Dex.resourcePrefix}sprites/misc/', 'battle-animations.ts');
+      source = swap(
+        source,
+        '${Dex.resourcePrefix}/sprites/misc/',
+        '${Dex.resourcePrefix}sprites/misc/',
+        'battle-animations.ts',
+      );
     }
     if (id.endsWith('/battle-animations-moves.ts')) {
-      source = source.replace(/(anim|prepareAnim): (BattleOtherAnims\.\w+\.anim),/g,
-        '$1(...args) { return $2(...args); },');
+      source = source.replace(
+        /(anim|prepareAnim): (BattleOtherAnims\.\w+\.anim),/g,
+        '$1(...args) { return $2(...args); },',
+      );
       // The backgrounds some moves flash (space, weather, caves) are written with Showdown's server in each line.
       source = swap(source, 'https://${Config.routes.client}/', ASSETS_BASE, 'battle-animations-moves.ts');
     }
     return source;
   },
 };
-export default defineConfig({base: './', define: {__APP_VERSION__: JSON.stringify(version)}, plugins: [upstreamEsm], server: {allowedHosts: ['terminal.local']}, build: {target: 'es2020'}});
+export default defineConfig({
+  base: './',
+  define: {__APP_VERSION__: JSON.stringify(version)},
+  plugins: [upstreamEsm],
+  server: {allowedHosts: ['terminal.local']},
+  build: {target: 'es2020'},
+});

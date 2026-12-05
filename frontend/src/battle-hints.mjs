@@ -1,6 +1,7 @@
 // Presentation rules only. The renderer supplies Showdown's calculations.
 export function moveCue(move, factor) {
-  if (!['normal', 'any', 'randomNormal', 'allAdjacent', 'allAdjacentFoes', 'adjacentFoe'].includes(move.target)) return '';
+  if (!['normal', 'any', 'randomNormal', 'allAdjacent', 'allAdjacentFoes', 'adjacentFoe'].includes(move.target))
+    return '';
   if (factor === 0) return 'red';
   if (move.category === 'Status') return 'yellow';
   if (!Number.isFinite(factor)) return '';
@@ -9,6 +10,7 @@ export function moveCue(move, factor) {
 
 export function speedCue(own, opponents) {
   if (!(own > 0) || !opponents?.length || opponents.some(value => !Number.isFinite(value) || value <= 0)) return '';
-  const min = Math.min(...opponents), max = Math.max(...opponents);
+  const min = Math.min(...opponents),
+    max = Math.max(...opponents);
   return own > max ? 'green' : own < min ? 'red' : own === min && own === max ? 'yellow' : '';
 }

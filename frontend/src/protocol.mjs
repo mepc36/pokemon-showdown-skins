@@ -1,4 +1,7 @@
-export const toID = value => String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+export const toID = value =>
+  String(value || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
 // The format a battle room belongs to, read from the room's own id ("battle-FORMAT-NUMBER").
 export const roomFormat = value => String(value || '').match(/^battle-([a-z0-9]+)-[a-z0-9-]+$/)?.[1] || '';
 // A Pokémon Champions VGC regulation, such as gen9championsvgc2026regmc. The name carries the year and the regulation's
@@ -11,7 +14,11 @@ export const isDoublesRoom = value => isVgcFormat(roomFormat(value));
 
 // A user as the server writes one in chat and private messages: a rank character (or a space), the name, and
 // sometimes "@" with a status after it. This returns the name alone.
-export const userName = identity => { const name = String(identity ?? '').slice(1); const at = name.indexOf('@'); return at < 0 ? name : name.slice(0, at); };
+export const userName = identity => {
+  const name = String(identity ?? '').slice(1);
+  const at = name.indexOf('@');
+  return at < 0 ? name : name.slice(0, at);
+};
 
 export function parsePacket(packet) {
   const lines = String(packet).split('\n');
@@ -30,12 +37,19 @@ export function availableChoices(request) {
   const team = request.side?.pokemon || [];
   const reviving = team.some(p => p.reviving);
   return {
-    moves: request.forceSwitch ? [] : (active?.moves || []).map((move, i) => ({
-      ...move, index: i + 1, enabled: !move.disabled,
-    })),
+    moves: request.forceSwitch
+      ? []
+      : (active?.moves || []).map((move, i) => ({
+          ...move,
+          index: i + 1,
+          enabled: !move.disabled,
+        })),
     switches: team.map((pokemon, i) => ({
-      ...pokemon, index: i + 1,
-      enabled: !active?.trapped && (reviving ? /fnt/.test(pokemon.condition) : !pokemon.active && !/fnt/.test(pokemon.condition)),
+      ...pokemon,
+      index: i + 1,
+      enabled:
+        !active?.trapped &&
+        (reviving ? /fnt/.test(pokemon.condition) : !pokemon.active && !/fnt/.test(pokemon.condition)),
     })),
     tera: !request.forceSwitch && !!active?.canTerastallize,
   };
@@ -53,7 +67,11 @@ export function choiceCommand(request, kind, index, tera = false) {
 }
 
 // Feed only simulator events to the renderer. Never render room chat or server HTML.
-const rendererEvents = new Set(('player teamsize gametype gen tier rated rule clearpoke poke teampreview start turn switch drag replace swap detailschange move cant faint win tie upkeep done seed t:').split(' '));
+const rendererEvents = new Set(
+  'player teamsize gametype gen tier rated rule clearpoke poke teampreview start turn switch drag replace swap detailschange move cant faint win tie upkeep done seed t:'.split(
+    ' ',
+  ),
+);
 export const isBattleEvent = line => {
   const [type] = splitLine(line);
   return rendererEvents.has(type) || /^-[a-zA-Z]/.test(type);

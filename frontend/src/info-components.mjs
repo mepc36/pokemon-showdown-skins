@@ -9,24 +9,33 @@ export function regionalForm(name) {
   if (!match) return {base: name || '', region: ''};
   return {base: match[3] ? `${match[1]}-${match[3]}` : match[1], region: match[2]};
 }
-export const escapeHtml = text => String(text ?? '').replace(/[&<>"']/g,
-  char => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[char]));
+export const escapeHtml = text =>
+  String(text ?? '').replace(
+    /[&<>"']/g,
+    char => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[char],
+  );
 const escape = escapeHtml;
 export function itemIcon(name, className = 'item-icon') {
   const item = Dex.items.get(name);
   // Sprite indices extracted from data/items.ts at our pinned Showdown server
   // revision 5b01be81011ec12efa25dcfff49ea279a6029d6f (MIT; vendor/SERVER-LICENSE).
   const num = uiData.itemIcons[item.id];
-  return item.exists && Number.isInteger(num) ? `<span class="${className}" aria-hidden="true" title="${escape(item.name)}" style="background-position:-${num % 16 * 24}px -${Math.floor(num / 16) * 24}px"></span>` : '';
+  return item.exists && Number.isInteger(num)
+    ? `<span class="${className}" aria-hidden="true" title="${escape(item.name)}" style="background-position:-${(num % 16) * 24}px -${Math.floor(num / 16) * 24}px"></span>`
+    : '';
 }
 export function itemLabel(name) {
   return `<span class="item-label">${itemIcon(name)}<span>${escape(name)}</span></span>`;
 }
-export const facts = entries => `<dl class="info-facts">${entries.map(([label, value, meta = {}]) => {
-  if (typeof meta === 'string') meta = {type: meta};
-  return `<div${meta.type ? ` data-type="${escape(meta.type)}"` : ''}${meta.list ? ' data-list="true"' : ''}${meta.cue ? ` data-cue="${escape(meta.cue)}" title="${escape(meta.hint || {green: 'Highest stat', yellow: 'Next-highest stat', red: 'Lowest stat'}[meta.cue])}"` : ''}><dt>${escape(label)}</dt><dd>${meta.item ? itemLabel(value) : escape(value)}</dd></div>`;
-}).join('')}</dl>`;
-export const typeBadges = types => types.map(type => `<span class="type-badge" data-type="${escape(type)}">${escape(type)}</span>`).join('');
+export const facts = entries =>
+  `<dl class="info-facts">${entries
+    .map(([label, value, meta = {}]) => {
+      if (typeof meta === 'string') meta = {type: meta};
+      return `<div${meta.type ? ` data-type="${escape(meta.type)}"` : ''}${meta.list ? ' data-list="true"' : ''}${meta.cue ? ` data-cue="${escape(meta.cue)}" title="${escape(meta.hint || {green: 'Highest stat', yellow: 'Next-highest stat', red: 'Lowest stat'}[meta.cue])}"` : ''}><dt>${escape(label)}</dt><dd>${meta.item ? itemLabel(value) : escape(value)}</dd></div>`;
+    })
+    .join('')}</dl>`;
+export const typeBadges = types =>
+  types.map(type => `<span class="type-badge" data-type="${escape(type)}">${escape(type)}</span>`).join('');
 
 // These are deliberately static entries, never controls that open child menus.
 export function moveList(moves, placeholders = 0) {
@@ -60,55 +69,154 @@ export function moveList(moves, placeholders = 0) {
 // stats and both sections. The ability page is the page after it.
 // The title names the role once it is identified. `titleLead` and `roleLabel` are its two parts, so the page can draw
 // the identified role in color.
-export function rolePages(store, name, level, statsInfo = '', inference, {known = {}, revealed = new Set(), certain = new Set()} = {}) {
-  if (!store.snapshot) return [{key: 'sets-status', label: 'Possible sets', content: store.status === 'error' ?
-    '<p>Possible sets could not load.</p><button id="retry-sets" data-nav data-row="retry-sets">Retry set data</button>' : '<p>Loading possible sets…</p>', note: 'Known and revealed information still works.'}];
+export function rolePages(
+  store,
+  name,
+  level,
+  statsInfo = '',
+  inference,
+  {known = {}, revealed = new Set(), certain = new Set()} = {},
+) {
+  if (!store.snapshot)
+    return [
+      {
+        key: 'sets-status',
+        label: 'Possible sets',
+        content:
+          store.status === 'error'
+            ? '<p>Possible sets could not load.</p><button id="retry-sets" data-nav data-row="retry-sets">Retry set data</button>'
+            : '<p>Loading possible sets…</p>',
+        note: 'Known and revealed information still works.',
+      },
+    ];
   const sets = inference?.sets || possibleSets(store.snapshot, name, level);
-  if (!sets.length) return [{key: 'sets-missing', label: 'Possible sets', content: '<p>No matching set data.</p>', note: 'This species or form is absent from the snapshot.'}];
+  if (!sets.length)
+    return [
+      {
+        key: 'sets-missing',
+        label: 'Possible sets',
+        content: '<p>No matching set data.</p>',
+        note: 'This species or form is absent from the snapshot.',
+      },
+    ];
   const identified = !!inference?.identified;
   const roles = sets.flatMap(set => set.roles.map(role => ({set, role})));
   const union = field => [...new Set(roles.flatMap(({role}) => Object.keys(role[field] || {})))];
-  const abilities = union('abilities'), items = roles.some(({role}) => role.items) ? union('items') : ['No item'], tera = union('teraTypes');
+  const abilities = union('abilities'),
+    items = roles.some(({role}) => role.items) ? union('items') : ['No item'],
+    tera = union('teraTypes');
   const cards = [
     known.ability ? ['Ability', known.ability] : ['Ability', abilities.join(' / ') || 'Unknown', {list: true}],
-    known.item ? ['Item', known.item, {item: true}] : known.previousItem ? ['Item', `Lost ${known.previousItem}`] : ['Item', items.join(' / '), {list: true}],
-    known.teraType ? ['Tera', known.teraType, known.teraType] : known.inferredTera ? ['Tera', known.inferredTera, {type: known.inferredTera, cue: 'green', hint: 'All remaining set definitions have this Tera type'}] : ['Tera', tera.join(' / ') || 'Unknown', {list: true}]];
+    known.item
+      ? ['Item', known.item, {item: true}]
+      : known.previousItem
+        ? ['Item', `Lost ${known.previousItem}`]
+        : ['Item', items.join(' / '), {list: true}],
+    known.teraType
+      ? ['Tera', known.teraType, known.teraType]
+      : known.inferredTera
+        ? [
+            'Tera',
+            known.inferredTera,
+            {type: known.inferredTera, cue: 'green', hint: 'All remaining set definitions have this Tera type'},
+          ]
+        : ['Tera', tera.join(' / ') || 'Unknown', {list: true}],
+  ];
   // How many of the remaining roles allow each move.
   const roleCount = new Map();
-  for (const {role} of roles) for (const name of Object.keys(role.moves)) { const id = moveInformation(name).id; roleCount.set(id, (roleCount.get(id) || 0) + 1); }
-  const seenIds = [...revealed], sureIds = [...certain].filter(id => !revealed.has(id)).sort((a, b) => a.localeCompare(b));
-  const always = [...seenIds.map(id => ({id, revealed: true, certain: false, candidate: false})), ...sureIds.map(id => ({id, revealed: false, certain: true, candidate: false}))];
+  for (const {role} of roles)
+    for (const name of Object.keys(role.moves)) {
+      const id = moveInformation(name).id;
+      roleCount.set(id, (roleCount.get(id) || 0) + 1);
+    }
+  const seenIds = [...revealed],
+    sureIds = [...certain].filter(id => !revealed.has(id)).sort((a, b) => a.localeCompare(b));
+  const always = [
+    ...seenIds.map(id => ({id, revealed: true, certain: false, candidate: false})),
+    ...sureIds.map(id => ({id, revealed: false, certain: true, candidate: false})),
+  ];
   const knownIds = new Set([...seenIds, ...sureIds]);
-  const could = knowsFourMoves(seenIds.map(id => ({id})), certain) ? [] : [...roleCount.keys()].filter(id => !knownIds.has(id))
-    .sort((a, b) => roleCount.get(b) - roleCount.get(a) || a.localeCompare(b)).map(id => ({id, revealed: false, certain: false, candidate: true}));
+  const could = knowsFourMoves(
+    seenIds.map(id => ({id})),
+    certain,
+  )
+    ? []
+    : [...roleCount.keys()]
+        .filter(id => !knownIds.has(id))
+        .sort((a, b) => roleCount.get(b) - roleCount.get(a) || a.localeCompare(b))
+        .map(id => ({id, revealed: false, certain: false, candidate: true}));
   const mismatch = sets.find(set => set.levelMismatch);
-  const section = (kind, heading, moves, extra = '') => `<div class="role-group" data-section="${kind}"><h3 class="role-heading">${heading}${extra}</h3>${moves.length ? moveList(moves) : '<p class="no-moves">None</p>'}</div>`;
-  const groups = [section('always', '✅ Always has', always, mismatch ? `<small>snapshot level ${escape(mismatch.level)}</small>` : ''), section('could', '❓ Could have', could)];
+  const section = (kind, heading, moves, extra = '') =>
+    `<div class="role-group" data-section="${kind}"><h3 class="role-heading">${heading}${extra}</h3>${moves.length ? moveList(moves) : '<p class="no-moves">None</p>'}</div>`;
+  const groups = [
+    section(
+      'always',
+      '✅ Always has',
+      always,
+      mismatch ? `<small>snapshot level ${escape(mismatch.level)}</small>` : '',
+    ),
+    section('could', '❓ Could have', could),
+  ];
   const titleLead = `${name} · Lv ${level} · `;
-  const roleLabel = identified ? `✅ ${roles[0]?.role.name || ''}` : `❓ ${roles.length === 1 ? roles[0].role.name : `${roles.length} possible roles`}`;
+  const roleLabel = identified
+    ? `✅ ${roles[0]?.role.name || ''}`
+    : `❓ ${roles.length === 1 ? roles[0].role.name : `${roles.length} possible roles`}`;
   const title = `${titleLead}${roleLabel}`;
   const note = `${inference?.status === 'unmatched' ? 'Reveals do not match this snapshot; showing all candidates' : identified ? 'Role identified; unrevealed moves and items remain candidates' : 'Candidates, not confirmed'} · snapshot ${store.snapshot.source.updatedAt.slice(0, 10)}`;
-  return [{key: 'roles:0', label: 'Roles', title, titleLead, roleLabel, identified,
-    content: `<div class="overview-layout" data-roles="${roles.length}">${facts(cards)}<h3>Stats (before modifiers)</h3>${statsInfo}${groups.join('')}</div>`, note}];
+  return [
+    {
+      key: 'roles:0',
+      label: 'Roles',
+      title,
+      titleLead,
+      roleLabel,
+      identified,
+      content: `<div class="overview-layout" data-roles="${roles.length}">${facts(cards)}<h3>Stats (before modifiers)</h3>${statsInfo}${groups.join('')}</div>`,
+      note,
+    },
+  ];
 }
 
 // Long reference descriptions are fully retained as same-level pages.
 export function movePages(move) {
   // One page per move: the whole description first, then two rows of three fact boxes in the stat-box style, each led by its emoji.
-  return [{key: 'move', label: 'Details',
-    content: `<div class="move-detail-layout"><p class="move-description">${escape(move.description)}</p>${facts([['💥 Power', move.power], ['🎯 Accuracy', move.accuracy], ['🔋 PP', move.pp], ['🏃 Priority', move.priority], ['🥊 Contact', move.contact], ['👥 Target', move.target]])}</div>`,
-    note: move.disabled ? 'Currently unavailable.' : ''}];
+  return [
+    {
+      key: 'move',
+      label: 'Details',
+      content: `<div class="move-detail-layout"><p class="move-description">${escape(move.description)}</p>${facts([
+        ['💥 Power', move.power],
+        ['🎯 Accuracy', move.accuracy],
+        ['🔋 PP', move.pp],
+        ['🏃 Priority', move.priority],
+        ['🥊 Contact', move.contact],
+        ['👥 Target', move.target],
+      ])}</div>`,
+      note: move.disabled ? 'Currently unavailable.' : '',
+    },
+  ];
 }
 // The ability page of a Pokémon page: each ability's name with its whole description under it, in the move page's text style.
 export function abilityPage(abilities, possible = false) {
-  return {key: 'ability', label: 'Ability', content: `<div class="ability-layout"><h3>${possible ? 'Possible abilities' : 'Ability'}</h3>${abilities.map(ability =>
-    `<div class="ability-entry"><strong>${escape(ability.name)}</strong>${ability.description ? `<p class="move-description">${escape(ability.description)}</p>` : ''}</div>`).join('')}</div>`};
+  return {
+    key: 'ability',
+    label: 'Ability',
+    content: `<div class="ability-layout"><h3>${possible ? 'Possible abilities' : 'Ability'}</h3>${abilities
+      .map(
+        ability =>
+          `<div class="ability-entry"><strong>${escape(ability.name)}</strong>${ability.description ? `<p class="move-description">${escape(ability.description)}</p>` : ''}</div>`,
+      )
+      .join('')}</div>`,
+  };
 }
 // The whole description stays on the one page: long ones step their text size down until the page stops overflowing.
 export function fitMoveDescription(content) {
-  const descriptions = [...content?.querySelectorAll('.move-description') || []];
+  const descriptions = [...(content?.querySelectorAll('.move-description') || [])];
   if (!descriptions.length) return;
   for (const description of descriptions) description.style.removeProperty('font-size');
   let size = parseFloat(getComputedStyle(descriptions[0]).fontSize);
-  while (size > 1 && content.scrollHeight > content.clientHeight) { size -= 1; for (const description of descriptions) description.style.fontSize = `${size}px`; }
+  while (size > 1 && content.scrollHeight > content.clientHeight) {
+    size -= 1;
+    for (const description of descriptions) description.style.fontSize = `${size}px`;
+  }
 }

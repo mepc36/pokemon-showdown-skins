@@ -11,25 +11,57 @@ import uiData from './showdown-ui-data.json' with {type: 'json'};
 // Stealth Rock, Spikes and Toxic Spikes, Safety Goggles against powder moves, Air Balloon against Ground moves,
 // Ability Shield against Mold Breaker. Martin asked for this to wait for a later branch (2026-11-29).
 
-const id = text => String(text || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const id = text =>
+  String(text || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
 // An attacker with one of these abilities ignores the target's ability.
 const MOLD_BREAKERS = new Set(['moldbreaker', 'teravolt', 'turboblaze']);
 // Moves that reach the user, its own side, the opposing side as a whole, or the field: no single target blocks them.
-const NO_TARGET = new Set(['adjacentAlly', 'adjacentAllyOrSelf', 'self', 'allySide', 'foeSide', 'all', 'allies', 'allyTeam']);
+const NO_TARGET = new Set([
+  'adjacentAlly',
+  'adjacentAllyOrSelf',
+  'self',
+  'allySide',
+  'foeSide',
+  'all',
+  'allies',
+  'allyTeam',
+]);
 const PRIORITY_BLOCKERS = new Set(['queenlymajesty', 'dazzling', 'armortail']);
 // Abilities that keep their holder's stats from being lowered by another Pokémon, and which stats: every stat, or
 // one. Mirror Armor sends the drop back, so it does not land either.
-const DROP_BLOCKERS = {clearbody: 'all', whitesmoke: 'all', fullmetalbody: 'all', mirrorarmor: 'all', hypercutter: ['atk'], bigpecks: ['def'],
-  keeneye: ['accuracy'], illuminate: ['accuracy'], mindseye: ['accuracy']};
+const DROP_BLOCKERS = {
+  clearbody: 'all',
+  whitesmoke: 'all',
+  fullmetalbody: 'all',
+  mirrorarmor: 'all',
+  hypercutter: ['atk'],
+  bigpecks: ['def'],
+  keeneye: ['accuracy'],
+  illuminate: ['accuracy'],
+  mindseye: ['accuracy'],
+};
 // Which status condition each ability keeps its holder from getting.
-const STATUS_BLOCKERS = {immunity: ['psn', 'tox'], pastelveil: ['psn', 'tox'], limber: ['par'], insomnia: ['slp'], vitalspirit: ['slp'],
-  sweetveil: ['slp'], waterveil: ['brn'], waterbubble: ['brn'], thermalexchange: ['brn'], magmaarmor: ['frz']};
+const STATUS_BLOCKERS = {
+  immunity: ['psn', 'tox'],
+  pastelveil: ['psn', 'tox'],
+  limber: ['par'],
+  insomnia: ['slp'],
+  vitalspirit: ['slp'],
+  sweetveil: ['slp'],
+  waterveil: ['brn'],
+  waterbubble: ['brn'],
+  thermalexchange: ['brn'],
+  magmaarmor: ['frz'],
+};
 
 // True when the attacker's move ignores the target's ability: Mold Breaker, Teravolt and Turboblaze always,
 // Mycelium Might for its holder's status moves, and Moongeist Beam, Sunsteel Strike and Photon Geyser by themselves.
 export function ignoresTargetAbility(moveId, category, sourceAbility) {
-  const ability = id(sourceAbility), move = Dex.moves.get(moveId);
-  return MOLD_BREAKERS.has(ability) || ability === 'myceliummight' && category === 'Status' || !!move.ignoreAbility;
+  const ability = id(sourceAbility),
+    move = Dex.moves.get(moveId);
+  return MOLD_BREAKERS.has(ability) || (ability === 'myceliummight' && category === 'Status') || !!move.ignoreAbility;
 }
 // Only abilities that Showdown marks breakable are ignored: Comatose and Shields Down keep working against Mold Breaker.
 export const breakable = ability => !!Dex.abilities.get(ability).flags?.breakable;
@@ -60,20 +92,45 @@ export function loweredStats(moveId) {
 // The second half lists moves that fail for a reason other than an immunity (Martin, 2026-11-30: "Can we handle
 // these cases too?"): Trick into Sticky Hold, Whirlwind into Suction Cups, Charm into Clear Body, a one-hit KO move
 // into a higher level, Attract into the same gender, the ability-changing moves into an ability that cannot change.
-export function extraBlock({moveId, category, moveType = '', sourceAbility = '', sourceFullHp = false, sourceGrounded = true, targetAbility = '', targetTypes = [], targetStatus = '',
-  grounded = true, electricTerrain = false, mistyTerrain = false, psychicTerrain = false, grassyTerrain = false, safeguard = false, mist = false,
-  sourceLevel = 0, targetLevel = 0, sourceGender = '', targetGender = '', targetItemless = false}) {
+export function extraBlock({
+  moveId,
+  category,
+  moveType = '',
+  sourceAbility = '',
+  sourceFullHp = false,
+  sourceGrounded = true,
+  targetAbility = '',
+  targetTypes = [],
+  targetStatus = '',
+  grounded = true,
+  electricTerrain = false,
+  mistyTerrain = false,
+  psychicTerrain = false,
+  grassyTerrain = false,
+  safeguard = false,
+  mist = false,
+  sourceLevel = 0,
+  targetLevel = 0,
+  sourceGender = '',
+  targetGender = '',
+  targetItemless = false,
+}) {
   const move = Dex.moves.get(moveId);
   if (!move.exists || NO_TARGET.has(move.target)) return false;
-  const source = id(sourceAbility), target = id(targetAbility);
+  const source = id(sourceAbility),
+    target = id(targetAbility);
   const types = targetTypes.map(type => id(type));
   if (move.flags?.wind && target === 'windrider') return true;
   // Priority the move gets from its user: Prankster for status moves, Triage for healing moves (Draining Kiss),
   // Gale Wings for Flying moves at full HP, and Grassy Glide on Grassy Terrain. Queenly Majesty, Dazzling and Armor
   // Tail block a priority move, and so does Psychic Terrain for a target on the ground.
-  const priority = move.priority + (category === 'Status' && source === 'prankster' ? 1 : 0) + (source === 'triage' && move.flags?.heal ? 3 : 0)
-    + (source === 'galewings' && moveType === 'Flying' && sourceFullHp ? 1 : 0) + (move.id === 'grassyglide' && grassyTerrain && sourceGrounded ? 1 : 0);
-  if (priority > 0 && (PRIORITY_BLOCKERS.has(target) || psychicTerrain && grounded)) return true;
+  const priority =
+    move.priority +
+    (category === 'Status' && source === 'prankster' ? 1 : 0) +
+    (source === 'triage' && move.flags?.heal ? 3 : 0) +
+    (source === 'galewings' && moveType === 'Flying' && sourceFullHp ? 1 : 0) +
+    (move.id === 'grassyglide' && grassyTerrain && sourceGrounded ? 1 : 0);
+  if (priority > 0 && (PRIORITY_BLOCKERS.has(target) || (psychicTerrain && grounded))) return true;
   // A one-hit KO move fails against a Pokémon of a higher level. Poltergeist fails against a Pokémon that holds nothing.
   if (move.ohko && sourceLevel > 0 && targetLevel > sourceLevel) return true;
   if (move.id === 'poltergeist' && targetItemless) return true;
@@ -82,19 +139,30 @@ export function extraBlock({moveId, category, moveType = '', sourceAbility = '',
   if (move.id === 'leechseed' && types.includes('grass')) return true;
   if (['attract', 'captivate', 'taunt'].includes(move.id) && target === 'oblivious') return true;
   // Attract and Captivate only work on the opposite gender.
-  if (['attract', 'captivate'].includes(move.id) && !(sourceGender === 'M' && targetGender === 'F' || sourceGender === 'F' && targetGender === 'M')) return true;
+  if (
+    ['attract', 'captivate'].includes(move.id) &&
+    !((sourceGender === 'M' && targetGender === 'F') || (sourceGender === 'F' && targetGender === 'M'))
+  )
+    return true;
   // A Ghost type cannot be trapped.
   if (['block', 'meanlook', 'spiderweb', 'octolock'].includes(move.id) && types.includes('ghost')) return true;
   if (['trick', 'switcheroo'].includes(move.id) && target === 'stickyhold') return true;
   if (move.forceSwitch && (target === 'suctioncups' || target === 'guarddog')) return true;
   // Moves that change or switch off an ability fail against an ability Showdown marks as fixed.
-  const sourceFlags = Dex.abilities.get(sourceAbility).flags || {}, targetFlags = Dex.abilities.get(targetAbility).flags || {};
+  const sourceFlags = Dex.abilities.get(sourceAbility).flags || {},
+    targetFlags = Dex.abilities.get(targetAbility).flags || {};
   if (move.id === 'gastroacid' && targetFlags.cantsuppress) return true;
-  if (move.id === 'worryseed' && (targetFlags.cantsuppress || target === 'truant' || target === 'insomnia')) return true;
+  if (move.id === 'worryseed' && (targetFlags.cantsuppress || target === 'truant' || target === 'insomnia'))
+    return true;
   if (move.id === 'simplebeam' && (targetFlags.cantsuppress || target === 'truant' || target === 'simple')) return true;
-  if (move.id === 'entrainment' && (targetFlags.cantsuppress || target === 'truant' || target && target === source || sourceFlags.noentrain)) return true;
+  if (
+    move.id === 'entrainment' &&
+    (targetFlags.cantsuppress || target === 'truant' || (target && target === source) || sourceFlags.noentrain)
+  )
+    return true;
   if (move.id === 'skillswap' && (sourceFlags.failskillswap || targetFlags.failskillswap)) return true;
-  if (move.id === 'roleplay' && (targetFlags.failroleplay || sourceFlags.cantsuppress || target && target === source)) return true;
+  if (move.id === 'roleplay' && (targetFlags.failroleplay || sourceFlags.cantsuppress || (target && target === source)))
+    return true;
   if (move.id === 'doodle' && targetFlags.failroleplay) return true;
   // A move that only lowers stats does nothing when every stat it lowers is protected: by the target's ability, by
   // Flower Veil on a Grass type, or by Mist on the target's side (Infiltrator goes through Mist). Parting Shot still
@@ -102,7 +170,12 @@ export function extraBlock({moveId, category, moveType = '', sourceAbility = '',
   const drops = loweredStats(moveId);
   if (drops.length) {
     const guard = DROP_BLOCKERS[target];
-    if (guard && !(target === 'mirrorarmor' && move.id === 'partingshot') && (guard === 'all' || drops.every(stat => guard.includes(stat)))) return true;
+    if (
+      guard &&
+      !(target === 'mirrorarmor' && move.id === 'partingshot') &&
+      (guard === 'all' || drops.every(stat => guard.includes(stat)))
+    )
+      return true;
     if (target === 'flowerveil' && types.includes('grass')) return true;
     if (mist && source !== 'infiltrator') return true;
   }
@@ -130,7 +203,10 @@ export function extraBlock({moveId, category, moveType = '', sourceAbility = '',
 // Thousand Arrows hits a Flying type and a Pokémon in the air: the Flying type counts as neutral, on the ground or
 // off it, and nothing is immune. Showdown's tooltip calculation returns 0 for those targets.
 export function thousandArrowsFactor(targetTypes) {
-  return targetTypes.reduce((factor, type) => type === 'Flying' ? factor : factor * 2 ** Dex.getEffectiveness('Ground', [type]), 1);
+  return targetTypes.reduce(
+    (factor, type) => (type === 'Flying' ? factor : factor * 2 ** Dex.getEffectiveness('Ground', [type])),
+    1,
+  );
 }
 // Flying Press is Fighting and Flying at once: the second type's factor against the target.
 export const flyingPressFactor = targetTypes => 2 ** Dex.getEffectiveness('Flying', targetTypes);
@@ -150,11 +226,31 @@ export function factorLabel(factor) {
 // uncertain when its moves are. Status moves follow, one row each, with their names and their own cue; `blocked` marks a
 // status move the target is immune to or that fails against it.
 export function panelRows(entries) {
-  const damaging = new Map(), status = [];
+  const damaging = new Map(),
+    status = [];
   for (const entry of entries) {
-    if (entry.category === 'Status') { status.push({kind: 'status', id: entry.id, name: entry.name, cue: entry.cue || '', blocked: !!entry.blocked, uncertain: !!entry.uncertain}); continue; }
+    if (entry.category === 'Status') {
+      status.push({
+        kind: 'status',
+        id: entry.id,
+        name: entry.name,
+        cue: entry.cue || '',
+        blocked: !!entry.blocked,
+        uncertain: !!entry.uncertain,
+      });
+      continue;
+    }
     const key = `${entry.factor}|${entry.type}|${entry.uncertain ? '?' : ''}`;
-    if (!damaging.has(key)) damaging.set(key, {kind: 'type', factor: entry.factor, label: factorLabel(entry.factor), type: entry.type, uncertain: !!entry.uncertain, cues: [], moves: []});
+    if (!damaging.has(key))
+      damaging.set(key, {
+        kind: 'type',
+        factor: entry.factor,
+        label: factorLabel(entry.factor),
+        type: entry.type,
+        uncertain: !!entry.uncertain,
+        cues: [],
+        moves: [],
+      });
     const row = damaging.get(key);
     row.moves.push(entry.id);
     if (entry.cue && !row.cues.includes(entry.cue)) row.cues.push(entry.cue);

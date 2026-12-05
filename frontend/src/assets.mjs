@@ -20,7 +20,11 @@ export const SHOWDOWN_BASE = 'https://play.pokemonshowdown.com/';
 export function assetPath(address) {
   if (typeof address !== 'string' || !address.startsWith(ASSETS_BASE)) return null;
   const path = address.slice(ASSETS_BASE.length).split(/[?#]/)[0];
-  try { return decodeURIComponent(path); } catch { return path; }
+  try {
+    return decodeURIComponent(path);
+  } catch {
+    return path;
+  }
 }
 
 // The line the Errors view shows when a file does not load from the bucket. The app has no second place to load it

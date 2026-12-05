@@ -13,10 +13,13 @@ import {SET_FORMAT, SET_SOURCE, validateSnapshot} from './possible-sets.mjs';
 // Nothing here can stop the app: every failure is returned as {status: 'failed'}, and the app carries on with the
 // copy it has. pkmn/randbats changes its sets file only when the sets change (four times in November 2026), so a
 // newer date means a real change.
-export const SAVED_SETS_KEY = 'ps-mve-sets', SETS_CHECK_KEY = 'ps-mve-sets-check';
+export const SAVED_SETS_KEY = 'ps-mve-sets',
+  SETS_CHECK_KEY = 'ps-mve-sets-check';
 const DAY = 24 * 60 * 60 * 1000;
-const API = 'https://api.github.com/repos/pkmn/randbats', RAW = 'https://raw.githubusercontent.com';
-const SETS_PATH = `data/stats/${SET_FORMAT}.json`, RULES_PATH = 'data/random-battles/gen9/sets.json';
+const API = 'https://api.github.com/repos/pkmn/randbats',
+  RAW = 'https://raw.githubusercontent.com';
+const SETS_PATH = `data/stats/${SET_FORMAT}.json`,
+  RULES_PATH = 'data/random-battles/gen9/sets.json';
 const revision = value => typeof value === 'string' && /^[a-f0-9]{40}$/.test(value);
 const date = snapshot => Date.parse(snapshot?.source?.updatedAt);
 
@@ -24,10 +27,25 @@ const date = snapshot => Date.parse(snapshot?.source?.updatedAt);
 // movepool, abilities and Tera types. Fail closed on anything else.
 export function validateRules(rules) {
   const pokemon = rules?.pokemon;
-  if (!revision(rules?.source?.commit) || !revision(rules.source.randbatsCommit) || !pokemon || typeof pokemon !== 'object' || !Object.keys(pokemon).length) throw new Error('Invalid generator rules');
+  if (
+    !revision(rules?.source?.commit) ||
+    !revision(rules.source.randbatsCommit) ||
+    !pokemon ||
+    typeof pokemon !== 'object' ||
+    !Object.keys(pokemon).length
+  )
+    throw new Error('Invalid generator rules');
   for (const entry of Object.values(pokemon)) {
-    if (!Array.isArray(entry?.sets) || !entry.sets.length || entry.sets.some(set =>
-      !set?.role || ['movepool', 'abilities', 'teraTypes'].some(key => !Array.isArray(set[key]) || !set[key].length))) throw new Error('Invalid generator set definitions');
+    if (
+      !Array.isArray(entry?.sets) ||
+      !entry.sets.length ||
+      entry.sets.some(
+        set =>
+          !set?.role ||
+          ['movepool', 'abilities', 'teraTypes'].some(key => !Array.isArray(set[key]) || !set[key].length),
+      )
+    )
+      throw new Error('Invalid generator set definitions');
   }
   return rules;
 }
@@ -37,13 +55,23 @@ export function validateRules(rules) {
 // has caught up with (a newer shipped snapshot replaces the saved one).
 export function readSavedSets(storage, shipped) {
   let saved = null;
-  try { saved = JSON.parse(storage.getItem(SAVED_SETS_KEY) || 'null'); } catch { /* not JSON: thrown away below */ }
   try {
-    validateSnapshot(saved?.snapshot); validateRules(saved.rules);
-    if (saved.rules.source.randbatsCommit !== saved.snapshot.source.commit || !(date(saved.snapshot) > date(shipped))) throw new Error('Saved sets are not newer');
+    saved = JSON.parse(storage.getItem(SAVED_SETS_KEY) || 'null');
+  } catch {
+    /* not JSON: thrown away below */
+  }
+  try {
+    validateSnapshot(saved?.snapshot);
+    validateRules(saved.rules);
+    if (saved.rules.source.randbatsCommit !== saved.snapshot.source.commit || !(date(saved.snapshot) > date(shipped)))
+      throw new Error('Saved sets are not newer');
     return {snapshot: saved.snapshot, rules: saved.rules};
   } catch {
-    try { storage.removeItem(SAVED_SETS_KEY); } catch { /* storage switched off: nothing to remove */ }
+    try {
+      storage.removeItem(SAVED_SETS_KEY);
+    } catch {
+      /* storage switched off: nothing to remove */
+    }
     return null;
   }
 }
@@ -59,7 +87,13 @@ async function sha256(text) {
 //   {status: 'updated', snapshot, rules}   a newer copy was downloaded, checked and saved
 //   {status: 'failed', reason}             GitHub could not be reached, or what it sent was not usable, or it could
 //                                          not be saved. Nothing is remembered, so the next page load looks again.
-export async function checkForNewerSets({current, storage, fetcher = (...args) => fetch(...args), now = Date.now(), force = false}) {
+export async function checkForNewerSets({
+  current,
+  storage,
+  fetcher = (...args) => fetch(...args),
+  now = Date.now(),
+  force = false,
+}) {
   try {
     const last = Number(storage.getItem(SETS_CHECK_KEY)) || 0;
     if (!force && now >= last && now - last < DAY) return {status: 'skipped'};
@@ -70,15 +104,37 @@ export async function checkForNewerSets({current, storage, fetcher = (...args) =
     };
     const [latest] = await (await get(`${API}/commits?path=${encodeURIComponent(SETS_PATH)}&per_page=1`)).json();
     const updatedAt = latest?.commit?.committer?.date;
-    if (!revision(latest?.sha) || !Number.isFinite(Date.parse(updatedAt))) throw new Error('Invalid answer about the latest sets');
-    if (!(Date.parse(updatedAt) > date(current))) { storage.setItem(SETS_CHECK_KEY, String(now)); return {status: 'fresh'}; }
+    if (!revision(latest?.sha) || !Number.isFinite(Date.parse(updatedAt)))
+      throw new Error('Invalid answer about the latest sets');
+    if (!(Date.parse(updatedAt) > date(current))) {
+      storage.setItem(SETS_CHECK_KEY, String(now));
+      return {status: 'fresh'};
+    }
     const raw = await (await get(`${RAW}/pkmn/randbats/${latest.sha}/${SETS_PATH}`)).text();
     const generator = await (await get(`${API}/contents/vendor/pokemon-showdown?ref=${latest.sha}`)).json();
     if (!revision(generator?.sha)) throw new Error('Invalid generator revision');
-    const snapshot = validateSnapshot({schemaVersion: 1, format: SET_FORMAT, source: {url: SET_SOURCE, commit: latest.sha, updatedAt,
-      retrievedAt: new Date(now).toISOString(), sha256: await sha256(raw)}, pokemon: JSON.parse(raw)});
-    const rules = validateRules({source: {repository: 'https://github.com/smogon/pokemon-showdown', commit: generator.sha, path: RULES_PATH, randbatsCommit: latest.sha, license: 'MIT'},
-      pokemon: await (await get(`${RAW}/smogon/pokemon-showdown/${generator.sha}/${RULES_PATH}`)).json()});
+    const snapshot = validateSnapshot({
+      schemaVersion: 1,
+      format: SET_FORMAT,
+      source: {
+        url: SET_SOURCE,
+        commit: latest.sha,
+        updatedAt,
+        retrievedAt: new Date(now).toISOString(),
+        sha256: await sha256(raw),
+      },
+      pokemon: JSON.parse(raw),
+    });
+    const rules = validateRules({
+      source: {
+        repository: 'https://github.com/smogon/pokemon-showdown',
+        commit: generator.sha,
+        path: RULES_PATH,
+        randbatsCommit: latest.sha,
+        license: 'MIT',
+      },
+      pokemon: await (await get(`${RAW}/smogon/pokemon-showdown/${generator.sha}/${RULES_PATH}`)).json(),
+    });
     storage.setItem(SAVED_SETS_KEY, JSON.stringify({snapshot, rules}));
     storage.setItem(SETS_CHECK_KEY, String(now));
     return {status: 'updated', snapshot, rules};
