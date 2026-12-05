@@ -5,31 +5,11 @@ import {base, engineName, openPage, check, settled, startLayout, fit, flip, pad,
 export default async function () {
   const cancel = await openPage();
   await gamepad(cancel);
-  // Sound checks: every tune is answered with 200 seconds of silence (a WAV file), so music can start without the real MP3s,
-  // and the page records each time a tune starts or stops and from which second it starts.
-  const silence = Buffer.alloc(44 + 200 * 8000, 128);
-  silence.write('RIFF', 0);
-  silence.writeUInt32LE(silence.length - 8, 4);
-  silence.write('WAVEfmt ', 8);
-  silence.writeUInt32LE(16, 16);
-  silence.writeUInt16LE(1, 20);
-  silence.writeUInt16LE(1, 22);
-  silence.writeUInt32LE(8000, 24);
-  silence.writeUInt32LE(8000, 28);
-  silence.writeUInt16LE(1, 32);
-  silence.writeUInt16LE(8, 34);
-  silence.write('data', 36);
-  silence.writeUInt32LE(silence.length - 44, 40);
-  await cancel.route('**/audio/*.mp3', route => route.fulfill({status: 200, contentType: 'audio/wav', body: silence}));
-  // Cries get one second of the same silence: a short file is ready at once, however busy the machine is. A tune is
-  // the looping sound; a sound that does not loop is a cry, recorded with the moment on the audio clock it is set to
-  // start at. `window.testAudio` is that clock, so a check can read the time when it sends a switch.
-  const shortSilence = Buffer.from(silence.subarray(0, 44 + 8000));
-  shortSilence.writeUInt32LE(shortSilence.length - 8, 4);
-  shortSilence.writeUInt32LE(shortSilence.length - 44, 40);
-  await cancel.route('**/audio/cries/*.mp3', route =>
-    route.fulfill({status: 200, contentType: 'audio/wav', body: shortSilence}),
-  );
+  // Sound checks: every page answers a tune with 200 seconds of silence and a cry with one second of it (fromBucket in
+  // support.mjs), so music can start without the real MP3s. This page records each time a tune starts or stops and from
+  // which second it starts. A tune is the looping sound; a sound that does not loop is a cry, recorded with the moment
+  // on the audio clock it is set to start at. `window.testAudio` is that clock, so a check can read the time when it
+  // sends a switch.
   await cancel.addInitScript(() => {
     window.tuneLog = {playing: false, starts: []};
     window.cryLog = [];

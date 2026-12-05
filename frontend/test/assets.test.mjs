@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {ASSETS_BASE, SHOWDOWN_BASE, assetPath, missingAssetWarning} from '../src/assets.mjs';
+import {TRACKS, cryFile} from '../src/music.js';
 import {upstreamEsm} from '../vite.config.js';
 
 // v1.55.0 (Martin, 2026-12-05): the app's pictures and sounds come from his own S3 bucket, not from Showdown's server.
@@ -24,6 +25,7 @@ test('assetPath gives the path of a bucket file and null for any other address',
   assert.equal(assetPath(`${ASSETS_BASE}sprites/types/Tera%20Fire.png`), 'sprites/types/Tera Fire.png');
   assert.equal(assetPath(`${ASSETS_BASE}sprites/ani/100%.gif`), 'sprites/ani/100%.gif');
   assert.equal(assetPath(`${SHOWDOWN_BASE}sprites/ani/pikachu.gif`), null);
+  assert.equal(assetPath(`${ASSETS_BASE}audio/cries/pikachu.mp3`), 'audio/cries/pikachu.mp3');
   assert.equal(assetPath('http://127.0.0.1:4173/audio/cries/pikachu.mp3'), null);
   assert.equal(assetPath(undefined), null);
   assert.equal(assetPath(''), null);
@@ -102,14 +104,32 @@ test('the stylesheets name their pictures at the bucket, and the manifest has th
   );
 });
 
-test("an install downloads every tune and cry from the bucket, and nothing from Showdown's server", async () => {
+// v1.56.0 (Martin, 2026-12-05): tunes and cries are loaded from the bucket while the app runs, as pictures are. Before,
+// an install downloaded 471 of them, each checked against a checksum in the manifest, and the build packed them.
+test('an install downloads no sound: the manifest pins the 25 code and text files only', async () => {
   const manifest = JSON.parse(await read('vendor/manifest.json'));
-  const sounds = manifest.filter(file => file.binary),
-    others = manifest.filter(file => !file.binary);
-  assert.equal(sounds.length, 471);
-  for (const sound of sounds)
-    assert.equal(sound.url, `${ASSETS_BASE}${sound.output.replace(/^public\//, '')}`, sound.output);
-  for (const file of others) assert.ok(file.url.startsWith('https://raw.githubusercontent.com/smogon/'), file.output);
+  assert.equal(manifest.length, 25);
+  for (const file of manifest) {
+    assert.ok(file.url.startsWith('https://raw.githubusercontent.com/smogon/'), file.output);
+    assert.ok(!/\.mp3$|^public\/audio\//.test(file.output) && !file.binary, file.output);
+  }
+  assert.ok(!(await read('scripts/fetch-vendor.mjs')).includes('arrayBuffer'), 'the installer reads text files only');
+});
+
+test('every tune and every cry is addressed at the bucket, in the two folders the sync workflow fills', async () => {
+  for (const track of TRACKS) assert.match(assetPath(track.url) || '', /^audio\/[a-z0-9-]+\.mp3$/, track.url);
+  for (const species of [
+    {baseSpecies: 'Raichu', formeid: ''},
+    {baseSpecies: 'Landorus', formeid: '-therian'},
+    {baseSpecies: 'Charizard', formeid: '-megay', isMega: true},
+  ])
+    assert.match(assetPath(cryFile(species)) || '', /^audio\/cries\/[a-z0-9-]+\.mp3$/, species.baseSpecies);
+  const workflow = await readFile(new URL('../../.github/workflows/sync-assets.yml', import.meta.url), 'utf8');
+  assert.match(workflow, /for folder in audio audio\/cries; do/);
+  assert.ok(workflow.includes('--include "*.mp3" --ignore-existing'), 'a sound the bucket has is never replaced');
+  // The sounds are fetched by the page's own code, so nothing may name them at the app's own address any more.
+  const music = await read('src/music.js');
+  assert.ok(!music.includes('./audio/'), 'music.js builds no address at the app itself');
 });
 
 test('the sync workflow copies every folder the app reads pictures from', async () => {

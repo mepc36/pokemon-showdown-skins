@@ -1,7 +1,12 @@
+import {ASSETS_BASE} from './assets.mjs';
+
 // The 19 battle themes and their loop points from setBgm in pinned Showdown battle-animations.ts.
 // Loop points are milliseconds there, seconds here.
+// The tunes and the cries are loaded from the assets bucket while the app runs, the way pictures are (v1.56.0; Martin,
+// 2026-12-05). Before, an install downloaded 471 of them into the build. Each sound is still fetched only when it is
+// first needed and kept after that. A cry now arrives about 40 ms later than from the app's own address.
 const track = (name, loopStart, loopEnd) => ({
-  url: `./audio/${name}.mp3`,
+  url: `${ASSETS_BASE}audio/${name}.mp3`,
   loopStart: loopStart / 1000,
   loopEnd: loopEnd / 1000,
 });
@@ -78,7 +83,7 @@ export function cryFile({baseSpecies, formeid, isMega}) {
   const base = baseSpecies.toLowerCase().replace(/[^a-z0-9]/g, '');
   const own = isMega || (formeid && (CRY_FORMES.includes(formeid) || CRY_SPECIES.includes(base)));
   const suffix = !own ? '' : isMega && (base === 'meowstic' || base === 'tatsugiri') ? '-mega' : formeid;
-  return `./audio/cries/${base}${suffix}.mp3`;
+  return `${ASSETS_BASE}audio/cries/${base}${suffix}.mp3`;
 }
 
 export function musicActive(state, {fixture = false, hidden = false, stopped = false, replaying = false} = {}) {
@@ -105,9 +110,11 @@ export class Music {
       createContext = () => new (globalThis.AudioContext || globalThis.webkitAudioContext)(),
       fetcher = (...args) => fetch(...args),
       random = Math.random,
+      // Called with the address of a tune or a cry that did not load, each time one does not.
+      onMissing = () => {},
     } = {},
   ) {
-    Object.assign(this, {onChange, storage, createContext, fetcher, random});
+    Object.assign(this, {onChange, storage, createContext, fetcher, random, onMissing});
     this.enabled = true;
     try {
       this.enabled = storage?.getItem('ps-mve-music') !== 'off';
@@ -172,6 +179,7 @@ export class Music {
       } catch {
         buffer = null;
         error = 'Music could not load. Tap to retry.';
+        this.onMissing(track.url);
       }
       // A new battle picked another tune while this one downloaded: its own download owns the result.
       if (this.loading !== loading) return;
@@ -247,7 +255,7 @@ export class Music {
     oscillator.start(now);
     oscillator.stop(now + 0.25);
   }
-  // A Pokémon's cry: a short file under ./audio/cries/, downloaded and decoded once, then kept. It starts `delay`
+  // A Pokémon's cry: a short file under audio/cries/ in the assets bucket, downloaded and decoded once, then kept. It starts `delay`
   // seconds from now at the music's volume, and it is not part of the tune. A cry that is still not ready a second
   // after its moment is skipped, because it would no longer match the animation.
   cry(url, delay = 0) {
@@ -265,6 +273,7 @@ export class Music {
           })
           .catch(() => {
             this.cries.delete(url);
+            this.onMissing(url);
             return null;
           }),
       );

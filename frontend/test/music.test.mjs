@@ -10,6 +10,10 @@ import {
   musicActive,
   replayMusicOver,
 } from '../src/music.js';
+import {ASSETS_BASE, assetPath} from '../src/assets.mjs';
+
+// Where the cries are: the assets bucket (v1.56.0).
+const CRIES = `${ASSETS_BASE}audio/cries/`;
 const flush = async () => {
   for (let i = 0; i < 12; i++) await Promise.resolve();
 };
@@ -21,7 +25,7 @@ const deferred = () => {
   });
   return {promise, resolve, reject};
 };
-function setup({fetcher, suspended = false, resume, random} = {}) {
+function setup({fetcher, suspended = false, resume, random, onMissing} = {}) {
   const sources = [],
     saved = new Map();
   const context = {
@@ -58,6 +62,7 @@ function setup({fetcher, suspended = false, resume, random} = {}) {
     createContext: () => context,
     storage,
     ...(random ? {random} : {}),
+    ...(onMissing ? {onMissing} : {}),
     fetcher:
       fetcher ||
       (async (_, options) => {
@@ -202,12 +207,15 @@ test('loop boundary wraps to upstream intro-free start', () => {
   }
 });
 
-test('all 19 battle themes are listed once with a loop inside the file', () => {
+test('all 19 battle themes are listed once, at the assets bucket, with a loop inside the file', () => {
   assert.equal(TRACKS.length, 19);
   assert.equal(new Set(TRACKS.map(track => track.url)).size, 19);
   assert.ok(
     TRACKS.every(
-      track => /^\.\/audio\/[a-z0-9-]+\.mp3$/.test(track.url) && track.loopStart > 0 && track.loopEnd > track.loopStart,
+      track =>
+        /^audio\/[a-z0-9-]+\.mp3$/.test(assetPath(track.url) || '') &&
+        track.loopStart > 0 &&
+        track.loopEnd > track.loopStart,
     ),
   );
 });
@@ -352,20 +360,20 @@ test('a cry plays once audio is unlocked, at its moment, and each file is downlo
     },
   });
   cryPlayers(context, sources);
-  music.cry('./audio/cries/raichu.mp3', 0.8);
+  music.cry(`${CRIES}raichu.mp3`, 0.8);
   await flush();
   assert.equal(urls.length, 0, 'locked audio downloads and plays nothing');
   music.unlock();
   await flush();
   context.currentTime = 10;
-  music.cry('./audio/cries/raichu.mp3', 0.8);
+  music.cry(`${CRIES}raichu.mp3`, 0.8);
   await flush();
-  assert.deepEqual(urls, ['./audio/cries/raichu.mp3']);
+  assert.deepEqual(urls, [`${CRIES}raichu.mp3`]);
   assert.equal(sources.length, 1);
   assert.equal(sources[0].startedAt, 10.8);
   assert.equal(sources[0].loop, undefined);
   assert.equal(sources[0].target, music.gain, 'a cry uses the music volume');
-  music.cry('./audio/cries/raichu.mp3', 0.8);
+  music.cry(`${CRIES}raichu.mp3`, 0.8);
   await flush();
   assert.equal(urls.length, 1, 'the second switch-in reuses the decoded cry');
   assert.equal(sources.length, 2);
@@ -383,33 +391,64 @@ test('a cry that is ready more than a second late is skipped, and a failed downl
   cryPlayers(context, sources);
   music.unlock();
   await flush();
-  music.cry('./audio/cries/landorus-therian.mp3', 0.3);
+  music.cry(`${CRIES}landorus-therian.mp3`, 0.3);
   context.currentTime = 2;
   slow.resolve({ok: true, arrayBuffer: async () => new ArrayBuffer(1)});
   await flush();
   assert.equal(sources.length, 0, 'too late for the animation');
-  music.cry('./audio/cries/landorus-therian.mp3', 0.3);
+  music.cry(`${CRIES}landorus-therian.mp3`, 0.3);
   await flush();
   assert.equal(calls, 1);
   assert.equal(sources.length, 1);
   assert.equal(sources[0].startedAt, 2.3, 'the kept cry plays on the next switch-in');
-  music.cry('./audio/cries/unknown.mp3');
+  music.cry(`${CRIES}unknown.mp3`);
   await flush();
-  music.cry('./audio/cries/unknown.mp3');
+  music.cry(`${CRIES}unknown.mp3`);
   await flush();
   assert.equal(calls, 3, 'a missing file is asked for again');
   assert.equal(sources.length, 1);
 });
 
-test('a forme uses its base species cry unless Showdown has a cry for that forme', () => {
-  assert.equal(cryFile({baseSpecies: 'Raichu', formeid: ''}), './audio/cries/raichu.mp3');
-  assert.equal(cryFile({baseSpecies: 'Rotom', formeid: '-wash'}), './audio/cries/rotom.mp3');
-  assert.equal(cryFile({baseSpecies: 'Landorus', formeid: '-therian'}), './audio/cries/landorus-therian.mp3');
-  assert.equal(cryFile({baseSpecies: 'Necrozma', formeid: '-duskmane'}), './audio/cries/necrozma-duskmane.mp3');
-  assert.equal(cryFile({baseSpecies: 'Ho-Oh', formeid: ''}), './audio/cries/hooh.mp3');
+test('a cry is a file of the assets bucket, and a forme uses its base species cry unless Showdown has a cry for that forme', () => {
+  assert.equal(cryFile({baseSpecies: 'Raichu', formeid: ''}), `${CRIES}raichu.mp3`);
+  assert.equal(cryFile({baseSpecies: 'Rotom', formeid: '-wash'}), `${CRIES}rotom.mp3`);
+  assert.equal(cryFile({baseSpecies: 'Landorus', formeid: '-therian'}), `${CRIES}landorus-therian.mp3`);
+  assert.equal(cryFile({baseSpecies: 'Necrozma', formeid: '-duskmane'}), `${CRIES}necrozma-duskmane.mp3`);
+  assert.equal(cryFile({baseSpecies: 'Ho-Oh', formeid: ''}), `${CRIES}hooh.mp3`);
   assert.equal(
     cryFile({baseSpecies: 'Ursaluna', formeid: '-bloodmoon'}),
-    './audio/cries/ursaluna.mp3',
+    `${CRIES}ursaluna.mp3`,
     'Showdown has no file for this forme',
   );
+});
+
+test('a tune or a cry that does not load is reported with its address, and a late cry is not', async () => {
+  const missing = [];
+  const slow = deferred();
+  let answer = {ok: false};
+  const {music, context, sources} = setup({fetcher: async () => answer, onMissing: address => missing.push(address)});
+  cryPlayers(context, sources);
+  music.update(true);
+  music.unlock();
+  await flush();
+  assert.deepEqual(missing, [music.track.url], 'the tune the bucket did not give');
+  assert.equal(music.error, 'Music could not load. Tap to retry.');
+  music.cry(`${CRIES}newmon.mp3`);
+  await flush();
+  assert.deepEqual(missing.slice(1), [`${CRIES}newmon.mp3`], 'the cry the bucket did not give');
+  // A cry whose file loads, but more than a second after its moment, is skipped. That is not a file that did not load.
+  answer = slow.promise;
+  music.cry(`${CRIES}raichu.mp3`, 0.3);
+  context.currentTime = 5;
+  slow.resolve({ok: true, arrayBuffer: async () => new ArrayBuffer(1)});
+  await flush();
+  assert.equal(missing.length, 2);
+  // A file that arrives but cannot be decoded did not load either.
+  answer = {ok: true, arrayBuffer: async () => new ArrayBuffer(1)};
+  context.decodeAudioData = async () => {
+    throw new Error('Unable to decode audio data');
+  };
+  music.cry(`${CRIES}broken.mp3`);
+  await flush();
+  assert.deepEqual(missing.slice(2), [`${CRIES}broken.mp3`]);
 });
