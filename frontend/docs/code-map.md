@@ -1,0 +1,120 @@
+# Code map
+
+- This page says which file holds what, so a change starts in the right file.
+- Every path is under `frontend/`.
+- When a file is added, moved or given a new job, change its line here in the same commit.
+
+## Before a change is merged
+
+- `npm run lint` must pass. It fails on an unused name, on a name that is not defined, and on a value that is never read.
+- `npm run format:check` must pass. `npm run format` formats the code.
+- `npm test` runs the unit tests.
+- `npm run build` builds the app.
+- `npm run test:browser` runs every browser test. It needs the dev server: `npm run dev -- --host 127.0.0.1 --port 4173`.
+- `npm run test:browser -- sign-in doubles` runs only the named parts. The parts are listed under "Browser tests" below.
+- Restart the dev server after the version in `package.json` changes. Two tests compare the version badge with it.
+- CI runs all of these on every pull request and on every push to main. It runs the browser tests in Chromium and in WebKit.
+
+## Where the app starts
+
+- `index.html` is the page. It loads `src/main.js`.
+- `src/main.js` starts the app. `init` builds the session, the battlefield and the controller. The file also wires buttons, keys and events to the views.
+- `src/styles.css` is the app's own stylesheet.
+- `public/config.json` holds the application ID, the account name and the battle server's address.
+
+## What the views share
+
+- `src/app-state.js` holds the values that more than one file reads or changes, as fields of `app`. Search for `app.NAME` to find every use of one.
+- `src/ui.js` holds `$`, `escape`, `btn`, `nameTag`, and the one dialog every view opens in (`showModal`, `closeModal`).
+- `src/battle-state.js` holds what the views ask about the battle: `doublesMode`, `ownTeam`, `foes`, `knownMoves`, the sets data, the music, and `startLive`.
+- `src/formats.mjs` lists the formats the app plays. It is the only file whose code writes a format's id.
+- `src/sets-watch.js` keeps the random battle sets data up to date while the app runs.
+
+## The views
+
+- A view is one thing on the screen. Each has a file under `src/views/`.
+- `battle-screen.js` holds `render`, which draws the battle screen from the session's state. It also holds the timer, the overlays over the field, the replay row, and `choose`, which sends a choice.
+- `move-row.js` holds the move row along the bottom, the previewed moves, their move row, and the Tera button.
+- `roster.js` holds the two team rows.
+- `side-panels.js` holds the two panels beside the field.
+- `pages.js` holds a Pokémon's page, its ability page, and a move's page.
+- `chat.js` holds the chat view, the unread mark, and sending a message.
+- `select-menu.js` holds the Select menu, Options, Controls, the type chart, Setup, and the Controller check.
+- `start-menu.js` holds the Start menu, an incoming challenge, the list of formats, Challenge a user, and Forfeit.
+- `vgc-teams.js` holds the VGC team list and one team's six Pokémon.
+- `ladder-stats.js` holds the Ladder stats view.
+- `errors.js` holds the error view, the Errors view, the warning mark, and `safe`.
+- `src/doubles-view.js` holds the controls of a VGC doubles battle. The views hand a doubles battle to it.
+- A view may import another view. No view imports `main.js`.
+
+## The battlefield
+
+- `src/renderer.js` is the wrapper round Showdown's battle renderer. It reads the battle's log and answers questions about both teams.
+- `src/battle-data.ts` sets the data tables Showdown's renderer expects before it loads.
+- `vendor/pokemon-showdown/` holds Showdown's own files, pinned by checksum in `vendor/manifest.json`. They are never edited. `vite.config.js` adapts them when the app is built.
+- `src/assets.mjs` says where pictures and sounds come from: Martin's assets bucket.
+
+## The connection and the account
+
+- `src/session.mjs` is the connection to Showdown: signing in, searching, challenges, the battle's requests and choices, chat, and the account's teams.
+- `src/protocol.mjs` reads and writes the lines of Showdown's protocol.
+- `src/auth.mjs` signs in with Showdown through a popup. `public/auth-callback.html` is the page the popup comes back to.
+- `src/teams.mjs` reads the VGC format and the account's teams from the server's messages.
+- `src/rating.mjs` reads the public ladder rating.
+- `src/record.mjs` keeps wins, losses and the peak Elo in the browser.
+- `src/recent-users.mjs` keeps the users last challenged.
+- `src/options.mjs` keeps the choices of the Options view.
+
+## Rules of the game, with no screen in them
+
+- These files read no page and no socket, so the unit tests run them in Node.
+- `src/information.mjs` turns Showdown's data into what the pages and panels show: moves, abilities, stats, the order of a team.
+- `src/info-components.mjs` turns those values into markup.
+- `src/immunity.mjs` works out what a move does to one Pokémon beyond the type chart.
+- `src/move-groups.mjs` groups moves by how effective they are.
+- `src/battle-hints.mjs` holds the rules for the cue on a move button.
+- `src/possible-sets.mjs` narrows a random battle Pokémon's possible roles and moves from the sets data.
+- `src/sets-update.mjs` downloads newer sets data and saves it in the browser.
+- `src/doubles.mjs` builds a doubles choice one step at a time.
+- `src/music.js` picks and loops the battle themes and plays cries.
+- `src/controller.mjs` turns controller buttons and keys into actions and moves the cursor.
+- `src/demo.mjs` is the test battle the offline preview shows.
+
+## Data
+
+- `public/data/gen9randombattle.json` and `src/set-rules.json` are the random battle sets and their rules. `npm run refresh:sets` refreshes both.
+- `src/champions-moves.json` holds the moves that Pokémon Champions changes. `scripts/refresh-champions.cjs` makes it.
+- `src/showdown-ui-data.json` holds item icon positions and type chart data taken from Showdown's server files at a pinned commit.
+- `scripts/fetch-vendor.mjs` runs after `npm ci`. It checks every pinned file and downloads the tunes and cries.
+
+## Unit tests
+
+- `test/NAME.test.mjs` tests `src/NAME.mjs` or `src/NAME.js`.
+- `main.js`, the views, `ui.js`, `battle-state.js`, `renderer.js` and `doubles-view.js` draw on the page and have no unit test. The browser tests cover them.
+
+## Browser tests
+
+- `test/browser-checks.mjs` is the runner. It runs the parts in order.
+- `test/browser/support.mjs` holds what every part shares: the browser, `check`, and the helpers for the controller and for layout.
+- Each part is one file under `test/browser/`.
+- `offline-preview` runs the app's own page at three screen sizes: the field, the rows, both menus, the pages.
+- `pokemon-pages` draws every Pokémon's page and every move's page.
+- `sets-load-failure` runs with the sets data unavailable.
+- `battlefield` runs `test/renderer.html`, a page for the renderer alone.
+- `held-items` checks item marks on the rows and in the panels.
+- `foe-move-row` checks their move row.
+- `tera-and-sets-warnings` checks Terastallization in the panels and the warnings about sets data.
+- `sets-update` checks the download of newer sets data.
+- `challenges-and-chat` checks Find Battle, challenges, the chat, Options and Forfeit.
+- `live-battle` checks a whole battle: sounds, choices, Tera, waiting, Ladder stats, the replay.
+- `doubles` checks a VGC battle. It runs in Chromium only.
+- `sign-in` checks signing in, Setup and the Controller check. It runs in Chromium only.
+- `audio` checks the music loop. It runs in Chromium only.
+- `test/cancel.html`, `test/doubles.html` and `test/sign-in.html` are test pages that stand in for Showdown's server.
+
+## Adding things
+
+- A new view gets a new file under `src/views/` and a line on this page.
+- A value that two files need goes into `src/app-state.js`. A value one file needs stays in that file.
+- A new format is a new entry in `src/formats.mjs`, plus the code for what its facts say is different.
+- A new browser test goes into the part for its view. A new part gets a line in `test/browser-checks.mjs` and on this page.
