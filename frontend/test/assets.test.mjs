@@ -85,7 +85,8 @@ test('the sync workflow copies every folder the app reads pictures from', async 
   for (const folder of ['fx', 'sprites/typeicons', 'sprites/ani', 'sprites/ani-back', 'sprites/gen5', 'sprites/gen5-back', 'sprites/gen6bgs', 'sprites/types', 'sprites/categories', 'sprites/misc', 'sprites/trainers']) {
     assert.match(workflow, new RegExp(`for folder in[^;]*\\s${folder}[\\s;]`), `${folder} is in the workflow's list`);
   }
-  for (const sheet of ['pokemonicons-sheet.png', 'pokemonicons-pokeball-sheet.png', 'itemicons-sheet.png']) assert.ok(workflow.includes(`--include "/${sheet}"`), sheet);
+  const only = workflow.match(/--only ([^\n|]+)/)?.[1] || '';
+  for (const sheet of ['pokemonicons-sheet.png', 'pokemonicons-pokeball-sheet.png', 'itemicons-sheet.png']) assert.ok(only.split(/\s+/).includes(sheet) && workflow.includes(`--include "/${sheet}"`), sheet);
 });
 
 test('the sync workflow\'s AWS sign-in lasts as long as the job may run', async () => {

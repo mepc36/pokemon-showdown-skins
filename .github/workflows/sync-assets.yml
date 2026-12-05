@@ -3,14 +3,22 @@ name: Sync assets to the bucket
 # not depend on Showdown's server for them (Martin, 2026-12-03: "my only goal by storing them is to make our site
 # robust against showdown").
 #
-# What a run does:
-#   - Pokémon sprites, move effects and battle backgrounds: every file that is new on Showdown's server, and every file
-#     whose size changed there, is copied into the bucket. The bucket keeps versions, so the old copy of a changed file
-#     is still there.
-#   - Tunes and cries: only files the bucket does not have yet are copied. A file that is already there is never
-#     replaced, because the app's build checks every MP3 against a checksum (frontend/vendor/manifest.json), and a
-#     replaced file would stop every deploy.
+# What a run does, folder by folder:
+#   1. It downloads every file of the folder from Showdown's server onto the runner's disk
+#      (.github/scripts/download_folder.py). That script explains why the files are not copied straight into the
+#      bucket: Cloudflare, in front of Showdown's server, announces a wrong size for some images.
+#   2. It uploads from the runner's disk to the bucket:
+#      - Pokémon sprites, move effects and battle backgrounds: every file the bucket does not have, and every file
+#        whose content differs from the bucket's copy. The bucket keeps versions, so the old copy of a changed file is
+#        still there.
+#      - Tunes and cries: only files the bucket does not have yet. A file that is already there is never replaced,
+#        because the app's build checks every MP3 against a checksum (frontend/vendor/manifest.json), and a replaced
+#        file would stop every deploy.
 #   - Nothing is ever deleted from the bucket.
+#   - A file that fails does not stop the other files or folders. The run turns red at the end and its summary names
+#     the file. Running the workflow again copies only what is missing.
+#   - Every run downloads all files again (about 17,000 files and 0.7 GB, checked 2026-12-05), also when nothing
+#     changed, because a file's content is the only thing compared.
 #
 # It signs in to AWS without a stored key: the role named in the repository variable ASSETS_SYNC_ROLE trusts only
 # this repository's workflows on the main branch, and can write to this one bucket only.
@@ -53,6 +61,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
+      - name: Get this repository's files (the download script is one of them)
+        uses: actions/checkout@v4
       - name: Sign in to AWS as the sync role
         # The commit GitHub's own guide for OpenID Connect with AWS uses (read 2026-12-05).
         uses: aws-actions/configure-aws-credentials@e3dd6a429d7300a6a4c196c26e071d42e0343502
@@ -72,6 +82,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          downloads="$RUNNER_TEMP/assets"; problems=0
           # The folders the app's pinned renderer loads images from (frontend/vendor/pokemon-showdown/battle-dex.ts and
           # battle-animations.ts, frontend/public/vendor/battle.css and sim-types.css). Each of Showdown's folders shows a
           # list of its files, which is how new files are found. A folder is copied without the folders inside it.
@@ -80,42 +91,60 @@ jobs:
                         sprites/gen5 sprites/gen5-back sprites/gen5-shiny sprites/gen5-back-shiny \
                         sprites/gen6bgs sprites/types sprites/categories sprites/misc sprites/trainers fx; do
             echo "::group::$folder"
-            # --size-only: a file is copied again when its size on Showdown's server differs from the bucket's copy.
-            # --tpslimit: at most 20 requests a second to Showdown's server.
-            rclone copy --http-url "$SOURCE/$folder/" :http: "bucket:$BUCKET/$folder" --max-depth 1 --size-only \
-              --transfers 8 --checkers 8 --tpslimit 20 --log-level INFO --stats 30s --stats-one-line 2>&1 | tee -a "$RUNNER_TEMP/sync.log"
+            python3 .github/scripts/download_folder.py "$SOURCE/$folder/" "$downloads/$folder" 2>&1 | tee -a "$RUNNER_TEMP/download.log" || problems=1
+            # --checksum: a file is uploaded when the bucket has no file of that name, or has one with other content.
+            # Cloudflare sometimes sends the original of an image and sometimes its shrunk copy. Both show the same
+            # picture, but their content differs, so such a file can be uploaded again by a later run. That is harmless.
+            if [ -d "$downloads/$folder" ]; then
+              rclone copy "$downloads/$folder" "bucket:$BUCKET/$folder" --max-depth 1 --checksum \
+                --transfers 8 --checkers 8 --log-level INFO --stats 30s --stats-one-line 2>&1 | tee -a "$RUNNER_TEMP/sync.log" || problems=1
+            fi
             echo "::endgroup::"
           done
           # The three sprite sheets (team icons, Poké Ball icons, item icons) sit beside the folders.
           echo "::group::sprites (the three sheets)"
-          rclone copy --http-url "$SOURCE/sprites/" :http: "bucket:$BUCKET/sprites" --max-depth 1 --size-only \
-            --include "/pokemonicons-sheet.png" --include "/pokemonicons-pokeball-sheet.png" --include "/itemicons-sheet.png" \
-            --tpslimit 20 --log-level INFO 2>&1 | tee -a "$RUNNER_TEMP/sync.log"
+          python3 .github/scripts/download_folder.py "$SOURCE/sprites/" "$downloads/sprites" \
+            --only pokemonicons-sheet.png pokemonicons-pokeball-sheet.png itemicons-sheet.png 2>&1 | tee -a "$RUNNER_TEMP/download.log" || problems=1
+          if [ -d "$downloads/sprites" ]; then
+            rclone copy "$downloads/sprites" "bucket:$BUCKET/sprites" --max-depth 1 --checksum \
+              --include "/pokemonicons-sheet.png" --include "/pokemonicons-pokeball-sheet.png" --include "/itemicons-sheet.png" \
+              --log-level INFO 2>&1 | tee -a "$RUNNER_TEMP/sync.log" || problems=1
+          fi
           echo "::endgroup::"
+          # A file that failed turns the run red here, after every folder had its turn.
+          exit "$problems"
       - name: Copy tunes and cries (new files only, never replaced)
+        # Runs also when a picture failed above, so one bad picture never holds back the sounds.
+        if: always()
         shell: bash
         run: |
           set -euo pipefail
+          downloads="$RUNNER_TEMP/assets"; problems=0
           for folder in audio audio/cries; do
             echo "::group::$folder"
+            python3 .github/scripts/download_folder.py "$SOURCE/$folder/" "$downloads/$folder" --suffix .mp3 2>&1 | tee -a "$RUNNER_TEMP/download.log" || problems=1
             # --ignore-existing: a file the bucket already has is left alone, whatever Showdown's server has now.
-            rclone copy --http-url "$SOURCE/$folder/" :http: "bucket:$BUCKET/$folder" --max-depth 1 --include "*.mp3" --ignore-existing \
-              --transfers 8 --checkers 8 --tpslimit 20 --log-level INFO --stats 30s --stats-one-line 2>&1 | tee -a "$RUNNER_TEMP/sync.log"
+            if [ -d "$downloads/$folder" ]; then
+              rclone copy "$downloads/$folder" "bucket:$BUCKET/$folder" --max-depth 1 --include "*.mp3" --ignore-existing \
+                --transfers 8 --checkers 8 --log-level INFO --stats 30s --stats-one-line 2>&1 | tee -a "$RUNNER_TEMP/sync.log" || problems=1
+            fi
             echo "::endgroup::"
           done
+          exit "$problems"
       - name: Say what was copied
         if: always()
         shell: bash
         run: |
-          log="$RUNNER_TEMP/sync.log"; touch "$log"
+          log="$RUNNER_TEMP/sync.log"; downloaded="$RUNNER_TEMP/download.log"; touch "$log" "$downloaded"
           added=$(grep --count "Copied (new)" "$log" || true)
           replaced=$(grep --count "Copied (replaced existing)" "$log" || true)
-          problems=$(grep --count "ERROR" "$log" || true)
+          problems=$(cat "$log" "$downloaded" | grep --count "ERROR" || true)
           {
             echo "## Sync of Showdown's files into the bucket $BUCKET"
-            echo "- New files copied: $added"
-            echo "- Changed files copied again (the old copy stays as a version): $replaced"
+            echo "- New files uploaded: $added"
+            echo "- Changed files uploaded again (the old copy stays as a version): $replaced"
             echo "- Lines with an error: $problems"
+            echo; echo "### Downloaded from Showdown's server"; grep "files downloaded" "$downloaded" | sed 's/^/- /' || true
             if [ "$replaced" -gt 0 ]; then echo; echo "### Changed files"; grep "Copied (replaced existing)" "$log" | head --lines 200 | sed 's/^/- /'; fi
-            if [ "$problems" -gt 0 ]; then echo; echo "### Errors"; grep "ERROR" "$log" | head --lines 50 | sed 's/^/- /'; fi
+            if [ "$problems" -gt 0 ]; then echo; echo "### Errors"; cat "$downloaded" "$log" | grep "ERROR" | head --lines 100 | sed 's/^/- /'; fi
           } >> "$GITHUB_STEP_SUMMARY"
