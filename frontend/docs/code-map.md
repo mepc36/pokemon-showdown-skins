@@ -10,7 +10,7 @@
 - `npm run format:check` must pass. `npm run format` formats the code.
 - `npm test` runs the unit tests.
 - `npm run build` builds the app.
-- `npm run test:browser` runs every browser test. It needs the dev server: `npm run dev -- --host 127.0.0.1 --port 4173`.
+- `npm run test:browser` runs every browser test. It needs the dev server: `TEST_SERVER=1 npm run dev -- --host 127.0.0.1 --port 4173`. `TEST_SERVER=1` stops the dev server from ever loading a test page again by itself.
 - `npm run test:browser -- sign-in doubles` runs only the named parts. The parts are listed under "Browser tests" below.
 - `TEST_AT_ONCE=4 npm run test:browser` runs four parts at the same time, which takes about 70 seconds in place of 115. CI runs them one after the other.
 - Restart the dev server after the version in `package.json` changes. Two tests compare the version badge with it.
