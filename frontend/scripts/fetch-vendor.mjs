@@ -3,6 +3,13 @@ import {createHash} from 'node:crypto';
 import {dirname, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
+// Checks every pinned upstream file in vendor/manifest.json against its checksum, and downloads the ones that are
+// missing or differ.
+// The 25 code and text files of Showdown's client and server (the battle renderer, its stylesheets, the sanitizers
+// and the text data) are kept in this repository since v1.54.1 (Martin, 2026-12-05), so an install downloads none of
+// them and a build no longer depends on GitHub still serving Showdown's repositories. Their entries stay in the
+// manifest: the checksum still guards each file, and the address says where it came from.
+// The 471 tunes and cries are not in the repository (public/audio/ is ignored) and are still downloaded.
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const files = JSON.parse(await readFile(resolve(root, 'vendor/manifest.json'), 'utf8'));
 const hash = text => createHash('sha256').update(text).digest('hex');
