@@ -12,6 +12,7 @@
 - `npm run build` builds the app.
 - `npm run test:browser` runs every browser test. It needs the dev server: `npm run dev -- --host 127.0.0.1 --port 4173`.
 - `npm run test:browser -- sign-in doubles` runs only the named parts. The parts are listed under "Browser tests" below.
+- `TEST_AT_ONCE=4 npm run test:browser` runs four parts at the same time, which takes about 70 seconds in place of 115. CI runs them one after the other.
 - Restart the dev server after the version in `package.json` changes. Two tests compare the version badge with it.
 - CI runs all of these on every pull request and on every push to main. It runs the browser tests in Chromium and in WebKit.
 
@@ -94,7 +95,8 @@
 
 ## Browser tests
 
-- `test/browser-checks.mjs` is the runner. It runs the parts in order.
+- `test/browser-checks.mjs` is the runner. It runs the parts in order, or several at a time when `TEST_AT_ONCE` is set. A part that throws does not stop the others.
+- No part may use what another part made, and no test may depend on how fast the machine is.
 - `test/browser/support.mjs` holds what every part shares: the browser, `check`, and the helpers for the controller and for layout.
 - Each part is one file under `test/browser/`.
 - `offline-preview` runs the app's own page at three screen sizes: the field, the rows, both menus, the pages.

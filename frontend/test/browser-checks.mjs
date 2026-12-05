@@ -1,11 +1,12 @@
 // Runs the browser tests against the Vite dev server. All battle traffic is simulated.
 // The tests are in parts, one file each under test/browser/, and a part can be run alone:
-//   npm run test:browser                              every part, in the order below
+//   npm run test:browser                              every part, one after the other
+//   TEST_AT_ONCE=4 npm run test:browser               every part, four at a time
 //   npm run test:browser -- sign-in challenges-and-chat   only the named parts
 // Each entry is a part's file name and whether it runs in Chromium only.
 import assert from 'node:assert/strict';
 import {readdir, readFile} from 'node:fs/promises';
-import {browser, check, engineName, results} from './browser/support.mjs';
+import {browser, check, currentPart, engineName, results} from './browser/support.mjs';
 const parts = [
   ['offline-preview', false],
   ['pokemon-pages', false],
@@ -43,15 +44,34 @@ if (unknown.length) {
     `No page.evaluate in the browser tests is given an async function; such functions go through settled(): ${handed.join(', ') || 'none'}`,
   );
 }
+// The parts can run side by side, each in pages of its own (v1.55.7): no part uses what another part made.
+// TEST_AT_ONCE says how many run at the same time. Without it they run one after the other in the order of the list,
+// which is what CI does. `TEST_AT_ONCE=4 npm run test:browser` is for the work in between, where the wait matters.
+// A part that throws does not stop the others: every part runs, each error is printed with its part's name when it
+// happens, and the first one is thrown again at the end.
+const atOnce = Math.max(1, Number(process.env.TEST_AT_ONCE) || 1);
 try {
-  for (const [name, chromiumOnly] of parts) {
-    if (wanted.length && !wanted.includes(name)) continue;
-    if (chromiumOnly && engineName !== 'chromium') continue;
-    const {default: run} = await import(`./browser/${name}.mjs`);
-    await run();
-  }
+  const queue = parts.filter(
+    ([name, chromiumOnly]) => (!wanted.length || wanted.includes(name)) && (!chromiumOnly || engineName === 'chromium'),
+  );
+  const thrown = [];
+  await Promise.all(
+    Array.from({length: Math.min(atOnce, queue.length)}, async () => {
+      for (let next; (next = queue.shift());) {
+        const [name] = next;
+        try {
+          const {default: run} = await import(`./browser/${name}.mjs`);
+          await currentPart.run(name, run);
+        } catch (error) {
+          thrown.push(error);
+          console.error(`ERROR in ${name}: ${error?.stack || error}`);
+        }
+      }
+    }),
+  );
   const {passed, failures} = results();
   assert.equal(failures.length, 0, failures.join('\n'));
+  if (thrown.length) throw thrown[0];
   console.log(
     `All ${passed} ${engineName} browser checks passed${wanted.length ? ` (only: ${wanted.join(', ')})` : ''}.`,
   );
