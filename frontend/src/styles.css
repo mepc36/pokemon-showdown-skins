@@ -3534,112 +3534,119 @@ dialog[data-view='typechart'] #modal-body {
 #foe-name[hidden] {
   display: none;
 }
-/* v1.54.0 (Martin, 2026-12-04 and 2026-12-05): an opponent's page keeps both move sections on its first screen for
-   every Pokémon in the snapshot, with the ability on the second screen, and uses one layout for all of them. Mew sets
-   the sizes: its roles allow 20 moves, five rows of four under "Could have". The room comes from the rows above the
-   moves, which are smaller on this page only (your own Pokémon's page keeps its sizes): the banner with the types and
-   the HP on one line, and lower boxes for Ability, Item, Tera and the stats.
-   The moves: four columns of narrow boxes that sit in the middle of the page as a block, with wide gray gaps across
-   and down. Every row fills from the left column, a row of one move too. The boxes carry no ✅ or ❓ here, since the
-   heading says which kind a move is. A section with no move prints "None" in the middle, one box tall.
-   v1.57.0 (Martin, 2026-12-05): these are the page's own sizes, the ones Mew needs. A page with room to spare is
-   enlarged as a whole, banner and all, until it is full or a move's name would be cut, and never past 1.5 times
-   (fitFoePage in info-components.mjs). The four columns stay, and on the iPad they stop most pages near 1.3 times. */
-#modal[data-foe-page='true'] .inspection-banner {
-  min-height: 0;
-  padding: 4px 12px;
-}
-#modal[data-foe-page='true'] .identity-hp {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-}
-#modal[data-foe-page='true'] .identity-hp small {
-  margin: 0;
-}
-#modal[data-foe-page='true'] .identity-hp strong {
-  font-size: 17px;
-}
-#modal[data-foe-page='true'] .inspection-banner .type-badge {
-  font-size: 13px;
-  padding: 2px 7px;
+/* An opponent's Pokémon page.
+   v1.54.0 (Martin, 2026-12-04 and 2026-12-05): both move sections are on its first screen for every Pokémon in the
+   snapshot, with the ability on the second screen. The moves: four columns of boxes that sit in the middle of the page
+   as a block, with wide gray gaps across and down. Every row fills from the left column, a row of one move too. The
+   boxes carry no ✅ or ❓ here, since the heading says which kind a move is. A section with no move prints "None" in
+   the middle, one box tall.
+   That version made every page as small as Mew's page needs, whose roles allow 20 moves. v1.58.0 (Martin, 2026-12-05:
+   "we just compeltely sacrificied everything else in the service of like 1 or 2 asspects of 1 or 3 pokemon"; the text
+   was too small, the boxes above "Always has" squeezed together, and that heading touched the rows above and below
+   it): every size on the page now runs between a roomy value and that small value. --tight says where: 0 is roomy,
+   1 is the small page of v1.54.0. fitFoePage (info-components.mjs) sets it to the roomiest step at which the page
+   still fits its one screen, so a page with few moves has the roomy boxes and the large text it had before v1.54.0,
+   with more room above and below the two headings, and only a page with very many moves is small. Each rule below
+   reads: roomy value, minus what the small page takes off. */
+#modal[data-foe-page='true'] {
+  --tight: 0;
 }
 #modal[data-foe-page='true'] .overview-layout .info-facts {
-  margin: 0 0 5px;
-  gap: 6px;
+  margin: 0 0 calc(10px - 5px * var(--tight));
+  gap: calc(8px - 2px * var(--tight));
 }
 #modal[data-foe-page='true'] .overview-layout .info-facts > div {
-  padding: 2px 10px;
+  padding: calc(10px - 8px * var(--tight)) calc(12px - 2px * var(--tight));
 }
 #modal[data-foe-page='true'] .overview-layout .info-facts dt {
-  font-size: 11px;
-  line-height: 1.2;
+  font-size: calc(13px - 2px * var(--tight));
+  line-height: calc(1.4 - 0.2 * var(--tight));
 }
 #modal[data-foe-page='true'] .overview-layout .info-facts dd {
-  font-size: 15px;
-  line-height: 1.2;
+  font-size: calc(20px - 5px * var(--tight));
+  line-height: calc(1.25 - 0.05 * var(--tight));
 }
 #modal[data-foe-page='true'] .overview-layout .info-facts > div[data-list='true'] dd {
-  font-size: 12px;
+  font-size: calc(14px - 2px * var(--tight));
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
 #modal[data-foe-page='true'] #modal-body .overview-layout h3 {
-  margin: 0 0 3px;
-  font-size: 13px;
-  line-height: 1.2;
+  margin: 0 0 calc(6px - 3px * var(--tight));
+  font-size: calc(16px - 3px * var(--tight));
+  line-height: calc(1.4 - 0.2 * var(--tight));
 }
 #modal[data-foe-page='true'] #modal-body .overview-layout .role-heading {
-  margin: 0 0 3px;
-  font-size: 14px;
+  margin: 0 0 calc(10px - 7px * var(--tight));
+  font-size: calc(17px - 3px * var(--tight));
 }
 #modal[data-foe-page='true'] .overview-layout .role-group {
-  margin-top: 5px;
+  margin-top: calc(18px - 13px * var(--tight));
 }
 #modal[data-foe-page='true'] .overview-layout .role-group .compact-moves {
   grid-template-columns: repeat(4, minmax(0, 208px));
   justify-content: center;
-  gap: 12px 24px;
+  gap: calc(14px - 2px * var(--tight)) 24px;
   min-height: 0;
 }
 #modal[data-foe-page='true'] .overview-layout .role-group .compact-move {
   box-sizing: border-box;
-  min-height: 28px;
-  padding: 2px 8px;
+  min-height: calc(44px - 16px * var(--tight));
+  padding: calc(4px - 2px * var(--tight)) calc(10px - 2px * var(--tight));
 }
 #modal[data-foe-page='true'] .overview-layout .role-group .compact-move strong {
-  font-size: 15px;
+  font-size: calc(19px - 4px * var(--tight));
 }
 #modal[data-foe-page='true'] .overview-layout .role-group .compact-move strong::after {
   content: none;
 }
 #modal[data-foe-page='true'] .overview-layout .role-group .compact-move .type-badge {
-  font-size: 11px;
-  padding: 1px 5px;
+  font-size: calc(14px - 3px * var(--tight));
+  padding: calc(3px - 2px * var(--tight)) calc(8px - 3px * var(--tight));
 }
 #modal[data-foe-page='true'] .overview-layout .role-group .no-moves {
   margin: 0;
-  min-height: 28px;
+  min-height: calc(44px - 16px * var(--tight));
   display: flex;
   align-items: center;
   justify-content: center;
   color: #687481;
-  font-size: 15px;
+  font-size: calc(17px - 2px * var(--tight));
   font-weight: 600;
 }
-/* A screen under 600px tall (the smallest one the checks cover; the iPad's is taller) saves a little more so that Mew
-   still fits: less room between the rows of moves, the lists of possible items and Tera types on one line, and no
-   "Stats (before modifiers)" heading over the stat boxes. */
+/* The smallest page (--tight is 1, marked data-foe-compact) also puts the banner's HP on one line with its label. */
+#modal[data-foe-page='true'][data-foe-compact='true'] .inspection-banner {
+  min-height: 0;
+  padding: 4px 12px;
+}
+#modal[data-foe-page='true'][data-foe-compact='true'] .identity-hp {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+#modal[data-foe-page='true'][data-foe-compact='true'] .identity-hp small {
+  margin: 0;
+}
+#modal[data-foe-page='true'][data-foe-compact='true'] .identity-hp strong {
+  font-size: 17px;
+}
+#modal[data-foe-page='true'][data-foe-compact='true'] .inspection-banner .type-badge {
+  font-size: 13px;
+  padding: 2px 7px;
+}
+/* A screen under 600px tall (the smallest one the tests cover; the iPad's is taller) saves a little more on the
+   smallest page so that Mew still fits: less room between the rows of moves, the lists of possible items and Tera
+   types on one line, and no "Stats (before modifiers)" heading over the stat boxes. */
 @media (max-height: 600px) {
-  #modal[data-foe-page='true'] .overview-layout .role-group .compact-moves {
+  #modal[data-foe-page='true'][data-foe-compact='true'] .overview-layout .role-group .compact-moves {
     row-gap: 6px;
   }
-  #modal[data-foe-page='true'] .overview-layout .info-facts > div[data-list='true'] dd {
+  #modal[data-foe-page='true'][data-foe-compact='true'] .overview-layout .info-facts > div[data-list='true'] dd {
     -webkit-line-clamp: 1;
   }
-  #modal[data-foe-page='true'] #modal-body .overview-layout h3:not(.role-heading) {
+  #modal[data-foe-page='true'][data-foe-compact='true'] #modal-body .overview-layout h3:not(.role-heading) {
     display: none;
   }
 }

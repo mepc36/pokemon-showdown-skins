@@ -41,7 +41,7 @@
 - A ⚠️ mark over the field counts warnings, and a 💬 mark names the turn of an unread chat message.
 - A move's page shows its power, accuracy, PP, priority, target and effect on one page.
 - Your Pokémon's page shows its exact stats, item, ability, Tera type and moves.
-- Their Pokémon's page shows what the battle has revealed, then two lists of moves, "Always has" and "Could have", and its ability on a second page. Its text grows to fill the page, up to 1.5 times.
+- Their Pokémon's page shows what the battle has revealed, then two lists of moves, "Always has" and "Could have", and its ability on a second page. The page takes the roomiest sizes at which it fits its one screen, so only a Pokémon with very many moves gets a small page, and room that is left enlarges it, up to 1.5 times.
 - The Select menu holds Ladder stats, Controls, Errors, Setup, Controller check, GitHub, Type chart and Options.
 - The Start menu holds connecting and signing in, Find Battle and Cancel search, Challenge a user, the format, the VGC team, and Forfeit.
 - After a battle a replay row steps through the battle turn by turn, and opens the saved replay on Showdown's site once the server has its link.

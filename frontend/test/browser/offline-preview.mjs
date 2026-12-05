@@ -1786,33 +1786,48 @@ export default async function () {
           (await page.locator('.compact-move[data-revealed="true"]').count()) >= 1,
         'The opponent page uses the own-Pokémon layout, with revealed moves marked and no duplicate role tags',
       );
-      // v1.57.0 (Martin, 2026-12-05: "make the font a lot bigger these are laughably hard to read", with an upper limit of 1.5 times):
-      // their page is enlarged until it is full or a move's name would be cut. Landorus lists seven moves, so its page is larger than
-      // the page's own size; the banner is enlarged with it; nothing runs off the page and no name is cut.
-      const enlarged = await page.evaluate(() => {
+      // v1.57.0 and v1.58.0 (Martin, 2026-12-05: "make the font a lot bigger these are laughably hard to read", and later that the
+      // boxes above "Always has" were squeezed together and the heading touched the rows above and below it). Their page takes the
+      // roomiest sizes at which it fits: Landorus lists seven moves, so on a screen of 600px or taller its page is in the roomy half, a
+      // move's name is at least 17px, a fact's box has at least 5px of room above its text, and "Always has" stands at least 8px from
+      // the stat boxes above it and 5px from the moves below it. Room that is left enlarges the page, banner and all, never past 1.5
+      // times. Nothing runs off the page and no name is cut.
+      const fittedPage = await page.evaluate(() => {
         const content = document.querySelector('#info-content'),
           layout = content.querySelector('.overview-layout'),
-          name = layout.querySelector('.compact-move strong');
+          dialog = document.querySelector('#modal'),
+          name = layout.querySelector('.compact-move strong'),
+          heading = layout.querySelector('.role-group .role-heading').getBoundingClientRect(),
+          stats = layout.querySelector('.stats-layout').getBoundingClientRect(),
+          firstMove = layout.querySelector('.role-group .compact-move, .role-group .no-moves').getBoundingClientRect();
         return {
+          tight: Number(getComputedStyle(dialog).getPropertyValue('--tight')),
           size: Number(layout.style.zoom) || 1,
           banner: Number(document.querySelector('#modal .inspection-banner').style.zoom) || 1,
           over: Math.max(content.scrollHeight - content.clientHeight, content.scrollWidth - content.clientWidth),
           cut: [...layout.querySelectorAll('.move-name')].filter(move => move.scrollWidth > move.clientWidth + 1)
             .length,
-          ownSize: parseFloat(getComputedStyle(name).fontSize),
-          lineShown: Math.round(name.getBoundingClientRect().height),
+          nameSize: Math.round(parseFloat(getComputedStyle(name).fontSize) * 10) / 10,
+          boxRoom: Math.round(parseFloat(getComputedStyle(layout.querySelector('.info-facts > div')).paddingTop)),
+          aboveHeading: Math.round(heading.top - stats.bottom),
+          belowHeading: Math.round(firstMove.top - heading.bottom),
         };
       });
+      const tall = viewport.height >= 600;
       check(
-        enlarged.size >= 1.2 &&
-          enlarged.size <= 1.5 &&
-          enlarged.banner === enlarged.size &&
-          enlarged.over <= 1 &&
-          enlarged.cut === 0 &&
-          // WebKit reports the size of an enlarged element as 15.000001px (CI run #295), so the size is compared to a hundredth.
-          Math.abs(enlarged.ownSize - 15) < 0.01 &&
-          enlarged.lineShown >= 15 * 1.2,
-        `Their Pokémon's page is enlarged to fill its room, at least 1.2 and at most 1.5 times, banner and all, with nothing off the page and no move's name cut at ${viewport.width}×${viewport.height}: ${JSON.stringify(enlarged)}`,
+        fittedPage.tight >= 0 &&
+          fittedPage.tight <= (tall ? 0.5 : 1) &&
+          fittedPage.size >= 1 &&
+          fittedPage.size <= 1.5 &&
+          fittedPage.banner === fittedPage.size &&
+          fittedPage.over <= 1 &&
+          fittedPage.cut === 0 &&
+          (!tall ||
+            (fittedPage.nameSize >= 17 &&
+              fittedPage.boxRoom >= 5 &&
+              fittedPage.aboveHeading >= 8 &&
+              fittedPage.belowHeading >= 5)),
+        `Their Pokémon's page takes the roomiest sizes at which it fits, with room round the text in its boxes and above and below "Always has", and is enlarged at most 1.5 times, banner and all, with nothing off the page and no move's name cut at ${viewport.width}×${viewport.height}: ${JSON.stringify(fittedPage)}`,
       );
       const roleTitle = await page.locator('#modal-title').innerText();
       await page.locator('.compact-move').first().click();
