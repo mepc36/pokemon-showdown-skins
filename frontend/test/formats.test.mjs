@@ -1,0 +1,72 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readdir, readFile} from 'node:fs/promises';
+import {FORMATS, RANDOM, VGC, formatOf} from '../src/formats.mjs';
+import {isBattleRoom, isDoublesRoom, isRandomRoom, isVgcFormat} from '../src/protocol.mjs';
+
+test('every format has its own key, and an id belongs to one format at most', () => {
+  assert.equal(new Set(FORMATS.map(format => format.key)).size, FORMATS.length);
+  for (const id of ['gen9randombattle', 'gen9championsvgc2026regmc', 'gen9championsvgc2027regb', 'gen9ou', ''])
+    assert.ok(FORMATS.filter(format => format.matches(id)).length <= 1, id);
+});
+
+test('Gen 9 Random Battle is one fixed id; a VGC regulation is any year and letters, and never best-of-three', () => {
+  assert.equal(formatOf('gen9randombattle'), RANDOM);
+  assert.equal(RANDOM.matches(RANDOM.id), true);
+  assert.equal(formatOf('gen9championsvgc2026regmc'), VGC);
+  assert.equal(formatOf('gen9championsvgc2027regb'), VGC);
+  for (const id of [
+    'gen9championsvgc2026regmcbo3',
+    'gen9vgc2026regf',
+    'gen9randomdoublesbattle',
+    'gen8randombattle',
+    '',
+    null,
+    undefined,
+  ])
+    assert.equal(formatOf(id), null, String(id));
+});
+
+test('a battle room is recognised by the format in its id', () => {
+  assert.equal(isBattleRoom('battle-gen9randombattle-2481632759'), true);
+  assert.equal(isRandomRoom('battle-gen9randombattle-2481632759'), true);
+  assert.equal(isDoublesRoom('battle-gen9randombattle-2481632759'), false);
+  assert.equal(isBattleRoom('battle-gen9championsvgc2026regmc-2481632760'), true);
+  assert.equal(isRandomRoom('battle-gen9championsvgc2026regmc-2481632760'), false);
+  assert.equal(isDoublesRoom('battle-gen9championsvgc2026regmc-2481632760'), true);
+  assert.equal(isVgcFormat('gen9championsvgc2026regmc'), true);
+  for (const room of ['battle-gen9ou-1', 'battle-gen9championsvgc2026regmcbo3-1', 'lobby', '', null]) {
+    assert.equal(isBattleRoom(room), false, String(room));
+    assert.equal(isRandomRoom(room), false, String(room));
+    assert.equal(isDoublesRoom(room), false, String(room));
+  }
+});
+
+test('the facts the app asks for are filled in', () => {
+  assert.equal(RANDOM.doubles, false);
+  assert.equal(VGC.doubles, true);
+  assert.equal(RANDOM.label, 'Random Battle');
+  assert.equal(RANDOM.ladderName, 'Gen 9 Random Battle');
+  assert.match(RANDOM.setsRulesPath, /^data\/random-battles\/gen\d+\/sets\.json$/);
+  // The server names the VGC regulation, so the app holds no id, label or ladder name for it.
+  assert.deepEqual([VGC.id, VGC.label, VGC.ladderName, VGC.setsRulesPath], [null, null, null, null]);
+});
+
+test('formats.mjs is the only source file whose code writes a format id', async () => {
+  // A line that is only a comment may name a format; code may not. This keeps a change of generation to one file.
+  const written = [];
+  for (const [folder, files] of [
+    ['../src/', await readdir(new URL('../src/', import.meta.url))],
+    ['../scripts/', await readdir(new URL('../scripts/', import.meta.url))],
+  ]) {
+    for (const file of files.filter(name => /\.(js|mjs|cjs)$/.test(name) && name !== 'formats.mjs')) {
+      const lines = (await readFile(new URL(`${folder}${file}`, import.meta.url), 'utf8')).split('\n');
+      lines.forEach((line, at) => {
+        if (/^\s*(\/\/|\*|\/\*)/.test(line)) return;
+        if (/gen\d+randombattle|gen\d+championsvgc|random-battles\/gen\d+/.test(line.replace(/\/\/.*$/, '')))
+          written.push(`${file}:${at + 1}`);
+      });
+    }
+  }
+  assert.deepEqual(written, []);
+});

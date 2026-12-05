@@ -1,8 +1,10 @@
+import {RANDOM} from './formats.mjs';
+
 const toID = name =>
   String(name || '')
     .toLowerCase()
     .replace(/[^a-z0-9]/g, '');
-const FORMAT = 'gen9randombattle';
+const FORMAT = RANDOM.id;
 const numeric = value =>
   (typeof value === 'number' || (typeof value === 'string' && value.trim())) && Number.isFinite(Number(value));
 

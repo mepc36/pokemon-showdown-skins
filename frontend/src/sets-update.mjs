@@ -1,4 +1,5 @@
 import {SET_FORMAT, SET_SOURCE, validateSnapshot} from './possible-sets.mjs';
+import {RANDOM} from './formats.mjs';
 
 // Keeping the random battle sets data up to date from the browser (v1.53.0; Martin, 2026-12-03).
 // Showdown changes random battle levels every month, changes sets a few times a month, and adds Pokémon, mostly early
@@ -19,7 +20,7 @@ const DAY = 24 * 60 * 60 * 1000;
 const API = 'https://api.github.com/repos/pkmn/randbats',
   RAW = 'https://raw.githubusercontent.com';
 const SETS_PATH = `data/stats/${SET_FORMAT}.json`,
-  RULES_PATH = 'data/random-battles/gen9/sets.json';
+  RULES_PATH = RANDOM.setsRulesPath;
 const revision = value => typeof value === 'string' && /^[a-f0-9]{40}$/.test(value);
 const date = snapshot => Date.parse(snapshot?.source?.updatedAt);
 

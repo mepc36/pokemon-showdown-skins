@@ -1,7 +1,8 @@
 import {Dex} from '@pkmn/dex';
 import setRules from './set-rules.json' with {type: 'json'};
+import {RANDOM} from './formats.mjs';
 
-export const SET_FORMAT = 'gen9randombattle';
+export const SET_FORMAT = RANDOM.id;
 export const SET_SOURCE = 'https://github.com/pkmn/randbats';
 const id = value =>
   String(value || '')
@@ -64,7 +65,7 @@ export function useRules(rules) {
 }
 
 export class PossibleSets {
-  constructor({fetcher = (...args) => fetch(...args), url = './data/gen9randombattle.json'} = {}) {
+  constructor({fetcher = (...args) => fetch(...args), url = `./data/${SET_FORMAT}.json`} = {}) {
     this.fetcher = fetcher;
     this.url = url;
     this.status = 'idle';

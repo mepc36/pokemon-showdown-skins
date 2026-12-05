@@ -1,16 +1,18 @@
+import {RANDOM, VGC, formatOf} from './formats.mjs';
+
 export const toID = value =>
   String(value || '')
     .toLowerCase()
     .replace(/[^a-z0-9]/g, '');
 // The format a battle room belongs to, read from the room's own id ("battle-FORMAT-NUMBER").
 export const roomFormat = value => String(value || '').match(/^battle-([a-z0-9]+)-[a-z0-9-]+$/)?.[1] || '';
-// A Pokémon Champions VGC regulation, such as gen9championsvgc2026regmc. The name carries the year and the regulation's
-// letters, so the next regulation is a VGC format too. Best-of-three formats end in "bo3" and are not played here.
-export const isVgcFormat = id => /^gen9championsvgc\d{4}reg[a-z]+$/.test(id || '');
+// The formats and what recognises each are in formats.mjs. These ask it about an id or about a battle room.
+// A Pokémon Champions VGC regulation, such as gen9championsvgc2026regmc.
+export const isVgcFormat = id => VGC.matches(id);
 // This app plays Gen 9 Random Battle (singles) and the Champions VGC regulations (doubles).
-export const isBattleRoom = value => roomFormat(value) === 'gen9randombattle' || isVgcFormat(roomFormat(value));
-export const isRandomRoom = value => roomFormat(value) === 'gen9randombattle';
-export const isDoublesRoom = value => isVgcFormat(roomFormat(value));
+export const isBattleRoom = value => !!formatOf(roomFormat(value));
+export const isRandomRoom = value => formatOf(roomFormat(value)) === RANDOM;
+export const isDoublesRoom = value => !!formatOf(roomFormat(value))?.doubles;
 
 // A user as the server writes one in chat and private messages: a rank character (or a space), the name, and
 // sometimes "@" with a status after it. This returns the name alone.

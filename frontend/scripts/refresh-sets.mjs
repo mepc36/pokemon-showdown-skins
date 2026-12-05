@@ -2,6 +2,7 @@ import {mkdir, writeFile, rename} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {validateSetData, SET_FORMAT, SET_SOURCE} from '../src/possible-sets.mjs';
+import {RANDOM} from '../src/formats.mjs';
 
 // All inputs come from one immutable upstream commit. Nothing refreshes silently
 // at install/build time; commit the resulting snapshot after reviewing its diff.
@@ -36,14 +37,12 @@ const rules = {
   source: {
     repository: 'https://github.com/smogon/pokemon-showdown',
     commit: upstream.sha,
-    path: 'data/random-battles/gen9/sets.json',
+    path: RANDOM.setsRulesPath,
     randbatsCommit: commit.sha,
     license: 'MIT',
   },
   pokemon: await (
-    await get(
-      `https://raw.githubusercontent.com/smogon/pokemon-showdown/${upstream.sha}/data/random-battles/gen9/sets.json`,
-    )
+    await get(`https://raw.githubusercontent.com/smogon/pokemon-showdown/${upstream.sha}/${RANDOM.setsRulesPath}`)
   ).json(),
 };
 for (const pokemon of Object.values(rules.pokemon)) {
