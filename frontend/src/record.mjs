@@ -1,3 +1,5 @@
+import {RANDOM as randomBattle} from './formats.mjs';
+
 // Wins, losses and peak Elo, kept in local storage under one key.
 // `counted` remembers the battle rooms already counted, so a battle whose result line arrives again
 // (a reconnect replays the room's log) is not counted twice. Reset clears the wins, the losses and `recent`; it keeps
@@ -7,7 +9,7 @@
 // Each format has its own record. Gen 9 Random Battle keeps the key it has always had; any other format's record
 // sits under that key with the format's id after it ("ps-mve-record:gen9championsvgc2026regmc").
 const KEY = 'ps-mve-record',
-  RANDOM = 'gen9randombattle';
+  RANDOM = randomBattle.id;
 const keyFor = format => (!format || format === RANDOM ? KEY : `${KEY}:${format}`);
 const COUNTED_LIMIT = 200;
 const RECENT_LIMIT = 10;

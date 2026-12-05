@@ -3,6 +3,7 @@ import './battle-data.ts';
 import {ShowdownSession, CHAT_MESSAGE_LIMIT} from './session.mjs';
 import {ShowdownAuth} from './auth.mjs';
 import {availableChoices, isDoublesRoom, isRandomRoom, isVgcFormat} from './protocol.mjs';
+import {RANDOM, VGC} from './formats.mjs';
 import {createDoublesView} from './doubles-view.js';
 import {shortFormatName, parseSets} from './teams.mjs';
 import championsData from './champions-moves.json';
@@ -588,7 +589,7 @@ function drawChallenge() {
         : `Accept ${challenger}'s challenge?`
       : challengeStep.choice === 'decline'
         ? `Decline ${challenger}'s challenge?`
-        : `${challenger} challenges you${vgc ? ` · ${formatLabel('vgc')}` : ''}`;
+        : `${challenger} challenges you${vgc ? ` · ${formatLabel(VGC.key)}` : ''}`;
   $('challenge-a-label').textContent = challengeStep.choice ? 'Yes' : 'Accept';
   $('challenge-b-label').textContent = challengeStep.choice ? 'No' : 'Decline';
   // The cursor goes to the first button each time the question changes, and stays where the d-pad put it otherwise.
@@ -641,7 +642,7 @@ function showBattleMenu() {
   // The Format button says which format Find Battle and Challenge User are for, and opens the list of formats.
   // A VGC search and a VGC challenge both need a team, so in VGC the team button sits beside Format; it reads
   // "Pick a team" until one is picked and the team's name after. In Random Battle there is no team button.
-  const vgcMode = live && playFormat() === 'vgc',
+  const vgcMode = live && playFormat() === VGC.key,
     vgcTeam = vgcMode ? readVgcTeam() : null;
   const needsTeam = vgcMode && !vgcTeam;
   const formatLocked = !live || state.searching || !!state.challengeTo || (!!state.room && !state.ended);
@@ -707,7 +708,7 @@ function showBattleMenu() {
           void session.login(true);
         }
       } else if (state.searching) session.cancelSearch();
-      else if (playFormat() === 'vgc') session.searchVgc(readVgcTeam()?.id);
+      else if (playFormat() === VGC.key) session.searchVgc(readVgcTeam()?.id);
       else session.search();
     });
   if (live)
@@ -737,19 +738,21 @@ function showBattleMenu() {
 // account. A on a team marks it as the team every VGC battle uses, and B goes back to the Start menu, where the
 // team's name now sits. Only its number and name are kept in this browser: each search, challenge and accept reads
 // the team itself from the account again, so an edit made in the teambuilder is never missed.
+// The room the offline preview's test battle plays in, before any real battle.
+const DEMO_ROOM = `battle-${RANDOM.id}-0`;
 const VGC_TEAM_KEY = 'ps-mve-vgc-team',
   TEAM_CELLS = 10;
-// The format the Start menu plays: 'random' or 'vgc'. It is remembered in this browser. VGC can be the format only
+// The format the Start menu plays, by its key in formats.mjs: 'random' or 'vgc'. It is remembered in this browser. VGC can be the format only
 // while the server lists a VGC regulation that can be searched for.
 const FORMAT_KEY = 'ps-mve-format';
-const playFormat = () => (localStorage.getItem(FORMAT_KEY) === 'vgc' && state.vgc ? 'vgc' : 'random');
-const formatLabel = key => (key === 'vgc' && state.vgc ? shortFormatName(state.vgc.name) : 'Random Battle');
-const formatKeys = () => (!fixture && state.vgc ? ['random', 'vgc'] : ['random']);
+const playFormat = () => (localStorage.getItem(FORMAT_KEY) === VGC.key && state.vgc ? VGC.key : RANDOM.key);
+const formatLabel = key => (key === VGC.key && state.vgc ? shortFormatName(state.vgc.name) : RANDOM.label);
+const formatKeys = () => (!fixture && state.vgc ? [RANDOM.key, VGC.key] : [RANDOM.key]);
 // Format: the list of formats, in the same ten cells as the team list. A marks a format and B goes back to the view
 // the list was opened from, which then shows that format. The Start menu's format is the one battles use; the Ladder
 // stats view has its own, so looking at another format's stats never changes what Find Battle searches for.
 let formatsFor = 'battle',
-  statsFormat = 'random';
+  statsFormat = RANDOM.key;
 function showFormats(target = formatsFor) {
   const reopen = modal.open && modal.dataset.view === 'formats';
   formatsFor = target;
@@ -915,7 +918,7 @@ function showChallenge() {
   const reopen = modal.open && modal.dataset.view === 'challenge';
   if (!reopen) {
     showModal(
-      playFormat() === 'vgc' ? `Challenge a user · ${formatLabel('vgc')}` : 'Challenge a user',
+      playFormat() === VGC.key ? `Challenge a user · ${formatLabel(VGC.key)}` : 'Challenge a user',
       `<form id="challenge-form" class="challenge-form"><input id="challenge-name" type="text" maxlength="18" aria-label="User name" placeholder="Tap to type a user name" enterkeyhint="go" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">${btn('send-challenge', 'Challenge', 'challenge-send')}</form>
       <p id="challenge-notice" class="challenge-notice" role="status"></p><div id="recent-users" class="recent-users" aria-label="Recent users, most recent first"></div>`,
       'challenge',
@@ -952,7 +955,7 @@ function showChallenge() {
 function sendChallenge(name) {
   challengeError = '';
   try {
-    session.challenge(name, playFormat() === 'vgc');
+    session.challenge(name, playFormat() === VGC.key);
   } catch (error) {
     challengeError = error.message;
   }
@@ -1104,15 +1107,15 @@ function refreshMoveHints() {
 // format has its own rating, peak, wins, losses and last 10, and Reset clears only the shown format's.
 const ratings = new Map();
 function ratingFor(key) {
-  if (key !== 'vgc' || !state.vgc) return rating;
+  if (key !== VGC.key || !state.vgc) return rating;
   if (!ratings.has(state.vgc.id)) ratings.set(state.vgc.id, new PlayerRating(config.username, {format: state.vgc.id}));
   return ratings.get(state.vgc.id);
 }
 function showStats(load = true) {
-  const key = statsFormat === 'vgc' && formatKeys().includes('vgc') ? 'vgc' : 'random';
+  const key = statsFormat === VGC.key && formatKeys().includes(VGC.key) ? VGC.key : RANDOM.key;
   const shown = ratingFor(key),
-    format = key === 'vgc' ? state.vgc.id : undefined,
-    name = key === 'vgc' ? formatLabel('vgc') : 'Gen 9 Random Battle';
+    format = key === VGC.key ? state.vgc.id : undefined,
+    name = key === VGC.key ? formatLabel(VGC.key) : RANDOM.ladderName;
   if (load)
     void shown.load().then(() => {
       if (shown.status === 'ready') recordElo(localStorage, Math.round(shown.value.elo), format);
@@ -2643,7 +2646,7 @@ function startLive() {
   lastMovesByPokemon.clear();
   ownOrder = [];
   selectedMoveId = '';
-  arena.reset('battle-gen9randombattle-0');
+  arena.reset(DEMO_ROOM);
   session.connect();
 }
 // Audio may only start inside an event the browser counts as a user gesture. A finger's pointerdown is not one
@@ -2704,7 +2707,7 @@ async function init() {
     const team = Teams.import(text);
     return team.length ? Teams.pack(team) : '';
   };
-  arena.receive({room: 'battle-gen9randombattle-0', lines: demoLines, snapshot: true, request: demoRequest});
+  arena.receive({room: DEMO_ROOM, lines: demoLines, snapshot: true, request: demoRequest});
   session = new ShowdownSession({
     url: config.server,
     username: config.username,

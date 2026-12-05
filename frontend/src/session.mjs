@@ -2,8 +2,9 @@ import {parsePacket, splitLine, toID, isBattleRoom, roomFormat, choiceCommand, u
 import {pickVgcFormat, parseTeamList, parseTeamPage, teamProblems} from './teams.mjs';
 import {recordResult, recordElo, ratingChange} from './record.mjs';
 import {useRecentUser, cleanUserName} from './recent-users.mjs';
+import {RANDOM} from './formats.mjs';
 
-const FORMAT = 'gen9randombattle';
+const FORMAT = RANDOM.id;
 // The newest chat messages of a battle that are kept; older ones drop off.
 const CHAT_LIMIT = 200;
 // The longest chat message the app sends. The server takes up to 1000 characters (MAX_MESSAGE_LENGTH in server/chat.ts).
