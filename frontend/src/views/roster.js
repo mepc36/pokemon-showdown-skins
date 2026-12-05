@@ -1,0 +1,179 @@
+// The two team rows (your six Pokémon and theirs) and switching between them.
+import {availableChoices} from '../protocol.mjs';
+import {itemIcon} from '../info-components.mjs';
+import {effectName, rosterOrder} from '../information.mjs';
+import {app} from '../app-state.js';
+import {$, escape, nameTag, btn, modal} from '../ui.js';
+import {doublesMode, currentRequest, inferSets, ownTeam} from '../battle-state.js';
+import {checkSetsData} from '../sets-watch.js';
+import {focusFirstMove, setFoeMovePreview, setFoePreview} from './move-row.js';
+import {renderMatchup} from './side-panels.js';
+import {choose} from './battle-screen.js';
+
+// Nothing can be chosen while signed out, recovering, after the battle, or without a request.
+export const choicesDisabled = request =>
+  !app.fixture && (!app.state.authenticated || app.state.recovering || app.state.ended || !request);
+export function renderRoster() {
+  if (doublesMode()) {
+    app.doublesView.refresh();
+    return;
+  }
+  if (!$('roster')) return;
+  const focusId = document.activeElement?.id;
+  const request = currentRequest();
+  const disabled = choicesDisabled(request);
+  const choices = availableChoices(request);
+  // The Pokémon chosen to come in is shaded until the server answers.
+  const chosenSwitch =
+    !app.fixture && app.state.pending && app.state.chosen?.kind === 'switch' ? (app.state.chosen.index ?? null) : null;
+  const foeTeraSpent = app.arena.opponents().some(slot => slot.terastallized);
+  checkSetsData();
+  for (const rosterSide of ['own', 'opponent']) {
+    const roster = $(rosterSide === 'own' ? 'roster' : 'opponent-roster');
+    const team =
+      rosterSide === 'own'
+        ? rosterOrder(
+            ownTeam().map((p, i) => {
+              const shown = app.arena.ownHealth(p);
+              const itemState = app.arena.ownItemState(p);
+              return {
+                index: i + 1,
+                serverIndex: p.serverIndex,
+                name: p.details.split(',')[0],
+                revealed: true,
+                fainted: shown.fainted,
+                active: app.arena.ownActive(p),
+                item: p.item || '',
+                previousItem: itemState.previous,
+                itemEffect: itemState.effect,
+                ability: effectName('abilities', p.ability || p.baseAbility) || '',
+                teraType: p.terastallized || p.teraType || '',
+                percent: shown.percent,
+                health: shown.fainted ? 'Fainted' : shown.condition,
+                status: shown.condition.match(/ (\w{3})$/)?.[1] || '',
+                canSwitch:
+                  !disabled && choices.switches.some(choice => choice.index === p.serverIndex && choice.enabled),
+              };
+            }),
+          )
+        : rosterOrder(app.arena.opponents());
+    // Between battles your row keeps six empty slots so the field above never resizes.
+    if (rosterSide === 'own' && !app.fixture && !team.length)
+      for (let slot = 1; slot <= 6; slot++)
+        team.push({
+          index: slot,
+          serverIndex: null,
+          name: '',
+          revealed: false,
+          fainted: false,
+          active: false,
+          item: '',
+          ability: '',
+          teraType: '',
+          percent: null,
+          health: '',
+          status: '',
+          canSwitch: false,
+        });
+    roster.innerHTML = team
+      .map(p => {
+        const inference = rosterSide === 'opponent' && p.revealed ? inferSets(p) : null;
+        // Speed and stat comparisons live in the side panels now, not on borders.
+        const speed =
+          rosterSide === 'own'
+            ? {}
+            : inference?.identified
+              ? {
+                  cue: 'green',
+                  label: `Role inferred: ${inference.role}${inference.teraType ? `; Tera inferred: ${inference.teraType}` : ''}. Open details.`,
+                }
+              : {};
+        // No HP numbers or "Active" text on the roster: the bar shows HP, the
+        // status tag sits on the name line, and the active Pokémon is marked by style.
+        const status = p.revealed && !p.fainted ? (p.status || '').toUpperCase() : '';
+        const spoken = !p.revealed
+          ? `Slot ${p.index}`
+          : p.fainted
+            ? 'Fainted'
+            : `${p.active ? 'Active, ' : ''}${p.health}`;
+        const icon = p.revealed
+          ? `<span class="picon" aria-hidden="true" style="${escape(app.arena.icon(p.name))}"></span>`
+          : '<span class="unknown-pokemon" aria-hidden="true">?</span>';
+        // Below the name: ability as small text, then the held item sprite and a Tera type badge.
+        // Opponents show each only once revealed (or, for Tera, once inferred).
+        // Opponents: revealed values first; otherwise what every remaining set agrees on, marked inferred.
+        const shown = p.revealed; // fainted Pokémon keep ability, item and Tera visible
+        const abilityInferred = shown && !p.ability && !!inference?.ability,
+          itemInferred = shown && !p.item && !p.previousItem && !!inference?.item;
+        const ability = shown ? p.ability || inference?.ability || '' : '';
+        // A Pokémon that holds nothing after losing its item (Knock Off, a berry it ate, a popped Air Balloon) shows 🚫
+        // where the item's icon sat, and no guessed item. When the item comes back (Recycle, Harvest, Pickup) the icon
+        // returns. An item that came from another Pokémon (Trick, Switcheroo, Thief, Bestow) shows its icon
+        // like any other item, with no mark (Martin, 2026-11-30: the item matters, not that it was switched).
+        const itemLost = shown && !p.item && !!p.previousItem;
+        const itemName = shown && !itemLost ? p.item || inference?.item || '' : '';
+        const held = itemLost
+          ? `<span class="roster-item-mark roster-item-lost" title="Lost ${escape(p.previousItem)}">🚫</span>`
+          : itemName
+            ? `<span class="roster-item-box">${itemIcon(itemName, `item-icon roster-item${itemInferred ? ' inferred' : ''}`)}</span>`
+            : '';
+        const teraType = shown ? p.teraType || inference?.teraType || '' : '';
+        // Their Tera is used up once one of their Pokémon has Terastallized (Martin, 2026-12-03: it should be easier to tell).
+        // From then on the Tera badge of every other Pokémon on the Foe row is gray with its type struck through, the look of
+        // your own Tera button once your Tera is used. The Pokémon that Terastallized keeps its badge in color.
+        const teraSpentBadge = rosterSide === 'opponent' && foeTeraSpent && !p.terastallized;
+        const teraBadge = teraType
+          ? `<span class="type-badge roster-tera${!p.teraType && inference?.teraType ? ' inferred' : ''}" data-type="${escape(teraType)}" data-spent="${teraSpentBadge}" title="Tera ${escape(teraType)}${teraSpentBadge ? ', used up' : ''}">${escape(teraType)}</span>`
+          : '';
+        const details =
+          ability || held || teraBadge
+            ? `<span class="roster-details" aria-hidden="true"><small class="roster-ability${abilityInferred ? ' inferred' : ''}">${escape(ability)}</small><span class="roster-held">${held}${teraBadge}</span></span>`
+            : '';
+        return btn(
+          `${rosterSide === 'own' ? 'switch' : 'opponent'}-${p.index}`,
+          `${icon}<strong>${p.revealed ? nameTag(p.name) : '<span class="mon-name">Unknown</span>'}${status ? `<small class="status-tag">${escape(status)}</small>` : ''}</strong>${details}${p.percent != null ? `<span class="team-hp" aria-hidden="true" data-health="${p.percent <= 20 ? 'critical' : p.percent <= 50 ? 'low' : 'healthy'}"><span style="width:${p.percent}%"></span></span>` : ''}`,
+          `team-${rosterSide}`,
+          false,
+          `data-unavailable="${!p.canSwitch}" data-chosen="${rosterSide === 'own' && chosenSwitch !== null && p.serverIndex === chosenSwitch}" data-fainted="${!!p.fainted}" data-active="${!!p.active}" data-cue="${speed.cue || ''}" title="${escape(speed.label || '')}" aria-label="${rosterSide === 'opponent' ? `Opponent slot ${p.index}, ` : ''}${escape(p.name)}, ${escape(spoken)}.${ability ? ` ${abilityInferred ? 'Likely ' : ''}${escape(ability)}.` : ''}${itemName ? ` ${itemInferred ? 'Likely ' : ''}${escape(itemName)}.` : ''}${itemLost ? ` Lost ${escape(p.previousItem)}.` : ''}${teraType ? ` Tera ${escape(teraType)}.` : ''} ${escape(speed.label || '')} ${p.canSwitch ? 'Switch Pokémon' : ''}"`,
+        );
+      })
+      .join('');
+    // A on a roster button only switches. The Pokémon's page opens with R3 alone, so A does nothing on the active
+    // Pokémon, a fainted one, or an opponent.
+    for (const p of team)
+      $(`${rosterSide === 'own' ? 'switch' : 'opponent'}-${p.index}`).onclick = () => {
+        if (rosterSide === 'own' && p.canSwitch) choose('switch', p.serverIndex);
+      };
+  }
+  if (!modal.open && focusId) $(focusId)?.focus({preventScroll: true});
+  renderMatchup();
+}
+// One team row shows at a time; the top bumpers (4 and 5) or the keys 1 and 2 pick one. The right stick does nothing.
+// Focus always lands on the shown side's active Pokémon, wherever the cursor was.
+export function showTeam(side) {
+  if (doublesMode()) {
+    app.doublesView.showTeam(side);
+    return;
+  }
+  app.shownTeam = side;
+  const focused = document.activeElement?.id.match(/^(switch|opponent)-(\d+)$/);
+  for (const row of document.querySelectorAll('.team-row')) row.hidden = row.dataset.side !== side;
+  // Their active Pokémon just fainted and no replacement is in yet: nobody is active, so the cursor lands on the fainted one in the first cell.
+  const justFainted =
+    side === 'opponent' ? document.querySelector('#opponent-roster button:first-child[data-fainted="true"]') : null;
+  const active =
+    document.querySelector(`.team-row[data-side="${side}"] [data-active="true"]`) ||
+    justFainted ||
+    $(`${side === 'own' ? 'switch' : 'opponent'}-${focused?.[2] || 1}`);
+  // Flipping to the opponent lands on their active Pokémon's roster button; the move row shows that Pokémon's moves.
+  const foeIndex = Number(active?.id.match(/^opponent-(\d+)$/)?.[1]);
+  if (foeIndex) {
+    setFoePreview(foeIndex);
+    setFoeMovePreview(foeIndex);
+  }
+  // Flipping back to the own side lands on the active Pokémon's first move, like B does.
+  if (side === 'own' && !modal.open && document.querySelector('#choices .moves > button[id^="move-"]'))
+    focusFirstMove();
+  else active?.focus({preventScroll: true});
+  app.arena?.resize();
+}

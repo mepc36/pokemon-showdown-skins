@@ -2752,7 +2752,7 @@ dialog[data-view='typechart'] #modal-body {
    a fainted Pokémon (#f3c4c4), with the type chart's text colors for those two tints: 4x and 2x are green on your side and red on
    theirs; .5x, .25x and 0x the other way round. 1x has no tint. A status move has the status moves' icon 🌀 where the multiplier
    would be, or "0x" with the 0x colors when the target is immune to the move, and its name where the type label would be, so the names
-   line up under the labels. A name too wide for the panel steps its own font down until it fits (fitMoveGroups in main.js); below 9px
+   line up under the labels. A name too wide for the panel steps its own font down until it fits (fitMoveGroups in views/side-panels.js); below 9px
    it is cut with dots. A status row carries its move's mark after the name. */
 .move-line {
   display: grid;
@@ -2839,7 +2839,7 @@ dialog[data-view='typechart'] #modal-body {
 /* v1.49.0, v1.49.1, v1.50.1: the item row sits under the stats, above the Tera row, and always has the Tera row's height. It shows icons
    only, never an item's name. Yours shows your item's icon. Theirs shows the icon of every item the remaining sets allow, side by
    side; once the item is known (the battle showed it, or the sets allow only one), its icon alone, with no ✅. A Pokémon that lost its item shows
-   🚫 and the item's icon in the gray of a spent Tera gem. Many icons are drawn smaller together (fitItemRow in main.js), so the row
+   🚫 and the item's icon in the gray of a spent Tera gem. Many icons are drawn smaller together (fitItemRow in views/side-panels.js), so the row
    never grows. */
 .matchup-item {
   flex: none;

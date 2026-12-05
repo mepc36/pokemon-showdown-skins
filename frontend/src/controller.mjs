@@ -21,7 +21,7 @@ export const risingEdges = (current, previous) =>
 // The keyboard has these keys and no others: the arrows, Enter (A), Escape (B), 1, 2, I, C, Tab and Space.
 // Every key that opens a view also closes it: Tab the Select menu, Space the Start menu, C the chat, and I the page
 // of the move or Pokémon under the cursor. 1 goes to the own side and 2 to the opponent's,
-// like the top bumpers. The Controls view in the Select menu (CONTROLS in main.js) lists all of this; keep it in step. Y on the controller only opens that page; B closes it.
+// like the top bumpers. The Controls view in the Select menu (CONTROLS in views/select-menu.js) lists all of this; keep it in step. Y on the controller only opens that page; B closes it.
 export function startController({action, diagnostic, ignored = () => new Set()}) {
   let previous = [],
     device = '',
@@ -112,7 +112,7 @@ export function navigate(direction) {
     // cell. From a roster cell the cursor goes to a move instead: landing on Tera drops a bench Pokémon's preview.
     const above = buttons.filter(el => el.dataset.row === nextRow);
     const moves = focused.dataset.row.startsWith('team-') ? above.filter(el => el.id !== 'tera') : above;
-    // A random battle's move row names the roster button of the Pokémon whose moves it shows (data-owner, set in main.js).
+    // A random battle's move row names the roster button of the Pokémon whose moves it shows (data-owner, set in views/move-row.js).
     // From any roster button the cursor goes to that Pokémon's first move, wherever the button sits in its row. From
     // the move row it goes back to that Pokémon's roster button, whichever move it was on.
     // A doubles battle has its own move row (data-doubles) and keeps the nearest-button rule.

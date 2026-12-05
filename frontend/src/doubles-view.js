@@ -1,5 +1,5 @@
-// The battle controls for a doubles (VGC) battle. main.js hands a doubles room to this file and keeps drawing a
-// Gen 9 Random Battle itself, so nothing here runs during a random battle.
+// The battle controls for a doubles (VGC) battle. The views hand a doubles room to this file and keep drawing a
+// Gen 9 Random Battle themselves, so nothing here runs during a random battle.
 // The controls use the same elements as a random battle, in the same places: four cells in the move row, the cell
 // where Tera sits (Mega here), and one team row at a time with the two bumpers to flip it.
 // What differs is what the four cells hold:
@@ -642,7 +642,7 @@ export function createDoublesView(ctx) {
     drawRow();
   });
 
-  // The whole control panel. main.js calls this from render() whenever the room is a doubles battle.
+  // The whole control panel. views/battle-screen.js calls this from render() whenever the room is a doubles battle.
   function draw(focusId = '') {
     sync();
     const current = state(),
