@@ -3,10 +3,22 @@ const KEY = 'ps-mve-auth';
 const WEEK = 7 * 24 * 60 * 60 * 1000;
 
 export class ShowdownAuth {
-  constructor(clientId) { this.clientId = clientId; }
-  read() { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } }
-  hasToken() { return !!this.clientId && !!this.read()?.token; }
-  forget() { localStorage.removeItem(KEY); }
+  constructor(clientId) {
+    this.clientId = clientId;
+  }
+  read() {
+    try {
+      return JSON.parse(localStorage.getItem(KEY));
+    } catch {
+      return null;
+    }
+  }
+  hasToken() {
+    return !!this.clientId && !!this.read()?.token;
+  }
+  forget() {
+    localStorage.removeItem(KEY);
+  }
   async api(endpoint, values) {
     const url = new URL(`api/${endpoint}`, API);
     for (const [key, value] of Object.entries({client_id: this.clientId, ...values})) url.searchParams.set(key, value);
@@ -29,7 +41,8 @@ export class ShowdownAuth {
     }
     const assertion = await this.api('getassertion', {challenge, token: stored.token});
     if (typeof assertion !== 'string' || !assertion || assertion.startsWith(';') || assertion.startsWith('<')) {
-      this.forget(); throw new Error('Your authorization expired. Tap Sign in again.');
+      this.forget();
+      throw new Error('Your authorization expired. Tap Sign in again.');
     }
     return {assertion: assertion.trim(), user: stored.user};
   }
@@ -38,22 +51,46 @@ export class ShowdownAuth {
     const redirect = new URL('auth-callback.html', document.baseURI);
     redirect.searchParams.set('state', state);
     const url = new URL('authorize', API);
-    for (const [key, value] of Object.entries({client_id: this.clientId, redirect_uri: redirect.href, challenge})) url.searchParams.set(key, value);
+    for (const [key, value] of Object.entries({client_id: this.clientId, redirect_uri: redirect.href, challenge}))
+      url.searchParams.set(key, value);
     const popup = window.open(url.href, 'showdown-login', 'popup,width=560,height=700');
     if (!popup) return Promise.reject(new Error('Allow the sign-in popup, then try again.'));
     return new Promise((resolve, reject) => {
-      const cleanup = () => { window.removeEventListener('message', receive); clearInterval(poll); clearTimeout(timeout); };
+      const cleanup = () => {
+        window.removeEventListener('message', receive);
+        clearInterval(poll);
+        clearTimeout(timeout);
+      };
       const receive = event => {
-        if (event.origin !== location.origin || event.source !== popup || event.data?.type !== 'ps-oauth' || event.data.state !== state) return;
-        cleanup(); popup.close();
+        if (
+          event.origin !== location.origin ||
+          event.source !== popup ||
+          event.data?.type !== 'ps-oauth' ||
+          event.data.state !== state
+        )
+          return;
+        cleanup();
+        popup.close();
         const {assertion, token, user} = event.data;
-        if (!assertion || !token || !user) { reject(new Error('Authorization was incomplete.')); return; }
+        if (!assertion || !token || !user) {
+          reject(new Error('Authorization was incomplete.'));
+          return;
+        }
         localStorage.setItem(KEY, JSON.stringify({token, user, created: Date.now()}));
         resolve({assertion, user});
       };
       window.addEventListener('message', receive);
-      const poll = setInterval(() => { if (popup.closed) { cleanup(); reject(new Error('Sign-in window closed.')); } }, 600);
-      const timeout = setTimeout(() => { cleanup(); popup.close(); reject(new Error('Sign-in timed out. Try again.')); }, 180000);
+      const poll = setInterval(() => {
+        if (popup.closed) {
+          cleanup();
+          reject(new Error('Sign-in window closed.'));
+        }
+      }, 600);
+      const timeout = setTimeout(() => {
+        cleanup();
+        popup.close();
+        reject(new Error('Sign-in timed out. Try again.'));
+      }, 180000);
     });
   }
 }

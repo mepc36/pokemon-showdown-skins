@@ -1,459 +1,2749 @@
 /* The console userscript is the visual reference. These selectors belong to us. */
-:root{font:14px Arial,sans-serif;color:#27303b;background:#eef2f5;color-scheme:light;--accent:#d02860;--line:#b9c2cb;--muted:#5b6674}
-*{box-sizing:border-box}body{margin:0}button,input{font:inherit}
-button{min-height:40px;padding:8px 14px;border:1px solid var(--line);border-radius:6px;background:linear-gradient(#fff,#e7ebef);color:#27303b;font-weight:600;box-shadow:0 1px 2px #17202d18;cursor:pointer;touch-action:manipulation}
-button:hover{filter:brightness(.97);border-color:#7e8b99}button:disabled{opacity:.45;cursor:default}
-button:focus,a:focus-visible{outline:4px solid var(--accent);outline-offset:-2px;position:relative;z-index:2}
-button[aria-pressed=true]{background:#fbe1eb;color:#961b43;border-color:var(--accent)}a{color:#385f9a;text-underline-offset:3px}
-.primary{background:linear-gradient(#6497bd,#477da8);border-color:#3d709a;color:white}
-#app{width:100%;margin:auto;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}h1{font-size:22px;letter-spacing:-.6px;margin:0 0 4px}
-.dot{display:inline-block;width:7px;height:7px;background:#75808c;border-radius:50%;margin-right:7px}.dot.online{background:#238c4f}.actions{display:flex;gap:7px}
-.arena-top{min-height:30px;display:flex;justify-content:space-between;align-items:center;gap:14px;padding:6px 18px;background:#f9fafb;border-bottom:1px solid #c6cdd4}
-#mode{flex-shrink:0;font-size:10px;letter-spacing:.09em;font-weight:700;color:#556575}#notice{margin:0;color:#56606c;font-size:12px;text-align:right;line-height:1.35}#notice:empty{display:none}
-#arena-wrap{width:100%;height:420px;overflow:hidden;position:relative;background:#dae5df}
-#arena.battle{position:absolute;top:0;left:0;width:640px;height:360px;transform-origin:top left;border:0;border-radius:0;font-family:Arial,sans-serif;box-sizing:content-box;color:#222}
-#arena *{box-sizing:content-box}
-.command-panel{padding:7px 16px 8px;border-top:1px solid #adb8c0;background:#eef2f5}h2{margin:0;font-size:16px}
-.moves{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
-.moves button{min-width:0;min-height:63px;text-align:center;padding:9px 12px 7px;display:flex;flex-direction:column;justify-content:space-between;gap:7px;background:linear-gradient(#fff,var(--type-tint,#e2e1dc));border-color:var(--type-border,#b7b3a7)}
-.moves strong{font-size:clamp(14px,1.6vw,19px);font-weight:500;overflow-wrap:anywhere}.moves small{display:flex;width:100%;justify-content:space-between;gap:7px;color:#555d66;font-size:11px}
-[data-type=Normal]{--type-tint:#e8e6db;--type-border:#b4b2a3}[data-type=Fire]{--type-tint:#f5d9c2;--type-border:#c99b7b}[data-type=Water]{--type-tint:#d4e3fa;--type-border:#91afd2}[data-type=Electric]{--type-tint:#f5edbe;--type-border:#c7b961}[data-type=Grass]{--type-tint:#d9ebc9;--type-border:#9dbb86}[data-type=Ice]{--type-tint:#d3eeee;--type-border:#9bc9c9}[data-type=Fighting]{--type-tint:#efd0c8;--type-border:#bf9186}[data-type=Poison]{--type-tint:#e8cce8;--type-border:#b08bb5}[data-type=Ground]{--type-tint:#ebdfbd;--type-border:#bca874}[data-type=Flying]{--type-tint:#deddf4;--type-border:#a19fc6}[data-type=Psychic]{--type-tint:#f4d9e1;--type-border:#c497a6}[data-type=Bug]{--type-tint:#e4ebba;--type-border:#a6b577}[data-type=Rock]{--type-tint:#e8e0c2;--type-border:#b7ad85}[data-type=Ghost]{--type-tint:#e1d9ef;--type-border:#b1a4cb}[data-type=Dragon]{--type-tint:#ddd1f4;--type-border:#ab94cb}[data-type=Dark]{--type-tint:#e5dcd5;--type-border:#b7a498}[data-type=Steel]{--type-tint:#dfe1e9;--type-border:#acafc0}[data-type=Fairy]{--type-tint:#f1d7ec;--type-border:#cb9ec3}
-.team{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin-top:8px}.team button{position:relative;min-width:0;min-height:59px;padding:6px 7px 12px;display:grid;grid-template-columns:44px minmax(0,1fr);gap:3px 5px;align-items:center;text-align:left}
-.picon{display:inline-block;width:40px;height:30px;flex-shrink:0}.team .picon{grid-row:span 2;transform:scale(1.22);transform-origin:center}.team strong{font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.team small{font-size:10px;color:var(--muted)}
-.team button[data-unavailable=true]{background:#e7ebef}.team button[data-fainted=true] .picon{filter:grayscale(1);opacity:.4}.team button[data-fainted=true] strong{color:#7b838d}
-.team-hp{position:absolute;bottom:5px;left:7px;right:7px;height:4px;border:1px solid #a8b3b8;border-radius:4px;background:#dfe4e7;overflow:hidden}.team-hp>span{display:block;height:100%;background:#43b96c}.team-hp[data-health=low]>span{background:#e8ba37}.team-hp[data-health=critical]>span{background:#e05b64}
-kbd{background:#f9fafb;padding:3px 5px;border:1px solid #b9c4cf;border-radius:4px;margin-right:4px;font:600 10px Arial,sans-serif;color:#445467}footer{padding:5px 16px;font-size:10px;color:#637180;text-align:center}
- dialog{color:#27303b;background:#f6f8fa;border:1px solid #99a9b8;border-radius:10px;padding:24px;max-width:650px;width:calc(100% - 32px);max-height:85vh;box-shadow:0 20px 100px #14243255}dialog::backdrop{background:#16233277}.modal-header{display:flex;justify-content:space-between;align-items:center;gap:20px}#modal-close{font-size:24px;min-width:44px;min-height:44px;padding:0 12px}#modal-body{font-size:14px;line-height:1.6}#modal-body li{margin:9px 0}#modal-body label{display:block;font-weight:600;margin:18px 0 8px}input{width:100%;border:1px solid #9cabb8;border-radius:5px;padding:12px;background:white;color:#27303b}input:focus{outline:2px solid var(--accent)}.small{font-size:12px;color:var(--muted)}.modal-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}.danger{color:#a1283b;border-color:#c9a0a7}.setup-origin{font-size:12px;overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:15px;background:#e3e9ef;border-radius:6px;min-height:100px;font-size:12px}
-.battle .messagebar{color:#fff}.battle .battle-log{color:#222}[hidden]{display:none!important}
-@media(pointer:coarse){button{min-height:44px}}
-@media(max-width:760px){h1{font-size:20px}.actions{flex-wrap:wrap;justify-content:flex-end;gap:5px}.actions button{padding:7px 10px;font-size:12px}.arena-top{padding:6px 10px;gap:8px}#notice{font-size:10px}.command-panel{padding:8px}.moves{gap:6px}.moves button{padding:8px}.moves small{font-size:10px}.team{gap:5px}.team button{display:flex;flex-direction:column;text-align:center;padding:5px 2px 12px;gap:2px}.team .picon{transform:scale(1)}.team strong{max-width:100%;font-size:10px}.team small{font-size:9px}footer{font-size:9px}}
-@media(max-width:480px){h1{margin:0}.actions{width:100%}.actions .primary{flex:1}.moves{grid-template-columns:repeat(2,minmax(0,1fr))}.team{grid-template-columns:repeat(3,minmax(0,1fr))}.team button{display:grid;grid-template-columns:40px minmax(0,1fr);text-align:left}.team strong{font-size:11px}#mode{font-size:9px}}
-@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
-.unknown-pokemon{grid-row:span 2;display:grid;place-items:center;width:40px;height:30px;color:#788593;font-size:22px;font-weight:bold}
-.info-kicker{font-weight:600;color:#536779;margin:16px 0 12px}.info-kicker[data-type]{display:inline-block;padding:3px 10px;border:1px solid var(--type-border);border-radius:5px;background:var(--type-tint)}
-.info-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}.info-facts>div{background:#fff;border:1px solid #d0d8df;border-radius:6px;padding:9px 12px;min-width:0}.info-facts dt{font-size:11px;color:var(--muted)}.info-facts dd{margin:2px 0 0;font-size:14px;font-weight:600;overflow-wrap:anywhere}
-.move-description{line-height:1.65}#modal-body h3{font-size:14px;margin-bottom:4px}
-@media(max-width:480px){.info-facts{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(min-width:600px) and (max-height:750px){
-  .arena-top{min-height:25px;padding:4px 12px}#notice{font-size:11px}
-  .command-panel{padding:5px 10px 6px}
-  .moves button{min-height:54px;padding:7px 10px;gap:4px}.moves strong{font-size:16px}
-  .team{margin-top:6px}.team button{min-height:49px;padding-top:4px;padding-bottom:10px}.team .picon{transform:scale(1.12)}
-footer{display:none}
+:root {
+  font:
+    14px Arial,
+    sans-serif;
+  color: #27303b;
+  background: #eef2f5;
+  color-scheme: light;
+  --accent: #d02860;
+  --line: #b9c2cb;
+  --muted: #5b6674;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+button,
+input {
+  font: inherit;
+}
+button {
+  min-height: 40px;
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: linear-gradient(#fff, #e7ebef);
+  color: #27303b;
+  font-weight: 600;
+  box-shadow: 0 1px 2px #17202d18;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+button:hover {
+  filter: brightness(0.97);
+  border-color: #7e8b99;
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+button:focus,
+a:focus-visible {
+  outline: 4px solid var(--accent);
+  outline-offset: -2px;
+  position: relative;
+  z-index: 2;
+}
+button[aria-pressed='true'] {
+  background: #fbe1eb;
+  color: #961b43;
+  border-color: var(--accent);
+}
+a {
+  color: #385f9a;
+  text-underline-offset: 3px;
+}
+.primary {
+  background: linear-gradient(#6497bd, #477da8);
+  border-color: #3d709a;
+  color: white;
+}
+#app {
+  width: 100%;
+  margin: auto;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+h1 {
+  font-size: 22px;
+  letter-spacing: -0.6px;
+  margin: 0 0 4px;
+}
+.dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  background: #75808c;
+  border-radius: 50%;
+  margin-right: 7px;
+}
+.dot.online {
+  background: #238c4f;
+}
+.actions {
+  display: flex;
+  gap: 7px;
+}
+.arena-top {
+  min-height: 30px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  padding: 6px 18px;
+  background: #f9fafb;
+  border-bottom: 1px solid #c6cdd4;
+}
+#mode {
+  flex-shrink: 0;
+  font-size: 10px;
+  letter-spacing: 0.09em;
+  font-weight: 700;
+  color: #556575;
+}
+#notice {
+  margin: 0;
+  color: #56606c;
+  font-size: 12px;
+  text-align: right;
+  line-height: 1.35;
+}
+#notice:empty {
+  display: none;
+}
+#arena-wrap {
+  width: 100%;
+  height: 420px;
+  overflow: hidden;
+  position: relative;
+  background: #dae5df;
+}
+#arena.battle {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 640px;
+  height: 360px;
+  transform-origin: top left;
+  border: 0;
+  border-radius: 0;
+  font-family: Arial, sans-serif;
+  box-sizing: content-box;
+  color: #222;
+}
+#arena * {
+  box-sizing: content-box;
+}
+.command-panel {
+  padding: 7px 16px 8px;
+  border-top: 1px solid #adb8c0;
+  background: #eef2f5;
+}
+h2 {
+  margin: 0;
+  font-size: 16px;
+}
+.moves {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.moves button {
+  min-width: 0;
+  min-height: 63px;
+  text-align: center;
+  padding: 9px 12px 7px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 7px;
+  background: linear-gradient(#fff, var(--type-tint, #e2e1dc));
+  border-color: var(--type-border, #b7b3a7);
+}
+.moves strong {
+  font-size: clamp(14px, 1.6vw, 19px);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.moves small {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  gap: 7px;
+  color: #555d66;
+  font-size: 11px;
+}
+[data-type='Normal'] {
+  --type-tint: #e8e6db;
+  --type-border: #b4b2a3;
+}
+[data-type='Fire'] {
+  --type-tint: #f5d9c2;
+  --type-border: #c99b7b;
+}
+[data-type='Water'] {
+  --type-tint: #d4e3fa;
+  --type-border: #91afd2;
+}
+[data-type='Electric'] {
+  --type-tint: #f5edbe;
+  --type-border: #c7b961;
+}
+[data-type='Grass'] {
+  --type-tint: #d9ebc9;
+  --type-border: #9dbb86;
+}
+[data-type='Ice'] {
+  --type-tint: #d3eeee;
+  --type-border: #9bc9c9;
+}
+[data-type='Fighting'] {
+  --type-tint: #efd0c8;
+  --type-border: #bf9186;
+}
+[data-type='Poison'] {
+  --type-tint: #e8cce8;
+  --type-border: #b08bb5;
+}
+[data-type='Ground'] {
+  --type-tint: #ebdfbd;
+  --type-border: #bca874;
+}
+[data-type='Flying'] {
+  --type-tint: #deddf4;
+  --type-border: #a19fc6;
+}
+[data-type='Psychic'] {
+  --type-tint: #f4d9e1;
+  --type-border: #c497a6;
+}
+[data-type='Bug'] {
+  --type-tint: #e4ebba;
+  --type-border: #a6b577;
+}
+[data-type='Rock'] {
+  --type-tint: #e8e0c2;
+  --type-border: #b7ad85;
+}
+[data-type='Ghost'] {
+  --type-tint: #e1d9ef;
+  --type-border: #b1a4cb;
+}
+[data-type='Dragon'] {
+  --type-tint: #ddd1f4;
+  --type-border: #ab94cb;
+}
+[data-type='Dark'] {
+  --type-tint: #e5dcd5;
+  --type-border: #b7a498;
+}
+[data-type='Steel'] {
+  --type-tint: #dfe1e9;
+  --type-border: #acafc0;
+}
+[data-type='Fairy'] {
+  --type-tint: #f1d7ec;
+  --type-border: #cb9ec3;
+}
+.team {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+.team button {
+  position: relative;
+  min-width: 0;
+  min-height: 59px;
+  padding: 6px 7px 12px;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 3px 5px;
+  align-items: center;
+  text-align: left;
+}
+.picon {
+  display: inline-block;
+  width: 40px;
+  height: 30px;
+  flex-shrink: 0;
+}
+.team .picon {
+  grid-row: span 2;
+  transform: scale(1.22);
+  transform-origin: center;
+}
+.team strong {
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.team small {
+  font-size: 10px;
+  color: var(--muted);
+}
+.team button[data-unavailable='true'] {
+  background: #e7ebef;
+}
+.team button[data-fainted='true'] .picon {
+  filter: grayscale(1);
+  opacity: 0.4;
+}
+.team button[data-fainted='true'] strong {
+  color: #7b838d;
+}
+.team-hp {
+  position: absolute;
+  bottom: 5px;
+  left: 7px;
+  right: 7px;
+  height: 4px;
+  border: 1px solid #a8b3b8;
+  border-radius: 4px;
+  background: #dfe4e7;
+  overflow: hidden;
+}
+.team-hp > span {
+  display: block;
+  height: 100%;
+  background: #43b96c;
+}
+.team-hp[data-health='low'] > span {
+  background: #e8ba37;
+}
+.team-hp[data-health='critical'] > span {
+  background: #e05b64;
+}
+kbd {
+  background: #f9fafb;
+  padding: 3px 5px;
+  border: 1px solid #b9c4cf;
+  border-radius: 4px;
+  margin-right: 4px;
+  font:
+    600 10px Arial,
+    sans-serif;
+  color: #445467;
+}
+footer {
+  padding: 5px 16px;
+  font-size: 10px;
+  color: #637180;
+  text-align: center;
+}
+dialog {
+  color: #27303b;
+  background: #f6f8fa;
+  border: 1px solid #99a9b8;
+  border-radius: 10px;
+  padding: 24px;
+  max-width: 650px;
+  width: calc(100% - 32px);
+  max-height: 85vh;
+  box-shadow: 0 20px 100px #14243255;
+}
+dialog::backdrop {
+  background: #16233277;
+}
+.modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+}
+#modal-close {
+  font-size: 24px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 12px;
+}
+#modal-body {
+  font-size: 14px;
+  line-height: 1.6;
+}
+#modal-body li {
+  margin: 9px 0;
+}
+#modal-body label {
+  display: block;
+  font-weight: 600;
+  margin: 18px 0 8px;
+}
+input {
+  width: 100%;
+  border: 1px solid #9cabb8;
+  border-radius: 5px;
+  padding: 12px;
+  background: white;
+  color: #27303b;
+}
+input:focus {
+  outline: 2px solid var(--accent);
+}
+.small {
+  font-size: 12px;
+  color: var(--muted);
+}
+.modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 20px;
+}
+.danger {
+  color: #a1283b;
+  border-color: #c9a0a7;
+}
+.setup-origin {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 15px;
+  background: #e3e9ef;
+  border-radius: 6px;
+  min-height: 100px;
+  font-size: 12px;
+}
+.battle .messagebar {
+  color: #fff;
+}
+.battle .battle-log {
+  color: #222;
+}
+[hidden] {
+  display: none !important;
+}
+@media (pointer: coarse) {
+  button {
+    min-height: 44px;
+  }
+}
+@media (max-width: 760px) {
+  h1 {
+    font-size: 20px;
+  }
+  .actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 5px;
+  }
+  .actions button {
+    padding: 7px 10px;
+    font-size: 12px;
+  }
+  .arena-top {
+    padding: 6px 10px;
+    gap: 8px;
+  }
+  #notice {
+    font-size: 10px;
+  }
+  .command-panel {
+    padding: 8px;
+  }
+  .moves {
+    gap: 6px;
+  }
+  .moves button {
+    padding: 8px;
+  }
+  .moves small {
+    font-size: 10px;
+  }
+  .team {
+    gap: 5px;
+  }
+  .team button {
+    display: flex;
+    flex-direction: column;
+    text-align: center;
+    padding: 5px 2px 12px;
+    gap: 2px;
+  }
+  .team .picon {
+    transform: scale(1);
+  }
+  .team strong {
+    max-width: 100%;
+    font-size: 10px;
+  }
+  .team small {
+    font-size: 9px;
+  }
+  footer {
+    font-size: 9px;
+  }
+}
+@media (max-width: 480px) {
+  h1 {
+    margin: 0;
+  }
+  .actions {
+    width: 100%;
+  }
+  .actions .primary {
+    flex: 1;
+  }
+  .moves {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .team {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .team button {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr);
+    text-align: left;
+  }
+  .team strong {
+    font-size: 11px;
+  }
+  #mode {
+    font-size: 9px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    scroll-behavior: auto !important;
+  }
+}
+.unknown-pokemon {
+  grid-row: span 2;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 30px;
+  color: #788593;
+  font-size: 22px;
+  font-weight: bold;
+}
+.info-kicker {
+  font-weight: 600;
+  color: #536779;
+  margin: 16px 0 12px;
+}
+.info-kicker[data-type] {
+  display: inline-block;
+  padding: 3px 10px;
+  border: 1px solid var(--type-border);
+  border-radius: 5px;
+  background: var(--type-tint);
+}
+.info-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 12px 0;
+}
+.info-facts > div {
+  background: #fff;
+  border: 1px solid #d0d8df;
+  border-radius: 6px;
+  padding: 9px 12px;
+  min-width: 0;
+}
+.info-facts dt {
+  font-size: 11px;
+  color: var(--muted);
+}
+.info-facts dd {
+  margin: 2px 0 0;
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.move-description {
+  line-height: 1.65;
+}
+#modal-body h3 {
+  font-size: 14px;
+  margin-bottom: 4px;
+}
+@media (max-width: 480px) {
+  .info-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 600px) and (max-height: 750px) {
+  .arena-top {
+    min-height: 25px;
+    padding: 4px 12px;
+  }
+  #notice {
+    font-size: 11px;
+  }
+  .command-panel {
+    padding: 5px 10px 6px;
+  }
+  .moves button {
+    min-height: 54px;
+    padding: 7px 10px;
+    gap: 4px;
+  }
+  .moves strong {
+    font-size: 16px;
+  }
+  .team {
+    margin-top: 6px;
+  }
+  .team button {
+    min-height: 49px;
+    padding-top: 4px;
+    padding-bottom: 10px;
+  }
+  .team .picon {
+    transform: scale(1.12);
+  }
+  footer {
+    display: none;
+  }
 }
 /* Information browsing uses the existing palette; a separate visual pass is planned. */
-.possible-sets{border-top:1px solid #bdc8d2;margin-top:22px;padding-top:8px}#modal-close{flex-shrink:0}
+.possible-sets {
+  border-top: 1px solid #bdc8d2;
+  margin-top: 22px;
+  padding-top: 8px;
+}
+#modal-close {
+  flex-shrink: 0;
+}
 
 /* Controller-first landscape layout: one panel, sibling pages, no scroll. */
-html,body{height:100%;overflow:hidden;overscroll-behavior:none}
-#app{height:100dvh;overflow:hidden}
-button:focus-visible,a:focus-visible{outline:4px solid var(--accent);outline-offset:-2px}
-#mode{max-width:30%;overflow:hidden;white-space:nowrap}#notice{min-width:0}
-dialog{width:min(1060px,calc(100vw - 32px));max-width:none;max-height:calc(100dvh - 24px);padding:18px;overflow:hidden}
-.modal-header{min-height:40px;gap:12px}.modal-header h2{font-size:23px;line-height:1.2}
-#modal-body{font-size:16px;line-height:1.4}#modal-body p{margin:12px 0}
-#modal-body label{margin:12px 0 6px}#modal-body input{padding:9px}.modal-actions{margin-top:14px}
-#input-log{min-height:0;height:86px;overflow:hidden;margin:10px 0;padding:10px;font-size:14px;line-height:1.45}
-#modal-body .small{font-size:14px}#modal-body h3{font-size:16px;margin:0 0 10px}
-dialog[data-view=pokemon],dialog[data-view=move]{height:min(650px,calc(100dvh - 24px))}
-dialog[data-view=pokemon][open],dialog[data-view=move][open]{display:flex;flex-direction:column;gap:8px}
-dialog[data-view] #modal-body:has(.inspection-footer){display:flex;flex-direction:column;gap:8px;min-height:0;flex:1}
-.inspection-banner{display:grid;grid-template-columns:1.2fr 3fr;align-items:center;gap:20px;min-height:62px;padding:8px 12px;border-radius:6px;background:#e4eaf0}
-.inspection-banner small{display:block;font-size:13px;color:#526171;margin-bottom:2px}.inspection-banner strong{font-size:18px}
-.identity-speed{min-width:0;padding:8px 10px;border:1px solid #d0d8df;border-radius:6px;background:#fff;overflow-wrap:anywhere}.identity-speed small{display:block;font-size:13px;color:var(--muted)}.identity-speed>strong{display:block;margin-top:4px;font-size:20px;line-height:1.25;color:#223e54}.identity-types small{margin:5px 0 0}
-.type-badge{display:inline-block;margin:2px 4px 2px 0;padding:3px 8px;border-radius:4px;border:1px solid var(--type-border,#aaa);background:var(--type-tint,#eee);color:#27303b;font-size:13px;font-weight:700;white-space:nowrap}
-#info-content{min-height:0;flex:1}
-.overview-layout,.move-detail-layout{display:grid;grid-template-columns:1fr 1fr;gap:24px}
-.overview-layout .info-facts{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 0 12px}
-.stats-layout{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,1.4fr);gap:8px;align-items:stretch}
-.stats-layout .info-facts{grid-template-columns:repeat(4,minmax(0,1fr));margin:0}
-.info-facts>div[data-type]{background:linear-gradient(100deg,#fff,var(--type-tint,#edf1f5));border-color:var(--type-border,#c2cbd3)}
-.info-facts>div{padding:8px 10px}.info-facts dt{font-size:13px}.info-facts dd{font-size:17px;line-height:1.25;margin-top:4px}
-.compact-moves{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
-#modal-body .compact-move{margin:0}
-.compact-move{min-width:0;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 9px;border-radius:5px;border:1px solid var(--type-border,#c2cbd3);background:linear-gradient(100deg,#fff,var(--type-tint,#edf1f5));min-height:44px}
-.compact-move strong{font-size:16px;font-weight:600;overflow-wrap:anywhere}.compact-move .type-badge{margin:0;font-size:12px;padding:2px 5px}
-.overview-layout .compact-moves{grid-template-columns:1fr}.overview-layout .compact-move{min-height:48px}
-.unknown-move{color:#687481;border-style:dashed;background:#f0f3f5;font-size:14px}
-.role-heading{display:flex;justify-content:space-between;gap:12px;align-items:center;margin:0 0 10px;font-size:14px;color:#566576}.role-heading strong{font-size:16px;color:#27303b}
-#modal-body .inspection-note{font-size:13px;color:#576879;margin:0;min-height:18px}
-.inspection-footer{display:flex;justify-content:space-between;align-items:center;gap:16px;border-top:1px solid #c9d1da;padding-top:7px;font-size:14px;flex-shrink:0}
-.inspection-paging{display:flex;align-items:center;gap:10px}.inspection-paging button{min-width:44px;min-height:40px;padding:3px 10px;font-size:20px}
-.move-banner{display:flex;min-height:42px;gap:8px}.move-banner .type-badge{margin:0}
-.move-detail-layout .info-facts{margin:0;grid-template-columns:repeat(2,minmax(0,1fr))}
-#modal-body .move-description{margin:0;font-size:18px;line-height:1.55}
-.empty-info{padding:36px 12px;text-align:center}
-@media(min-width:900px) and (max-height:620px){
-  dialog{padding:12px 16px}.modal-header{min-height:36px}.modal-header h2{font-size:21px}#modal-close{min-height:38px;height:38px}
-  dialog[data-view] #modal-body:has(.inspection-footer){gap:6px}.inspection-banner{min-height:54px;padding:5px 10px}.inspection-banner strong{font-size:16px}.identity-speed{padding:6px 8px}
-  .role-heading{margin-bottom:6px}
-  .compact-move{min-height:40px;padding:4px 7px}.compact-move strong{font-size:15px}.compact-move .type-badge{font-size:11px}
-  .overview-layout .compact-move{min-height:44px}.info-facts>div{padding:6px 8px}.info-facts dd{font-size:16px}
-  #modal-body h3{font-size:15px;margin-bottom:6px}.inspection-footer{padding-top:5px}.inspection-paging button{min-height:36px}
-  #modal-body .move-description{font-size:16px;line-height:1.5}
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+#app {
+  height: 100dvh;
+  overflow: hidden;
+}
+button:focus-visible,
+a:focus-visible {
+  outline: 4px solid var(--accent);
+  outline-offset: -2px;
+}
+#mode {
+  max-width: 30%;
+  overflow: hidden;
+  white-space: nowrap;
+}
+#notice {
+  min-width: 0;
+}
+dialog {
+  width: min(1060px, calc(100vw - 32px));
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  padding: 18px;
+  overflow: hidden;
+}
+.modal-header {
+  min-height: 40px;
+  gap: 12px;
+}
+.modal-header h2 {
+  font-size: 23px;
+  line-height: 1.2;
+}
+#modal-body {
+  font-size: 16px;
+  line-height: 1.4;
+}
+#modal-body p {
+  margin: 12px 0;
+}
+#modal-body label {
+  margin: 12px 0 6px;
+}
+#modal-body input {
+  padding: 9px;
+}
+.modal-actions {
+  margin-top: 14px;
+}
+#input-log {
+  min-height: 0;
+  height: 86px;
+  overflow: hidden;
+  margin: 10px 0;
+  padding: 10px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+#modal-body .small {
+  font-size: 14px;
+}
+#modal-body h3 {
+  font-size: 16px;
+  margin: 0 0 10px;
+}
+dialog[data-view='pokemon'],
+dialog[data-view='move'] {
+  height: min(650px, calc(100dvh - 24px));
+}
+dialog[data-view='pokemon'][open],
+dialog[data-view='move'][open] {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+dialog[data-view] #modal-body:has(.inspection-footer) {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  flex: 1;
+}
+.inspection-banner {
+  display: grid;
+  grid-template-columns: 1.2fr 3fr;
+  align-items: center;
+  gap: 20px;
+  min-height: 62px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: #e4eaf0;
+}
+.inspection-banner small {
+  display: block;
+  font-size: 13px;
+  color: #526171;
+  margin-bottom: 2px;
+}
+.inspection-banner strong {
+  font-size: 18px;
+}
+.identity-speed {
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid #d0d8df;
+  border-radius: 6px;
+  background: #fff;
+  overflow-wrap: anywhere;
+}
+.identity-speed small {
+  display: block;
+  font-size: 13px;
+  color: var(--muted);
+}
+.identity-speed > strong {
+  display: block;
+  margin-top: 4px;
+  font-size: 20px;
+  line-height: 1.25;
+  color: #223e54;
+}
+.identity-types small {
+  margin: 5px 0 0;
+}
+.type-badge {
+  display: inline-block;
+  margin: 2px 4px 2px 0;
+  padding: 3px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--type-border, #aaa);
+  background: var(--type-tint, #eee);
+  color: #27303b;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+#info-content {
+  min-height: 0;
+  flex: 1;
+}
+.overview-layout,
+.move-detail-layout {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+}
+.overview-layout .info-facts {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0 0 12px;
+}
+.stats-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 1.4fr);
+  gap: 8px;
+  align-items: stretch;
+}
+.stats-layout .info-facts {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0;
+}
+.info-facts > div[data-type] {
+  background: linear-gradient(100deg, #fff, var(--type-tint, #edf1f5));
+  border-color: var(--type-border, #c2cbd3);
+}
+.info-facts > div {
+  padding: 8px 10px;
+}
+.info-facts dt {
+  font-size: 13px;
+}
+.info-facts dd {
+  font-size: 17px;
+  line-height: 1.25;
+  margin-top: 4px;
+}
+.compact-moves {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+#modal-body .compact-move {
+  margin: 0;
+}
+.compact-move {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 9px;
+  border-radius: 5px;
+  border: 1px solid var(--type-border, #c2cbd3);
+  background: linear-gradient(100deg, #fff, var(--type-tint, #edf1f5));
+  min-height: 44px;
+}
+.compact-move strong {
+  font-size: 16px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.compact-move .type-badge {
+  margin: 0;
+  font-size: 12px;
+  padding: 2px 5px;
+}
+.overview-layout .compact-moves {
+  grid-template-columns: 1fr;
+}
+.overview-layout .compact-move {
+  min-height: 48px;
+}
+.unknown-move {
+  color: #687481;
+  border-style: dashed;
+  background: #f0f3f5;
+  font-size: 14px;
+}
+.role-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+  margin: 0 0 10px;
+  font-size: 14px;
+  color: #566576;
+}
+.role-heading strong {
+  font-size: 16px;
+  color: #27303b;
+}
+#modal-body .inspection-note {
+  font-size: 13px;
+  color: #576879;
+  margin: 0;
+  min-height: 18px;
+}
+.inspection-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  border-top: 1px solid #c9d1da;
+  padding-top: 7px;
+  font-size: 14px;
+  flex-shrink: 0;
+}
+.inspection-paging {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.inspection-paging button {
+  min-width: 44px;
+  min-height: 40px;
+  padding: 3px 10px;
+  font-size: 20px;
+}
+.move-banner {
+  display: flex;
+  min-height: 42px;
+  gap: 8px;
+}
+.move-banner .type-badge {
+  margin: 0;
+}
+.move-detail-layout .info-facts {
+  margin: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+#modal-body .move-description {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.55;
+}
+.empty-info {
+  padding: 36px 12px;
+  text-align: center;
+}
+@media (min-width: 900px) and (max-height: 620px) {
+  dialog {
+    padding: 12px 16px;
+  }
+  .modal-header {
+    min-height: 36px;
+  }
+  .modal-header h2 {
+    font-size: 21px;
+  }
+  #modal-close {
+    min-height: 38px;
+    height: 38px;
+  }
+  dialog[data-view] #modal-body:has(.inspection-footer) {
+    gap: 6px;
+  }
+  .inspection-banner {
+    min-height: 54px;
+    padding: 5px 10px;
+  }
+  .inspection-banner strong {
+    font-size: 16px;
+  }
+  .identity-speed {
+    padding: 6px 8px;
+  }
+  .role-heading {
+    margin-bottom: 6px;
+  }
+  .compact-move {
+    min-height: 40px;
+    padding: 4px 7px;
+  }
+  .compact-move strong {
+    font-size: 15px;
+  }
+  .compact-move .type-badge {
+    font-size: 11px;
+  }
+  .overview-layout .compact-move {
+    min-height: 44px;
+  }
+  .info-facts > div {
+    padding: 6px 8px;
+  }
+  .info-facts dd {
+    font-size: 16px;
+  }
+  #modal-body h3 {
+    font-size: 15px;
+    margin-bottom: 6px;
+  }
+  .inspection-footer {
+    padding-top: 5px;
+  }
+  .inspection-paging button {
+    min-height: 36px;
+  }
+  #modal-body .move-description {
+    font-size: 16px;
+    line-height: 1.5;
+  }
 }
 
 /* Keep the battle large: compact choices, both teams, one expandable tool row. */
-#battle-timer{margin-left:auto;display:flex;align-items:center;justify-content:flex-end;gap:8px;color:#111;font-size:23px;font-weight:700;line-height:1.2;white-space:nowrap}
-.timer-icon{font-size:24px}
-.arena-top{min-height:0;padding:3px 10px;justify-content:center}#notice{text-align:center;font-size:12px}
-.command-panel{padding:4px 10px}
-.moves{gap:6px}.moves button{min-height:44px;padding:4px 8px;gap:2px}.moves strong{font-size:15px}.moves small{font-size:10px}
-.team-row{display:flex;gap:6px;align-items:center;margin-top:4px}.team-label{width:24px;flex-shrink:0;font-size:11px;color:var(--muted)}
-.team-row .team{flex:1;min-width:0;margin:0;gap:5px}.team button{min-height:38px;padding:2px 5px 7px;grid-template-columns:32px minmax(0,1fr);gap:0 3px}
-.team .picon{transform:scale(.85);transform-origin:left center}.team strong{font-size:12px}.team small{font-size:10px}
+#battle-timer {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  color: #111;
+  font-size: 23px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.timer-icon {
+  font-size: 24px;
+}
+.arena-top {
+  min-height: 0;
+  padding: 3px 10px;
+  justify-content: center;
+}
+#notice {
+  text-align: center;
+  font-size: 12px;
+}
+.command-panel {
+  padding: 4px 10px;
+}
+.moves {
+  gap: 6px;
+}
+.moves button {
+  min-height: 44px;
+  padding: 4px 8px;
+  gap: 2px;
+}
+.moves strong {
+  font-size: 15px;
+}
+.moves small {
+  font-size: 10px;
+}
+.team-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-top: 4px;
+}
+.team-label {
+  width: 24px;
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--muted);
+}
+.team-row .team {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  gap: 5px;
+}
+.team button {
+  min-height: 38px;
+  padding: 2px 5px 7px;
+  grid-template-columns: 32px minmax(0, 1fr);
+  gap: 0 3px;
+}
+.team .picon {
+  transform: scale(0.85);
+  transform-origin: left center;
+}
+.team strong {
+  font-size: 12px;
+}
+.team small {
+  font-size: 10px;
+}
 /* Roster HP is shown by the bar only: taller, with room reserved under the text. */
-.team button{padding-bottom:12px;min-height:40px}.team-hp{bottom:3px;left:4px;right:4px;height:8px;border-radius:5px}
-footer{display:none}
-[data-type=Stellar]{--type-tint:#e5def4;--type-border:#a59cc4}
-[data-cue=green]{--cue-color:#208044}[data-cue=yellow]{--cue-color:#c99813}[data-cue=red]{--cue-color:#c63038}
-.moves button[data-cue]:not([data-cue=""]),.team button[data-cue]:not([data-cue=""]),.compact-move[data-cue]:not([data-cue=""]),.info-facts>div[data-cue]:not([data-cue=""]),.identity-speed[data-cue]:not([data-cue=""]){border-color:var(--cue-color);box-shadow:inset 0 0 0 2px var(--cue-color)}
-.item-label{display:inline-flex;align-items:center;gap:7px;min-width:0}.item-icon{display:inline-block;width:24px;height:24px;flex-shrink:0;background-image:url(https://showdownpro-assets.s3.amazonaws.com/sprites/itemicons-sheet.png?v1);background-repeat:no-repeat;image-rendering:pixelated}
-.info-facts .item-icon{transform:scale(1.25);margin:2px 4px 2px 2px}
-.identity-types small[data-identified=true],.role-heading[data-identified=true]>span{color:#208044;font-weight:700}
+.team button {
+  padding-bottom: 12px;
+  min-height: 40px;
+}
+.team-hp {
+  bottom: 3px;
+  left: 4px;
+  right: 4px;
+  height: 8px;
+  border-radius: 5px;
+}
+footer {
+  display: none;
+}
+[data-type='Stellar'] {
+  --type-tint: #e5def4;
+  --type-border: #a59cc4;
+}
+[data-cue='green'] {
+  --cue-color: #208044;
+}
+[data-cue='yellow'] {
+  --cue-color: #c99813;
+}
+[data-cue='red'] {
+  --cue-color: #c63038;
+}
+.moves button[data-cue]:not([data-cue='']),
+.team button[data-cue]:not([data-cue='']),
+.compact-move[data-cue]:not([data-cue='']),
+.info-facts > div[data-cue]:not([data-cue='']),
+.identity-speed[data-cue]:not([data-cue='']) {
+  border-color: var(--cue-color);
+  box-shadow: inset 0 0 0 2px var(--cue-color);
+}
+.item-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.item-icon {
+  display: inline-block;
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  background-image: url(https://showdownpro-assets.s3.amazonaws.com/sprites/itemicons-sheet.png?v1);
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+}
+.info-facts .item-icon {
+  transform: scale(1.25);
+  margin: 2px 4px 2px 2px;
+}
+.identity-types small[data-identified='true'],
+.role-heading[data-identified='true'] > span {
+  color: #208044;
+  font-weight: 700;
+}
 
 /* Layout pass: controls in the header, bigger roster buttons, flat R3 overview. */
-#battle-timer{color:#1d4e89;font-size:24px}.timer-icon{color:#1d4e89}
-.team-row{margin-top:6px}.team-row+.team-row{border-top:2px solid #9daebc;margin-top:8px;padding-top:7px}
-.team-label{width:30px;font-size:13px;font-weight:700;color:#3e5063}
-.team button{min-height:58px;padding:4px 6px 15px 5px;grid-template-columns:36px minmax(0,1fr);gap:0 4px}
-.team .picon{transform:scale(1.05);transform-origin:left center}
-.team strong{display:flex;align-items:center;gap:5px;font-size:15px;font-weight:600;white-space:normal;line-height:1.1;overflow:hidden}.mon-name{min-width:0;overflow-wrap:anywhere}
-.status-tag{flex-shrink:0;font-size:10px;font-weight:700;line-height:1.2;padding:1px 5px;border-radius:4px;color:#8a4b00;background:#fde9b8}
-.team button[data-fainted=true] .status-tag{color:#7b838d;background:#e4e8ec}
-.team button[data-active=true]{background:linear-gradient(#fff,#d7e4f1)}.team button[data-active=true] strong{font-weight:700}
-.team-hp{bottom:4px;left:6px;right:6px;height:9px}
+#battle-timer {
+  color: #1d4e89;
+  font-size: 24px;
+}
+.timer-icon {
+  color: #1d4e89;
+}
+.team-row {
+  margin-top: 6px;
+}
+.team-row + .team-row {
+  border-top: 2px solid #9daebc;
+  margin-top: 8px;
+  padding-top: 7px;
+}
+.team-label {
+  width: 30px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #3e5063;
+}
+.team button {
+  min-height: 58px;
+  padding: 4px 6px 15px 5px;
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: 0 4px;
+}
+.team .picon {
+  transform: scale(1.05);
+  transform-origin: left center;
+}
+.team strong {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 15px;
+  font-weight: 600;
+  white-space: normal;
+  line-height: 1.1;
+  overflow: hidden;
+}
+.mon-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.status-tag {
+  flex-shrink: 0;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.2;
+  padding: 1px 5px;
+  border-radius: 4px;
+  color: #8a4b00;
+  background: #fde9b8;
+}
+.team button[data-fainted='true'] .status-tag {
+  color: #7b838d;
+  background: #e4e8ec;
+}
+.team button[data-active='true'] {
+  background: linear-gradient(#fff, #d7e4f1);
+}
+.team button[data-active='true'] strong {
+  font-weight: 700;
+}
+.team-hp {
+  bottom: 4px;
+  left: 6px;
+  right: 6px;
+  height: 9px;
+}
 /* Speed cues: tinted fill plus an outer glow so the border reads from the couch. */
-[data-cue=green]{--cue-glow:#20804455;--cue-tint:#cdeeda}[data-cue=yellow]{--cue-glow:#c9981355;--cue-tint:#fbedbf}[data-cue=red]{--cue-glow:#c6303855;--cue-tint:#f9d3d6}
-.team button[data-cue]:not([data-cue=""]){box-shadow:inset 0 0 0 2px var(--cue-color),0 0 0 2px var(--cue-glow);background:linear-gradient(#fff 35%,var(--cue-tint))}
-.team button[data-cue]:not([data-cue=""])[data-active=true]{background:linear-gradient(#fff 20%,var(--cue-tint))}
-.overview-layout{display:block}
-.overview-layout .info-facts{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin:0 0 10px}
-.stats-layout{display:block}.stats-layout .info-facts{grid-template-columns:repeat(5,minmax(0,1fr));margin:0 0 10px}
-.overview-layout .compact-moves{grid-template-columns:repeat(4,minmax(0,1fr))}
-#modal-body .overview-layout h3{margin:0 0 6px}
-.inspection-banner{min-height:50px}.identity-types{display:flex;align-items:center;flex-wrap:wrap;gap:4px}.identity-types small{margin:0 0 0 8px}
-@media(min-width:900px) and (max-height:620px){.team button{min-height:52px}.team strong{font-size:15px}}
-.info-facts>div[data-cue]:not([data-cue=""]),.compact-move[data-cue]:not([data-cue=""]),.moves button[data-cue]:not([data-cue=""]){box-shadow:inset 0 0 0 2px var(--cue-color),0 0 0 2px var(--cue-glow)}
-.info-facts>div[data-cue]:not([data-cue=""]){background:linear-gradient(#fff 35%,var(--cue-tint))}
+[data-cue='green'] {
+  --cue-glow: #20804455;
+  --cue-tint: #cdeeda;
+}
+[data-cue='yellow'] {
+  --cue-glow: #c9981355;
+  --cue-tint: #fbedbf;
+}
+[data-cue='red'] {
+  --cue-glow: #c6303855;
+  --cue-tint: #f9d3d6;
+}
+.team button[data-cue]:not([data-cue='']) {
+  box-shadow:
+    inset 0 0 0 2px var(--cue-color),
+    0 0 0 2px var(--cue-glow);
+  background: linear-gradient(#fff 35%, var(--cue-tint));
+}
+.team button[data-cue]:not([data-cue=''])[data-active='true'] {
+  background: linear-gradient(#fff 20%, var(--cue-tint));
+}
+.overview-layout {
+  display: block;
+}
+.overview-layout .info-facts {
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  margin: 0 0 10px;
+}
+.stats-layout {
+  display: block;
+}
+.stats-layout .info-facts {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin: 0 0 10px;
+}
+.overview-layout .compact-moves {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+#modal-body .overview-layout h3 {
+  margin: 0 0 6px;
+}
+.inspection-banner {
+  min-height: 50px;
+}
+.identity-types {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.identity-types small {
+  margin: 0 0 0 8px;
+}
+@media (min-width: 900px) and (max-height: 620px) {
+  .team button {
+    min-height: 52px;
+  }
+  .team strong {
+    font-size: 15px;
+  }
+}
+.info-facts > div[data-cue]:not([data-cue='']),
+.compact-move[data-cue]:not([data-cue='']),
+.moves button[data-cue]:not([data-cue='']) {
+  box-shadow:
+    inset 0 0 0 2px var(--cue-color),
+    0 0 0 2px var(--cue-glow);
+}
+.info-facts > div[data-cue]:not([data-cue='']) {
+  background: linear-gradient(#fff 35%, var(--cue-tint));
+}
 
 /* Second pass: Tera in the move row, taller rosters, gradient speed borders, roomier R3. */
-.moves{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) auto auto;gap:6px;align-items:stretch}
-.moves #tera,.moves #undo{min-height:0;padding:4px 10px;font-size:13px;white-space:nowrap;background:linear-gradient(#fff,var(--type-tint,#e2e1dc));border-color:var(--type-border,#b7b3a7)}
-.moves #tera[aria-pressed="true"]{color:#27303b;border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}.moves #tera:disabled{opacity:1;color:var(--muted)}
-.moves #undo{background:linear-gradient(#fff,#e7ebef);border-color:var(--line)}
-.team button{min-height:74px;padding:5px 6px 17px 5px;grid-template-columns:42px minmax(0,1fr);border-width:3px;border-color:#b9c2cb}
-.team .picon{transform:scale(1.2);transform-origin:left center}.team strong{font-size:clamp(14px,1.6vw,18px);white-space:nowrap}.mon-name{overflow:hidden;text-overflow:ellipsis}.status-tag{font-size:11px}
-.team button{grid-template-columns:38px minmax(0,1fr)}
-.team-hp{bottom:5px;left:7px;right:7px;height:10px}
+.moves {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) auto auto;
+  gap: 6px;
+  align-items: stretch;
+}
+.moves #tera,
+.moves #undo {
+  min-height: 0;
+  padding: 4px 10px;
+  font-size: 13px;
+  white-space: nowrap;
+  background: linear-gradient(#fff, var(--type-tint, #e2e1dc));
+  border-color: var(--type-border, #b7b3a7);
+}
+.moves #tera[aria-pressed='true'] {
+  color: #27303b;
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.moves #tera:disabled {
+  opacity: 1;
+  color: var(--muted);
+}
+.moves #undo {
+  background: linear-gradient(#fff, #e7ebef);
+  border-color: var(--line);
+}
+.team button {
+  min-height: 74px;
+  padding: 5px 6px 17px 5px;
+  grid-template-columns: 42px minmax(0, 1fr);
+  border-width: 3px;
+  border-color: #b9c2cb;
+}
+.team .picon {
+  transform: scale(1.2);
+  transform-origin: left center;
+}
+.team strong {
+  font-size: clamp(14px, 1.6vw, 18px);
+  white-space: nowrap;
+}
+.mon-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.status-tag {
+  font-size: 11px;
+}
+.team button {
+  grid-template-columns: 38px minmax(0, 1fr);
+}
+.team-hp {
+  bottom: 5px;
+  left: 7px;
+  right: 7px;
+  height: 10px;
+}
 /* Speed cues: a thick two-tone gradient border plus a glow, so faster/tie/slower reads from the couch. */
-[data-cue=green]{--cue-light:#6fd99a;--cue-dark:#146b36}[data-cue=yellow]{--cue-light:#f4d262;--cue-dark:#a87a06}[data-cue=red]{--cue-light:#f08a90;--cue-dark:#9c1e26}
-.team button[data-cue]:not([data-cue=""]){border:3px solid transparent;background:linear-gradient(#fff,var(--cue-tint)) padding-box,linear-gradient(135deg,var(--cue-light),var(--cue-dark) 55%,var(--cue-light)) border-box;box-shadow:0 0 0 2px var(--cue-glow),0 1px 6px var(--cue-glow)}
-.team button[data-cue]:not([data-cue=""])[data-active=true]{background:linear-gradient(#fff 10%,var(--cue-tint)) padding-box,linear-gradient(135deg,var(--cue-light),var(--cue-dark) 55%,var(--cue-light)) border-box}
-.team button[data-cue]:not([data-cue=""]):focus{outline-offset:1px}
-.overview-layout .info-facts>div,.stats-layout .info-facts>div{padding:10px 12px}.overview-layout .info-facts dd{font-size:20px}
-.overview-layout .compact-move{min-height:70px;padding:8px 12px}.overview-layout .compact-move strong{font-size:19px}.overview-layout .compact-move .type-badge{font-size:14px;padding:3px 8px}
-.identity-hp{min-width:0}.identity-hp small{display:block;font-size:13px;color:#526171}.identity-hp strong{font-size:20px}
-@media(min-width:900px) and (max-height:620px){.team button{min-height:64px;padding-bottom:15px}.team strong{font-size:16px}.overview-layout .compact-move{min-height:58px;padding:6px 10px}.overview-layout .info-facts>div,.stats-layout .info-facts>div{padding:7px 10px}.overview-layout .info-facts dd{font-size:18px}.overview-layout .info-facts,.stats-layout .info-facts{margin-bottom:6px}#modal-body .overview-layout h3{margin-bottom:4px}}
+[data-cue='green'] {
+  --cue-light: #6fd99a;
+  --cue-dark: #146b36;
+}
+[data-cue='yellow'] {
+  --cue-light: #f4d262;
+  --cue-dark: #a87a06;
+}
+[data-cue='red'] {
+  --cue-light: #f08a90;
+  --cue-dark: #9c1e26;
+}
+.team button[data-cue]:not([data-cue='']) {
+  border: 3px solid transparent;
+  background:
+    linear-gradient(#fff, var(--cue-tint)) padding-box,
+    linear-gradient(135deg, var(--cue-light), var(--cue-dark) 55%, var(--cue-light)) border-box;
+  box-shadow:
+    0 0 0 2px var(--cue-glow),
+    0 1px 6px var(--cue-glow);
+}
+.team button[data-cue]:not([data-cue=''])[data-active='true'] {
+  background:
+    linear-gradient(#fff 10%, var(--cue-tint)) padding-box,
+    linear-gradient(135deg, var(--cue-light), var(--cue-dark) 55%, var(--cue-light)) border-box;
+}
+.team button[data-cue]:not([data-cue='']):focus {
+  outline-offset: 1px;
+}
+.overview-layout .info-facts > div,
+.stats-layout .info-facts > div {
+  padding: 10px 12px;
+}
+.overview-layout .info-facts dd {
+  font-size: 20px;
+}
+.overview-layout .compact-move {
+  min-height: 70px;
+  padding: 8px 12px;
+}
+.overview-layout .compact-move strong {
+  font-size: 19px;
+}
+.overview-layout .compact-move .type-badge {
+  font-size: 14px;
+  padding: 3px 8px;
+}
+.identity-hp {
+  min-width: 0;
+}
+.identity-hp small {
+  display: block;
+  font-size: 13px;
+  color: #526171;
+}
+.identity-hp strong {
+  font-size: 20px;
+}
+@media (min-width: 900px) and (max-height: 620px) {
+  .team button {
+    min-height: 64px;
+    padding-bottom: 15px;
+  }
+  .team strong {
+    font-size: 16px;
+  }
+  .overview-layout .compact-move {
+    min-height: 58px;
+    padding: 6px 10px;
+  }
+  .overview-layout .info-facts > div,
+  .stats-layout .info-facts > div {
+    padding: 7px 10px;
+  }
+  .overview-layout .info-facts dd {
+    font-size: 18px;
+  }
+  .overview-layout .info-facts,
+  .stats-layout .info-facts {
+    margin-bottom: 6px;
+  }
+  #modal-body .overview-layout h3 {
+    margin-bottom: 4px;
+  }
+}
 
 /* One roster row at a time (right stick flips); the row can be taller. */
-.team-row+.team-row{border-top:0;margin-top:6px;padding-top:0}
-.team button{min-height:84px;padding-bottom:19px}.team .picon{transform:scale(1.3)}.team-hp{height:11px;bottom:5px}
-.team-label{width:34px;font-size:15px}
-@media(min-width:900px) and (max-height:620px){.team button{min-height:72px;padding-bottom:17px}}
+.team-row + .team-row {
+  border-top: 0;
+  margin-top: 6px;
+  padding-top: 0;
+}
+.team button {
+  min-height: 84px;
+  padding-bottom: 19px;
+}
+.team .picon {
+  transform: scale(1.3);
+}
+.team-hp {
+  height: 11px;
+  bottom: 5px;
+}
+.team-label {
+  width: 34px;
+  font-size: 15px;
+}
+@media (min-width: 900px) and (max-height: 620px) {
+  .team button {
+    min-height: 72px;
+    padding-bottom: 17px;
+  }
+}
 
 /* The renderer's trainer/team side bars repeat the custom rosters; hide them. */
-#arena .leftbar,#arena .rightbar{display:none!important}
+#arena .leftbar,
+#arena .rightbar {
+  display: none !important;
+}
 
 /* Matchup side panels over the battlefield edges; stats paired for direct comparison. */
-.matchup{position:absolute;top:0;bottom:0;width:16%;min-width:120px;padding:8px 8px;display:flex;flex-direction:column;gap:6px;background:#eef2f5e6;color:#27303b;z-index:1;overflow:hidden}
-#matchup-own{left:0;border-right:1px solid #b9c2cb}#matchup-foe{right:0;border-left:1px solid #b9c2cb}
-.matchup h4{margin:0;font-size:clamp(13px,1.3vw,17px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.stat-pair{display:grid;grid-template-columns:1fr 1fr;gap:4px}
-.stat-box{background:#fff;border:1px solid #c4cdd5;border-radius:6px;padding:4px 6px;min-width:0}
-.stat-box small{display:block;font-size:10px;color:var(--muted)}.stat-box strong{display:block;font-size:clamp(14px,1.5vw,20px);line-height:1.15}
-#matchup-own .stat-pair>.stat-box:first-child,#matchup-foe .stat-pair>.stat-box:last-child{border-color:#3d709a;background:linear-gradient(#fff,#e3edf7)}
-.speed-badge{display:flex;align-items:center;justify-content:center;gap:4px;border-radius:6px;font-size:clamp(16px,1.9vw,26px);font-weight:800;border:2px solid}
-.speed-badge[data-first=true]{color:#146b36;border-color:#20a050;background:#dff5e6}.speed-badge[data-first=false]{color:#9c1e26;border-color:#d04a52;background:#fbe3e4}
+.matchup {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 16%;
+  min-width: 120px;
+  padding: 8px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: #eef2f5e6;
+  color: #27303b;
+  z-index: 1;
+  overflow: hidden;
+}
+#matchup-own {
+  left: 0;
+  border-right: 1px solid #b9c2cb;
+}
+#matchup-foe {
+  right: 0;
+  border-left: 1px solid #b9c2cb;
+}
+.matchup h4 {
+  margin: 0;
+  font-size: clamp(13px, 1.3vw, 17px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.stat-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+.stat-box {
+  background: #fff;
+  border: 1px solid #c4cdd5;
+  border-radius: 6px;
+  padding: 4px 6px;
+  min-width: 0;
+}
+.stat-box small {
+  display: block;
+  font-size: 10px;
+  color: var(--muted);
+}
+.stat-box strong {
+  display: block;
+  font-size: clamp(14px, 1.5vw, 20px);
+  line-height: 1.15;
+}
+#matchup-own .stat-pair > .stat-box:first-child,
+#matchup-foe .stat-pair > .stat-box:last-child {
+  border-color: #3d709a;
+  background: linear-gradient(#fff, #e3edf7);
+}
+.speed-badge {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border-radius: 6px;
+  font-size: clamp(16px, 1.9vw, 26px);
+  font-weight: 800;
+  border: 2px solid;
+}
+.speed-badge[data-first='true'] {
+  color: #146b36;
+  border-color: #20a050;
+  background: #dff5e6;
+}
+.speed-badge[data-first='false'] {
+  color: #9c1e26;
+  border-color: #d04a52;
+  background: #fbe3e4;
+}
 /* Bench preview replaces the live move buttons until the cursor returns. */
-.moves[data-preview=true]>button[id^=move-]{display:none}
-.move-preview{min-width:0;min-height:44px;padding:4px 8px;display:flex;flex-direction:column;justify-content:space-between;gap:2px;text-align:center;border:1px dashed var(--type-border,#b7b3a7);border-radius:6px;background:linear-gradient(#fff,var(--type-tint,#e2e1dc))}
-.move-preview strong{font-size:15px;font-weight:500}.move-preview small{display:flex;justify-content:space-between;gap:7px;color:#555d66;font-size:10px}
-.move-preview[data-cue]:not([data-cue=""]){border-style:solid;border-color:var(--cue-color);box-shadow:inset 0 0 0 2px var(--cue-color)}
-.move-preview.unknown-move{justify-content:center;color:#687481}
-@media(max-height:620px){.matchup{padding:5px 6px;gap:4px}.stat-box{padding:3px 5px}}
+.moves[data-preview='true'] > button[id^='move-'] {
+  display: none;
+}
+.move-preview {
+  min-width: 0;
+  min-height: 44px;
+  padding: 4px 8px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 2px;
+  text-align: center;
+  border: 1px dashed var(--type-border, #b7b3a7);
+  border-radius: 6px;
+  background: linear-gradient(#fff, var(--type-tint, #e2e1dc));
+}
+.move-preview strong {
+  font-size: 15px;
+  font-weight: 500;
+}
+.move-preview small {
+  display: flex;
+  justify-content: space-between;
+  gap: 7px;
+  color: #555d66;
+  font-size: 10px;
+}
+.move-preview[data-cue]:not([data-cue='']) {
+  border-style: solid;
+  border-color: var(--cue-color);
+  box-shadow: inset 0 0 0 2px var(--cue-color);
+}
+.move-preview.unknown-move {
+  justify-content: center;
+  color: #687481;
+}
+@media (max-height: 620px) {
+  .matchup {
+    padding: 5px 6px;
+    gap: 4px;
+  }
+  .stat-box {
+    padding: 3px 5px;
+  }
+}
 
 /* Stable battlefield: the move row keeps its height when there are no moves, and the side panels never hide. */
-.moves{min-height:44px}
+.moves {
+  min-height: 44px;
+}
 /* Held item sprite in the roster button's corner. */
-.team button .roster-item{position:absolute;top:2px;right:2px;transform:scale(.8);transform-origin:top right;pointer-events:none}
+.team button .roster-item {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  transform: scale(0.8);
+  transform-origin: top right;
+  pointer-events: none;
+}
 /* Panel column headers: ⚔️ over the attacker, 🛡️ over the defender. No words. */
-.matchup-cols{display:grid;grid-template-columns:1fr 1fr;gap:4px;text-align:center;font-size:clamp(14px,1.4vw,18px);line-height:1.2}
+.matchup-cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  text-align: center;
+  font-size: clamp(14px, 1.4vw, 18px);
+  line-height: 1.2;
+}
 /* No cue borders anywhere until the effectiveness design is rethought; data-cue attributes stay for later. */
-.moves button[data-cue]:not([data-cue=""]),.move-preview[data-cue]:not([data-cue=""]),.compact-move[data-cue]:not([data-cue=""]),.info-facts>div[data-cue]:not([data-cue=""]),.identity-speed[data-cue]:not([data-cue=""]){border-color:var(--type-border,#b7b3a7);box-shadow:none;background:linear-gradient(#fff,var(--type-tint,#e2e1dc))}
-.team button[data-cue]:not([data-cue=""]){border:1px solid var(--line);background:#fff;box-shadow:none}
-.team button[data-cue]:not([data-cue=""])[data-active=true]{background:linear-gradient(#fff,#d7e4f1)}
-.move-preview[data-cue]:not([data-cue=""]){border-style:dashed}
-.speed-badge,.speed-badge[data-first=true],.speed-badge[data-first=false]{border:1px solid #c4cdd5;background:#fff}
-#matchup-own .stat-pair>.stat-box:first-child,#matchup-foe .stat-pair>.stat-box:last-child{border-color:#c4cdd5;background:#fff}
+.moves button[data-cue]:not([data-cue='']),
+.move-preview[data-cue]:not([data-cue='']),
+.compact-move[data-cue]:not([data-cue='']),
+.info-facts > div[data-cue]:not([data-cue='']),
+.identity-speed[data-cue]:not([data-cue='']) {
+  border-color: var(--type-border, #b7b3a7);
+  box-shadow: none;
+  background: linear-gradient(#fff, var(--type-tint, #e2e1dc));
+}
+.team button[data-cue]:not([data-cue='']) {
+  border: 1px solid var(--line);
+  background: #fff;
+  box-shadow: none;
+}
+.team button[data-cue]:not([data-cue=''])[data-active='true'] {
+  background: linear-gradient(#fff, #d7e4f1);
+}
+.move-preview[data-cue]:not([data-cue='']) {
+  border-style: dashed;
+}
+.speed-badge,
+.speed-badge[data-first='true'],
+.speed-badge[data-first='false'] {
+  border: 1px solid #c4cdd5;
+  background: #fff;
+}
+#matchup-own .stat-pair > .stat-box:first-child,
+#matchup-foe .stat-pair > .stat-box:last-child {
+  border-color: #c4cdd5;
+  background: #fff;
+}
 
 /* Roster buttons carry name, ability, item and Tera; the battlefield gives up the height. */
-.team button{min-height:104px;padding:4px 6px 20px;grid-template-columns:44px minmax(0,1fr);grid-template-rows:auto auto;align-content:start;row-gap:1px}
-.team .picon{grid-row:span 2;align-self:center;transform:scale(1.25)}
-.team button .roster-item{position:static;transform:none;width:24px;height:24px}
-.roster-details{display:flex;flex-direction:column;gap:2px;min-width:0;text-align:left}
-.roster-ability{display:block;font-size:11px;line-height:1.2;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:13px}
-.roster-held{display:flex;align-items:center;gap:4px;min-height:24px}
-.roster-tera{margin:0;padding:2px 6px;font-size:11px;line-height:1.2;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
-.team-hp{height:11px;bottom:5px}
-@media(min-width:900px) and (max-height:620px){.team button{min-height:96px;padding-bottom:18px}}
+.team button {
+  min-height: 104px;
+  padding: 4px 6px 20px;
+  grid-template-columns: 44px minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-content: start;
+  row-gap: 1px;
+}
+.team .picon {
+  grid-row: span 2;
+  align-self: center;
+  transform: scale(1.25);
+}
+.team button .roster-item {
+  position: static;
+  transform: none;
+  width: 24px;
+  height: 24px;
+}
+.roster-details {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  text-align: left;
+}
+.roster-ability {
+  display: block;
+  font-size: 11px;
+  line-height: 1.2;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-height: 13px;
+}
+.roster-held {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+}
+.roster-tera {
+  margin: 0;
+  padding: 2px 6px;
+  font-size: 11px;
+  line-height: 1.2;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.team-hp {
+  height: 11px;
+  bottom: 5px;
+}
+@media (min-width: 900px) and (max-height: 620px) {
+  .team button {
+    min-height: 96px;
+    padding-bottom: 18px;
+  }
+}
 
 /* Chat drawer: overlays the right side of the battlefield; the field never resizes. */
-.chat-drawer{position:absolute;top:0;right:0;bottom:0;width:36%;min-width:280px;z-index:3;background:#f7f9fbf5;border-left:1px solid #b9c2cb;overflow:auto;padding:6px 10px;font-size:13px;line-height:1.35;color:#27303b;box-shadow:-4px 0 12px #0002}
-.chat-drawer .battle-log,.chat-drawer .inner{height:auto!important;position:static!important;overflow:visible!important}
-.chat-drawer .battle-history{opacity:.85}.chat-drawer h2{font-size:14px;margin:6px 0}
+.chat-drawer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 36%;
+  min-width: 280px;
+  z-index: 3;
+  background: #f7f9fbf5;
+  border-left: 1px solid #b9c2cb;
+  overflow: auto;
+  padding: 6px 10px;
+  font-size: 13px;
+  line-height: 1.35;
+  color: #27303b;
+  box-shadow: -4px 0 12px #0002;
+}
+.chat-drawer .battle-log,
+.chat-drawer .inner {
+  height: auto !important;
+  position: static !important;
+  overflow: visible !important;
+}
+.chat-drawer .battle-history {
+  opacity: 0.85;
+}
+.chat-drawer h2 {
+  font-size: 14px;
+  margin: 6px 0;
+}
 
 /* Select menu, bordered timer over the field, stat cues, names above both columns. */
-.menu-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.menu-grid button{white-space:nowrap}
-#battle-timer{position:absolute;right:calc(16% + 10px);bottom:8px;margin:0;z-index:2;padding:3px 10px;border:2px solid #1d4e89;border-radius:8px;background:#eef2f5e6;font-size:20px}
-.matchup-names{display:grid;grid-template-columns:1fr 1fr;gap:4px;font-size:clamp(11px,1.1vw,14px)}.matchup-names span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center}
+.menu-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.menu-grid button {
+  white-space: nowrap;
+}
+#battle-timer {
+  position: absolute;
+  right: calc(16% + 10px);
+  bottom: 8px;
+  margin: 0;
+  z-index: 2;
+  padding: 3px 10px;
+  border: 2px solid #1d4e89;
+  border-radius: 8px;
+  background: #eef2f5e6;
+  font-size: 20px;
+}
+.matchup-names {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  font-size: clamp(11px, 1.1vw, 14px);
+}
+.matchup-names span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
+}
 
 /* Previewed bench moves read like real moves; they take focus but cannot be chosen. */
-.move-preview{opacity:1;cursor:default;font:inherit;color:#27303b}.move-preview strong{font-weight:600}
-.stat-box[data-stat=high]{background:#c9edd6}.stat-box[data-stat=low]{background:#f3c4c4;color:#7a2a2a}.stat-box[data-stat=low] small{color:#7a2a2a}
+.move-preview {
+  opacity: 1;
+  cursor: default;
+  font: inherit;
+  color: #27303b;
+}
+.move-preview strong {
+  font-weight: 600;
+}
+.stat-box[data-stat='high'] {
+  background: #c9edd6;
+}
+.stat-box[data-stat='low'] {
+  background: #f3c4c4;
+  color: #7a2a2a;
+}
+.stat-box[data-stat='low'] small {
+  color: #7a2a2a;
+}
 
 /* End-of-battle controls in their own row above the move slots, menu rows, region tags, inferred roster details. */
-.replay-row .end-control{min-width:0;min-height:44px;padding:4px 8px;display:flex;justify-content:center;align-items:center;font-size:15px;white-space:nowrap;background:linear-gradient(#fff,#e2e1dc);border-color:#b7b3a7}
-.moves button[data-locked="true"]:not(:disabled){opacity:.6}
-.form-tag{font-size:10px;font-weight:700;letter-spacing:.04em;padding:1px 4px;border-radius:4px;background:#dfe6ee;color:#2e4a66;white-space:nowrap;flex-shrink:0}
-.panel-form-tag{margin-left:3px;vertical-align:middle}
-.roster-ability.inferred,.roster-item.inferred,.roster-tera.inferred{opacity:.7;font-style:italic}
+.replay-row .end-control {
+  min-width: 0;
+  min-height: 44px;
+  padding: 4px 8px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-size: 15px;
+  white-space: nowrap;
+  background: linear-gradient(#fff, #e2e1dc);
+  border-color: #b7b3a7;
+}
+.moves button[data-locked='true']:not(:disabled) {
+  opacity: 0.6;
+}
+.form-tag {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: #dfe6ee;
+  color: #2e4a66;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.panel-form-tag {
+  margin-left: 3px;
+  vertical-align: middle;
+}
+.roster-ability.inferred,
+.roster-item.inferred,
+.roster-tera.inferred {
+  opacity: 0.7;
+  font-style: italic;
+}
 /* Timer clock sits in the bottom-right corner of the right panel. */
-#battle-timer{right:8px;bottom:8px;max-width:calc(16% - 16px);font-size:17px;padding:2px 8px;gap:5px}#battle-timer .timer-icon{width:14px;height:17px}
+#battle-timer {
+  right: 8px;
+  bottom: 8px;
+  max-width: calc(16% - 16px);
+  font-size: 17px;
+  padding: 2px 8px;
+  gap: 5px;
+}
+#battle-timer .timer-icon {
+  width: 14px;
+  height: 17px;
+}
 
 /* Own-side cue colors must outrank the white own-column background above. */
-#matchup-own .stat-pair>.stat-box[data-stat=high],#matchup-foe .stat-pair>.stat-box[data-stat=high]{background:#c9edd6;border-color:#8fcfa8}
-#matchup-own .stat-pair>.stat-box[data-stat=low],#matchup-foe .stat-pair>.stat-box[data-stat=low]{background:#f3c4c4;border-color:#dc9a9a}
+#matchup-own .stat-pair > .stat-box[data-stat='high'],
+#matchup-foe .stat-pair > .stat-box[data-stat='high'] {
+  background: #c9edd6;
+  border-color: #8fcfa8;
+}
+#matchup-own .stat-pair > .stat-box[data-stat='low'],
+#matchup-foe .stat-pair > .stat-box[data-stat='low'] {
+  background: #f3c4c4;
+  border-color: #dc9a9a;
+}
 
 /* Searching overlay sits on the field like the chat drawer; nothing around it resizes. */
-#search-overlay{position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#1f2731cc;color:#fff;font-size:clamp(20px,3vw,34px);font-weight:600;letter-spacing:.02em}
-#search-overlay[hidden]{display:none}
-#search-overlay .dots{display:flex;gap:10px}#search-overlay .dots span{width:12px;height:12px;border-radius:50%;background:#fff;animation:search-pulse 1.2s infinite ease-in-out}
-#search-overlay .dots span:nth-child(2){animation-delay:.2s}#search-overlay .dots span:nth-child(3){animation-delay:.4s}
-@keyframes search-pulse{0%,80%,100%{opacity:.25;transform:scale(.8)}40%{opacity:1;transform:scale(1)}}
+#search-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: #1f2731cc;
+  color: #fff;
+  font-size: clamp(20px, 3vw, 34px);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+#search-overlay[hidden] {
+  display: none;
+}
+#search-overlay .dots {
+  display: flex;
+  gap: 10px;
+}
+#search-overlay .dots span {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff;
+  animation: search-pulse 1.2s infinite ease-in-out;
+}
+#search-overlay .dots span:nth-child(2) {
+  animation-delay: 0.2s;
+}
+#search-overlay .dots span:nth-child(3) {
+  animation-delay: 0.4s;
+}
+@keyframes search-pulse {
+  0%,
+  80%,
+  100% {
+    opacity: 0.25;
+    transform: scale(0.8);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
 
 /* End-of-battle row: six equal buttons above the move slots. It appears once, when the battle ends. */
-.replay-row{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin-bottom:6px}
+.replay-row {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 6px;
+}
 /* Opponent panel: revealed facts above the role; moves seen in battle stand out among the candidates (✅). v1.49.0: an unseen move every
    remaining set has carries ✅ too, and every other possible move carries ❓, before and after the role is identified. */
-.compact-move[data-revealed="true"]{border-width:2px;border-color:#27303b;box-shadow:inset 0 0 0 1px #27303b}
-.compact-move[data-revealed="true"] strong::after{content:" ✅";font-size:12px}
-.compact-move[data-certain="true"] strong::after{content:" ✅";font-size:12px}
-.compact-move[data-candidate="true"] strong::after{content:" ❓";font-size:12px}
+.compact-move[data-revealed='true'] {
+  border-width: 2px;
+  border-color: #27303b;
+  box-shadow: inset 0 0 0 1px #27303b;
+}
+.compact-move[data-revealed='true'] strong::after {
+  content: ' ✅';
+  font-size: 12px;
+}
+.compact-move[data-certain='true'] strong::after {
+  content: ' ✅';
+  font-size: 12px;
+}
+.compact-move[data-candidate='true'] strong::after {
+  content: ' ❓';
+  font-size: 12px;
+}
 /* Stability rule: hidden Tera and Cancel keep their grid cells, so the four move buttons never change width. */
-.moves #tera[hidden],.moves #undo[hidden]{display:flex!important;visibility:hidden;pointer-events:none}
+.moves #tera[hidden],
+.moves #undo[hidden] {
+  display: flex !important;
+  visibility: hidden;
+  pointer-events: none;
+}
 
 /* Tera selection is shown by the button itself, not by text. */
-.moves #tera[aria-pressed="true"]{background:linear-gradient(var(--type-tint,#e2e1dc),var(--type-border,#b7b3a7));border-color:#27303b;box-shadow:inset 0 0 0 2px #27303b,0 0 0 2px #27303b55;font-weight:700}
+.moves #tera[aria-pressed='true'] {
+  background: linear-gradient(var(--type-tint, #e2e1dc), var(--type-border, #b7b3a7));
+  border-color: #27303b;
+  box-shadow:
+    inset 0 0 0 2px #27303b,
+    0 0 0 2px #27303b55;
+  font-weight: 700;
+}
 /* Unknown slots: the name sits on top and the question mark is centered directly beneath it. */
-.team button:has(.unknown-pokemon){grid-template-columns:minmax(0,1fr);justify-items:center}
-.team button:has(.unknown-pokemon) strong{grid-row:1;grid-column:1;max-width:100%;text-align:center}
-.team button:has(.unknown-pokemon) .unknown-pokemon{grid-row:2;grid-column:1;width:auto;height:auto;line-height:1}
+.team button:has(.unknown-pokemon) {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+}
+.team button:has(.unknown-pokemon) strong {
+  grid-row: 1;
+  grid-column: 1;
+  max-width: 100%;
+  text-align: center;
+}
+.team button:has(.unknown-pokemon) .unknown-pokemon {
+  grid-row: 2;
+  grid-column: 1;
+  width: auto;
+  height: auto;
+  line-height: 1;
+}
 
 /* Tied stats in a side-panel column are yellow. */
-.stat-box[data-stat=tie],#matchup-own .stat-pair>.stat-box[data-stat=tie],#matchup-foe .stat-pair>.stat-box[data-stat=tie]{background:#d9a400;border-color:#d9a400;color:#fff}.stat-box[data-stat=tie] small{color:#fff6d6}
+.stat-box[data-stat='tie'],
+#matchup-own .stat-pair > .stat-box[data-stat='tie'],
+#matchup-foe .stat-pair > .stat-box[data-stat='tie'] {
+  background: #d9a400;
+  border-color: #d9a400;
+  color: #fff;
+}
+.stat-box[data-stat='tie'] small {
+  color: #fff6d6;
+}
 /* Empty move placeholders center their dash. */
-.moves .move-preview.unknown-move{align-items:center;justify-content:center;text-align:center}
+.moves .move-preview.unknown-move {
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
 
 /* Move row: four moves and Tera, five equal cells; Cancel is gone (B cancels). */
-.moves{grid-template-columns:repeat(5,minmax(0,1fr))}
-.moves #tera{min-height:0;padding:9px 12px 7px;font-size:clamp(14px,1.6vw,19px);font-weight:500;flex-direction:row;justify-content:center;align-items:center;gap:8px;white-space:nowrap}
-.moves #tera .tera-gem{width:20px;height:20px;image-rendering:auto}
+.moves {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.moves #tera {
+  min-height: 0;
+  padding: 9px 12px 7px;
+  font-size: clamp(14px, 1.6vw, 19px);
+  font-weight: 500;
+  flex-direction: row;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+.moves #tera .tera-gem {
+  width: 20px;
+  height: 20px;
+  image-rendering: auto;
+}
 
-@media(min-width:900px) and (max-height:620px){.moves #tera{padding:4px 8px;font-size:15px;gap:6px}.moves #tera .tera-gem{width:16px;height:16px}}
+@media (min-width: 900px) and (max-height: 620px) {
+  .moves #tera {
+    padding: 4px 8px;
+    font-size: 15px;
+    gap: 6px;
+  }
+  .moves #tera .tera-gem {
+    width: 16px;
+    height: 16px;
+  }
+}
 
 /* The strip above the field never renders. */
-.arena-top{display:none!important}
+.arena-top {
+  display: none !important;
+}
 
 /* Previewed bench moves: solid border, gray and disabled-looking, never dashed. */
-.move-preview,.move-preview[data-cue]:not([data-cue=""]){border-style:solid}
-.move-preview{border-color:#b9c2cb;background:#eceff2;color:#7b838d}.move-preview strong{color:#7b838d}.move-preview small{color:#8e969f}
-.move-preview .move-type{color:#8e969f}
+.move-preview,
+.move-preview[data-cue]:not([data-cue='']) {
+  border-style: solid;
+}
+.move-preview {
+  border-color: #b9c2cb;
+  background: #eceff2;
+  color: #7b838d;
+}
+.move-preview strong {
+  color: #7b838d;
+}
+.move-preview small {
+  color: #8e969f;
+}
+.move-preview .move-type {
+  color: #8e969f;
+}
 
 /* Choice sent: the move row, Tera and the active Pokémon go a clearly darker gray until the turn resolves. */
-.moves button[data-locked="true"]:not(:disabled){opacity:1;background:#d3d8dd;border-color:#b3bbc3;color:#6b737c}
-.moves button[data-locked="true"]:not(:disabled) strong,.moves button[data-locked="true"]:not(:disabled) small,.moves button[data-locked="true"]:not(:disabled) .move-type{color:#6b737c}
-#choices[data-pending="true"] .moves > button,#choices[data-pending="true"] .team button[data-active=true]{background:#d3d8dd;border-color:#b3bbc3;color:#6b737c;box-shadow:none}
-#choices[data-pending="true"] .moves > button strong,#choices[data-pending="true"] .moves > button small,#choices[data-pending="true"] .team button[data-active=true] strong{color:#6b737c}
-#choices[data-pending="true"] .team button[data-active=true] .picon{filter:grayscale(1);opacity:.6}
+.moves button[data-locked='true']:not(:disabled) {
+  opacity: 1;
+  background: #d3d8dd;
+  border-color: #b3bbc3;
+  color: #6b737c;
+}
+.moves button[data-locked='true']:not(:disabled) strong,
+.moves button[data-locked='true']:not(:disabled) small,
+.moves button[data-locked='true']:not(:disabled) .move-type {
+  color: #6b737c;
+}
+#choices[data-pending='true'] .moves > button,
+#choices[data-pending='true'] .team button[data-active='true'] {
+  background: #d3d8dd;
+  border-color: #b3bbc3;
+  color: #6b737c;
+  box-shadow: none;
+}
+#choices[data-pending='true'] .moves > button strong,
+#choices[data-pending='true'] .moves > button small,
+#choices[data-pending='true'] .team button[data-active='true'] strong {
+  color: #6b737c;
+}
+#choices[data-pending='true'] .team button[data-active='true'] .picon {
+  filter: grayscale(1);
+  opacity: 0.6;
+}
 
 /* Chat modal: one turn of the battle log per page, large enough to read from the couch. */
-.chat-turn{font-size:18px;line-height:1.5}.chat-turn .battle-history,.chat-turn .chat{margin:6px 0}
-.chat-turn .spoiler{color:inherit;background:none}
+.chat-turn {
+  font-size: 18px;
+  line-height: 1.5;
+}
+.chat-turn .battle-history,
+.chat-turn .chat {
+  margin: 6px 0;
+}
+.chat-turn .spoiler {
+  color: inherit;
+  background: none;
+}
 
 /* Opponent R3 page: same layout as the own page; the speed estimate sits on one line so the move rows fit. */
-.stats-layout .identity-speed{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:8px 10px}.stats-layout .identity-speed>strong{margin:0;font-size:18px}.stats-layout .identity-speed small{font-size:13px}
-.info-facts div[data-list] dd{font-size:14px;line-height:1.25;font-weight:600}
+.stats-layout .identity-speed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 8px 10px;
+}
+.stats-layout .identity-speed > strong {
+  margin: 0;
+  font-size: 18px;
+}
+.stats-layout .identity-speed small {
+  font-size: 13px;
+}
+.info-facts div[data-list] dd {
+  font-size: 14px;
+  line-height: 1.25;
+  font-weight: 600;
+}
 
 /* Two timers in the corner: yours on top, the opponent's (last server warning) beneath. */
-#battle-timer{flex-direction:column;align-items:flex-end;gap:2px}.timer-row{display:flex;align-items:center;gap:6px}
-.timer-who{font-size:13px;font-weight:600;color:#566576;min-width:3.6em;text-align:right}#foe-timer-value{min-width:3.2em;text-align:right}
+#battle-timer {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+.timer-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.timer-who {
+  font-size: 13px;
+  font-weight: 600;
+  color: #566576;
+  min-width: 3.6em;
+  text-align: right;
+}
+#foe-timer-value {
+  min-width: 3.2em;
+  text-align: right;
+}
 
 /* Chat modal keeps one size whatever the turn's log length; long turns scroll inside. */
-dialog[data-view=chat]{height:min(650px,calc(100dvh - 24px))}
-dialog[data-view=chat][open]{display:flex;flex-direction:column;gap:8px}
-dialog[data-view=chat] #modal-body{display:flex;flex-direction:column;min-height:0;flex:1}
-dialog[data-view=chat] .chat-turn{flex:1;min-height:0;overflow:auto}
+dialog[data-view='chat'] {
+  height: min(650px, calc(100dvh - 24px));
+}
+dialog[data-view='chat'][open] {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+dialog[data-view='chat'] #modal-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+dialog[data-view='chat'] .chat-turn {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
 /* v1.51.0: sending chat. The chat view ends with a row that never moves: the text box and, to its right, the Send button, sized like
    the row of Challenge a user. The line over the row holds the reason a message was not sent, in the red of a lost game; it always
    keeps its two lines of height, so a reason that appears or goes moves nothing. */
-#modal-body .chat-notice{flex:none;height:40px;margin:8px 0 0;font-size:15px;font-weight:600;line-height:20px;color:#c51e26;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
-.chat-form{flex:none;display:grid;grid-template-columns:minmax(0,1fr) 220px;gap:8px;margin-top:4px}
-#modal-body .chat-form input{width:100%;min-height:48px;padding:9px 12px;font-size:20px}
+#modal-body .chat-notice {
+  flex: none;
+  height: 40px;
+  margin: 8px 0 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+  color: #c51e26;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+.chat-form {
+  flex: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 220px;
+  gap: 8px;
+  margin-top: 4px;
+}
+#modal-body .chat-form input {
+  width: 100%;
+  min-height: 48px;
+  padding: 9px 12px;
+  font-size: 20px;
+}
 
 /* Select menu: rows of three. */
-.menu-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.menu-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
 
 /* Forfeit dialog buttons sit centered. Candidate foe moves are dashed. */
-.modal-actions{justify-content:center}
-.move-preview[data-candidate="true"]{border-style:dashed}
+.modal-actions {
+  justify-content: center;
+}
+.move-preview[data-candidate='true'] {
+  border-style: dashed;
+}
 /* v1.49.0: their move row slides when their Pokémon has more than four moves. The first button counts the moves hidden to its left
    (◀2) in front of its type, and the fourth counts the moves hidden to its right (+2▶) at the right of the same line. The marks sit
    on the line the type is on, so no button changes size and no name moves. */
-.move-preview .more-mark{font-size:12px;line-height:10px;font-weight:700;color:#27303b;white-space:nowrap}
-.move-preview small .more-mark+.move-type{margin-right:auto}
+.move-preview .more-mark {
+  font-size: 12px;
+  line-height: 10px;
+  font-weight: 700;
+  color: #27303b;
+  white-space: nowrap;
+}
+.move-preview small .more-mark + .move-type {
+  margin-right: auto;
+}
 /* Foe move row marks: ✅ a move we know they have (seen in battle, or in every remaining set), ❓ a possible move. v1.49.2: these
    two replaced the eyes and the crystal ball everywhere, because they are easier to read (Martin, 2026-11-30). */
-.move-preview[data-seen="true"] strong::after{content:" ✅";font-size:12px}
-.move-preview[data-candidate="true"] strong::after{content:" ❓";font-size:12px}
-
-
-.overview-layout .role-heading{margin:0;font-size:15px;line-height:1.2}.overview-layout .role-heading small{display:block;font-weight:400;color:var(--muted);font-size:11px}
-@media(max-height:600px){
-  .overview-layout[data-roles="2"] .info-facts>div,.overview-layout[data-roles="3"] .info-facts>div{padding:4px 8px}
-  .overview-layout[data-roles="2"] .info-facts,.overview-layout[data-roles="3"] .info-facts{margin:6px 0}
+.move-preview[data-seen='true'] strong::after {
+  content: ' ✅';
+  font-size: 12px;
 }
-@media(max-height:600px){
+.move-preview[data-candidate='true'] strong::after {
+  content: ' ❓';
+  font-size: 12px;
+}
+
+.overview-layout .role-heading {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.2;
+}
+.overview-layout .role-heading small {
+  display: block;
+  font-weight: 400;
+  color: var(--muted);
+  font-size: 11px;
+}
+@media (max-height: 600px) {
+  .overview-layout[data-roles='2'] .info-facts > div,
+  .overview-layout[data-roles='3'] .info-facts > div {
+    padding: 4px 8px;
+  }
+  .overview-layout[data-roles='2'] .info-facts,
+  .overview-layout[data-roles='3'] .info-facts {
+    margin: 6px 0;
+  }
+}
+@media (max-height: 600px) {
   /* Short screens with several roles: list cards clamp to two lines. */
-  .overview-layout[data-roles="2"] .info-facts>div[data-list="true"] dd,.overview-layout[data-roles="3"] .info-facts>div[data-list="true"] dd{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .overview-layout[data-roles='2'] .info-facts > div[data-list='true'] dd,
+  .overview-layout[data-roles='3'] .info-facts > div[data-list='true'] dd {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
 }
-@media(max-height:600px){.overview-layout[data-roles="3"] .info-facts>div[data-list="true"] dd{-webkit-line-clamp:1}.overview-layout[data-roles="3"] .stats-layout .info-facts>div{padding:3px 8px}}
+@media (max-height: 600px) {
+  .overview-layout[data-roles='3'] .info-facts > div[data-list='true'] dd {
+    -webkit-line-clamp: 1;
+  }
+  .overview-layout[data-roles='3'] .stats-layout .info-facts > div {
+    padding: 3px 8px;
+  }
+}
 /* Role move names never wrap: one line with an ellipsis. */
-.overview-layout .compact-move strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal;min-width:0}
+.overview-layout .compact-move strong {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  overflow-wrap: normal;
+  min-width: 0;
+}
 
 /* Version badge, bottom left of the field in the timer's blue; timer text is left-justified. */
-#app-version{position:absolute;left:8px;bottom:8px;z-index:2;color:#1d4e89;font-size:14px;font-weight:700;line-height:1;text-align:left}
-#battle-timer{align-items:flex-start}.timer-who{text-align:left}#timer-value,#foe-timer-value{text-align:left}
+#app-version {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  z-index: 2;
+  color: #1d4e89;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  text-align: left;
+}
+#battle-timer {
+  align-items: flex-start;
+}
+.timer-who {
+  text-align: left;
+}
+#timer-value,
+#foe-timer-value {
+  text-align: left;
+}
 
 /* The active Pokémon on either roster carries a thick timer-blue inner border, so it never reads as fainted gray; kept while a choice is pending. */
-.team button[data-active=true],#choices[data-pending="true"] .team button[data-active=true]{box-shadow:inset 0 0 0 3px #1d4e89;border-color:#1d4e89}
+.team button[data-active='true'],
+#choices[data-pending='true'] .team button[data-active='true'] {
+  box-shadow: inset 0 0 0 3px #1d4e89;
+  border-color: #1d4e89;
+}
 
 /* Move page: description first, full width; then the six facts as two rows of three stat-style boxes. */
-.move-detail-layout{display:flex;flex-direction:column;gap:14px}
-.move-detail-layout .info-facts{grid-template-columns:repeat(3,minmax(0,1fr))}
-#modal-body .move-detail-layout .move-description{font-size:20px;line-height:1.5}
+.move-detail-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.move-detail-layout .info-facts {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+#modal-body .move-detail-layout .move-description {
+  font-size: 20px;
+  line-height: 1.5;
+}
 /* Move page: bigger fact labels and values, readable from the couch. Short screens step down so nothing scrolls. */
-.move-detail-layout .info-facts>div{padding:12px 16px}
-.move-detail-layout .info-facts dt{font-size:22px}
-.move-detail-layout .info-facts dd{font-size:28px;margin-top:6px}
-#modal-body .move-detail-layout .move-description{font-size:22px}
-@media(max-height:620px){.move-detail-layout .info-facts>div{padding:8px 12px}.move-detail-layout .info-facts dt{font-size:18px}.move-detail-layout .info-facts dd{font-size:22px;margin-top:3px}#modal-body .move-detail-layout .move-description{font-size:20px}}
+.move-detail-layout .info-facts > div {
+  padding: 12px 16px;
+}
+.move-detail-layout .info-facts dt {
+  font-size: 22px;
+}
+.move-detail-layout .info-facts dd {
+  font-size: 28px;
+  margin-top: 6px;
+}
+#modal-body .move-detail-layout .move-description {
+  font-size: 22px;
+}
+@media (max-height: 620px) {
+  .move-detail-layout .info-facts > div {
+    padding: 8px 12px;
+  }
+  .move-detail-layout .info-facts dt {
+    font-size: 18px;
+  }
+  .move-detail-layout .info-facts dd {
+    font-size: 22px;
+    margin-top: 3px;
+  }
+  #modal-body .move-detail-layout .move-description {
+    font-size: 20px;
+  }
+}
 /* A clock at or under 30 seconds turns red, icon included. */
-.timer-row[data-low=true],.timer-row[data-low=true] .timer-icon{color:#c51e26}
+.timer-row[data-low='true'],
+.timer-row[data-low='true'] .timer-icon {
+  color: #c51e26;
+}
 /* Candidate roles: the role name sits above its moves, which run four to a row and wrap. */
-.overview-layout .role-group{display:block;margin-top:8px}.overview-layout .role-heading{margin:0 0 4px}
-.overview-layout .role-group .compact-move{min-height:44px;padding:4px 10px}
-.overview-layout .compact-moves{grid-template-columns:repeat(4,minmax(0,1fr))}
-@media(max-height:600px){.overview-layout .role-group .compact-move{min-height:40px}}
+.overview-layout .role-group {
+  display: block;
+  margin-top: 8px;
+}
+.overview-layout .role-heading {
+  margin: 0 0 4px;
+}
+.overview-layout .role-group .compact-move {
+  min-height: 44px;
+  padding: 4px 10px;
+}
+.overview-layout .compact-moves {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+@media (max-height: 600px) {
+  .overview-layout .role-group .compact-move {
+    min-height: 40px;
+  }
+}
 
 /* v1.10.0: the controller check log holds the cursor when the screen opens; it shows no focus ring. */
-#input-log:focus{outline:none}
+#input-log:focus {
+  outline: none;
+}
 
 /* v1.11.0: role names on the opponent R3 page are centered above their moves. */
-.overview-layout .role-heading{justify-content:center;text-align:center}
+.overview-layout .role-heading {
+  justify-content: center;
+  text-align: center;
+}
 
 /* v1.12.0: Tera already used: flat gray button, type name struck through, gray gem. Available and selected keep their type tint. */
-.moves #tera[data-used="true"]{background:#e3e6ea;border-color:#b9c0c8;color:#7b8794;box-shadow:none;font-weight:500}
-.moves #tera[data-used="true"] .tera-type{text-decoration:line-through}
-.moves #tera[data-used="true"] .tera-gem{filter:grayscale(1);opacity:.55}
+.moves #tera[data-used='true'] {
+  background: #e3e6ea;
+  border-color: #b9c0c8;
+  color: #7b8794;
+  box-shadow: none;
+  font-weight: 500;
+}
+.moves #tera[data-used='true'] .tera-type {
+  text-decoration: line-through;
+}
+.moves #tera[data-used='true'] .tera-gem {
+  filter: grayscale(1);
+  opacity: 0.55;
+}
 
 /* v1.14.0: the active Pokémon on both rosters is shaded green instead of carrying the thick blue inner border. The shade stays while a choice is pending. */
-.team button[data-active=true],.team button[data-cue]:not([data-cue=""])[data-active=true],#choices[data-pending="true"] .team button[data-active=true]{background:#c9edd6;border-color:#8fcfa8;box-shadow:none}
+.team button[data-active='true'],
+.team button[data-cue]:not([data-cue=''])[data-active='true'],
+#choices[data-pending='true'] .team button[data-active='true'] {
+  background: #c9edd6;
+  border-color: #8fcfa8;
+  box-shadow: none;
+}
 /* v1.16.0: Open replay is the seventh button of the replay row. */
-.replay-row{grid-template-columns:repeat(7,minmax(0,1fr))}
+.replay-row {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
 /* Ability page of a Pokémon page: name, then the whole description in the move page's text size. */
-.ability-entry{background:#fff;border:1px solid #d0d8df;border-radius:6px;padding:12px 16px;margin-bottom:10px}.ability-entry strong{display:block;font-size:24px}.ability-entry .move-description{margin-top:6px}#modal-body .ability-layout .move-description{font-size:22px;line-height:1.5}
+.ability-entry {
+  background: #fff;
+  border: 1px solid #d0d8df;
+  border-radius: 6px;
+  padding: 12px 16px;
+  margin-bottom: 10px;
+}
+.ability-entry strong {
+  display: block;
+  font-size: 24px;
+}
+.ability-entry .move-description {
+  margin-top: 6px;
+}
+#modal-body .ability-layout .move-description {
+  font-size: 22px;
+  line-height: 1.5;
+}
 /* Ladder stats view: the all-time and since-last-reset counts sit side by side. */
-.stats-columns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.stats-columns h3{margin:0 0 6px}.stats-columns .info-facts{grid-template-columns:repeat(2,minmax(0,1fr));margin:0 0 12px}
+.stats-columns {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.stats-columns h3 {
+  margin: 0 0 6px;
+}
+.stats-columns .info-facts {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 0 0 12px;
+}
 /* v1.50.0: the Reset button is the last cell of the row of wins and losses. It stands under an empty heading line, so it is exactly as
    tall as the boxes beside it. The Format button is the last thing in the view, under the row of the last 10 results. */
-.stats-reset{display:flex;flex-direction:column}.stats-reset button{flex:1;min-width:0;min-height:0;margin:0 0 12px}
-.recent-results+.format-grid{margin:14px 0 0}
+.stats-reset {
+  display: flex;
+  flex-direction: column;
+}
+.stats-reset button {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  margin: 0 0 12px;
+}
+.recent-results + .format-grid {
+  margin: 14px 0 0;
+}
 /* Controls view: one row per action, with its controller button and its keyboard key. */
-.controls-table{width:100%;border-collapse:collapse;font-size:17px}.controls-table th,.controls-table td{text-align:left;padding:5px 10px;border-bottom:1px solid #d0d8df}.controls-table thead th{font-size:14px;color:var(--muted)}.controls-table tbody th{font-weight:500}.controls-table td{font-weight:700;white-space:nowrap}
+.controls-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 17px;
+}
+.controls-table th,
+.controls-table td {
+  text-align: left;
+  padding: 5px 10px;
+  border-bottom: 1px solid #d0d8df;
+}
+.controls-table thead th {
+  font-size: 14px;
+  color: var(--muted);
+}
+.controls-table tbody th {
+  font-weight: 500;
+}
+.controls-table td {
+  font-weight: 700;
+  white-space: nowrap;
+}
 /* Error views: the message large enough to read from the couch, the stack small, scrollable within the view. */
-.error-entry{background:#fff;border:1px solid #e0b4b4;border-left:4px solid #c23b3b;border-radius:6px;padding:10px 14px;margin-bottom:10px}.error-entry small{color:var(--muted);font-size:13px}.error-entry p{margin:4px 0 0;font-size:18px;font-weight:600;overflow-wrap:anywhere}.error-stack{margin:8px 0 0;max-height:180px;overflow:auto;font-size:12px;line-height:1.4;white-space:pre-wrap;overflow-wrap:anywhere}dialog[data-view=errors] #modal-body{max-height:70vh;overflow:auto}
+.error-entry {
+  background: #fff;
+  border: 1px solid #e0b4b4;
+  border-left: 4px solid #c23b3b;
+  border-radius: 6px;
+  padding: 10px 14px;
+  margin-bottom: 10px;
+}
+.error-entry small {
+  color: var(--muted);
+  font-size: 13px;
+}
+.error-entry p {
+  margin: 4px 0 0;
+  font-size: 18px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.error-stack {
+  margin: 8px 0 0;
+  max-height: 180px;
+  overflow: auto;
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+dialog[data-view='errors'] #modal-body {
+  max-height: 70vh;
+  overflow: auto;
+}
 /* v1.31.0: Ladder stats ends with the last 10 results, newest on the right: green W, red L. The row keeps its height when empty. */
-.recent-results{display:flex;justify-content:center;gap:10px;margin:14px 0 0;min-height:34px;font-size:28px;line-height:34px;font-weight:700}
-.recent-results [data-result=W]{color:#1f8a4c}.recent-results [data-result=L]{color:#c51e26}
+.recent-results {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin: 14px 0 0;
+  min-height: 34px;
+  font-size: 28px;
+  line-height: 34px;
+  font-weight: 700;
+}
+.recent-results [data-result='W'] {
+  color: #1f8a4c;
+}
+.recent-results [data-result='L'] {
+  color: #c51e26;
+}
 /* v1.31.0: on role pages only the move's name is cut off by the ellipsis; ✅ and ❓ keep their space after it. */
-.overview-layout .compact-move strong{display:flex;text-overflow:clip}
-.overview-layout .compact-move .move-name{min-width:0;overflow:hidden;text-overflow:ellipsis}
-.overview-layout .compact-move strong::after{flex:none;white-space:pre}
+.overview-layout .compact-move strong {
+  display: flex;
+  text-overflow: clip;
+}
+.overview-layout .compact-move .move-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.overview-layout .compact-move strong::after {
+  flex: none;
+  white-space: pre;
+}
 /* v1.31.0: during a wait request a benched Pokémon's previewed moves look locked, like the active Pokémon's. */
-#choices[data-waiting="true"] .moves[data-bench="true"] .move-preview{background:#d3d8dd;border-color:#b3bbc3;color:#6b737c;box-shadow:none}
-#choices[data-waiting="true"] .moves[data-bench="true"] .move-preview strong,#choices[data-waiting="true"] .moves[data-bench="true"] .move-preview small,#choices[data-waiting="true"] .moves[data-bench="true"] .move-preview .move-type{color:#6b737c}
+#choices[data-waiting='true'] .moves[data-bench='true'] .move-preview {
+  background: #d3d8dd;
+  border-color: #b3bbc3;
+  color: #6b737c;
+  box-shadow: none;
+}
+#choices[data-waiting='true'] .moves[data-bench='true'] .move-preview strong,
+#choices[data-waiting='true'] .moves[data-bench='true'] .move-preview small,
+#choices[data-waiting='true'] .moves[data-bench='true'] .move-preview .move-type {
+  color: #6b737c;
+}
 /* v1.31.0: the move or the incoming Pokémon chosen this turn is blue until the server answers. Color only, never size. v1.33.1: a stronger blue, because the light blue was hard to see. */
-#choices[data-pending="true"] .moves > button[data-chosen="true"],#choices[data-pending="true"] .team button[data-chosen="true"]{background:#8fc0ff;border-color:#2f6fd0}
-#choices[data-pending="true"] .moves > button[data-chosen="true"] strong,#choices[data-pending="true"] .moves > button[data-chosen="true"] small,#choices[data-pending="true"] .moves > button[data-chosen="true"] .move-type,#choices[data-pending="true"] .team button[data-chosen="true"] strong{color:#27303b}
+#choices[data-pending='true'] .moves > button[data-chosen='true'],
+#choices[data-pending='true'] .team button[data-chosen='true'] {
+  background: #8fc0ff;
+  border-color: #2f6fd0;
+}
+#choices[data-pending='true'] .moves > button[data-chosen='true'] strong,
+#choices[data-pending='true'] .moves > button[data-chosen='true'] small,
+#choices[data-pending='true'] .moves > button[data-chosen='true'] .move-type,
+#choices[data-pending='true'] .team button[data-chosen='true'] strong {
+  color: #27303b;
+}
 /* v1.31.0: the Foe row is shaded by state, so the Pokémon the opponent has left can be counted at a glance: fainted red, revealed yellow,
    active green (as before), not revealed dark slate with one large centered "?" and no "Unknown" word. Color only; no cell changes size. */
-#opponent-roster button:not([data-active=true]){background:#fbeeb5;border-color:#e0c96a}
-#opponent-roster button[data-fainted=true]{background:#f3c4c4;border-color:#dc9a9a}
-#opponent-roster button[data-fainted=true] strong,#opponent-roster button[data-fainted=true] .roster-ability{color:#7a2a2a}
-#opponent-roster button:has(.unknown-pokemon){background:#4a5560;border-color:#39424c;padding:0;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);align-content:stretch;place-items:center}
-#opponent-roster button:has(.unknown-pokemon) strong{display:none}
-#opponent-roster button:has(.unknown-pokemon) .unknown-pokemon{grid-row:1;grid-column:1;width:auto;height:auto;color:#fff;font-size:44px;line-height:1}
+#opponent-roster button:not([data-active='true']) {
+  background: #fbeeb5;
+  border-color: #e0c96a;
+}
+#opponent-roster button[data-fainted='true'] {
+  background: #f3c4c4;
+  border-color: #dc9a9a;
+}
+#opponent-roster button[data-fainted='true'] strong,
+#opponent-roster button[data-fainted='true'] .roster-ability {
+  color: #7a2a2a;
+}
+#opponent-roster button:has(.unknown-pokemon) {
+  background: #4a5560;
+  border-color: #39424c;
+  padding: 0;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  align-content: stretch;
+  place-items: center;
+}
+#opponent-roster button:has(.unknown-pokemon) strong {
+  display: none;
+}
+#opponent-roster button:has(.unknown-pokemon) .unknown-pokemon {
+  grid-row: 1;
+  grid-column: 1;
+  width: auto;
+  height: auto;
+  color: #fff;
+  font-size: 44px;
+  line-height: 1;
+}
 /* v1.35.0: your row is shaded like the Foe row: active green, alive on the bench yellow, fainted red. The empty slots between battles keep their look. */
-#roster button:not([data-active=true]):not(:has(.unknown-pokemon)){background:#fbeeb5;border-color:#e0c96a}
-#roster button[data-fainted=true]:not(:has(.unknown-pokemon)){background:#f3c4c4;border-color:#dc9a9a}
-#roster button[data-fainted=true] strong,#roster button[data-fainted=true] .roster-ability{color:#7a2a2a}
+#roster button:not([data-active='true']):not(:has(.unknown-pokemon)) {
+  background: #fbeeb5;
+  border-color: #e0c96a;
+}
+#roster button[data-fainted='true']:not(:has(.unknown-pokemon)) {
+  background: #f3c4c4;
+  border-color: #dc9a9a;
+}
+#roster button[data-fainted='true'] strong,
+#roster button[data-fainted='true'] .roster-ability {
+  color: #7a2a2a;
+}
 /* v1.35.0: the type chart is a table that fills the view under the dialog's title and never scrolls. Attacking types run down the left,
    defending types across the top, each in its type's tint. 2 is green, ½ is red, 0 is dark slate, and a plain 1 stays empty. */
-dialog[data-view=typechart]{height:calc(100dvh - 24px)}
-dialog[data-view=typechart][open]{display:flex;flex-direction:column;gap:8px}
-dialog[data-view=typechart] #modal-body{flex:1;min-height:0;display:flex}
-.type-chart{flex:1;width:100%;height:100%;border-collapse:collapse;table-layout:fixed;font-size:clamp(11px,1.15vw,14px);line-height:1}
-.type-chart th,.type-chart td{border:1px solid #c4cdd5;padding:0;text-align:center;overflow:hidden}
-.type-chart th{font-weight:700;color:#27303b;background:var(--type-tint,#eef2f5);border-color:var(--type-border,#b9c2cb);white-space:nowrap}
-.type-chart thead th{height:11%}.type-chart thead th span{display:inline-block;writing-mode:vertical-rl;transform:rotate(180deg)}
-.type-chart tbody th{text-align:left;padding-left:8px;font-size:clamp(12px,1.3vw,15px)}
-.type-chart .chart-corner{width:clamp(78px,8.5vw,100px);background:#eef2f5;border-color:#b9c2cb;font-size:clamp(12px,1.3vw,16px)}.type-chart .chart-corner span{display:block;writing-mode:horizontal-tb;transform:none;margin:3px 0}
-.type-chart td{font-size:clamp(14px,1.7vw,20px);font-weight:800;background:#fff}
-.type-chart td[data-factor="2"]{background:#c9edd6;color:#146b36}.type-chart td[data-factor="0.5"]{background:#f3c4c4;color:#9c1e26}.type-chart td[data-factor="0"]{background:#4a5560;color:#fff}
+dialog[data-view='typechart'] {
+  height: calc(100dvh - 24px);
+}
+dialog[data-view='typechart'][open] {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+dialog[data-view='typechart'] #modal-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.type-chart {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: clamp(11px, 1.15vw, 14px);
+  line-height: 1;
+}
+.type-chart th,
+.type-chart td {
+  border: 1px solid #c4cdd5;
+  padding: 0;
+  text-align: center;
+  overflow: hidden;
+}
+.type-chart th {
+  font-weight: 700;
+  color: #27303b;
+  background: var(--type-tint, #eef2f5);
+  border-color: var(--type-border, #b9c2cb);
+  white-space: nowrap;
+}
+.type-chart thead th {
+  height: 11%;
+}
+.type-chart thead th span {
+  display: inline-block;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+}
+.type-chart tbody th {
+  text-align: left;
+  padding-left: 8px;
+  font-size: clamp(12px, 1.3vw, 15px);
+}
+.type-chart .chart-corner {
+  width: clamp(78px, 8.5vw, 100px);
+  background: #eef2f5;
+  border-color: #b9c2cb;
+  font-size: clamp(12px, 1.3vw, 16px);
+}
+.type-chart .chart-corner span {
+  display: block;
+  writing-mode: horizontal-tb;
+  transform: none;
+  margin: 3px 0;
+}
+.type-chart td {
+  font-size: clamp(14px, 1.7vw, 20px);
+  font-weight: 800;
+  background: #fff;
+}
+.type-chart td[data-factor='2'] {
+  background: #c9edd6;
+  color: #146b36;
+}
+.type-chart td[data-factor='0.5'] {
+  background: #f3c4c4;
+  color: #9c1e26;
+}
+.type-chart td[data-factor='0'] {
+  background: #4a5560;
+  color: #fff;
+}
 /* v1.35.0: the move or incoming Pokémon chosen this turn looks pressed in: a darker blue, an inner shadow and heavier text. Color and weight only, never size. */
-#choices[data-pending="true"] .moves > button[data-chosen="true"],#choices[data-pending="true"] #roster button[data-chosen="true"]:not(:has(.unknown-pokemon)){background:#5f9df0;border-color:#1f55ad;box-shadow:inset 0 3px 8px rgba(16,42,92,.5)}
-#choices[data-pending="true"] .moves > button[data-chosen="true"] strong,#choices[data-pending="true"] #roster button[data-chosen="true"] strong{font-weight:800;color:#0f1b2d}
-#choices[data-pending="true"] .moves > button[data-chosen="true"] small,#choices[data-pending="true"] .moves > button[data-chosen="true"] .move-type{font-weight:700;color:#0f1b2d}
+#choices[data-pending='true'] .moves > button[data-chosen='true'],
+#choices[data-pending='true'] #roster button[data-chosen='true']:not(:has(.unknown-pokemon)) {
+  background: #5f9df0;
+  border-color: #1f55ad;
+  box-shadow: inset 0 3px 8px rgba(16, 42, 92, 0.5);
+}
+#choices[data-pending='true'] .moves > button[data-chosen='true'] strong,
+#choices[data-pending='true'] #roster button[data-chosen='true'] strong {
+  font-weight: 800;
+  color: #0f1b2d;
+}
+#choices[data-pending='true'] .moves > button[data-chosen='true'] small,
+#choices[data-pending='true'] .moves > button[data-chosen='true'] .move-type {
+  font-weight: 700;
+  color: #0f1b2d;
+}
 /* v1.35.0: while a choice waits for the server your row is washed out: each cell keeps its green, yellow or red in a pale, grayer shade, so the
    row looks locked like the gray moves above it. The cell chosen to come in keeps the pressed blue. */
-#choices[data-pending="true"] #roster button[data-active=true]:not([data-chosen="true"]){background:#e4efe8;border-color:#c5dccd}
-#choices[data-pending="true"] #roster button:not([data-active=true]):not([data-chosen="true"]):not(:has(.unknown-pokemon)){background:#f5f0de;border-color:#e6ddb8}
-#choices[data-pending="true"] #roster button[data-fainted=true]:not([data-chosen="true"]):not(:has(.unknown-pokemon)){background:#eedfdf;border-color:#dfc8c8}
-#choices[data-pending="true"] #roster button:not([data-chosen="true"]) strong,#choices[data-pending="true"] #roster button:not([data-chosen="true"]) .roster-ability{color:#6b737c}
-#choices[data-pending="true"] #roster button:not([data-chosen="true"]):not([data-fainted=true]) .picon{filter:grayscale(1);opacity:.6}
+#choices[data-pending='true'] #roster button[data-active='true']:not([data-chosen='true']) {
+  background: #e4efe8;
+  border-color: #c5dccd;
+}
+#choices[data-pending='true']
+  #roster
+  button:not([data-active='true']):not([data-chosen='true']):not(:has(.unknown-pokemon)) {
+  background: #f5f0de;
+  border-color: #e6ddb8;
+}
+#choices[data-pending='true']
+  #roster
+  button[data-fainted='true']:not([data-chosen='true']):not(:has(.unknown-pokemon)) {
+  background: #eedfdf;
+  border-color: #dfc8c8;
+}
+#choices[data-pending='true'] #roster button:not([data-chosen='true']) strong,
+#choices[data-pending='true'] #roster button:not([data-chosen='true']) .roster-ability {
+  color: #6b737c;
+}
+#choices[data-pending='true'] #roster button:not([data-chosen='true']):not([data-fainted='true']) .picon {
+  filter: grayscale(1);
+  opacity: 0.6;
+}
 /* v1.35.0: side panels. The set label sits on its own line at the top: yours at the left, theirs at the right. The item row and the Tera row sit
    under the stats, and the move rows start under those two (v1.50.1; the list is as tall as its rows; see .matchup-moves below). The timer box sits at the
    bottom of your panel with the version badge right on top of it, and your panel's bottom padding keeps the list clear of both. */
-.matchup-role{margin:0;height:16px;font-size:13px;font-weight:700;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#27303b}
-#matchup-own .matchup-role{text-align:left}#matchup-foe .matchup-role{text-align:right}
+.matchup-role {
+  margin: 0;
+  height: 16px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 16px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #27303b;
+}
+#matchup-own .matchup-role {
+  text-align: left;
+}
+#matchup-foe .matchup-role {
+  text-align: right;
+}
 /* v1.50.1: the move list is the last thing in a panel, under the item row and the Tera row, so those two rows are at the same height
    in both panels and never move as move rows appear or go (Martin, 2026-11-30; this replaces v1.49.0, where the two rows followed
    the end of the list). The list is as tall as its rows. It can still shrink: when its rows need more room than the panel has
    left, it is cut to that room, and fitMoveGroups then steps the font down until every row fits. */
-.matchup-moves{flex:0 1 auto;min-height:0;overflow:hidden;font-size:14px;line-height:1.2;text-align:left;overflow-wrap:anywhere}
-#battle-timer{left:8px;right:auto}#app-version{bottom:66px}
-#matchup-own{padding-bottom:88px}
+.matchup-moves {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 1.2;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+#battle-timer {
+  left: 8px;
+  right: auto;
+}
+#app-version {
+  bottom: 66px;
+}
+#matchup-own {
+  padding-bottom: 88px;
+}
 /* v1.47.0, v1.49.0: every move row has the same three columns, so the multipliers, the type labels and the marks line up down the
    panel: the multiplier, at the left edge of a column of fixed width (Martin, 2026-11-30: moves, items and Tera types start at the
    panel's left edge on both sides); the type label, Showdown's 32x14 picture drawn at 1.5em tall (48x21
@@ -464,79 +2754,356 @@ dialog[data-view=typechart] #modal-body{flex:1;min-height:0;display:flex}
    would be, or "0x" with the 0x colors when the target is immune to the move, and its name where the type label would be, so the names
    line up under the labels. A name too wide for the panel steps its own font down until it fits (fitMoveGroups in main.js); below 9px
    it is cut with dots. A status row carries its move's mark after the name. */
-.move-line{display:grid;grid-template-columns:3.4em max-content minmax(0,1fr);align-items:center;column-gap:.4em;margin:0 0 2px;min-height:1.2em}
-.move-line .factor{justify-self:start;padding:0 .3em;border-radius:4px;font-weight:700;white-space:nowrap}
-.type-label{display:block;width:calc(1.5em * 32 / 14);height:1.5em;image-rendering:pixelated}
-.status-row{grid-template-columns:3.4em minmax(0,max-content) max-content}.row-cues{white-space:nowrap;line-height:1}
-.type-label-text{width:auto;height:auto;font-weight:700}
-.status-name{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.status-icon{font-size:.9em;line-height:1}
-#matchup-own .move-line:is([data-factor="4x"],[data-factor="2x"]) .factor,#matchup-foe .move-line:is([data-factor=".5x"],[data-factor=".25x"],[data-factor="0x"]) .factor{color:#146b36;background:#c9edd6}
-#matchup-own .move-line:is([data-factor=".5x"],[data-factor=".25x"],[data-factor="0x"]) .factor,#matchup-foe .move-line:is([data-factor="4x"],[data-factor="2x"]) .factor{color:#9c1e26;background:#f3c4c4}
+.move-line {
+  display: grid;
+  grid-template-columns: 3.4em max-content minmax(0, 1fr);
+  align-items: center;
+  column-gap: 0.4em;
+  margin: 0 0 2px;
+  min-height: 1.2em;
+}
+.move-line .factor {
+  justify-self: start;
+  padding: 0 0.3em;
+  border-radius: 4px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.type-label {
+  display: block;
+  width: calc(1.5em * 32 / 14);
+  height: 1.5em;
+  image-rendering: pixelated;
+}
+.status-row {
+  grid-template-columns: 3.4em minmax(0, max-content) max-content;
+}
+.row-cues {
+  white-space: nowrap;
+  line-height: 1;
+}
+.type-label-text {
+  width: auto;
+  height: auto;
+  font-weight: 700;
+}
+.status-name {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.status-icon {
+  font-size: 0.9em;
+  line-height: 1;
+}
+#matchup-own .move-line:is([data-factor='4x'], [data-factor='2x']) .factor,
+#matchup-foe .move-line:is([data-factor='.5x'], [data-factor='.25x'], [data-factor='0x']) .factor {
+  color: #146b36;
+  background: #c9edd6;
+}
+#matchup-own .move-line:is([data-factor='.5x'], [data-factor='.25x'], [data-factor='0x']) .factor,
+#matchup-foe .move-line:is([data-factor='4x'], [data-factor='2x']) .factor {
+  color: #9c1e26;
+  background: #f3c4c4;
+}
 /* A list too tall for one row per line goes compact: the rows share lines, each keeping its own three parts together. */
-.matchup-moves[data-compact=true] .move-line{display:inline-grid;grid-template-columns:max-content max-content max-content;column-gap:.25em;margin-right:.7em;vertical-align:middle}
+.matchup-moves[data-compact='true'] .move-line {
+  display: inline-grid;
+  grid-template-columns: max-content max-content max-content;
+  column-gap: 0.25em;
+  margin-right: 0.7em;
+  vertical-align: middle;
+}
 /* v1.47.0: roster marks for the held item. 🚫 takes the item icon's 24px square when the Pokémon lost its item, so nothing else in the
    button moves. An item that came from another Pokémon shows its icon with no mark. */
-.roster-item-mark{flex:none;display:inline-block;text-align:center}
-.roster-item-lost{width:24px;height:24px;line-height:24px;font-size:17px}
-.roster-item-box{position:relative;flex:none;display:inline-block;width:24px;height:24px;line-height:0}
+.roster-item-mark {
+  flex: none;
+  display: inline-block;
+  text-align: center;
+}
+.roster-item-lost {
+  width: 24px;
+  height: 24px;
+  line-height: 24px;
+  font-size: 17px;
+}
+.roster-item-box {
+  position: relative;
+  flex: none;
+  display: inline-block;
+  width: 24px;
+  height: 24px;
+  line-height: 0;
+}
 /* v1.49.0, v1.49.1, v1.50.1: the item row sits under the stats, above the Tera row, and always has the Tera row's height. It shows icons
    only, never an item's name. Yours shows your item's icon. Theirs shows the icon of every item the remaining sets allow, side by
    side; once the item is known (the battle showed it, or the sets allow only one), its icon alone, with no ✅. A Pokémon that lost its item shows
    🚫 and the item's icon in the gray of a spent Tera gem. Many icons are drawn smaller together (fitItemRow in main.js), so the row
    never grows. */
-.matchup-item{flex:none;height:26px;display:flex;align-items:center;justify-content:flex-start;gap:4px;padding:0 6px 0 3px;border:1px solid transparent;font-size:14px;line-height:1;color:#27303b;white-space:nowrap;overflow:hidden}
-.matchup-item .item-icon,.matchup-item .item-lost{flex:none}
-.matchup-item .item-icons{flex:none;display:inline-flex;gap:3px}
-.matchup-item[data-state=possible]{padding:0 2px 0 3px}
-.matchup-item[data-state=lost] .item-icon{filter:grayscale(1);opacity:.55}
+.matchup-item {
+  flex: none;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 4px;
+  padding: 0 6px 0 3px;
+  border: 1px solid transparent;
+  font-size: 14px;
+  line-height: 1;
+  color: #27303b;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.matchup-item .item-icon,
+.matchup-item .item-lost {
+  flex: none;
+}
+.matchup-item .item-icons {
+  flex: none;
+  display: inline-flex;
+  gap: 3px;
+}
+.matchup-item[data-state='possible'] {
+  padding: 0 2px 0 3px;
+}
+.matchup-item[data-state='lost'] .item-icon {
+  filter: grayscale(1);
+  opacity: 0.55;
+}
 /* v1.35.0: the Tera row sits directly under the item row (v1.49.0) and above the move list (v1.50.1), and always has the same height. open shows the gem in color; used tints the row in the
    type's color and prints the type's name in bold after the gem; spent grays the gem. v1.49.1: the other states show gems only, never a type's name. */
-.matchup-tera{flex:none;height:26px;display:flex;align-items:center;justify-content:flex-start;gap:6px;padding:0 6px 0 3px;border:1px solid transparent;border-radius:6px;font-size:14px;line-height:1;color:#27303b;white-space:nowrap;overflow:hidden}
-.matchup-tera .tera-gem{flex:none;width:22px;height:22px}
+.matchup-tera {
+  flex: none;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  padding: 0 6px 0 3px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  font-size: 14px;
+  line-height: 1;
+  color: #27303b;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.matchup-tera .tera-gem {
+  flex: none;
+  width: 22px;
+  height: 22px;
+}
 /* Their possible Tera types: gems side by side with no words. Many gems shrink together so the row never grows or spills. */
-.matchup-tera[data-possible="true"]{gap:3px;padding:0 2px 0 3px}
-.matchup-tera[data-possible="true"] .tera-gem{flex:0 1 22px;min-width:0;width:auto;height:auto;max-height:22px;aspect-ratio:1}
-.matchup-tera[data-state=used]{background:var(--type-tint,#e2e1dc);border-color:var(--type-border,#b7b3a7)}.matchup-tera[data-state=used] .tera-type{font-weight:800}
-.matchup-tera[data-state=spent] .tera-gem{filter:grayscale(1);opacity:.55}
+.matchup-tera[data-possible='true'] {
+  gap: 3px;
+  padding: 0 2px 0 3px;
+}
+.matchup-tera[data-possible='true'] .tera-gem {
+  flex: 0 1 22px;
+  min-width: 0;
+  width: auto;
+  height: auto;
+  max-height: 22px;
+  aspect-ratio: 1;
+}
+.matchup-tera[data-state='used'] {
+  background: var(--type-tint, #e2e1dc);
+  border-color: var(--type-border, #b7b3a7);
+}
+.matchup-tera[data-state='used'] .tera-type {
+  font-weight: 800;
+}
+.matchup-tera[data-state='spent'] .tera-gem {
+  filter: grayscale(1);
+  opacity: 0.55;
+}
 
 /* v1.36.0: challenge a user. The challenge overlays sit on the field like the
    searching overlay, so nothing around them resizes; the dots show only while a sent challenge waits. */
-#challenge-overlay,#challenge-incoming{position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:0 18%;text-align:center;background:#1f2731cc;color:#fff;font-size:clamp(20px,3vw,34px);font-weight:600;letter-spacing:.02em;overflow-wrap:anywhere}
-#challenge-overlay[hidden],#challenge-incoming[hidden]{display:none}
-#challenge-incoming{z-index:5}
-#challenge-overlay .dots{display:flex;gap:10px}#challenge-overlay .dots span{width:12px;height:12px;border-radius:50%;background:#fff;animation:search-pulse 1.2s infinite ease-in-out}
-#challenge-overlay .dots span:nth-child(2){animation-delay:.2s}#challenge-overlay .dots span:nth-child(3){animation-delay:.4s}
-#challenge-overlay[data-waiting=false] .dots{visibility:hidden}
-.challenge-answers{display:flex;gap:16px}.challenge-answers button{min-width:170px;min-height:52px;font-size:20px;font-weight:700}
-.challenge-answers kbd{font-size:16px;padding:3px 8px;margin-right:8px}
+#challenge-overlay,
+#challenge-incoming {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 0 18%;
+  text-align: center;
+  background: #1f2731cc;
+  color: #fff;
+  font-size: clamp(20px, 3vw, 34px);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  overflow-wrap: anywhere;
+}
+#challenge-overlay[hidden],
+#challenge-incoming[hidden] {
+  display: none;
+}
+#challenge-incoming {
+  z-index: 5;
+}
+#challenge-overlay .dots {
+  display: flex;
+  gap: 10px;
+}
+#challenge-overlay .dots span {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff;
+  animation: search-pulse 1.2s infinite ease-in-out;
+}
+#challenge-overlay .dots span:nth-child(2) {
+  animation-delay: 0.2s;
+}
+#challenge-overlay .dots span:nth-child(3) {
+  animation-delay: 0.4s;
+}
+#challenge-overlay[data-waiting='false'] .dots {
+  visibility: hidden;
+}
+.challenge-answers {
+  display: flex;
+  gap: 16px;
+}
+.challenge-answers button {
+  min-width: 170px;
+  min-height: 52px;
+  font-size: 20px;
+  font-weight: 700;
+}
+.challenge-answers kbd {
+  font-size: 16px;
+  padding: 3px 8px;
+  margin-right: 8px;
+}
 /* Challenge view: the text box and its button on one line, one line for the server's answer, then 10 cells in 2
    columns of 5 filled column by column. Every part has a fixed height, so the view never changes size. */
-.challenge-form{display:grid;grid-template-columns:minmax(0,1fr) 220px;gap:8px}
-#modal-body .challenge-form input{width:100%;min-height:48px;padding:9px 12px;font-size:20px}
-#modal-body .challenge-notice{height:26px;margin:8px 0;font-size:18px;font-weight:600;line-height:26px;color:#8a3b12;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.recent-users{display:grid;grid-auto-flow:column;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(5,48px);gap:8px}
-.recent-users button{min-height:0;height:48px;font-size:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.recent-users .recent-empty{border-style:dashed;background:transparent;opacity:.45}
+.challenge-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 220px;
+  gap: 8px;
+}
+#modal-body .challenge-form input {
+  width: 100%;
+  min-height: 48px;
+  padding: 9px 12px;
+  font-size: 20px;
+}
+#modal-body .challenge-notice {
+  height: 26px;
+  margin: 8px 0;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 26px;
+  color: #8a3b12;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.recent-users {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(5, 48px);
+  gap: 8px;
+}
+.recent-users button {
+  min-height: 0;
+  height: 48px;
+  font-size: 20px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.recent-users .recent-empty {
+  border-style: dashed;
+  background: transparent;
+  opacity: 0.45;
+}
 /* Chat: what a player wrote reads like the rest of the turn; your own lines are blue. */
-.chat-turn .chat-message strong{color:#8a3b12}.chat-turn .chat-message[data-own=true] strong{color:#1d4e89}
+.chat-turn .chat-message strong {
+  color: #8a3b12;
+}
+.chat-turn .chat-message[data-own='true'] strong {
+  color: #1d4e89;
+}
 /* The unread mark sits over the field's bottom right corner, beside the right panel, where no Pokémon stands. */
-#chat-unread{position:absolute;right:calc(16% + 10px);bottom:8px;z-index:3;padding:2px 10px;border:2px solid #1d4e89;border-radius:14px;background:#eef2f5e6;font-size:22px;line-height:1.2}
-#chat-unread[hidden]{display:none}
+#chat-unread {
+  position: absolute;
+  right: calc(16% + 10px);
+  bottom: 8px;
+  z-index: 3;
+  padding: 2px 10px;
+  border: 2px solid #1d4e89;
+  border-radius: 14px;
+  background: #eef2f5e6;
+  font-size: 22px;
+  line-height: 1.2;
+}
+#chat-unread[hidden] {
+  display: none;
+}
 /* v1.49.0: the mark names the turn to go to in the chat, after the bubble: the earliest turn that holds an unread message. */
-#chat-unread strong{margin-left:5px;font-size:18px;color:#1d4e89}
+#chat-unread strong {
+  margin-left: 5px;
+  font-size: 18px;
+  color: #1d4e89;
+}
 
 /* v1.37.0: Options view. Each option is one wide button with a check box at its left; the box keeps its size
    whether it is checked or not, so switching an option moves nothing. */
-.options-list{display:grid;gap:8px}
-.options-list button{display:flex;align-items:center;gap:14px;min-height:56px;padding:8px 16px;font-size:20px;text-align:left}
-.option-check{flex:none;width:30px;height:30px;display:flex;align-items:center;justify-content:center;border:2px solid #1d4e89;border-radius:6px;background:#fff;color:#1d4e89;font-size:22px;font-weight:800;line-height:1}
-.options-list button[aria-checked=true] .option-check{background:#1d4e89;color:#fff}
+.options-list {
+  display: grid;
+  gap: 8px;
+}
+.options-list button {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 56px;
+  padding: 8px 16px;
+  font-size: 20px;
+  text-align: left;
+}
+.option-check {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #1d4e89;
+  border-radius: 6px;
+  background: #fff;
+  color: #1d4e89;
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1;
+}
+.options-list button[aria-checked='true'] .option-check {
+  background: #1d4e89;
+  color: #fff;
+}
 
 /* v1.38.0: an incoming challenge covers the whole screen, above everything but an open view, so nothing under it
    can be pressed until it is answered. It is an overlay: nothing under it moves. */
-#challenge-incoming{position:fixed;inset:0;z-index:50;padding:0 12%;background:#1f2731e6}
-#challenge-incoming .challenge-answers button{min-width:190px}
+#challenge-incoming {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  padding: 0 12%;
+  background: #1f2731e6;
+}
+#challenge-incoming .challenge-answers button {
+  min-width: 190px;
+}
 
 /* VGC doubles (v1.40.0). Every rule here is tied to a doubles room or to an element only a doubles battle draws,
    so a Gen 9 Random Battle is drawn exactly as before. The doubles controls reuse the random battle's move row, team
@@ -544,102 +3111,390 @@ dialog[data-view=typechart] #modal-body{flex:1;min-height:0;display:flex}
 /* Targets: four places laid out like the field, their two Pokémon in a row on top and your two underneath. The
    buttons lie over the move row and the team rows, which keep their room (they are inert and not drawn), so the field
    above does not move. The buttons take the middle two thirds of the panel, under the Pokémon on the field. */
-#choices[data-targeting="true"]{position:relative}
-#choices [inert]{visibility:hidden}
-#targets{position:absolute;inset:0;display:flex;justify-content:center}
-#targets .target-grid{width:66.6%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:8px}
-#targets .target-cell{min-width:0;min-height:0;padding:6px 12px;display:flex;flex-direction:column;justify-content:center;gap:4px}
-#targets .target-cell strong{font-size:clamp(17px,2vw,22px);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
-#targets .target-cell small{display:flex;justify-content:space-between;gap:8px;width:100%;font-size:13px;color:var(--muted)}
-#targets .target-cell .form-tag{margin-left:3px}
+#choices[data-targeting='true'] {
+  position: relative;
+}
+#choices [inert] {
+  visibility: hidden;
+}
+#targets {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+}
+#targets .target-grid {
+  width: 66.6%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+#targets .target-cell {
+  min-width: 0;
+  min-height: 0;
+  padding: 6px 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+}
+#targets .target-cell strong {
+  font-size: clamp(17px, 2vw, 22px);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+#targets .target-cell small {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  font-size: 13px;
+  color: var(--muted);
+}
+#targets .target-cell .form-tag {
+  margin-left: 3px;
+}
 /* The second part of a button whose Pokémon stand in both rows shows the cursor's ring together with the first part. */
-#targets .target-cell:focus~.target-linked{outline:4px solid var(--accent);outline-offset:-2px;position:relative;z-index:2}
+#targets .target-cell:focus ~ .target-linked {
+  outline: 4px solid var(--accent);
+  outline-offset: -2px;
+  position: relative;
+  z-index: 2;
+}
 /* Mega Evolution sits where Tera sits and shows three states like Tera: ready is the plain button, used (this Pokémon
    is Mega Evolved) is bold with a dark ring, and spent (the team's Mega Evolution is gone) is gray and struck through. */
-.moves[data-doubles="true"] #tera[data-mega="used"]{color:#27303b;font-weight:800;border-color:#27303b;box-shadow:inset 0 0 0 2px #27303b}
+.moves[data-doubles='true'] #tera[data-mega='used'] {
+  color: #27303b;
+  font-weight: 800;
+  border-color: #27303b;
+  box-shadow: inset 0 0 0 2px #27303b;
+}
 /* Team preview: there is no move to choose, so the move row is not drawn. It keeps its room, so the team row stays
    where it is. Start is the seventh cell of your team row, and the team buttons of both rows carry no color yet. */
-.moves[data-doubles="true"][data-step="team"]{visibility:hidden}
-#roster[data-preview="true"]{grid-template-columns:repeat(7,minmax(0,1fr))}
-#roster button.start-cell{display:flex;align-items:center;justify-content:center;padding:4px;font-size:clamp(16px,2vw,22px);font-weight:600;text-align:center}
-#roster[data-preview="true"] button:not([data-active=true]):not(:has(.unknown-pokemon)),#opponent-roster[data-preview="true"] button:not([data-active=true]):not(:has(.unknown-pokemon)){background:linear-gradient(#fff,#e7ebef);border-color:#b9c2cb}
-#choices[data-pending="true"] #roster[data-preview="true"] button:not([data-active=true]):not([data-chosen="true"]):not(:has(.unknown-pokemon)){background:#e7ebef;border-color:#c6cdd4}
+.moves[data-doubles='true'][data-step='team'] {
+  visibility: hidden;
+}
+#roster[data-preview='true'] {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+#roster button.start-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  font-size: clamp(16px, 2vw, 22px);
+  font-weight: 600;
+  text-align: center;
+}
+#roster[data-preview='true'] button:not([data-active='true']):not(:has(.unknown-pokemon)),
+#opponent-roster[data-preview='true'] button:not([data-active='true']):not(:has(.unknown-pokemon)) {
+  background: linear-gradient(#fff, #e7ebef);
+  border-color: #b9c2cb;
+}
+#choices[data-pending='true']
+  #roster[data-preview='true']
+  button:not([data-active='true']):not([data-chosen='true']):not(:has(.unknown-pokemon)) {
+  background: #e7ebef;
+  border-color: #c6cdd4;
+}
 /* Team preview: each picked team button carries its number, in the bottom right corner above the HP bar, clear of the name. */
-.pick-badge{position:absolute;bottom:22px;right:4px;min-width:24px;height:24px;padding:0 4px;box-sizing:border-box;border-radius:6px;background:#1d4e89;color:#fff;font-size:15px;font-weight:700;line-height:24px;text-align:center;pointer-events:none}
+.pick-badge {
+  position: absolute;
+  bottom: 22px;
+  right: 4px;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-radius: 6px;
+  background: #1d4e89;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 24px;
+  text-align: center;
+  pointer-events: none;
+}
 /* v1.48.0: the pressed look marks the active Pokémon whose turn it is to choose, with the colors of the sent choice in a random
    battle (#5f9df0, #1f55ad). A sent choice and a Pokémon still choosing never show at the same time. Only colors change, so nothing
    moves. While a target is picked the team row is covered, and the same look is on that Pokémon's place among the target buttons. */
-#choices .team button[data-turn="true"],#targets .target-cell[data-user="true"]{background:#5f9df0;border-color:#1f55ad;box-shadow:inset 0 3px 8px rgba(16,42,92,.5)}
-#choices .team button[data-turn="true"] strong,#targets .target-cell[data-user="true"] strong{font-weight:800;color:#0f1b2d}
-#choices .team button[data-turn="true"] .roster-ability,#targets .target-cell[data-user="true"] small{font-weight:700;color:#0f1b2d}
+#choices .team button[data-turn='true'],
+#targets .target-cell[data-user='true'] {
+  background: #5f9df0;
+  border-color: #1f55ad;
+  box-shadow: inset 0 3px 8px rgba(16, 42, 92, 0.5);
+}
+#choices .team button[data-turn='true'] strong,
+#targets .target-cell[data-user='true'] strong {
+  font-weight: 800;
+  color: #0f1b2d;
+}
+#choices .team button[data-turn='true'] .roster-ability,
+#targets .target-cell[data-user='true'] small {
+  font-weight: 700;
+  color: #0f1b2d;
+}
 /* The cell of the Pokémon that is choosing, when the move cannot be used on itself: shown, never pressed, never under the cursor. */
-#targets button.target-user:disabled{opacity:1}
+#targets button.target-user:disabled {
+  opacity: 1;
+}
 /* v1.48.0: doubles side panels. A row that hits your own partner has its colors turned round: 2x into your partner is red and 0x is
    green. A row of a move that hits several Pokémon has that Pokémon's name where a type label would be. */
-#matchup-own .move-line[data-ally="true"]:is([data-factor="4x"],[data-factor="2x"]) .factor{color:#9c1e26;background:#f3c4c4}
-#matchup-own .move-line[data-ally="true"]:is([data-factor=".5x"],[data-factor=".25x"],[data-factor="0x"]) .factor{color:#146b36;background:#c9edd6}
+#matchup-own .move-line[data-ally='true']:is([data-factor='4x'], [data-factor='2x']) .factor {
+  color: #9c1e26;
+  background: #f3c4c4;
+}
+#matchup-own .move-line[data-ally='true']:is([data-factor='.5x'], [data-factor='.25x'], [data-factor='0x']) .factor {
+  color: #146b36;
+  background: #c9edd6;
+}
 /* Their Pokémon that stayed home: shown at team preview, never brought. */
-#opponent-roster button[data-home="true"]{background:#e7ebef;border-color:#c6cdd4}#opponent-roster button[data-home="true"] strong{color:#7b838d}
-#opponent-roster button[data-home="true"] .picon{filter:grayscale(1);opacity:.4}
+#opponent-roster button[data-home='true'] {
+  background: #e7ebef;
+  border-color: #c6cdd4;
+}
+#opponent-roster button[data-home='true'] strong {
+  color: #7b838d;
+}
+#opponent-roster button[data-home='true'] .picon {
+  filter: grayscale(1);
+  opacity: 0.4;
+}
 /* Every button in a menu sits in the middle of its row; several buttons on a row sit in the middle as a group.
    Select menu and Start menu: rows of three, and a last row with fewer buttons is centered. Each button is a third of
    the row. (The Start menu had rows of two until v1.54.0; Martin, 2026-12-05: three per row, the last row centered.) */
-.menu-grid{display:flex;flex-wrap:wrap;justify-content:center}
-.menu-grid>button{flex:0 0 calc((100% - 16px) / 3);min-width:0}
+.menu-grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.menu-grid > button {
+  flex: 0 0 calc((100% - 16px) / 3);
+  min-width: 0;
+}
 /* Ladder stats: the Format button on top, as wide as a Select menu button, in the middle of its row. */
-.format-grid{display:flex;justify-content:center;gap:8px;margin-bottom:8px}.format-grid button{flex:0 0 calc((100% - 16px) / 3);min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.format-grid {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.format-grid button {
+  flex: 0 0 calc((100% - 16px) / 3);
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 /* Start menu: every button is exactly a Select menu button (a third of the menu's row, same padding and height, same
    gap). The buttons fill rows of three from the top, so only the last row can hold fewer, and that row sits in the
    middle of the menu. A long team name or a long name after "Rematch" is cut with dots and never widens its button. */
-.start-grid>button{overflow:hidden;text-overflow:ellipsis}
-#format-list button[data-chosen="true"]{border-color:#1d4e89;box-shadow:inset 0 0 0 2px #1d4e89}
+.start-grid > button {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#format-list button[data-chosen='true'] {
+  border-color: #1d4e89;
+  box-shadow: inset 0 0 0 2px #1d4e89;
+}
 /* Four Pokémon sit in the middle four of the team row's six cells, three or two in the middle as well. */
-#roster[data-count="4"]>button:first-child,#roster[data-count="3"]>button:first-child{grid-column-start:2}
-#roster[data-count="2"]>button:first-child,#roster[data-count="1"]>button:first-child{grid-column-start:3}
+#roster[data-count='4'] > button:first-child,
+#roster[data-count='3'] > button:first-child {
+  grid-column-start: 2;
+}
+#roster[data-count='2'] > button:first-child,
+#roster[data-count='1'] > button:first-child {
+  grid-column-start: 3;
+}
 /* VGC team view: the list uses the recent users' two columns of five. */
-#team-list button{display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:left}
-#team-list .team-title{min-width:0;overflow:hidden;text-overflow:ellipsis}#team-list small{flex-shrink:0;font-size:13px;color:var(--muted)}
-#team-list button[data-chosen="true"]{border-color:#1d4e89;box-shadow:inset 0 0 0 2px #1d4e89}
-.team-problems{margin:0;padding-left:20px;line-height:1.5;font-size:17px}
+#team-list button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  text-align: left;
+}
+#team-list .team-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#team-list small {
+  flex-shrink: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+#team-list button[data-chosen='true'] {
+  border-color: #1d4e89;
+  box-shadow: inset 0 0 0 2px #1d4e89;
+}
+.team-problems {
+  margin: 0;
+  padding-left: 20px;
+  line-height: 1.5;
+  font-size: 17px;
+}
 /* The team list's status line says which page is showing; that is no warning, so it is drawn quietly. */
-#modal-body .challenge-notice[data-quiet="true"]{color:var(--muted)}
+#modal-body .challenge-notice[data-quiet='true'] {
+  color: var(--muted);
+}
 /* One team's six Pokémon: three columns and two rows of cells that never change size. */
-.team-sets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(2,206px);gap:8px}
-.team-set{display:flex;flex-direction:column;gap:2px;min-width:0;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:#fff;overflow:hidden}
-.team-set-empty{border-style:dashed;background:transparent;opacity:.45}
-.team-set strong,.team-set span,.team-set small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.team-set strong{font-size:19px}.team-set span{font-size:15px}.team-set b{font-weight:600;color:var(--muted)}.team-set small{font-size:13px;color:var(--muted)}
-.team-moves{list-style:none;flex-shrink:0;margin:auto 0 0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,30px);gap:4px}
-#modal-body .team-moves li{margin:0;padding:0 8px;border:1px solid var(--type-border,#c2cbd3);border-radius:5px;background:linear-gradient(100deg,#fff,var(--type-tint,#edf1f5));font-size:14px;font-weight:600;line-height:28px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.team-moves .team-move-empty{border-style:dashed;background:transparent}
+.team-sets {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(2, 206px);
+  gap: 8px;
+}
+.team-set {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+  overflow: hidden;
+}
+.team-set-empty {
+  border-style: dashed;
+  background: transparent;
+  opacity: 0.45;
+}
+.team-set strong,
+.team-set span,
+.team-set small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.team-set strong {
+  font-size: 19px;
+}
+.team-set span {
+  font-size: 15px;
+}
+.team-set b {
+  font-weight: 600;
+  color: var(--muted);
+}
+.team-set small {
+  font-size: 13px;
+  color: var(--muted);
+}
+.team-moves {
+  list-style: none;
+  flex-shrink: 0;
+  margin: auto 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, 30px);
+  gap: 4px;
+}
+#modal-body .team-moves li {
+  margin: 0;
+  padding: 0 8px;
+  border: 1px solid var(--type-border, #c2cbd3);
+  border-radius: 5px;
+  background: linear-gradient(100deg, #fff, var(--type-tint, #edf1f5));
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 28px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.team-moves .team-move-empty {
+  border-style: dashed;
+  background: transparent;
+}
 /* v1.51.0: a selected Tera has the pressed look of the move chosen this turn (Martin, 2026-11-30): the same blue, inner shadow and
    heavy text, from the press on Tera until the turn plays, so a move sent with Tera shows two pressed buttons in the move row.
    Color and weight only, never size. A doubles battle's Mega button, which sits in the same cell, keeps its own look. */
-.moves:not([data-doubles="true"]) #tera[aria-pressed="true"]:not([data-used="true"]){background:#5f9df0;border-color:#1f55ad;box-shadow:inset 0 3px 8px rgba(16,42,92,.5);color:#0f1b2d;font-weight:800}
+.moves:not([data-doubles='true']) #tera[aria-pressed='true']:not([data-used='true']) {
+  background: #5f9df0;
+  border-color: #1f55ad;
+  box-shadow: inset 0 3px 8px rgba(16, 42, 92, 0.5);
+  color: #0f1b2d;
+  font-weight: 800;
+}
 /* v1.52.0: their Tera is used up (Martin, 2026-12-03). Once one of their Pokémon has Terastallized, the Tera badge of every other
    Pokémon on the Foe row takes the look of your own used Tera button (v1.12.0): flat gray, the type struck through. The Pokémon
    that Terastallized keeps its badge in color. Color and a line only; no badge changes size. */
-#opponent-roster .roster-tera[data-spent="true"]{background:#e3e6ea;border-color:#b9c0c8;color:#7b8794;text-decoration:line-through}
+#opponent-roster .roster-tera[data-spent='true'] {
+  background: #e3e6ea;
+  border-color: #b9c0c8;
+  color: #7b8794;
+  text-decoration: line-through;
+}
 /* v1.52.0: an identified role in the title of an opponent's page is green, the green that already marks what is identified. */
-#modal-title .title-role.identified{color:#208044}
+#modal-title .title-role.identified {
+  color: #208044;
+}
 /* v1.52.0: an opponent's page lists its moves in two sections, "Always has" and "Could have". The first keeps the height of one
    row of moves while it is empty, so the second starts at the same height on every Pokémon's page. */
-.overview-layout .role-group[data-section="always"] .compact-moves{min-height:44px}
-@media(max-height:600px){.overview-layout .role-group[data-section="always"] .compact-moves{min-height:40px}}
+.overview-layout .role-group[data-section='always'] .compact-moves {
+  min-height: 44px;
+}
+@media (max-height: 600px) {
+  .overview-layout .role-group[data-section='always'] .compact-moves {
+    min-height: 40px;
+  }
+}
 /* v1.53.0: the warning mark (Martin, 2026-12-03: "like chat emoji behavior and size"). It has the unread-chat mark's size and look,
    with the number of warnings not looked at yet after the ⚠️, and sits right above that mark's place, so neither moves the other. */
-#warning-mark{position:absolute;right:calc(16% + 10px);bottom:50px;z-index:3;padding:2px 10px;border:2px solid #1d4e89;border-radius:14px;background:#eef2f5e6;font-size:22px;line-height:1.2}
-#warning-mark[hidden]{display:none}
-#warning-mark strong{margin-left:5px;font-size:18px;color:#1d4e89}
+#warning-mark {
+  position: absolute;
+  right: calc(16% + 10px);
+  bottom: 50px;
+  z-index: 3;
+  padding: 2px 10px;
+  border: 2px solid #1d4e89;
+  border-radius: 14px;
+  background: #eef2f5e6;
+  font-size: 22px;
+  line-height: 1.2;
+}
+#warning-mark[hidden] {
+  display: none;
+}
+#warning-mark strong {
+  margin-left: 5px;
+  font-size: 18px;
+  color: #1d4e89;
+}
 /* v1.53.1: their identified role at the top of their side panel is green, the green of the identified role in the title of their page
    (Martin, 2026-12-03). Color only. Your own panel's role and a role that is not identified keep their color. */
-#matchup-foe .matchup-role.identified{color:#208044}
+#matchup-foe .matchup-role.identified {
+  color: #208044;
+}
 /* v1.54.0: their name under the Turn badge at the top left of the field, as "vs Name" (Martin, 2026-12-05). The badge is
    Showdown's, 110px from the field's left and 38px tall with its 10px top, in the field's own 640×360 units; the renderer
    publishes where the scaled field starts and its two scales, so the name keeps its place under the badge at every screen
    size. It is drawn over the field: it takes no room and moves nothing. Its colors are the version badge's and the timer box's. */
-#foe-name{position:absolute;left:calc(var(--field-left,0px) + 110px*var(--field-scale-x,1));top:calc(42px*var(--field-scale-y,1));z-index:2;padding:1px 8px;border-radius:8px;background:#eef2f5e6;color:#1d4e89;font-size:14px;font-weight:700;line-height:1.3;white-space:nowrap;pointer-events:none}
-#foe-name[hidden]{display:none}
+#foe-name {
+  position: absolute;
+  left: calc(var(--field-left, 0px) + 110px * var(--field-scale-x, 1));
+  top: calc(42px * var(--field-scale-y, 1));
+  z-index: 2;
+  padding: 1px 8px;
+  border-radius: 8px;
+  background: #eef2f5e6;
+  color: #1d4e89;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+  pointer-events: none;
+}
+#foe-name[hidden] {
+  display: none;
+}
 /* v1.54.0 (Martin, 2026-12-04 and 2026-12-05): an opponent's page keeps both move sections on its first screen for
    every Pokémon in the snapshot, with the ability on the second screen, and uses one layout for all of them. Mew sets
    the sizes: its roles allow 20 moves, five rows of four under "Could have". The room comes from the rows above the
@@ -648,29 +3503,101 @@ dialog[data-view=typechart] #modal-body{flex:1;min-height:0;display:flex}
    The moves: four columns of narrow boxes that sit in the middle of the page as a block, with wide gray gaps across
    and down. Every row fills from the left column, a row of one move too. The boxes carry no ✅ or ❓ here, since the
    heading says which kind a move is. A section with no move prints "None" in the middle, one box tall. */
-#modal[data-foe-page="true"] .inspection-banner{min-height:0;padding:4px 12px}
-#modal[data-foe-page="true"] .identity-hp{display:flex;align-items:baseline;gap:8px}
-#modal[data-foe-page="true"] .identity-hp small{margin:0}#modal[data-foe-page="true"] .identity-hp strong{font-size:17px}
-#modal[data-foe-page="true"] .inspection-banner .type-badge{font-size:13px;padding:2px 7px}
-#modal[data-foe-page="true"] .overview-layout .info-facts{margin:0 0 5px;gap:6px}
-#modal[data-foe-page="true"] .overview-layout .info-facts>div{padding:2px 10px}
-#modal[data-foe-page="true"] .overview-layout .info-facts dt{font-size:11px;line-height:1.2}
-#modal[data-foe-page="true"] .overview-layout .info-facts dd{font-size:15px;line-height:1.2}
-#modal[data-foe-page="true"] .overview-layout .info-facts>div[data-list="true"] dd{font-size:12px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-#modal[data-foe-page="true"] #modal-body .overview-layout h3{margin:0 0 3px;font-size:13px;line-height:1.2}
-#modal[data-foe-page="true"] #modal-body .overview-layout .role-heading{margin:0 0 3px;font-size:14px}
-#modal[data-foe-page="true"] .overview-layout .role-group{margin-top:5px}
-#modal[data-foe-page="true"] .overview-layout .role-group .compact-moves{grid-template-columns:repeat(4,minmax(0,208px));justify-content:center;gap:12px 24px;min-height:0}
-#modal[data-foe-page="true"] .overview-layout .role-group .compact-move{box-sizing:border-box;min-height:28px;padding:2px 8px}
-#modal[data-foe-page="true"] .overview-layout .role-group .compact-move strong{font-size:15px}
-#modal[data-foe-page="true"] .overview-layout .role-group .compact-move strong::after{content:none}
-#modal[data-foe-page="true"] .overview-layout .role-group .compact-move .type-badge{font-size:11px;padding:1px 5px}
-#modal[data-foe-page="true"] .overview-layout .role-group .no-moves{margin:0;min-height:28px;display:flex;align-items:center;justify-content:center;color:#687481;font-size:15px;font-weight:600}
+#modal[data-foe-page='true'] .inspection-banner {
+  min-height: 0;
+  padding: 4px 12px;
+}
+#modal[data-foe-page='true'] .identity-hp {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+#modal[data-foe-page='true'] .identity-hp small {
+  margin: 0;
+}
+#modal[data-foe-page='true'] .identity-hp strong {
+  font-size: 17px;
+}
+#modal[data-foe-page='true'] .inspection-banner .type-badge {
+  font-size: 13px;
+  padding: 2px 7px;
+}
+#modal[data-foe-page='true'] .overview-layout .info-facts {
+  margin: 0 0 5px;
+  gap: 6px;
+}
+#modal[data-foe-page='true'] .overview-layout .info-facts > div {
+  padding: 2px 10px;
+}
+#modal[data-foe-page='true'] .overview-layout .info-facts dt {
+  font-size: 11px;
+  line-height: 1.2;
+}
+#modal[data-foe-page='true'] .overview-layout .info-facts dd {
+  font-size: 15px;
+  line-height: 1.2;
+}
+#modal[data-foe-page='true'] .overview-layout .info-facts > div[data-list='true'] dd {
+  font-size: 12px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+#modal[data-foe-page='true'] #modal-body .overview-layout h3 {
+  margin: 0 0 3px;
+  font-size: 13px;
+  line-height: 1.2;
+}
+#modal[data-foe-page='true'] #modal-body .overview-layout .role-heading {
+  margin: 0 0 3px;
+  font-size: 14px;
+}
+#modal[data-foe-page='true'] .overview-layout .role-group {
+  margin-top: 5px;
+}
+#modal[data-foe-page='true'] .overview-layout .role-group .compact-moves {
+  grid-template-columns: repeat(4, minmax(0, 208px));
+  justify-content: center;
+  gap: 12px 24px;
+  min-height: 0;
+}
+#modal[data-foe-page='true'] .overview-layout .role-group .compact-move {
+  box-sizing: border-box;
+  min-height: 28px;
+  padding: 2px 8px;
+}
+#modal[data-foe-page='true'] .overview-layout .role-group .compact-move strong {
+  font-size: 15px;
+}
+#modal[data-foe-page='true'] .overview-layout .role-group .compact-move strong::after {
+  content: none;
+}
+#modal[data-foe-page='true'] .overview-layout .role-group .compact-move .type-badge {
+  font-size: 11px;
+  padding: 1px 5px;
+}
+#modal[data-foe-page='true'] .overview-layout .role-group .no-moves {
+  margin: 0;
+  min-height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #687481;
+  font-size: 15px;
+  font-weight: 600;
+}
 /* A screen under 600px tall (the smallest one the checks cover; the iPad's is taller) saves a little more so that Mew
    still fits: less room between the rows of moves, the lists of possible items and Tera types on one line, and no
    "Stats (before modifiers)" heading over the stat boxes. */
-@media(max-height:600px){
-  #modal[data-foe-page="true"] .overview-layout .role-group .compact-moves{row-gap:6px}
-  #modal[data-foe-page="true"] .overview-layout .info-facts>div[data-list="true"] dd{-webkit-line-clamp:1}
-  #modal[data-foe-page="true"] #modal-body .overview-layout h3:not(.role-heading){display:none}
+@media (max-height: 600px) {
+  #modal[data-foe-page='true'] .overview-layout .role-group .compact-moves {
+    row-gap: 6px;
+  }
+  #modal[data-foe-page='true'] .overview-layout .info-facts > div[data-list='true'] dd {
+    -webkit-line-clamp: 1;
+  }
+  #modal[data-foe-page='true'] #modal-body .overview-layout h3:not(.role-heading) {
+    display: none;
+  }
 }

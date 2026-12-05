@@ -1,0 +1,15 @@
+# The formatter keeps the app's own code, tests and scripts in one style. Everything else is left as it is.
+# Showdown's files and everything built or downloaded.
+dist/
+node_modules/
+vendor/
+public/
+test-results/
+# Data files, the package files and the lock file.
+*.json
+# Pages: a formatter can change the white space between elements, which a browser shows.
+*.html
+# Text and workflow files.
+*.md
+*.yml
+*.yaml

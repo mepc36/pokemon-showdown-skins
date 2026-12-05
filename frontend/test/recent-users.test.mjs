@@ -24,7 +24,11 @@ test('using a name that is already listed moves it to the top instead of adding 
   const store = storage();
   for (const name of ['Ash', 'Brock', 'Misty']) useRecentUser(store, name);
   useRecentUser(store, 'ASH!');
-  assert.deepEqual(readRecentUsers(store), ['ASH!', 'Misty', 'Brock'], 'names match the way Showdown matches them, and the newest spelling is kept');
+  assert.deepEqual(
+    readRecentUsers(store),
+    ['ASH!', 'Misty', 'Brock'],
+    'names match the way Showdown matches them, and the newest spelling is kept',
+  );
 });
 test('the list holds 10 names, and an 11th replaces the least recently used one', () => {
   const store = storage();
@@ -33,7 +37,9 @@ test('the list holds 10 names, and an 11th replaces the least recently used one'
   assert.equal(readRecentUsers(store).at(-1), 'User 1');
   useRecentUser(store, 'Newcomer');
   const names = readRecentUsers(store);
-  assert.equal(names.length, 10); assert.equal(names[0], 'Newcomer'); assert.equal(names.at(-1), 'User 2');
+  assert.equal(names.length, 10);
+  assert.equal(names[0], 'Newcomer');
+  assert.equal(names.at(-1), 'User 2');
   assert.equal(names.includes('User 1'), false);
 });
 test('a name is stored as plain text that is safe to send in a command', () => {

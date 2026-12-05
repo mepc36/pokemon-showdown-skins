@@ -22,7 +22,8 @@ test('fixed damage moves ignore the type chart but not immunity', () => {
 
 test('the type chart holds every attacking type against every defending type', () => {
   const {types, rows} = typeChart();
-  assert.equal(types.length, 18); assert.equal(rows.length, 18);
+  assert.equal(types.length, 18);
+  assert.equal(rows.length, 18);
   assert.deepEqual(types.slice(0, 5), ['Normal', 'Fire', 'Water', 'Electric', 'Grass']);
   const factor = (attacker, defender) => rows.find(row => row.attacker === attacker).factors[types.indexOf(defender)];
   assert.equal(factor('Fire', 'Grass'), 2);

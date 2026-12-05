@@ -1,9 +1,21 @@
 import {Dex} from '@pkmn/dex';
 
-const targets = {normal: 'One adjacent Pokémon', self: 'User', allAdjacent: 'All adjacent Pokémon',
-  allAdjacentFoes: 'All adjacent opponents', all: 'Entire field', allySide: 'Your side', foeSide: 'Opponent’s side',
-  adjacentAlly: 'One adjacent ally', adjacentAllyOrSelf: 'User or adjacent ally', any: 'Any other Pokémon',
-  randomNormal: 'Random adjacent opponent', allies: 'User and allies', allyTeam: 'Your team', scripted: 'Depends on the move'};
+const targets = {
+  normal: 'One adjacent Pokémon',
+  self: 'User',
+  allAdjacent: 'All adjacent Pokémon',
+  allAdjacentFoes: 'All adjacent opponents',
+  all: 'Entire field',
+  allySide: 'Your side',
+  foeSide: 'Opponent’s side',
+  adjacentAlly: 'One adjacent ally',
+  adjacentAllyOrSelf: 'User or adjacent ally',
+  any: 'Any other Pokémon',
+  randomNormal: 'Random adjacent opponent',
+  allies: 'User and allies',
+  allyTeam: 'Your team',
+  scripted: 'Depends on the move',
+};
 
 // These are reference values, not a damage calculator or predictions about hidden sets.
 // `changes` holds the fields a format changes for this move (Pokémon Champions changes power, accuracy, PP or type
@@ -19,18 +31,36 @@ export function moveInformation(id, currentMove, changes = null, count = {}) {
   const full = Number.isFinite(currentMove?.maxpp) ? currentMove.maxpp : fullPP(move, count);
   const spent = Array.isArray(count.used) ? Math.max(...count.used) : count.used || 0;
   const counted = Math.max(0, full - spent);
-  const left = Number.isFinite(currentMove?.pp) ? currentMove.pp : Number.isFinite(count.left) ? Math.min(count.left, counted) : counted;
-  const power = move.category === 'Status' ? '—' : move.damage === 'level' ? 'User’s level' :
-    typeof move.damage === 'number' ? `${move.damage} damage` : move.ohko ? 'One-hit KO' :
-    move.basePower || 'Variable';
-  return {id: move.id, name: move.name, type: move.type, category: move.category,
-    power, accuracy: move.accuracy === true ? 'No accuracy check' : `${move.accuracy}%`,
+  const left = Number.isFinite(currentMove?.pp)
+    ? currentMove.pp
+    : Number.isFinite(count.left)
+      ? Math.min(count.left, counted)
+      : counted;
+  const power =
+    move.category === 'Status'
+      ? '—'
+      : move.damage === 'level'
+        ? 'User’s level'
+        : typeof move.damage === 'number'
+          ? `${move.damage} damage`
+          : move.ohko
+            ? 'One-hit KO'
+            : move.basePower || 'Variable';
+  return {
+    id: move.id,
+    name: move.name,
+    type: move.type,
+    category: move.category,
+    power,
+    accuracy: move.accuracy === true ? 'No accuracy check' : `${move.accuracy}%`,
     priority: move.priority > 0 ? `+${move.priority}` : String(move.priority),
     target: targets[move.target] || move.target,
     pp: `${left}/${full}`,
-    contact: move.flags?.contact ? 'Yes' : 'No', disabled: !!currentMove?.disabled,
+    contact: move.flags?.contact ? 'Yes' : 'No',
+    disabled: !!currentMove?.disabled,
     description: move.desc || move.shortDesc || 'No additional description available.',
-    summary: move.shortDesc || move.desc || ''};
+    summary: move.shortDesc || move.desc || '',
+  };
 }
 
 // A move's full PP, worked out the way Showdown's own tooltip does it (getPPUseText in
@@ -41,7 +71,7 @@ export function fullPP(move, {champions = false, copied = false} = {}) {
   if (copied) return 5;
   const base = champions ? Math.min(move.pp, 20) : move.pp;
   if (base === 1 || move.noPPBoosts) return base;
-  return champions ? (base / 5 + 1) * 4 : base * 8 / 5;
+  return champions ? (base / 5 + 1) * 4 : (base * 8) / 5;
 }
 
 // An ability's name and whole description, for the ability page.
@@ -66,15 +96,24 @@ export function knownOwnMoves(pokemon, request) {
 
 export function speciesInformation(name) {
   const species = Dex.species.get(name);
-  return {types: species.exists ? species.types : [], abilities: species.exists ? [...new Set(Object.values(species.abilities))] : [], gender: species.gender || ''};
+  return {
+    types: species.exists ? species.types : [],
+    abilities: species.exists ? [...new Set(Object.values(species.abilities))] : [],
+    gender: species.gender || '',
+  };
 }
 
-export function effectName(kind, id) { return id ? Dex[kind].get(id).name : ''; }
+export function effectName(kind, id) {
+  return id ? Dex[kind].get(id).name : '';
+}
 // True when the item is the Mega Stone of that species: Altarianite for Altaria.
 export function holdsMegaStone(itemId, speciesName) {
-  const stone = itemId ? Dex.items.get(itemId).megaStone : null, species = Dex.species.get(speciesName);
+  const stone = itemId ? Dex.items.get(itemId).megaStone : null,
+    species = Dex.species.get(speciesName);
   if (!stone || !species.exists) return false;
-  return typeof stone === 'string' ? Dex.species.get(stone).baseSpecies === species.baseSpecies : species.name in stone || species.baseSpecies in stone;
+  return typeof stone === 'string'
+    ? Dex.species.get(stone).baseSpecies === species.baseSpecies
+    : species.name in stone || species.baseSpecies in stone;
 }
 // True for a Mega Evolved form, such as Altaria-Mega.
 export const isMegaForm = speciesName => !!Dex.species.get(speciesName).isMega;
@@ -87,10 +126,15 @@ export function stableOwnOrder(team, previousOrder = []) {
   // Remembered idents stay in place even while a request is missing, so a
   // reconnect or an empty request between turns never resets the order.
   const order = [...previousOrder, ...idents.filter(ident => !previousOrder.includes(ident))];
-  return {order, team: order.filter(ident => idents.includes(ident)).map(ident => {
-    const serverIndex = idents.indexOf(ident) + 1;
-    return {...team[serverIndex - 1], serverIndex};
-  })};
+  return {
+    order,
+    team: order
+      .filter(ident => idents.includes(ident))
+      .map(ident => {
+        const serverIndex = idents.indexOf(ident) + 1;
+        return {...team[serverIndex - 1], serverIndex};
+      }),
+  };
 }
 
 // Renderer HP for the player's own Pokémon. The request already knows the
@@ -107,7 +151,7 @@ export function ownExactHealth(battle, pokemon, replaying = false, requestCurren
   const client = battle?.mySide?.pokemon?.find(p => p.ident === pokemon?.ident);
   const maxhp = shown ? Number(shown[2]) : client?.maxhp > 0 ? client.maxhp : 0;
   const hp = shown ? Number(shown[1]) : 0;
-  return maxhp ? `${hp}/${maxhp} (${Math.round(hp / maxhp * 1000) / 10}%)` : '0 (0%)';
+  return maxhp ? `${hp}/${maxhp} (${Math.round((hp / maxhp) * 1000) / 10}%)` : '0 (0%)';
 }
 // A benched Pokémon's HP and status can change with no line in the battle log: Regenerator heals a third of max HP
 // at the switch-out (data/abilities.ts calls pokemon.heal(), which writes nothing), and Natural Cure cures a status
@@ -118,16 +162,32 @@ export function ownExactHealth(battle, pokemon, replaying = false, requestCurren
 // request is one turn old by then and the renderer's copy is the only record of how the battle ended.
 export function ownDisplayedHealth(battle, pokemon, replaying = false, requestCurrent = true) {
   const client = battle?.mySide?.pokemon?.find(p => p.ident === pokemon?.ident);
-  const benched = !!client && !replaying && requestCurrent && battle.atQueueEnd === true && !pokemon?.active &&
-    !battle.mySide.active?.includes(client) && /^\d+\/\d+/.test(pokemon?.condition || '');
+  const benched =
+    !!client &&
+    !replaying &&
+    requestCurrent &&
+    battle.atQueueEnd === true &&
+    !pokemon?.active &&
+    !battle.mySide.active?.includes(client) &&
+    /^\d+\/\d+/.test(pokemon?.condition || '');
   if (client && !benched && Number.isFinite(client.hp) && client.maxhp > 0) {
-    return {percent: client.fainted ? 0 : Math.max(0, Math.min(100, client.hp / client.maxhp * 100)),
-      fainted: !!client.fainted, condition: client.fainted ? '0 fnt' : `${client.hp}/${client.maxhp}${client.status ? ` ${client.status}` : ''}`};
+    return {
+      percent: client.fainted ? 0 : Math.max(0, Math.min(100, (client.hp / client.maxhp) * 100)),
+      fainted: !!client.fainted,
+      condition: client.fainted ? '0 fnt' : `${client.hp}/${client.maxhp}${client.status ? ` ${client.status}` : ''}`,
+    };
   }
-  if (replaying) { const maxhp = pokemon?.condition?.match(/\/(\d+)/)?.[1]; return {percent: 100, fainted: false, condition: maxhp ? `${maxhp}/${maxhp}` : ''}; }
-  const health = pokemon?.condition?.match(/^(\d+)\/(\d+)/), fainted = /fnt/.test(pokemon?.condition || '');
-  return {percent: fainted ? 0 : health ? Math.max(0, Math.min(100, Number(health[1]) / Number(health[2]) * 100)) : 100,
-    fainted, condition: pokemon?.condition || ''};
+  if (replaying) {
+    const maxhp = pokemon?.condition?.match(/\/(\d+)/)?.[1];
+    return {percent: 100, fainted: false, condition: maxhp ? `${maxhp}/${maxhp}` : ''};
+  }
+  const health = pokemon?.condition?.match(/^(\d+)\/(\d+)/),
+    fainted = /fnt/.test(pokemon?.condition || '');
+  return {
+    percent: fainted ? 0 : health ? Math.max(0, Math.min(100, (Number(health[1]) / Number(health[2])) * 100)) : 100,
+    fainted,
+    condition: pokemon?.condition || '',
+  };
 }
 
 // Reuse the pinned client's calculator, never scrape tooltip HTML or guess a set.
@@ -135,24 +195,31 @@ export function pokemonSpeed(battle, side, index) {
   const unknown = {kind: 'unknown', value: 'Unknown', note: 'Speed is not available yet.'};
   if (!battle || !Number.isInteger(index) || index < 1 || index > 6) return unknown;
   const server = side === 'own' ? battle.myPokemon?.[index - 1] : null;
-  const pokemon = side === 'own' ? battle.mySide.pokemon.find(p => p.ident === server?.ident) :
-    side === 'opponent' ? battle.farSide.pokemon[index - 1] : null;
+  const pokemon =
+    side === 'own'
+      ? battle.mySide.pokemon.find(p => p.ident === server?.ident)
+      : side === 'opponent'
+        ? battle.farSide.pokemon[index - 1]
+        : null;
   const tooltips = battle.scene.tooltips;
   const valid = value => Number.isFinite(value) && value > 0;
 
   // Transform copies hidden stats: follow Showdown's tooltip and show an estimate.
   if (server && !pokemon?.volatiles.transform) {
     if (!valid(server.stats?.spe)) return unknown;
-    const speed = {kind: 'known', value: server.stats.spe,
-      note: 'Unmodified Speed comes from your latest team request, before boosts, status, items, abilities and field effects.'};
+    const speed = {
+      kind: 'known',
+      value: server.stats.spe,
+      note: 'Unmodified Speed comes from your latest team request, before boosts, status, items, abilities and field effects.',
+    };
     // Request data can be ahead of the animation/replay. Never mix those states,
     // or apply the active Pokémon's boosts to a different party slot.
-    if (battle.atQueueEnd && server.active && pokemon && !pokemon.fainted &&
-        battle.mySide.active.includes(pokemon)) {
+    if (battle.atQueueEnd && server.active && pokemon && !pokemon.fainted && battle.mySide.active.includes(pokemon)) {
       const modified = tooltips.calculateModifiedStats(pokemon, server).spe;
       if (valid(modified)) {
         speed.modified = modified;
-        speed.note += ' Modified Speed includes known battle effects. Move priority and Trick Room can change turn order.';
+        speed.note +=
+          ' Modified Speed includes known battle effects. Move priority and Trick Room can change turn order.';
       }
     }
     return speed;
@@ -163,8 +230,11 @@ export function pokemonSpeed(battle, side, index) {
   const random = battle.tier.includes('Random');
   const values = battle.gen < 3 && random ? [max] : random ? [min, ev84] : [min, max];
   if (!values.every(valid)) return unknown;
-  return {kind: 'estimate', value: [...new Set(values)].join(random ? ' or ' : '–'),
-    note: 'Showdown estimate from the displayed species and level, before boosts, status, items, abilities and field effects. This is not a revealed stat.'};
+  return {
+    kind: 'estimate',
+    value: [...new Set(values)].join(random ? ' or ' : '–'),
+    note: 'Showdown estimate from the displayed species and level, before boosts, status, items, abilities and field effects. This is not a revealed stat.',
+  };
 }
 
 // Own private request values already include IVs, EVs and nature. These are
@@ -173,11 +243,22 @@ export function ownPokemonStats(battle, index) {
   const server = Number.isInteger(index) && index >= 1 && index <= 6 ? battle?.myPokemon?.[index - 1] : null;
   const pokemon = battle?.mySide?.pokemon?.find(p => p.ident === server?.ident);
   const transformed = !!pokemon?.volatiles?.transform;
-  const fields = [['Attack', 'atk'], ['Defense', 'def'], ['Sp. Atk', 'spa'], ['Sp. Def', 'spd']];
-  return {label: transformed ? 'Original stats · before Transform' : 'Your stats · before battle modifiers',
-    entries: fields.map(([name, id]) => [name, Number.isFinite(server?.stats?.[id]) && server.stats[id] > 0 ? server.stats[id] : 'Unknown']),
-    note: transformed ? 'These are the original request stats, not the copied opponent’s current stats.' :
-      'Exact values from your private team request, including IVs, EVs and nature. Boosts, items and other battle modifiers are not applied.'};
+  const fields = [
+    ['Attack', 'atk'],
+    ['Defense', 'def'],
+    ['Sp. Atk', 'spa'],
+    ['Sp. Def', 'spd'],
+  ];
+  return {
+    label: transformed ? 'Original stats · before Transform' : 'Your stats · before battle modifiers',
+    entries: fields.map(([name, id]) => [
+      name,
+      Number.isFinite(server?.stats?.[id]) && server.stats[id] > 0 ? server.stats[id] : 'Unknown',
+    ]),
+    note: transformed
+      ? 'These are the original request stats, not the copied opponent’s current stats.'
+      : 'Exact values from your private team request, including IVs, EVs and nature. Boosts, items and other battle modifiers are not applied.',
+  };
 }
 
 // The pinned renderer already tracks switches, Illusion, forms and public reveals.
@@ -187,25 +268,44 @@ export function opponentSlots(side) {
     const pokemon = side?.pokemon?.[i];
     const base = {index: i + 1, revealed: !!pokemon?.speciesForme};
     if (!base.revealed) return {...base, name: 'Not revealed', moves: []};
-    const percent = pokemon.fainted ? 0 : Number.isFinite(pokemon.hp) && pokemon.maxhp > 0 ?
-      Math.max(0, Math.min(100, pokemon.hp / pokemon.maxhp * 100)) : null;
-    return {...base, name: pokemon.getSpeciesForme?.() || pokemon.speciesForme, level: pokemon.level, gender: pokemon.gender || '',
-      active: !!side.active?.includes(pokemon), fainted: !!pokemon.fainted, percent,
+    const percent = pokemon.fainted
+      ? 0
+      : Number.isFinite(pokemon.hp) && pokemon.maxhp > 0
+        ? Math.max(0, Math.min(100, (pokemon.hp / pokemon.maxhp) * 100))
+        : null;
+    return {
+      ...base,
+      name: pokemon.getSpeciesForme?.() || pokemon.speciesForme,
+      level: pokemon.level,
+      gender: pokemon.gender || '',
+      active: !!side.active?.includes(pokemon),
+      fainted: !!pokemon.fainted,
+      percent,
       // The Pokémon that just fainted on the field, until its replacement comes in. Showdown empties the active
       // slot on a faint and keeps the Pokémon in lastPokemon (the same test battle.ts uses).
       faintedOnField: !!pokemon.fainted && side.lastPokemon === pokemon && !side.active?.some(Boolean),
       health: pokemon.fainted ? 'Fainted' : percent === null ? 'HP unknown' : `~${Math.round(percent)}% HP`,
-      status: pokemon.status || '', types: pokemon.getTypeList?.() || Dex.species.get(pokemon.speciesForme).types,
-      ability: pokemon.ability || pokemon.baseAbility || '', item: pokemon.item || '',
-      baseAbility: pokemon.baseAbility || '', transformed: !!pokemon.volatiles?.transform,
-      previousItem: pokemon.prevItem || '', previousItemEffect: pokemon.prevItemEffect || '', itemEffect: pokemon.itemEffect || '',
+      status: pokemon.status || '',
+      types: pokemon.getTypeList?.() || Dex.species.get(pokemon.speciesForme).types,
+      ability: pokemon.ability || pokemon.baseAbility || '',
+      item: pokemon.item || '',
+      baseAbility: pokemon.baseAbility || '',
+      transformed: !!pokemon.volatiles?.transform,
+      previousItem: pokemon.prevItem || '',
+      previousItemEffect: pokemon.prevItemEffect || '',
+      itemEffect: pokemon.itemEffect || '',
       teraType: pokemon.terastallized || pokemon.teraType || '',
       // Set once this Pokémon has Terastallized, to the type it became.
       terastallized: pokemon.terastallized || '',
       // moveTrack contains publicly observed moves. A '*' marks a copied move. `used` is the PP the battle has shown
       // spent on the move, as Showdown counts it (2 for a use against Pressure; Infinity once it is known to be empty).
-      moves: (pokemon.moveTrack || []).map(([name, used]) => ({id: Dex.moves.get(name.replace(/^\*/, '')).id,
-        name: Dex.moves.get(name.replace(/^\*/, '')).name, copied: name.startsWith('*'), used: used || 0}))};
+      moves: (pokemon.moveTrack || []).map(([name, used]) => ({
+        id: Dex.moves.get(name.replace(/^\*/, '')).id,
+        name: Dex.moves.get(name.replace(/^\*/, '')).name,
+        copied: name.startsWith('*'),
+        used: used || 0,
+      })),
+    };
   });
 }
 
@@ -223,17 +323,45 @@ export function replaySlots(current, known) {
   const base = name => Dex.species.get(name).baseSpecies;
   return known.map((end, i) => {
     const now = current[i]?.revealed ? current[i] : null;
-    if (!end.revealed || now && base(now.name) !== base(end.name)) return current[i] || end;
-    const state = now ? {name: now.name, active: now.active, fainted: now.fainted, faintedOnField: now.faintedOnField, percent: now.percent, health: now.health,
-      status: now.status, types: now.types, terastallized: now.terastallized, transformed: now.transformed}
-      : {active: false, fainted: false, faintedOnField: false, percent: 100, health: '~100% HP', status: '', types: Dex.species.get(end.name).types, terastallized: '', transformed: false};
+    if (!end.revealed || (now && base(now.name) !== base(end.name))) return current[i] || end;
+    const state = now
+      ? {
+          name: now.name,
+          active: now.active,
+          fainted: now.fainted,
+          faintedOnField: now.faintedOnField,
+          percent: now.percent,
+          health: now.health,
+          status: now.status,
+          types: now.types,
+          terastallized: now.terastallized,
+          transformed: now.transformed,
+        }
+      : {
+          active: false,
+          fainted: false,
+          faintedOnField: false,
+          percent: 100,
+          health: '~100% HP',
+          status: '',
+          types: Dex.species.get(end.name).types,
+          terastallized: '',
+          transformed: false,
+        };
     const lost = !!now && !now.item && !!now.previousItem;
     const usedNow = move => now?.moves?.find(shown => shown.id === move.id && shown.copied === move.copied)?.used || 0;
-    return {...end, ...state, moves: end.moves.map(move => ({...move, used: usedNow(move)})),
-      ability: now?.ability || end.baseAbility || end.ability, baseAbility: now?.baseAbility || end.baseAbility,
-      item: lost ? '' : now?.item || end.item || end.previousItem, previousItem: lost ? now.previousItem : '',
-      previousItemEffect: lost ? now.previousItemEffect : '', itemEffect: now?.itemEffect || '',
-      teraType: now?.teraType || end.teraType};
+    return {
+      ...end,
+      ...state,
+      moves: end.moves.map(move => ({...move, used: usedNow(move)})),
+      ability: now?.ability || end.baseAbility || end.ability,
+      baseAbility: now?.baseAbility || end.baseAbility,
+      item: lost ? '' : now?.item || end.item || end.previousItem,
+      previousItem: lost ? now.previousItem : '',
+      previousItemEffect: lost ? now.previousItemEffect : '',
+      itemEffect: now?.itemEffect || '',
+      teraType: now?.teraType || end.teraType,
+    };
   });
 }
 
@@ -243,7 +371,8 @@ export function replaySlots(current, known) {
 // revealed, or (inferredAbility) the only ability the sets that still fit allow. A different revealed ability
 // means no heal. The caller leaves out a Pokémon that left with its ability switched off (leftWithAbilityOff).
 export function regeneratorEstimate(slot, inferredAbility = '') {
-  if (!slot.revealed || slot.active || slot.fainted || slot.transformed || slot.percent === null || slot.percent >= 100) return slot;
+  if (!slot.revealed || slot.active || slot.fainted || slot.transformed || slot.percent === null || slot.percent >= 100)
+    return slot;
   if (Dex.abilities.get(slot.ability || inferredAbility).id !== 'regenerator') return slot;
   const percent = Math.min(100, slot.percent + 100 / 3);
   return {...slot, percent, health: `~${Math.round(percent)}% HP`};
@@ -268,14 +397,17 @@ export function leftWithAbilityOff(lines) {
     if (type === 'switch' || type === 'drag') {
       const leaving = occupant.get(position);
       // The heal is decided as the Pokémon leaves, which is before the line that brings its replacement in.
-      if (leaving) { if (ended.has(position) || gas.size) off.add(leaving); else off.delete(leaving); }
+      if (leaving) {
+        if (ended.has(position) || gas.size) off.add(leaving);
+        else off.delete(leaving);
+      }
       // Baton Pass hands Gastro Acid on to the Pokémon that comes in.
       if (!/\[from\] (?:move: )?Baton Pass/i.test(line)) ended.delete(position);
       gas.delete(position);
       occupant.set(position, `${position.slice(0, 2)}: ${who.slice(who.indexOf(': ') + 2)}`);
     } else if (type === '-endability') ended.add(position);
     else if (type === '-ability' && detail === 'Neutralizing Gas') gas.add(position);
-    else if (type === '-end' && detail === 'ability: Neutralizing Gas' || type === 'faint') gas.delete(position);
+    else if ((type === '-end' && detail === 'ability: Neutralizing Gas') || type === 'faint') gas.delete(position);
   }
   return off;
 }
@@ -285,6 +417,6 @@ export function leftWithAbilityOff(lines) {
 // Foe row keeps reveal order and your row keeps the order first seen. Each slot keeps its `index`, so a button's id
 // still names the same Pokémon.
 export function rosterOrder(slots) {
-  const group = slot => slot.active || slot.faintedOnField ? 0 : !slot.revealed ? 3 : slot.fainted ? 2 : 1;
+  const group = slot => (slot.active || slot.faintedOnField ? 0 : !slot.revealed ? 3 : slot.fainted ? 2 : 1);
   return [...slots].sort((first, second) => group(first) - group(second) || first.index - second.index);
 }

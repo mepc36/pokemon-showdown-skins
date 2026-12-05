@@ -1,7 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {PossibleSets, possibleSets, possibleMoves, narrowSets, certainMoves, knowsFourMoves, newToSets, validateSnapshot, percent} from '../src/possible-sets.mjs';
+import {
+  PossibleSets,
+  possibleSets,
+  possibleMoves,
+  narrowSets,
+  certainMoves,
+  knowsFourMoves,
+  newToSets,
+  validateSnapshot,
+  percent,
+} from '../src/possible-sets.mjs';
 import setRules from '../src/set-rules.json' with {type: 'json'};
 import {moveList, rolePages, movePages} from '../src/info-components.mjs';
 const snapshot = JSON.parse(await readFile(new URL('../public/data/gen9randombattle.json', import.meta.url)));
@@ -13,8 +23,18 @@ function inferenceFixture() {
     {role: 'Stall', movepool: ['Leech Seed', 'Sludge Bomb'], abilities: ['Overgrow'], teraTypes: ['Steel']},
     {role: 'Slow attacker', movepool: ['Leaf Storm', 'Sludge Bomb'], abilities: ['Chlorophyll'], teraTypes: ['Grass']},
   ];
-  data.pokemon.Venusaur.roles = Object.fromEntries(definitions.map((r, i) => [r.role, {weight: i ? .9999 : .0001,
-    moves: Object.fromEntries(r.movepool.map(m => [m, 1])), abilities: {[r.abilities[0]]: 1}, teraTypes: {[r.teraTypes[0]]: 1}, items: {Leftovers: 1}}]));
+  data.pokemon.Venusaur.roles = Object.fromEntries(
+    definitions.map((r, i) => [
+      r.role,
+      {
+        weight: i ? 0.9999 : 0.0001,
+        moves: Object.fromEntries(r.movepool.map(m => [m, 1])),
+        abilities: {[r.abilities[0]]: 1},
+        teraTypes: {[r.teraTypes[0]]: 1},
+        items: {Leftovers: 1},
+      },
+    ]),
+  );
   return {data, rules: {source, pokemon: {venusaur: {level: 84, sets: definitions}}}};
 }
 
@@ -22,8 +42,13 @@ test('a unique revealed move identifies its set and fixed Tera without percentag
   const {data, rules} = inferenceFixture();
   assert.equal(narrowSets(data, 'Venusaur', 84, {}, rules).count, 2);
   const match = narrowSets(data, 'Venusaur', 84, {moves: [{id: 'leechseed'}]}, rules);
-  assert.equal(match.identified, true); assert.equal(match.role, 'Stall'); assert.equal(match.teraType, 'Steel');
-  assert.deepEqual(match.sets[0].roles.map(role => role.name), ['Stall']);
+  assert.equal(match.identified, true);
+  assert.equal(match.role, 'Stall');
+  assert.equal(match.teraType, 'Steel');
+  assert.deepEqual(
+    match.sets[0].roles.map(role => role.name),
+    ['Stall'],
+  );
   assert.ok(!rolePages({snapshot: data}, 'Venusaur', 84, '', match)[0].content.includes('%'));
 });
 
@@ -43,7 +68,9 @@ test('a move is certain only when every set of every remaining role has it', () 
   assert.equal(certainMoves(snapshot, narrowSets(snapshot, 'Solgaleo', 75, {})).size, 0);
   assert.equal(certainMoves(snapshot, null).size, 0);
   // On the role page a certain unseen move is marked certain, and every other unseen move is a candidate, before the role is identified too.
-  const page = rolePages({snapshot}, 'Solgaleo', 74, '', narrowSets(snapshot, 'Solgaleo', 74, {}), {certain: certainMoves(snapshot, narrowSets(snapshot, 'Solgaleo', 74, {}))})[0].content;
+  const page = rolePages({snapshot}, 'Solgaleo', 74, '', narrowSets(snapshot, 'Solgaleo', 74, {}), {
+    certain: certainMoves(snapshot, narrowSets(snapshot, 'Solgaleo', 74, {})),
+  })[0].content;
   assert.match(page, /data-move="sunsteelstrike"[^>]*data-revealed="false" data-certain="true" data-candidate="false"/);
   assert.match(page, /data-move="flamecharge"[^>]*data-revealed="false" data-certain="false" data-candidate="true"/);
 });
@@ -52,25 +79,41 @@ test('one role with multiple Tera options does not invent a fixed Tera', () => {
   const {data, rules} = inferenceFixture();
   rules.pokemon.venusaur.sets[0].teraTypes.push('Water');
   const match = narrowSets(data, 'Venusaur', 84, {moves: [{id: 'leechseed'}]}, rules);
-  assert.equal(match.identified, true); assert.equal(match.teraType, '');
+  assert.equal(match.identified, true);
+  assert.equal(match.teraType, '');
   assert.deepEqual(Object.keys(match.sets[0].roles[0].teraTypes), ['Steel', 'Water']);
   rules.pokemon.venusaur.sets[1].role = 'Stall';
   const ambiguous = narrowSets(data, 'Venusaur', 84, {moves: [{id: 'sludgebomb'}]}, rules);
-  assert.equal(ambiguous.identified, false); assert.equal(ambiguous.count, 2);
+  assert.equal(ambiguous.identified, false);
+  assert.equal(ambiguous.count, 2);
 });
 
 test('only natural moves, original ability and revealed Tera constrain definitions', () => {
   const {data, rules} = inferenceFixture();
-  assert.equal(narrowSets(data, 'Venusaur', 84, {moves: [{id: 'leechseed', copied: true}, {id: 'struggle'}], ability: 'Overgrow', item: 'Choice Specs'}, rules).count, 2);
+  assert.equal(
+    narrowSets(
+      data,
+      'Venusaur',
+      84,
+      {moves: [{id: 'leechseed', copied: true}, {id: 'struggle'}], ability: 'Overgrow', item: 'Choice Specs'},
+      rules,
+    ).count,
+    2,
+  );
   assert.equal(narrowSets(data, 'Venusaur', 84, {baseAbility: 'Chlorophyll'}, rules).role, 'Slow attacker');
   assert.equal(narrowSets(data, 'Venusaur', 84, {teraType: 'Steel'}, rules).role, 'Stall');
-  assert.equal(narrowSets(data, 'Venusaur', 84, {transformed: true, moves: [{id: 'leechseed'}]}, rules).identified, false);
+  assert.equal(
+    narrowSets(data, 'Venusaur', 84, {transformed: true, moves: [{id: 'leechseed'}]}, rules).identified,
+    false,
+  );
 });
 
 test('incompatible reveals or stale definitions retain the full list without certainty', () => {
   const {data, rules} = inferenceFixture();
   const match = narrowSets(data, 'Venusaur', 84, {moves: [{id: 'leechseed'}, {id: 'leafstorm'}]}, rules);
-  assert.equal(match.status, 'unmatched'); assert.equal(match.sets[0].roles.length, 2); assert.equal(match.teraType, '');
+  assert.equal(match.status, 'unmatched');
+  assert.equal(match.sets[0].roles.length, 2);
+  assert.equal(match.teraType, '');
   assert.equal(narrowSets(data, 'Venusaur', 85, {}, rules).status, 'unavailable');
   rules.source.randbatsCommit = 'different';
   assert.equal(narrowSets(data, 'Venusaur', 84, {}, rules).status, 'unavailable');
@@ -82,7 +125,10 @@ test('generator definitions cover every species and role in the paired snapshot'
     const result = narrowSets(snapshot, name, pokemon.level);
     assert.ok(result.count > 0, name);
     for (const role of Object.keys(pokemon.roles)) {
-      assert.ok(result.sets.some(set => set.roles.some(candidate => candidate.name === role)), `${name}: missing ${role}`);
+      assert.ok(
+        result.sets.some(set => set.roles.some(candidate => candidate.name === role)),
+        `${name}: missing ${role}`,
+      );
     }
   }
 });
@@ -107,19 +153,37 @@ test('unknown, regional, cosmetic, battle-only and ambiguous forms stay distinct
   assert.equal(possibleSets(snapshot, 'Minior-Blue', 79)[0].name, 'Minior');
   assert.equal(possibleSets(snapshot, 'Mimikyu-Busted', 80)[0].name, 'Mimikyu');
   assert.equal(possibleSets(snapshot, 'Ogerpon-Wellspring-Tera', 80)[0].name, 'Ogerpon-Wellspring');
-  assert.deepEqual(possibleSets(snapshot, 'Zacian-Crowned', 64).map(s => s.name), ['Zacian-Crowned']);
-  assert.deepEqual(possibleSets(snapshot, 'Zacian', 64).map(s => s.name), ['Zacian-Crowned']);
+  assert.deepEqual(
+    possibleSets(snapshot, 'Zacian-Crowned', 64).map(s => s.name),
+    ['Zacian-Crowned'],
+  );
+  assert.deepEqual(
+    possibleSets(snapshot, 'Zacian', 64).map(s => s.name),
+    ['Zacian-Crowned'],
+  );
   assert.equal(possibleSets(snapshot, 'Zacian', 1).length, 2);
   assert.ok(possibleSets(snapshot, 'Raikou', 1)[0].levelMismatch);
   assert.equal(possibleSets(snapshot, 'Gastrodon-East', 80)[0].name, 'Gastrodon');
 });
 
 test('a form the generator hands out at random gets its base species sets', () => {
-  const forms = {'Maushold-Four': 'Maushold', 'Magearna-Original': 'Magearna', 'Dudunsparce-Three-Segment': 'Dudunsparce',
-    'Polteageist-Antique': 'Polteageist', 'Sinistcha-Masterpiece': 'Sinistcha', 'Zarude-Dada': 'Zarude', 'Basculin-Blue-Striped': 'Basculin'};
+  const forms = {
+    'Maushold-Four': 'Maushold',
+    'Magearna-Original': 'Magearna',
+    'Dudunsparce-Three-Segment': 'Dudunsparce',
+    'Polteageist-Antique': 'Polteageist',
+    'Sinistcha-Masterpiece': 'Sinistcha',
+    'Zarude-Dada': 'Zarude',
+    'Basculin-Blue-Striped': 'Basculin',
+  };
   for (const [form, base] of Object.entries(forms)) {
-    const level = snapshot.pokemon[base].level, sets = possibleSets(snapshot, form, level);
-    assert.deepEqual(sets.map(set => [set.name, set.levelMismatch]), [[base, false]], form);
+    const level = snapshot.pokemon[base].level,
+      sets = possibleSets(snapshot, form, level);
+    assert.deepEqual(
+      sets.map(set => [set.name, set.levelMismatch]),
+      [[base, false]],
+      form,
+    );
     assert.deepEqual(sets, possibleSets(snapshot, base, level), form);
     assert.deepEqual(narrowSets(snapshot, form, level), narrowSets(snapshot, base, level), form);
     assert.notEqual(narrowSets(snapshot, form, level).status, 'unavailable', form);
@@ -129,19 +193,34 @@ test('a form the generator hands out at random gets its base species sets', () =
 });
 
 test('malformed metadata, counts and missing role fields are rejected', () => {
-  for (const mutate of [s => s.format = 'gen8randombattle', s => s.source.commit = 'main',
-    s => s.source.updatedAt = 'yesterday', s => s.pokemon.Raikou.roles['Fast Support'].weight = 3402,
-    s => s.pokemon.Raikou.roles['Fast Support'].moves.Thunderbolt = -1,
-    s => delete s.pokemon.Raikou.roles['Fast Support'].teraTypes]) {
-    const changed = structuredClone(snapshot); mutate(changed);
+  for (const mutate of [
+    s => (s.format = 'gen8randombattle'),
+    s => (s.source.commit = 'main'),
+    s => (s.source.updatedAt = 'yesterday'),
+    s => (s.pokemon.Raikou.roles['Fast Support'].weight = 3402),
+    s => (s.pokemon.Raikou.roles['Fast Support'].moves.Thunderbolt = -1),
+    s => delete s.pokemon.Raikou.roles['Fast Support'].teraTypes,
+  ]) {
+    const changed = structuredClone(snapshot);
+    mutate(changed);
     assert.throws(() => validateSnapshot(changed));
   }
 });
 
 test('failed fetch, invalid JSON and malformed snapshot remain recoverable without credentials', async () => {
-  for (const fail of [async () => { throw new Error('offline'); }, async () => ({ok: false}),
-    async () => ({ok: true, json: async () => { throw new Error('invalid'); }}),
-    async () => ({ok: true, json: async () => ({})})]) {
+  for (const fail of [
+    async () => {
+      throw new Error('offline');
+    },
+    async () => ({ok: false}),
+    async () => ({
+      ok: true,
+      json: async () => {
+        throw new Error('invalid');
+      },
+    }),
+    async () => ({ok: true, json: async () => ({})}),
+  ]) {
     const store = new PossibleSets({fetcher: fail});
     assert.equal(await store.load(), null);
     assert.equal(store.status, 'error');
@@ -156,9 +235,16 @@ test('failed fetch, invalid JSON and malformed snapshot remain recoverable witho
 });
 
 test('concurrent data loads share one request', async () => {
-  let resolve, calls = 0;
-  const store = new PossibleSets({fetcher: () => { calls++; return new Promise(r => resolve = r); }});
-  const a = store.load(), b = store.load();
+  let resolve,
+    calls = 0;
+  const store = new PossibleSets({
+    fetcher: () => {
+      calls++;
+      return new Promise(r => (resolve = r));
+    },
+  });
+  const a = store.load(),
+    b = store.load();
   assert.equal(a, b);
   await Promise.resolve();
   assert.equal(calls, 1);
@@ -170,13 +256,17 @@ test('concurrent data loads share one request', async () => {
 
 test('compact candidates expose names/types without details, actions or markup injection', () => {
   const html = moveList([{id: 'thunderbolt', current: {pp: 2, maxpp: 24}}]);
-  assert.match(html, /Thunderbolt/); assert.match(html, /Electric/);
+  assert.match(html, /Thunderbolt/);
+  assert.match(html, /Electric/);
   assert.doesNotMatch(html, /base PP|2 \/ 24|Power|Accuracy|button|data-nav|data-info-move/);
   const changed = structuredClone(snapshot);
   changed.pokemon.Raikou.roles['<img src=x onerror=alert(1)>'] = changed.pokemon.Raikou.roles['Fast Support'];
-  const rendered = rolePages({snapshot: changed}, 'Raikou', 82).map(p => p.content).join('');
+  const rendered = rolePages({snapshot: changed}, 'Raikou', 82)
+    .map(p => p.content)
+    .join('');
   assert.doesNotMatch(rendered, /<img/);
-  assert.equal(percent(0), '0% observed'); assert.equal(percent(0.0001), '<0.1%');
+  assert.equal(percent(0), '0% observed');
+  assert.equal(percent(0.0001), '<0.1%');
 });
 
 test('every sampled Pokémon gets one page with every candidate move listed once, in the two sections', () => {
@@ -187,7 +277,11 @@ test('every sampled Pokémon gets one page with every candidate move listed once
     const headings = [...pages[0].content.matchAll(/<h3 class="role-heading">([^<]*)/g)].map(match => match[1]);
     assert.equal(headings.join('|'), '✅ Always has|❓ Could have', name);
     for (const move of possibleMoves(possibleSets(snapshot, name, pokemon.level))) {
-      assert.equal(pages[0].content.split(`data-move="${move.id}"`).length - 1, 1, `${name}: ${move.name} is listed exactly once`);
+      assert.equal(
+        pages[0].content.split(`data-move="${move.id}"`).length - 1,
+        1,
+        `${name}: ${move.name} is listed exactly once`,
+      );
     }
   }
 });
@@ -195,41 +289,97 @@ test('every sampled Pokémon gets one page with every candidate move listed once
 // v1.52.0 (Martin, 2026-12-03): one move list in two sections instead of one list per role, and no fifth possible move.
 test('the role page sorts moves into "Always has" and "Could have", and drops possible moves once four are known', () => {
   // The moves of each section that has any; a section that reads "None" has no list and is left out.
-  const sections = content => Object.fromEntries([...content.matchAll(/<div class="role-group" data-section="(\w+)">(.*?)<\/div>/gs)].filter(([, , body]) => body.includes('<ul class="compact-moves">'))
-    .map(([, kind, body]) => [kind, [...body.matchAll(/data-move="(\w+)"/g)].map(match => match[1])]));
-  const page = (name, moves) => { const level = snapshot.pokemon[name].level, inference = narrowSets(snapshot, name, level, {moves});
-    return rolePages({snapshot}, name, level, '', inference, {revealed: new Set(moves.map(move => move.id)), certain: certainMoves(snapshot, inference)})[0]; };
+  const sections = content =>
+    Object.fromEntries(
+      [...content.matchAll(/<div class="role-group" data-section="(\w+)">(.*?)<\/div>/gs)]
+        .filter(([, , body]) => body.includes('<ul class="compact-moves">'))
+        .map(([, kind, body]) => [kind, [...body.matchAll(/data-move="(\w+)"/g)].map(match => match[1])]),
+    );
+  const page = (name, moves) => {
+    const level = snapshot.pokemon[name].level,
+      inference = narrowSets(snapshot, name, level, {moves});
+    return rolePages({snapshot}, name, level, '', inference, {
+      revealed: new Set(moves.map(move => move.id)),
+      certain: certainMoves(snapshot, inference),
+    })[0];
+  };
   // Dragonite has three roles that all have Dragon Dance, Earthquake and Outrage; the fourth move is Roost, Iron Head or Tera Blast.
   const dragonite = page('Dragonite', []);
-  assert.deepEqual(sections(dragonite.content), {always: ['dragondance', 'earthquake', 'outrage'], could: ['ironhead', 'roost', 'terablast']});
-  assert.doesNotMatch(dragonite.content, /Bulky Setup|Setup Sweeper|Tera Blast user/, 'no role names in the move lists');
-  assert.equal(dragonite.roleLabel, '❓ 3 possible roles'); assert.equal(dragonite.identified, false);
-  assert.match(dragonite.content, /data-move="outrage"[^>]*data-revealed="false" data-certain="true" data-candidate="false"/);
-  assert.match(dragonite.content, /data-move="roost"[^>]*data-revealed="false" data-certain="false" data-candidate="true"/);
+  assert.deepEqual(sections(dragonite.content), {
+    always: ['dragondance', 'earthquake', 'outrage'],
+    could: ['ironhead', 'roost', 'terablast'],
+  });
+  assert.doesNotMatch(
+    dragonite.content,
+    /Bulky Setup|Setup Sweeper|Tera Blast user/,
+    'no role names in the move lists',
+  );
+  assert.equal(dragonite.roleLabel, '❓ 3 possible roles');
+  assert.equal(dragonite.identified, false);
+  assert.match(
+    dragonite.content,
+    /data-move="outrage"[^>]*data-revealed="false" data-certain="true" data-candidate="false"/,
+  );
+  assert.match(
+    dragonite.content,
+    /data-move="roost"[^>]*data-revealed="false" data-certain="false" data-candidate="true"/,
+  );
   // Roost is seen: the role is identified, four moves are known, and nothing is left to list as possible.
   const roosted = page('Dragonite', [{id: 'roost'}]);
   assert.deepEqual(sections(roosted.content), {always: ['roost', 'dragondance', 'earthquake', 'outrage']});
   assert.equal(roosted.title, `Dragonite · Lv ${snapshot.pokemon.Dragonite.level} · ✅ Bulky Setup`);
-  assert.equal(`${roosted.titleLead}${roosted.roleLabel}`, roosted.title); assert.equal(roosted.identified, true);
+  assert.equal(`${roosted.titleLead}${roosted.roleLabel}`, roosted.title);
+  assert.equal(roosted.identified, true);
   assert.match(roosted.content, /data-move="roost"[^>]*data-revealed="true"/);
   // Martin's Vileplume: Sleep Powder, Sludge Bomb, Giga Drain and Strength Sap were out, and Leech Seed was still listed.
-  const vileplume = page('Vileplume', [{id: 'sleeppowder'}, {id: 'sludgebomb'}, {id: 'gigadrain'}, {id: 'strengthsap'}]);
+  const vileplume = page('Vileplume', [
+    {id: 'sleeppowder'},
+    {id: 'sludgebomb'},
+    {id: 'gigadrain'},
+    {id: 'strengthsap'},
+  ]);
   assert.deepEqual(sections(vileplume.content), {always: ['sleeppowder', 'sludgebomb', 'gigadrain', 'strengthsap']});
   assert.doesNotMatch(vileplume.content, /leechseed/);
   // v1.54.0 (Martin, 2026-12-04): a section with no move keeps its heading and prints "None" under it.
-  const emptySection = (content, kind) => new RegExp(`data-section="${kind}"><h3 class="role-heading">[^<]*(<small>[^<]*</small>)?</h3><p class="no-moves">None</p></div>`).test(content);
-  assert.ok(emptySection(roosted.content, 'could') && emptySection(vileplume.content, 'could'), 'four known moves: "Could have" reads None');
-  assert.ok(!emptySection(roosted.content, 'always') && !emptySection(dragonite.content, 'could') && !emptySection(dragonite.content, 'always'));
+  const emptySection = (content, kind) =>
+    new RegExp(
+      `data-section="${kind}"><h3 class="role-heading">[^<]*(<small>[^<]*</small>)?</h3><p class="no-moves">None</p></div>`,
+    ).test(content);
+  assert.ok(
+    emptySection(roosted.content, 'could') && emptySection(vileplume.content, 'could'),
+    'four known moves: "Could have" reads None',
+  );
+  assert.ok(
+    !emptySection(roosted.content, 'always') &&
+      !emptySection(dragonite.content, 'could') &&
+      !emptySection(dragonite.content, 'always'),
+  );
   // Mew's three roles share no move, so nothing is known before it moves: "Always has" reads None over all 20 possible moves.
   const mew = page('Mew', []);
-  assert.ok(emptySection(mew.content, 'always') && sections(mew.content).could.length === 20, 'Mew: "Always has" reads None');
+  assert.ok(
+    emptySection(mew.content, 'always') && sections(mew.content).could.length === 20,
+    'Mew: "Always has" reads None',
+  );
   // Before the fourth move is known, both of Vileplume's last-slot moves are still possible.
-  assert.deepEqual(sections(page('Vileplume', [{id: 'sludgebomb'}]).content), {always: ['sludgebomb', 'gigadrain', 'strengthsap'], could: ['leechseed', 'sleeppowder']});
+  assert.deepEqual(sections(page('Vileplume', [{id: 'sludgebomb'}]).content), {
+    always: ['sludgebomb', 'gigadrain', 'strengthsap'],
+    could: ['leechseed', 'sleeppowder'],
+  });
   // The four-move count: seen moves and moves every remaining set has, without copied moves and Struggle.
   assert.equal(knowsFourMoves([{id: 'roost'}, {id: 'outrage'}], new Set(['dragondance', 'earthquake'])), true);
-  assert.equal(knowsFourMoves([{id: 'roost'}, {id: 'outrage'}], new Set(['outrage', 'earthquake'])), false, 'a move counts once');
-  assert.equal(knowsFourMoves([{id: 'roost'}, {id: 'outrage'}, {id: 'earthquake'}, {id: 'surf', copied: true}], new Set()), false);
-  assert.equal(knowsFourMoves([{id: 'roost'}, {id: 'outrage'}, {id: 'earthquake'}, {id: 'struggle'}], new Set()), false);
+  assert.equal(
+    knowsFourMoves([{id: 'roost'}, {id: 'outrage'}], new Set(['outrage', 'earthquake'])),
+    false,
+    'a move counts once',
+  );
+  assert.equal(
+    knowsFourMoves([{id: 'roost'}, {id: 'outrage'}, {id: 'earthquake'}, {id: 'surf', copied: true}], new Set()),
+    false,
+  );
+  assert.equal(
+    knowsFourMoves([{id: 'roost'}, {id: 'outrage'}, {id: 'earthquake'}, {id: 'struggle'}], new Set()),
+    false,
+  );
   assert.equal(knowsFourMoves(undefined, new Set()), false);
 });
 
@@ -237,7 +387,8 @@ test('the role page sorts moves into "Always has" and "Could have", and drops po
 test('a Pokémon is new to the sets data only when the snapshot has none of its species', () => {
   assert.equal(newToSets(snapshot, 'Newmon'), true, 'a Pokémon Showdown added after the snapshot was taken');
   // An old Pokémon newly added to random battles counts too: without Stantler in the snapshot, Stantler is new, and Wyrdeer is not.
-  const before = structuredClone(snapshot); delete before.pokemon.Stantler;
+  const before = structuredClone(snapshot);
+  delete before.pokemon.Stantler;
   assert.equal(newToSets(before, 'Stantler'), true);
   assert.equal(newToSets(before, 'Wyrdeer'), false);
   // No Pokémon of the snapshot is new, at any level: a changed level says nothing.

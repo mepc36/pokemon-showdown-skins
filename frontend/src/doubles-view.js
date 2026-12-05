@@ -11,12 +11,32 @@
 import {escapeHtml as escape, itemIcon, regionalForm} from './info-components.mjs';
 import {effectName} from './information.mjs';
 import championsData from './champions-moves.json';
-import {startChoice, currentStep, slotMoves, pickMove, toggleMega, targetCells, pickTarget, pickSwitch, pickTeam, stepBack, isComplete,
-  choiceLine, switchTargets, sentParts, standing, megaState} from './doubles.mjs';
+import {
+  startChoice,
+  currentStep,
+  slotMoves,
+  pickMove,
+  toggleMega,
+  targetCells,
+  pickTarget,
+  pickSwitch,
+  pickTeam,
+  stepBack,
+  isComplete,
+  choiceLine,
+  switchTargets,
+  sentParts,
+  standing,
+  megaState,
+} from './doubles.mjs';
 
 const $ = id => document.getElementById(id);
-const btn = (id, label, row, disabled = false, extra = '') => `<button id="${id}" data-nav data-row="${row}" ${disabled ? 'disabled' : ''} ${extra}>${label}</button>`;
-const nameTag = name => { const form = regionalForm(name); return `<span class="mon-name">${escape(form.base)}</span>${form.region ? `<small class="form-tag">${escape(form.region.toUpperCase())}</small>` : ''}`; };
+const btn = (id, label, row, disabled = false, extra = '') =>
+  `<button id="${id}" data-nav data-row="${row}" ${disabled ? 'disabled' : ''} ${extra}>${label}</button>`;
+const nameTag = name => {
+  const form = regionalForm(name);
+  return `<span class="mon-name">${escape(form.base)}</span>${form.region ? `<small class="form-tag">${escape(form.region.toUpperCase())}</small>` : ''}`;
+};
 const isFainted = pokemon => /\bfnt\b/.test(pokemon?.condition || '');
 const speciesOf = pokemon => pokemon?.details?.split(',')[0] || '';
 
@@ -24,30 +44,36 @@ const speciesOf = pokemon => pokemon?.details?.split(',')[0] || '';
 // serverIndex, its place in the latest request), and showInfo opens a move or Pokémon page.
 export function createDoublesView(ctx) {
   const {session, arena, modal} = ctx;
-  let builder = null;        // the choice being built for the current request (doubles.mjs)
-  let shownSide = 'own';     // the team row that shows
-  let preview = null;        // {side, index}: the roster Pokémon under the cursor whose moves fill the move row
-  let rowMoves = [];         // the moves the move row shows right now, for the move page
-  let rowOwner = null;       // {side, index}: whose moves those are when the row previews a roster Pokémon, for the PP on the move page
-  let rowTargets = null;     // the target cells the move row shows right now
-  let aimedId = '';          // the target button the cursor was last on, for the side panels while a view is open over it
-  let landed = '';           // the request the cursor has been placed for, so a redraw never moves it again
+  let builder = null; // the choice being built for the current request (doubles.mjs)
+  let shownSide = 'own'; // the team row that shows
+  let preview = null; // {side, index}: the roster Pokémon under the cursor whose moves fill the move row
+  let rowMoves = []; // the moves the move row shows right now, for the move page
+  let rowOwner = null; // {side, index}: whose moves those are when the row previews a roster Pokémon, for the PP on the move page
+  let rowTargets = null; // the target cells the move row shows right now
+  let aimedId = ''; // the target button the cursor was last on, for the side panels while a view is open over it
+  let landed = ''; // the request the cursor has been placed for, so a redraw never moves it again
   let landedAtPreview = false; // that request was team preview
   const lastMoves = new Map(); // each own Pokémon's last move list from a request, by ident, with PP as of then
 
   const state = () => ctx.state();
   const request = () => state().request;
-  const choicesOff = () => { const current = state(); return !current.authenticated || current.recovering || current.ended || !current.request; };
+  const choicesOff = () => {
+    const current = state();
+    return !current.authenticated || current.recovering || current.ended || !current.request;
+  };
   function sync() {
     const current = request();
-    if (!current) { builder = null; return; }
+    if (!current) {
+      builder = null;
+      return;
+    }
     if (builder?.request !== current) builder = startChoice(current);
     for (const [slot, active] of (current.active || []).entries()) {
       const ident = current.side?.pokemon?.[slot]?.ident;
       if (ident && active?.moves?.length) lastMoves.set(ident, active.moves);
     }
   }
-  const step = () => builder && !choicesOff() && !state().pending ? currentStep(builder) : {kind: 'wait'};
+  const step = () => (builder && !choicesOff() && !state().pending ? currentStep(builder) : {kind: 'wait'});
   // The own Pokémon in the request's slot (0 = left, 1 = right), as the stable team entry.
   const ownAt = slot => ctx.ownTeam().find(pokemon => pokemon.serverIndex === slot + 1);
   const stableIndex = serverIndex => ctx.ownTeam().findIndex(pokemon => pokemon.serverIndex === serverIndex) + 1;
@@ -57,54 +83,112 @@ export function createDoublesView(ctx) {
   function ownRoster() {
     const entries = ctx.ownTeam().map((pokemon, at) => ({pokemon, index: at + 1}));
     if (atPreview()) return entries.sort((first, second) => first.pokemon.serverIndex - second.pokemon.serverIndex);
-    const group = entry => entry.pokemon.active ? 0 : arena.ownHealth(entry.pokemon).fainted ? 2 : 1;
-    return entries.sort((first, second) => group(first) - group(second) || (first.pokemon.active ? first.pokemon.serverIndex - second.pokemon.serverIndex : first.index - second.index));
+    const group = entry => (entry.pokemon.active ? 0 : arena.ownHealth(entry.pokemon).fainted ? 2 : 1);
+    return entries.sort(
+      (first, second) =>
+        group(first) - group(second) ||
+        (first.pokemon.active ? first.pokemon.serverIndex - second.pokemon.serverIndex : first.index - second.index),
+    );
   }
   // Their row: the foe on the left, the foe on the right, then the rest that can still come in, the fainted, and
   // last the ones that stayed home.
   function foeRoster() {
-    const group = slot => slot.position === 'left' ? 0 : slot.position === 'right' ? 1 : slot.home ? 4 : slot.fainted ? 3 : 2;
-    return [...arena.opponentsPlain()].sort((first, second) => group(first) - group(second) || first.index - second.index);
+    const group = slot =>
+      slot.position === 'left' ? 0 : slot.position === 'right' ? 1 : slot.home ? 4 : slot.fainted ? 3 : 2;
+    return [...arena.opponentsPlain()].sort(
+      (first, second) => group(first) - group(second) || first.index - second.index,
+    );
   }
 
   function rosterButton(side, slot) {
     const id = `${side === 'own' ? 'switch' : 'opponent'}-${slot.index}`;
-    const icon = slot.revealed ? `<span class="picon" aria-hidden="true" style="${escape(arena.icon(slot.name))}"></span>` : '<span class="unknown-pokemon" aria-hidden="true">?</span>';
+    const icon = slot.revealed
+      ? `<span class="picon" aria-hidden="true" style="${escape(arena.icon(slot.name))}"></span>`
+      : '<span class="unknown-pokemon" aria-hidden="true">?</span>';
     const status = slot.revealed && !slot.fainted ? (slot.status || '').toUpperCase() : '';
     const held = slot.item ? itemIcon(slot.item, 'item-icon roster-item') : '';
-    const details = slot.ability || held ? `<span class="roster-details" aria-hidden="true"><small class="roster-ability">${escape(slot.ability || '')}</small><span class="roster-held">${held}</span></span>` : '';
-    const bar = slot.percent != null ? `<span class="team-hp" aria-hidden="true" data-health="${slot.percent <= 20 ? 'critical' : slot.percent <= 50 ? 'low' : 'healthy'}"><span style="width:${slot.percent}%"></span></span>` : '';
+    const details =
+      slot.ability || held
+        ? `<span class="roster-details" aria-hidden="true"><small class="roster-ability">${escape(slot.ability || '')}</small><span class="roster-held">${held}</span></span>`
+        : '';
+    const bar =
+      slot.percent != null
+        ? `<span class="team-hp" aria-hidden="true" data-health="${slot.percent <= 20 ? 'critical' : slot.percent <= 50 ? 'low' : 'healthy'}"><span style="width:${slot.percent}%"></span></span>`
+        : '';
     const badge = slot.pick ? `<span class="pick-badge" aria-hidden="true">${slot.pick}</span>` : '';
-    const spoken = !slot.revealed ? `Slot ${slot.index}` : slot.fainted ? 'Fainted' : `${slot.active ? 'On the field, ' : ''}${slot.health || ''}`;
-    return btn(id, `${icon}<strong>${slot.revealed ? nameTag(slot.name) : '<span class="mon-name">Unknown</span>'}${status ? `<small class="status-tag">${escape(status)}</small>` : ''}</strong>${details}${bar}${badge}`, `team-${side === 'own' ? 'own' : 'opponent'}`, false,
-      `data-unavailable="${!slot.usable}" data-chosen="${!!slot.chosen}" data-fainted="${!!slot.fainted}" data-active="${!!slot.active}" data-turn="${!!slot.turn}" data-home="${!!slot.home}" data-cue="" aria-label="${side === 'opponent' ? `Opponent slot ${slot.index}, ` : ''}${escape(slot.name || 'Unknown')}, ${escape(spoken)}.${slot.pick ? ` Picked ${slot.pick}.` : ''}${slot.usable ? side === 'own' && atPreview() ? ' Pick or unpick' : ' Switch Pokémon' : ''}"`);
+    const spoken = !slot.revealed
+      ? `Slot ${slot.index}`
+      : slot.fainted
+        ? 'Fainted'
+        : `${slot.active ? 'On the field, ' : ''}${slot.health || ''}`;
+    return btn(
+      id,
+      `${icon}<strong>${slot.revealed ? nameTag(slot.name) : '<span class="mon-name">Unknown</span>'}${status ? `<small class="status-tag">${escape(status)}</small>` : ''}</strong>${details}${bar}${badge}`,
+      `team-${side === 'own' ? 'own' : 'opponent'}`,
+      false,
+      `data-unavailable="${!slot.usable}" data-chosen="${!!slot.chosen}" data-fainted="${!!slot.fainted}" data-active="${!!slot.active}" data-turn="${!!slot.turn}" data-home="${!!slot.home}" data-cue="" aria-label="${side === 'opponent' ? `Opponent slot ${slot.index}, ` : ''}${escape(slot.name || 'Unknown')}, ${escape(spoken)}.${slot.pick ? ` Picked ${slot.pick}.` : ''}${slot.usable ? (side === 'own' && atPreview() ? ' Pick or unpick' : ' Switch Pokémon') : ''}"`,
+    );
   }
   function drawRosters() {
     if (!$('roster')) return;
     const focusId = document.activeElement?.id;
-    const now = step(), current = state();
+    const now = step(),
+      current = state();
     const switchable = builder && (now.kind === 'move' || now.kind === 'switch') ? switchTargets(builder) : [];
     // The Pokémon chosen to come in is shaded until the server answers, as in a random battle.
-    const sentSwitches = current.pending ? sentParts(current.sent).map(part => Number(part.match(/^switch (\d+)$/)?.[1])).filter(Boolean) : [];
+    const sentSwitches = current.pending
+      ? sentParts(current.sent)
+          .map(part => Number(part.match(/^switch (\d+)$/)?.[1]))
+          .filter(Boolean)
+      : [];
     const previewing = atPreview();
-    $('roster').innerHTML = ownRoster().map(({pokemon, index}) => {
-      const shown = arena.ownHealth(pokemon), slot = pokemon.serverIndex - 1;
-      const active = !previewing && arena.ownActive(pokemon);
-      return rosterButton('own', {index, name: speciesOf(pokemon), revealed: true, fainted: shown.fainted, active,
-        ability: effectName('abilities', pokemon.ability || pokemon.baseAbility) || '', item: pokemon.item || '',
-        percent: shown.percent, health: shown.fainted ? 'Fainted' : shown.condition, status: shown.condition.match(/ (\w{3})$/)?.[1] || '',
-        usable: now.kind === 'team' || switchable.includes(pokemon.serverIndex), chosen: sentSwitches.includes(pokemon.serverIndex),
-        // The pressed look marks whose turn it is to choose: the slot picking a move or a target, or the slot being replaced.
-        turn: (now.kind === 'move' || now.kind === 'target' || now.kind === 'switch') && now.slot === slot && !!pokemon.active,
-        pick: previewing && builder ? builder.team.indexOf(pokemon.serverIndex) + 1 : 0});
-    }).join('');
+    $('roster').innerHTML = ownRoster()
+      .map(({pokemon, index}) => {
+        const shown = arena.ownHealth(pokemon),
+          slot = pokemon.serverIndex - 1;
+        const active = !previewing && arena.ownActive(pokemon);
+        return rosterButton('own', {
+          index,
+          name: speciesOf(pokemon),
+          revealed: true,
+          fainted: shown.fainted,
+          active,
+          ability: effectName('abilities', pokemon.ability || pokemon.baseAbility) || '',
+          item: pokemon.item || '',
+          percent: shown.percent,
+          health: shown.fainted ? 'Fainted' : shown.condition,
+          status: shown.condition.match(/ (\w{3})$/)?.[1] || '',
+          usable: now.kind === 'team' || switchable.includes(pokemon.serverIndex),
+          chosen: sentSwitches.includes(pokemon.serverIndex),
+          // The pressed look marks whose turn it is to choose: the slot picking a move or a target, or the slot being replaced.
+          turn:
+            (now.kind === 'move' || now.kind === 'target' || now.kind === 'switch') &&
+            now.slot === slot &&
+            !!pokemon.active,
+          pick: previewing && builder ? builder.team.indexOf(pokemon.serverIndex) + 1 : 0,
+        });
+      })
+      .join('');
     // Team preview: Start is the last cell of your row, after your Pokémon. It can be pressed once enough are picked.
-    if (previewing) $('roster').insertAdjacentHTML('beforeend', btn('preview-start', 'Start', 'team-own', !(now.kind === 'team' && now.complete), 'class="start-cell" title="Start the battle with the picked Pokémon"'));
+    if (previewing)
+      $('roster').insertAdjacentHTML(
+        'beforeend',
+        btn(
+          'preview-start',
+          'Start',
+          'team-own',
+          !(now.kind === 'team' && now.complete),
+          'class="start-cell" title="Start the battle with the picked Pokémon"',
+        ),
+      );
     // Fewer than six Pokémon sit in the middle of the row's six cells (styles.css), in cells a random battle also has.
     $('roster').dataset.count = previewing ? '' : String(ownRoster().length);
     // At team preview the team buttons of both rows carry no color: nobody is on the field or on the bench yet.
-    $('roster').dataset.preview = String(previewing); $('opponent-roster').dataset.preview = String(previewing);
-    $('opponent-roster').innerHTML = foeRoster().map(slot => rosterButton('opponent', {...slot, usable: false})).join('');
+    $('roster').dataset.preview = String(previewing);
+    $('opponent-roster').dataset.preview = String(previewing);
+    $('opponent-roster').innerHTML = foeRoster()
+      .map(slot => rosterButton('opponent', {...slot, usable: false}))
+      .join('');
     for (const {pokemon, index} of ownRoster()) $(`switch-${index}`).onclick = () => pressOwn(pokemon.serverIndex);
     if (previewing) $('preview-start').onclick = () => send();
     if (!modal.open && focusId) $(focusId)?.focus({preventScroll: true});
@@ -113,23 +197,57 @@ export function createDoublesView(ctx) {
   // A VGC battle is played with Pokémon Champions' data, which changes the type of a few moves.
   const moveType = id => championsData.moves[id]?.type || window.BattleMovedex?.[id]?.type || '';
   const moveName = id => window.BattleMovedex?.[id]?.name || id;
-  const moveButton = (move, options = {}) => btn(`move-${move.index}`, `<strong>${escape(move.move || moveName(move.id))}</strong><small><span class="move-type">${escape(moveType(move.id))}</span><span>${escape(move.pp ?? '—')} / ${escape(move.maxpp ?? '—')} PP</span></small>`, 'moves',
-    !!options.disabled, `data-type="${escape(moveType(move.id))}" data-locked="${!!options.locked}" data-chosen="${!!options.chosen}" aria-description="Y or I for move information"`);
+  const moveButton = (move, options = {}) =>
+    btn(
+      `move-${move.index}`,
+      `<strong>${escape(move.move || moveName(move.id))}</strong><small><span class="move-type">${escape(moveType(move.id))}</span><span>${escape(move.pp ?? '—')} / ${escape(move.maxpp ?? '—')} PP</span></small>`,
+      'moves',
+      !!options.disabled,
+      `data-type="${escape(moveType(move.id))}" data-locked="${!!options.locked}" data-chosen="${!!options.chosen}" aria-description="Y or I for move information"`,
+    );
   // A grayed cell that only shows something, like a bench Pokémon's move in a random battle.
-  const shownCell = (id, label, extra = '') => `<button id="${id}" class="move-preview${label ? '' : ' unknown-move'}" data-nav data-row="moves" aria-disabled="true" ${extra}>${label || '—'}</button>`;
-  const previewMove = (move, at) => move ? shownCell(`preview-move-${at + 1}`, `<strong>${escape(move.move || move.name || moveName(move.id))}</strong><small><span class="move-type">${escape(moveType(move.id))}</span><span>${move.pp != null ? `${escape(move.pp)} / ${escape(move.maxpp ?? '—')} PP` : ''}</span></small>`, `data-type="${escape(moveType(move.id))}" aria-description="Not selectable"`)
-    : shownCell(`preview-move-${at + 1}`, '', 'aria-label="Unknown move"');
+  const shownCell = (id, label, extra = '') =>
+    `<button id="${id}" class="move-preview${label ? '' : ' unknown-move'}" data-nav data-row="moves" aria-disabled="true" ${extra}>${label || '—'}</button>`;
+  const previewMove = (move, at) =>
+    move
+      ? shownCell(
+          `preview-move-${at + 1}`,
+          `<strong>${escape(move.move || move.name || moveName(move.id))}</strong><small><span class="move-type">${escape(moveType(move.id))}</span><span>${move.pp != null ? `${escape(move.pp)} / ${escape(move.maxpp ?? '—')} PP` : ''}</span></small>`,
+          `data-type="${escape(moveType(move.id))}" aria-description="Not selectable"`,
+        )
+      : shownCell(`preview-move-${at + 1}`, '', 'aria-label="Unknown move"');
   // The move list last known for an own Pokémon: from a request, or its move names with PP unknown.
-  const knownMoves = pokemon => (lastMoves.get(pokemon?.ident) || (pokemon?.moves || []).map(id => ({id, move: moveName(id)}))).map((move, at) => ({...move, index: at + 1}));
-  const fourCells = (cells, fill) => [...cells, ...Array.from({length: Math.max(0, 4 - cells.length)}, (_, at) => fill(cells.length + at))].slice(0, 4).join('');
+  const knownMoves = pokemon =>
+    (lastMoves.get(pokemon?.ident) || (pokemon?.moves || []).map(id => ({id, move: moveName(id)}))).map((move, at) => ({
+      ...move,
+      index: at + 1,
+    }));
+  const fourCells = (cells, fill) =>
+    [...cells, ...Array.from({length: Math.max(0, 4 - cells.length)}, (_, at) => fill(cells.length + at))]
+      .slice(0, 4)
+      .join('');
 
   // Who stands where, for the target cells: {foeLeft, foeRight, partner, self}, each {name, side, index} or null.
   function field(slot) {
     // Their side is read from the battle's messages, which are ahead of the animation. It is drawn mirrored: their
     // second slot is on the left and their first on the right.
     const [first, second] = standing(arena.lines(), request()?.side?.id === 'p2' ? 'p1' : 'p2');
-    const foe = stood => { if (!stood) return null; const client = arena.foeBySpecies(stood.species); return {name: stood.species, side: 'opponent', index: client ? arena.battle.farSide.pokemon.indexOf(client) + 1 : 0, client}; };
-    const own = at => { const pokemon = ownAt(at); return pokemon && !isFainted(pokemon) && pokemon.active ? {name: speciesOf(pokemon), side: 'own', index: stableIndex(pokemon.serverIndex)} : null; };
+    const foe = stood => {
+      if (!stood) return null;
+      const client = arena.foeBySpecies(stood.species);
+      return {
+        name: stood.species,
+        side: 'opponent',
+        index: client ? arena.battle.farSide.pokemon.indexOf(client) + 1 : 0,
+        client,
+      };
+    };
+    const own = at => {
+      const pokemon = ownAt(at);
+      return pokemon && !isFainted(pokemon) && pokemon.active
+        ? {name: speciesOf(pokemon), side: 'own', index: stableIndex(pokemon.serverIndex)}
+        : null;
+    };
     return {foeLeft: foe(second), foeRight: foe(first), partner: own(1 - slot), self: own(slot)};
   }
   const CELL_WORDS = {foeLeft: 'Foe', foeRight: 'Foe', partner: 'Partner', self: 'Itself'};
@@ -138,28 +256,48 @@ export function createDoublesView(ctx) {
   // other places stay empty, so a button never changes its place. They are drawn over the move row and the team
   // row, which keep their room underneath (drawRow).
   function targetButtons(now) {
-    const who = field(now.slot), occupied = {foeLeft: !!who.foeLeft, foeRight: !!who.foeRight, partner: !!who.partner};
-    const targets = targetCells(builder, occupied), move = slotMoves(builder, now.slot)[now.move - 1];
+    const who = field(now.slot),
+      occupied = {foeLeft: !!who.foeLeft, foeRight: !!who.foeRight, partner: !!who.partner};
+    const targets = targetCells(builder, occupied),
+      move = slotMoves(builder, now.slot)[now.move - 1];
     rowTargets = {targets, who, occupied, move};
-    const label = cells => `<strong>${cells.map(cell => who[cell] ? nameTag(who[cell].name) : '<span class="mon-name">—</span>').join('<span class="target-plus" aria-hidden="true"> + </span>')}</strong>`;
-    const words = cells => cells.length === 1 ? CELL_WORDS[cells[0]] : cells.length === 4 ? 'Everyone' : cells.includes('self') ? 'Your side' : cells.includes('partner') ? 'All others' : 'Both foes';
+    const label = cells =>
+      `<strong>${cells.map(cell => (who[cell] ? nameTag(who[cell].name) : '<span class="mon-name">—</span>')).join('<span class="target-plus" aria-hidden="true"> + </span>')}</strong>`;
+    const words = cells =>
+      cells.length === 1
+        ? CELL_WORDS[cells[0]]
+        : cells.length === 4
+          ? 'Everyone'
+          : cells.includes('self')
+            ? 'Your side'
+            : cells.includes('partner')
+              ? 'All others'
+              : 'Both foes';
     // `places` are positions 0 to 3 (top left, top right, bottom left, bottom right) that one button covers; they are
     // side by side in one row, or all four. `linked` is the second part of a button whose Pokémon stand in both rows
     // but not in all four places: the cursor never lands on it, and it shows the cursor's ring with the first part.
     const button = (places, all, linked = false) => {
-      const cells = places.map(place => targets.cells[place].cell), rows = places.length === 4 ? '1 / span 2' : places[0] < 2 ? '1' : '2';
-      const columns = places.length === 1 ? String(places[0] % 2 + 1) : '1 / span 2';
+      const cells = places.map(place => targets.cells[place].cell),
+        rows = places.length === 4 ? '1 / span 2' : places[0] < 2 ? '1' : '2';
+      const columns = places.length === 1 ? String((places[0] % 2) + 1) : '1 / span 2';
       return `<button id="target-${linked ? 'linked-' : ''}${places[0] + 1}" class="target-cell${linked ? ' target-linked' : ''}" ${linked ? 'tabindex="-1" aria-hidden="true"' : `data-nav data-row="targets-${places[0] < 2 ? 'top' : 'bottom'}"`} data-foe="${all.some(cell => cell.startsWith('foe'))}" data-user="${all.length === 1 && all[0] === 'self'}" data-cells="${cells.join(' ')}" style="grid-row:${rows};grid-column:${columns}" aria-label="${escape(move.move)} on ${escape(all.map(cell => who[cell]?.name || 'nobody').join(' and '))}">${label(cells)}<small><span>${escape(words(all))}</span><span>${escape(move.move)}</span></small></button>`;
     };
     // A move that hits several Pokémon is one button over their places.
     if (targets.group) {
-      const hit = targets.cells.flatMap((entry, place) => entry.hit ? [place] : []), all = hit.map(place => targets.cells[place].cell);
+      const hit = targets.cells.flatMap((entry, place) => (entry.hit ? [place] : [])),
+        all = hit.map(place => targets.cells[place].cell);
       if (hit.length === 4) return button(hit, all);
-      const top = hit.filter(place => place < 2), bottom = hit.filter(place => place >= 2);
-      return [top, bottom].filter(places => places.length).map((places, at) => button(places, all, at > 0)).join('') + userCell(hit);
+      const top = hit.filter(place => place < 2),
+        bottom = hit.filter(place => place >= 2);
+      return (
+        [top, bottom]
+          .filter(places => places.length)
+          .map((places, at) => button(places, all, at > 0))
+          .join('') + userCell(hit)
+      );
     }
     // One target: a plain button for each Pokémon the move can land on. How well the move hits is in the side panels.
-    const enabled = targets.cells.flatMap((entry, place) => entry.enabled ? [place] : []);
+    const enabled = targets.cells.flatMap((entry, place) => (entry.enabled ? [place] : []));
     return enabled.map(place => button([place], [targets.cells[place].cell])).join('') + userCell(enabled);
     // The Pokémon that is choosing has its place in the grid, under itself on the field. When no button covers that
     // place, a cell with the pressed look stands there: its name and the picked move. It cannot be selected, and the
@@ -167,99 +305,189 @@ export function createDoublesView(ctx) {
     function userCell(covered) {
       const place = targets.cells.findIndex(entry => entry.cell === 'self');
       if (place < 0 || covered.includes(place) || !who.self) return '';
-      return `<button id="target-user" class="target-cell target-user" disabled tabindex="-1" data-user="true" aria-label="${escape(who.self.name)} is using ${escape(move.move)}" style="grid-row:${place < 2 ? '1' : '2'};grid-column:${place % 2 + 1}"><strong>${nameTag(who.self.name)}</strong><small><span>Using</span><span>${escape(move.move)}</span></small></button>`;
+      return `<button id="target-user" class="target-cell target-user" disabled tabindex="-1" data-user="true" aria-label="${escape(who.self.name)} is using ${escape(move.move)}" style="grid-row:${place < 2 ? '1' : '2'};grid-column:${(place % 2) + 1}"><strong>${nameTag(who.self.name)}</strong><small><span>Using</span><span>${escape(move.move)}</span></small></button>`;
     }
   }
   // What the side panels compare while a target is picked: the Pokémon that is choosing, the picked move, and the
   // Pokémon under the cursor's target button (one, or several for a button that covers several). null at any other time.
   function matchup() {
-    const now = step(), user = now.kind === 'target' ? ownAt(now.slot) : null;
+    const now = step(),
+      user = now.kind === 'target' ? ownAt(now.slot) : null;
     if (!user || !rowTargets) return null;
-    const focused = document.activeElement?.matches?.('#targets .target-cell[data-nav]') ? document.activeElement : $(aimedId) || firstTarget();
+    const focused = document.activeElement?.matches?.('#targets .target-cell[data-nav]')
+      ? document.activeElement
+      : $(aimedId) || firstTarget();
     if (!focused) return null;
     // A button for several Pokémon stands for every Pokémon the move hits, also the ones in its second part in the other row.
-    const named = rowTargets.targets.group ? rowTargets.targets.cells.filter(entry => entry.hit).map(entry => entry.cell) : focused.dataset.cells.split(' ');
+    const named = rowTargets.targets.group
+      ? rowTargets.targets.cells.filter(entry => entry.hit).map(entry => entry.cell)
+      : focused.dataset.cells.split(' ');
     const cells = named.filter(cell => rowTargets.who[cell]);
     return cells.length ? {user, move: rowTargets.move, cells, targets: cells.map(cell => rowTargets.who[cell])} : null;
   }
 
   // The move row's four cells for the state the battle is in.
   function rowCells(now) {
-    rowMoves = []; rowTargets = null; rowOwner = null;
-    const current = state(), team = request()?.side?.pokemon || [];
+    rowMoves = [];
+    rowTargets = null;
+    rowOwner = null;
+    const current = state(),
+      team = request()?.side?.pokemon || [];
     if (preview && now.kind !== 'team' && !atPreview()) {
       rowOwner = {side: preview.side, index: preview.index};
-      const moves = preview.side === 'own' ? knownMoves(ctx.ownTeam()[preview.index - 1]) : (arena.opponentsPlain().find(slot => slot.index === preview.index)?.moves || []).map((move, at) => ({...move, index: at + 1}));
+      const moves =
+        preview.side === 'own'
+          ? knownMoves(ctx.ownTeam()[preview.index - 1])
+          : (arena.opponentsPlain().find(slot => slot.index === preview.index)?.moves || []).map((move, at) => ({
+              ...move,
+              index: at + 1,
+            }));
       rowMoves = moves;
       return {kind: 'preview', html: fourCells(moves.slice(0, 4).map(previewMove), at => previewMove(null, at))};
     }
     // Team preview: there is no move to choose, so the move row is not drawn (styles.css hides it and keeps its room).
     // The picks are the numbers on the team buttons, and Start is the last cell of your team row. It stays that way
     // after Start is pressed, until the battle begins.
-    if (now.kind === 'team' || atPreview() && builder) return {kind: 'team', html: fourCells([], () => '<button class="move-preview unknown-move" disabled aria-hidden="true">—</button>')};
+    if (now.kind === 'team' || (atPreview() && builder))
+      return {
+        kind: 'team',
+        html: fourCells([], () => '<button class="move-preview unknown-move" disabled aria-hidden="true">—</button>'),
+      };
     // Targets: the buttons are drawn over the two rows (drawRow), and the move row underneath holds nothing.
-    if (now.kind === 'target') return {kind: 'target', targets: targetButtons(now), html: fourCells([], () => '<button class="move-preview unknown-move" disabled aria-hidden="true">—</button>')};
+    if (now.kind === 'target')
+      return {
+        kind: 'target',
+        targets: targetButtons(now),
+        html: fourCells([], () => '<button class="move-preview unknown-move" disabled aria-hidden="true">—</button>'),
+      };
     if (now.kind === 'move') {
       rowMoves = slotMoves(builder, now.slot);
-      return {kind: 'move', html: fourCells(rowMoves.map(move => moveButton(move, {disabled: !move.enabled})), at => previewMove(null, at))};
+      return {
+        kind: 'move',
+        html: fourCells(
+          rowMoves.map(move => moveButton(move, {disabled: !move.enabled})),
+          at => previewMove(null, at),
+        ),
+      };
     }
     // Locked: the moves of the slot being replaced, or of the first own Pokémon on the field, with the sent move shaded.
     const sent = current.pending ? sentParts(current.sent) : [];
-    const slot = now.kind === 'switch' ? now.slot : Math.max(0, [0, 1].findIndex(at => team[at]?.active && !isFainted(team[at]) && /^move /.test(sent[at] || 'move ')));
+    const slot =
+      now.kind === 'switch'
+        ? now.slot
+        : Math.max(
+            0,
+            [0, 1].findIndex(at => team[at]?.active && !isFainted(team[at]) && /^move /.test(sent[at] || 'move ')),
+          );
     const pokemon = team[slot] || ownAt(slot) || ctx.ownTeam().find(entry => entry.active);
     rowMoves = knownMoves(pokemon);
     const chosen = Number(sent[slot]?.match(/^move (\d+)/)?.[1]) || 0;
-    return {kind: 'locked', slot, html: fourCells(rowMoves.slice(0, 4).map(move => moveButton(move, {locked: true, chosen: move.index === chosen})), at => previewMove(null, at))};
+    return {
+      kind: 'locked',
+      slot,
+      html: fourCells(
+        rowMoves.slice(0, 4).map(move => moveButton(move, {locked: true, chosen: move.index === chosen})),
+        at => previewMove(null, at),
+      ),
+    };
   }
 
   function drawRow() {
     const row = document.querySelector('#choices .moves');
     if (!row) return;
-    const now = step(), cells = rowCells(now), tera = $('tera');
-    const focusId = document.activeElement?.id, inRow = !!document.activeElement?.closest?.('#choices .moves, #targets');
+    const now = step(),
+      cells = rowCells(now),
+      tera = $('tera');
+    const focusId = document.activeElement?.id,
+      inRow = !!document.activeElement?.closest?.('#choices .moves, #targets');
     $('action-slots').append(tera);
-    row.innerHTML = cells.html; row.dataset.step = cells.kind; row.dataset.preview = String(cells.kind === 'preview'); row.dataset.bench = 'false';
+    row.innerHTML = cells.html;
+    row.dataset.step = cells.kind;
+    row.dataset.preview = String(cells.kind === 'preview');
+    row.dataset.bench = 'false';
     row.append(tera);
     // The fifth cell is where Tera sits in a random battle. Here it is Mega Evolution. It shows only beside the moves
     // of one of your Pokémon on the field, and only when that Pokémon has a Mega: never beside targets, and never for
     // a Pokémon without one. Its room is kept either way, so the other cells do not move.
     const megaSlot = cells.kind === 'move' ? now.slot : cells.kind === 'locked' ? cells.slot : -1;
-    const sent = state().pending ? sentParts(state().sent) : [], parts = cells.kind === 'move' ? builder.parts : sent;
+    const sent = state().pending ? sentParts(state().sent) : [],
+      parts = cells.kind === 'move' ? builder.parts : sent;
     const mega = megaSlot >= 0 ? megaState(request(), megaSlot, parts) : '';
-    tera.hidden = !mega; tera.dataset.type = ''; tera.dataset.mega = mega; tera.dataset.used = String(mega === 'spent');
+    tera.hidden = !mega;
+    tera.dataset.type = '';
+    tera.dataset.mega = mega;
+    tera.dataset.used = String(mega === 'spent');
     tera.innerHTML = '<span class="tera-type">Mega</span>';
     tera.disabled = !(mega === 'ready' && cells.kind === 'move' && now.canMega);
-    tera.setAttribute('aria-pressed', String(mega === 'ready' && (cells.kind === 'move' ? !!now.mega : / mega$/.test(sent[megaSlot] || ''))));
-    tera.title = mega === 'used' ? 'This Pokémon is Mega Evolved' : mega === 'spent' ? 'Your team has used its Mega Evolution' : 'Mega Evolve with this Pokémon’s next move';
-    tera.onclick = () => act(() => { builder = toggleMega(builder); });
-    for (const move of cells.kind === 'move' ? rowMoves : []) $(`move-${move.index}`).onclick = () => act(() => { builder = pickMove(builder, move.index); }, 'row');
+    tera.setAttribute(
+      'aria-pressed',
+      String(mega === 'ready' && (cells.kind === 'move' ? !!now.mega : / mega$/.test(sent[megaSlot] || ''))),
+    );
+    tera.title =
+      mega === 'used'
+        ? 'This Pokémon is Mega Evolved'
+        : mega === 'spent'
+          ? 'Your team has used its Mega Evolution'
+          : 'Mega Evolve with this Pokémon’s next move';
+    tera.onclick = () =>
+      act(() => {
+        builder = toggleMega(builder);
+      });
+    for (const move of cells.kind === 'move' ? rowMoves : [])
+      $(`move-${move.index}`).onclick = () =>
+        act(() => {
+          builder = pickMove(builder, move.index);
+        }, 'row');
     // While a target is picked, the target buttons lie over the move row and the team rows. Those rows keep their
     // room, so nothing around them moves; they are marked inert, which hides them and keeps the cursor out of them.
     const targeting = cells.kind === 'target';
     $('choices').dataset.targeting = String(targeting);
-    for (const under of document.querySelectorAll('#choices .moves, #choices .team-row')) under.toggleAttribute('inert', targeting);
+    for (const under of document.querySelectorAll('#choices .moves, #choices .team-row'))
+      under.toggleAttribute('inert', targeting);
     $('targets')?.remove();
     if (targeting) {
-      $('choices').insertAdjacentHTML('beforeend', `<div id="targets" role="group" aria-label="Targets"><div class="target-grid">${cells.targets}</div></div>`);
-      for (const cell of document.querySelectorAll('#targets .target-cell[data-cells]')) cell.onclick = () => act(() => { builder = pickTarget(builder, cell.dataset.cells.split(' ')[0], rowTargets.occupied); }, 'row');
+      $('choices').insertAdjacentHTML(
+        'beforeend',
+        `<div id="targets" role="group" aria-label="Targets"><div class="target-grid">${cells.targets}</div></div>`,
+      );
+      for (const cell of document.querySelectorAll('#targets .target-cell[data-cells]'))
+        cell.onclick = () =>
+          act(() => {
+            builder = pickTarget(builder, cell.dataset.cells.split(' ')[0], rowTargets.occupied);
+          }, 'row');
     }
-    if (inRow && !modal.open) ($(focusId) && !$(focusId).disabled ? $(focusId) : targeting ? firstTarget() : firstInRow())?.focus({preventScroll: true});
+    if (inRow && !modal.open)
+      ($(focusId) && !$(focusId).disabled ? $(focusId) : targeting ? firstTarget() : firstInRow())?.focus({
+        preventScroll: true,
+      });
     if (!targeting) aimedId = '';
     ctx.drawPanels();
   }
   // Among targets the cursor starts on the first foe the move can hit, so a second press of A never lands an attack
   // on your own partner by accident.
-  const firstTarget = () => document.querySelector('#targets .target-cell[data-nav][data-foe="true"]') || document.querySelector('#targets .target-cell[data-nav]');
-  const firstInRow = () => document.querySelector('#choices .moves > button:not(:disabled):not(.move-preview):not(#tera)') || document.querySelector('#choices .moves > button:not(:disabled):not(#tera)') || document.querySelector('#choices .moves > button:not(:disabled)');
+  const firstTarget = () =>
+    document.querySelector('#targets .target-cell[data-nav][data-foe="true"]') ||
+    document.querySelector('#targets .target-cell[data-nav]');
+  const firstInRow = () =>
+    document.querySelector('#choices .moves > button:not(:disabled):not(.move-preview):not(#tera)') ||
+    document.querySelector('#choices .moves > button:not(:disabled):not(#tera)') ||
+    document.querySelector('#choices .moves > button:not(:disabled)');
 
   // One press of A on something in the row or the roster. `then` says where the cursor goes after the redraw.
   function act(change, then = '') {
     ctx.safe(() => {
       if (choicesOff() || state().pending) return;
       change();
-      if (builder.kind !== 'team' && isComplete(builder)) { send(); return; }
+      if (builder.kind !== 'team' && isComplete(builder)) {
+        send();
+        return;
+      }
       preview = null;
-      const now = step(), goHome = () => { if (shownSide !== 'own') showTeam('own'); else focusHome(); };
+      const now = step(),
+        goHome = () => {
+          if (shownSide !== 'own') showTeam('own');
+          else focusHome();
+        };
       drawRow();
       // After a move, a target or a switch the cursor goes home. Home is in the move row, and the cursor moves there
       // before the team rows are drawn again: drawn first, they would put the cursor back on the roster button that
@@ -277,52 +505,106 @@ export function createDoublesView(ctx) {
       session.chooseLine(choiceLine(builder));
       // The row now shows the sent moves, locked; the cursor waits on its first cell. At team preview there is no
       // move row, and the cursor waits on your first Pokémon.
-      if (!modal.open) { if (shownSide !== 'own') showTeam('own'); else (firstInRow() || document.querySelector('#roster button'))?.focus({preventScroll: true}); }
+      if (!modal.open) {
+        if (shownSide !== 'own') showTeam('own');
+        else (firstInRow() || document.querySelector('#roster button'))?.focus({preventScroll: true});
+      }
     });
   }
   // A on one of your roster buttons: pick it at team preview, otherwise send it in for the slot that is choosing.
   function pressOwn(serverIndex) {
     const now = step();
-    if (now.kind === 'team') act(() => { builder = pickTeam(builder, serverIndex); });
-    else if ((now.kind === 'move' || now.kind === 'switch') && switchTargets(builder).includes(serverIndex)) act(() => { builder = pickSwitch(builder, serverIndex); }, 'row');
+    if (now.kind === 'team')
+      act(() => {
+        builder = pickTeam(builder, serverIndex);
+      });
+    else if ((now.kind === 'move' || now.kind === 'switch') && switchTargets(builder).includes(serverIndex))
+      act(() => {
+        builder = pickSwitch(builder, serverIndex);
+      }, 'row');
   }
 
   function showTeam(side) {
     // The team rows lie under the target buttons. A bumper to their row first puts the picked move back, so the rows show.
-    if (side === 'opponent' && builder && step().kind === 'target') { builder = stepBack(builder); drawRow(); drawRosters(); }
+    if (side === 'opponent' && builder && step().kind === 'target') {
+      builder = stepBack(builder);
+      drawRow();
+      drawRosters();
+    }
     shownSide = side;
     for (const row of document.querySelectorAll('.team-row')) row.hidden = row.dataset.side !== side;
     if (side === 'own' && !modal.open) focusHome();
-    else (document.querySelector('#opponent-roster [data-active="true"]') || document.querySelector('#opponent-roster button'))?.focus({preventScroll: true});
+    else
+      (
+        document.querySelector('#opponent-roster [data-active="true"]') ||
+        document.querySelector('#opponent-roster button')
+      )?.focus({preventScroll: true});
     arena.resize();
   }
   // Home is the first thing that can be pressed in the move row; at team preview it is your first Pokémon, or Start
   // once enough are picked; among targets it is the first foe the move can hit.
   function focusHome() {
-    if (preview) { preview = null; drawRow(); }
+    if (preview) {
+      preview = null;
+      drawRow();
+    }
     const now = step();
-    (atPreview() ? now.kind === 'team' && now.complete ? $('preview-start') : document.querySelector('#roster button')
-      : now.kind === 'switch' ? document.querySelector('#roster button[data-unavailable="false"]') || firstInRow()
-      : now.kind === 'target' ? firstTarget() : firstInRow())?.focus({preventScroll: true});
+    (atPreview()
+      ? now.kind === 'team' && now.complete
+        ? $('preview-start')
+        : document.querySelector('#roster button')
+      : now.kind === 'switch'
+        ? document.querySelector('#roster button[data-unavailable="false"]') || firstInRow()
+        : now.kind === 'target'
+          ? firstTarget()
+          : firstInRow()
+    )?.focus({preventScroll: true});
   }
   // B. A sent choice is taken back. Otherwise, with the cursor in the move row, one step is undone: the picked move,
   // then the left Pokémon's choice, and at team preview the last Pokémon picked. From a team row B only goes home.
   function cancel() {
     const current = state();
-    if (current.pending) { ctx.safe(() => { session.undo(); builder = request() ? startChoice(request()) : null; }); draw(); }
-    else if (builder && !choicesOff() && (document.activeElement?.closest?.('#choices .moves, #targets') || atPreview())) { builder = stepBack(builder); preview = null; drawRow(); drawRosters(); }
-    if (shownSide !== 'own') showTeam('own'); else focusHome();
+    if (current.pending) {
+      ctx.safe(() => {
+        session.undo();
+        builder = request() ? startChoice(request()) : null;
+      });
+      draw();
+    } else if (
+      builder &&
+      !choicesOff() &&
+      (document.activeElement?.closest?.('#choices .moves, #targets') || atPreview())
+    ) {
+      builder = stepBack(builder);
+      preview = null;
+      drawRow();
+      drawRosters();
+    }
+    if (shownSide !== 'own') showTeam('own');
+    else focusHome();
   }
   // Y. The page of the move or Pokémon under the cursor. On a target cell it is that Pokémon's page.
   function info() {
     const id = document.activeElement?.id || '';
     const slot = id.match(/^(switch|opponent)-(\d+)$/);
-    if (slot) { ctx.showInfo({kind: 'pokemon', side: slot[1] === 'switch' ? 'own' : 'opponent', index: Number(slot[2])}); return; }
+    if (slot) {
+      ctx.showInfo({kind: 'pokemon', side: slot[1] === 'switch' ? 'own' : 'opponent', index: Number(slot[2])});
+      return;
+    }
     const moveAt = Number(id.match(/^(?:preview-)?move-(\d+)$/)?.[1]);
     const move = rowMoves[moveAt - 1];
-    if (move?.id) { ctx.showInfo({kind: 'move', id: move.id, moves: rowMoves.filter(shown => shown.id).map(shown => shown.id), ...(rowOwner ? {owner: rowOwner} : {})}); return; }
+    if (move?.id) {
+      ctx.showInfo({
+        kind: 'move',
+        id: move.id,
+        moves: rowMoves.filter(shown => shown.id).map(shown => shown.id),
+        ...(rowOwner ? {owner: rowOwner} : {}),
+      });
+      return;
+    }
     if (/^target-\d$/.test(id) && rowTargets) {
-      const cells = document.activeElement.dataset.cells.split(' '), who = rowTargets.who[cells[0]];
+      const cells = document.activeElement.dataset.cells.split(' '),
+        who = rowTargets.who[cells[0]];
       if (cells.length === 1 && who?.index) ctx.showInfo({kind: 'pokemon', side: who.side, index: who.index});
       else ctx.showInfo({kind: 'move', id: rowTargets.move.id, moves: [rowTargets.move.id]});
       return;
@@ -335,44 +617,71 @@ export function createDoublesView(ctx) {
   // that is choosing right now keeps its real, selectable moves.
   document.addEventListener('focusin', event => {
     if (!ctx.active() || modal.open) return;
-    const id = event.target.id || '', slot = id.match(/^(switch|opponent)-(\d+)$/);
+    const id = event.target.id || '',
+      slot = id.match(/^(switch|opponent)-(\d+)$/);
     // The cursor on a target button: the side panels compare with that Pokémon.
-    if (event.target.matches?.('#targets .target-cell[data-nav]')) { aimedId = id; ctx.drawPanels(); return; }
+    if (event.target.matches?.('#targets .target-cell[data-nav]')) {
+      aimedId = id;
+      ctx.drawPanels();
+      return;
+    }
     let next = preview;
     if (slot) {
-      const side = slot[1] === 'switch' ? 'own' : 'opponent', index = Number(slot[2]), now = step();
-      const choosing = side === 'own' && (now.kind === 'move' || now.kind === 'target') && ownAt(now.slot) && stableIndex(now.slot + 1) === index;
+      const side = slot[1] === 'switch' ? 'own' : 'opponent',
+        index = Number(slot[2]),
+        now = step();
+      const choosing =
+        side === 'own' &&
+        (now.kind === 'move' || now.kind === 'target') &&
+        ownAt(now.slot) &&
+        stableIndex(now.slot + 1) === index;
       next = choosing || now.kind === 'team' ? null : {side, index};
     } else if (event.target.closest('#choices .moves') && !event.target.classList.contains('move-preview')) next = null;
     if (JSON.stringify(next) === JSON.stringify(preview)) return;
-    preview = next; drawRow();
+    preview = next;
+    drawRow();
   });
 
   // The whole control panel. main.js calls this from render() whenever the room is a doubles battle.
   function draw(focusId = '') {
     sync();
-    const current = state(), now = step();
+    const current = state(),
+      now = step();
     const disabled = choicesOff();
     $('choices').dataset.pending = String(!!current.pending);
     $('choices').dataset.waiting = String(!disabled && !!current.request?.wait);
     $('undo').hidden = true;
-    $('undo').disabled = !(current.pending && current.request && !current.request.noCancel && current.authenticated && !current.recovering && !current.ended);
+    $('undo').disabled = !(
+      current.pending &&
+      current.request &&
+      !current.request.noCancel &&
+      current.authenticated &&
+      !current.recovering &&
+      !current.ended
+    );
     $('undo').onclick = () => cancel();
     $('action-slots').append($('tera'), $('undo'));
     const endControls = current.ended ? ctx.replayRow() : '';
-    $('choices').innerHTML = `${endControls}<div class="moves" data-doubles="true" role="group" aria-label="Moves"></div>
+    $('choices').innerHTML =
+      `${endControls}<div class="moves" data-doubles="true" role="group" aria-label="Moves"></div>
     <div class="team-row" data-side="own" ${shownSide === 'own' ? '' : 'hidden'}><span class="team-label">You</span><div id="roster" class="team" role="group" aria-label="Your Pokémon"></div></div>
     <div class="team-row" data-side="opponent" ${shownSide === 'opponent' ? '' : 'hidden'}><span class="team-label">Foe</span><div id="opponent-roster" class="team" role="group" aria-label="Opponent’s Pokémon"></div></div>`;
-    drawRow(); drawRosters();
+    drawRow();
+    drawRosters();
     if (endControls) ctx.wireReplayRow();
     // A new request puts the cursor on the first thing to press, once, unless a view is open or the cursor sits on a
     // team row by choice (looking at the opponent while the turn starts).
     const key = `${current.room}|${current.request?.rqid}`;
     if (key !== landed && !modal.open && ['team', 'move', 'switch'].includes(now.kind)) {
-      const first = !landed.startsWith(`${current.room}|`), fromPreview = landedAtPreview;
-      landed = key; landedAtPreview = atPreview();
+      const first = !landed.startsWith(`${current.room}|`),
+        fromPreview = landedAtPreview;
+      landed = key;
+      landedAtPreview = atPreview();
       // After team preview the cursor always goes home: it sat on a team button only because preview has no move row.
-      if (first || fromPreview || !/^(switch|opponent)-\d+$/.test(focusId)) { if (shownSide !== 'own') showTeam('own'); else focusHome(); }
+      if (first || fromPreview || !/^(switch|opponent)-\d+$/.test(focusId)) {
+        if (shownSide !== 'own') showTeam('own');
+        else focusHome();
+      }
     }
   }
   // The renderer plays a turn's messages over a few seconds. The team rows follow it (HP bars, who is on the field),
@@ -380,8 +689,20 @@ export function createDoublesView(ctx) {
   function refresh() {
     if (!$('roster')) return;
     drawRosters();
-    if (document.querySelector('#choices .moves')?.dataset.step === 'target') { const focused = document.activeElement?.id; drawRow(); if (!modal.open && /^target-\d$/.test(focused || '')) ($(focused) || firstTarget())?.focus({preventScroll: true}); }
+    if (document.querySelector('#choices .moves')?.dataset.step === 'target') {
+      const focused = document.activeElement?.id;
+      drawRow();
+      if (!modal.open && /^target-\d$/.test(focused || '')) ($(focused) || firstTarget())?.focus({preventScroll: true});
+    }
   }
-  function reset() { builder = null; preview = null; shownSide = 'own'; landed = ''; landedAtPreview = false; aimedId = ''; lastMoves.clear(); }
+  function reset() {
+    builder = null;
+    preview = null;
+    shownSide = 'own';
+    landed = '';
+    landedAtPreview = false;
+    aimedId = '';
+    lastMoves.clear();
+  }
   return {draw, refresh, reset, showTeam, focusHome, cancel, info, moveEntry, matchup};
 }

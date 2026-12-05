@@ -9,10 +9,20 @@ import {ShowdownAuth} from '../src/auth.mjs';
 const KEY = 'ps-mve-auth';
 function browser(t, {saved, answers = {}} = {}) {
   const values = new Map(saved ? [[KEY, typeof saved === 'string' ? saved : JSON.stringify(saved)]] : []);
-  const asked = [], listeners = new Set();
-  const popup = {closed: false, close() { this.closed = true; }};
+  const asked = [],
+    listeners = new Set();
+  const popup = {
+    closed: false,
+    close() {
+      this.closed = true;
+    },
+  };
   const stand = {
-    localStorage: {getItem: key => values.has(key) ? values.get(key) : null, setItem: (key, value) => values.set(key, String(value)), removeItem: key => values.delete(key)},
+    localStorage: {
+      getItem: key => (values.has(key) ? values.get(key) : null),
+      setItem: (key, value) => values.set(key, String(value)),
+      removeItem: key => values.delete(key),
+    },
     fetch: async (url, options) => {
       const name = url.pathname.split('/').pop();
       asked.push({name, url, options, ...Object.fromEntries(url.searchParams)});
@@ -22,25 +32,47 @@ function browser(t, {saved, answers = {}} = {}) {
     document: {baseURI: 'https://app.example/battle/'},
     location: {origin: 'https://app.example'},
     window: {
-      opened: [], blocked: false,
-      open(...args) { this.opened.push(args); return this.blocked ? null : popup; },
-      addEventListener: (type, listener) => { if (type === 'message') listeners.add(listener); },
-      removeEventListener: (type, listener) => { if (type === 'message') listeners.delete(listener); },
+      opened: [],
+      blocked: false,
+      open(...args) {
+        this.opened.push(args);
+        return this.blocked ? null : popup;
+      },
+      addEventListener: (type, listener) => {
+        if (type === 'message') listeners.add(listener);
+      },
+      removeEventListener: (type, listener) => {
+        if (type === 'message') listeners.delete(listener);
+      },
     },
   };
-  const before = Object.fromEntries(Object.keys(stand).map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
-  for (const [name, value] of Object.entries(stand)) Object.defineProperty(globalThis, name, {value, configurable: true, writable: true});
-  t.after(() => { for (const [name, descriptor] of Object.entries(before)) { if (descriptor) Object.defineProperty(globalThis, name, descriptor); else delete globalThis[name]; } });
+  const before = Object.fromEntries(
+    Object.keys(stand).map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)]),
+  );
+  for (const [name, value] of Object.entries(stand))
+    Object.defineProperty(globalThis, name, {value, configurable: true, writable: true});
+  t.after(() => {
+    for (const [name, descriptor] of Object.entries(before)) {
+      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+      else delete globalThis[name];
+    }
+  });
   return {
-    asked, popup, listeners, window: stand.window,
+    asked,
+    popup,
+    listeners,
+    window: stand.window,
     saved: () => JSON.parse(stand.localStorage.getItem(KEY)),
     // A message arriving at the app's window, as the return page in the popup would post it.
-    message(event) { for (const listener of [...listeners]) listener({origin: 'https://app.example', source: popup, ...event}); },
+    message(event) {
+      for (const listener of [...listeners]) listener({origin: 'https://app.example', source: popup, ...event});
+    },
   };
 }
 const fresh = () => ({token: 'token-1', user: 'mepc36363636', created: Date.now()});
 // The state the app put into the address of its return page, read back from the address the popup was opened with.
-const stateOf = page => new URL(new URL(page.window.opened[0][0]).searchParams.get('redirect_uri')).searchParams.get('state');
+const stateOf = page =>
+  new URL(new URL(page.window.opened[0][0]).searchParams.get('redirect_uri')).searchParams.get('state');
 
 test('the saved sign-in is read, counted as a token only with an application ID, and forgotten', t => {
   const page = browser(t, {saved: fresh()});
@@ -65,19 +97,31 @@ test('a question to Showdown carries the application ID, sends no cookies, and r
   const auth = new ShowdownAuth('app-id');
   assert.deepEqual(await auth.api('refreshtoken', {token: 'token-1'}), {success: 'token-2'});
   assert.equal(await auth.api('getassertion', {challenge: '4|abc', token: 'token-1'}), 'plain text');
-  assert.equal(page.asked[1].url.href, 'https://play.pokemonshowdown.com/api/oauth/api/getassertion?client_id=app-id&challenge=4%7Cabc&token=token-1');
+  assert.equal(
+    page.asked[1].url.href,
+    'https://play.pokemonshowdown.com/api/oauth/api/getassertion?client_id=app-id&challenge=4%7Cabc&token=token-1',
+  );
   assert.deepEqual(page.asked[1].options, {credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer'});
 });
 
 test('an answer that is not OK is reported as the service being unavailable', async t => {
   browser(t, {answers: {getassertion: false}});
-  await assert.rejects(new ShowdownAuth('app-id').api('getassertion', {}), /login service is unavailable or this origin is not registered/);
+  await assert.rejects(
+    new ShowdownAuth('app-id').api('getassertion', {}),
+    /login service is unavailable or this origin is not registered/,
+  );
 });
 
 test('signing in without an application ID, or without a saved sign-in, asks Showdown nothing', async t => {
   const page = browser(t);
-  await assert.rejects(new ShowdownAuth('').assertion('4|abc', false), /Add your registered Showdown application ID in Setup/);
-  await assert.rejects(new ShowdownAuth('').assertion('4|abc', true), /Add your registered Showdown application ID in Setup/);
+  await assert.rejects(
+    new ShowdownAuth('').assertion('4|abc', false),
+    /Add your registered Showdown application ID in Setup/,
+  );
+  await assert.rejects(
+    new ShowdownAuth('').assertion('4|abc', true),
+    /Add your registered Showdown application ID in Setup/,
+  );
   await assert.rejects(new ShowdownAuth('app-id').assertion('4|abc', false), /Tap Sign in to authorize this app/);
   assert.equal(page.asked.length, 0);
   assert.equal(page.window.opened.length, 0);
@@ -85,8 +129,14 @@ test('signing in without an application ID, or without a saved sign-in, asks Sho
 
 test('a saved sign-in under a week old is used as it is; the assertion comes back trimmed with the account', async t => {
   const page = browser(t, {saved: fresh(), answers: {getassertion: '  good-assertion \n'}});
-  assert.deepEqual(await new ShowdownAuth('app-id').assertion('4|abc', false), {assertion: 'good-assertion', user: 'mepc36363636'});
-  assert.deepEqual(page.asked.map(entry => entry.name), ['getassertion']);
+  assert.deepEqual(await new ShowdownAuth('app-id').assertion('4|abc', false), {
+    assertion: 'good-assertion',
+    user: 'mepc36363636',
+  });
+  assert.deepEqual(
+    page.asked.map(entry => entry.name),
+    ['getassertion'],
+  );
   assert.equal(page.asked[0].token, 'token-1');
   assert.equal(page.asked[0].challenge, '4|abc');
 });
@@ -95,19 +145,29 @@ test('a saved sign-in over a week old is renewed first; a renewal Showdown does 
   const old = {...fresh(), created: Date.now() - 8 * 24 * 60 * 60 * 1000};
   const renewed = browser(t, {saved: old, answers: {refreshtoken: ']{"success":"token-2"}', getassertion: 'good'}});
   await new ShowdownAuth('app-id').assertion('4|abc', false);
-  assert.deepEqual(renewed.asked.map(entry => `${entry.name} ${entry.token}`), ['refreshtoken token-1', 'getassertion token-2']);
+  assert.deepEqual(
+    renewed.asked.map(entry => `${entry.name} ${entry.token}`),
+    ['refreshtoken token-1', 'getassertion token-2'],
+  );
   assert.equal(renewed.saved().token, 'token-2');
   assert.ok(Date.now() - renewed.saved().created < 60000);
   const refused = browser(t, {saved: old, answers: {refreshtoken: ']{"error":"no"}', getassertion: 'good'}});
   await new ShowdownAuth('app-id').assertion('4|abc', false);
-  assert.deepEqual(refused.asked.map(entry => `${entry.name} ${entry.token}`), ['refreshtoken token-1', 'getassertion token-1']);
+  assert.deepEqual(
+    refused.asked.map(entry => `${entry.name} ${entry.token}`),
+    ['refreshtoken token-1', 'getassertion token-1'],
+  );
   assert.equal(refused.saved().created, old.created);
 });
 
 test('an answer that is not an assertion forgets the saved sign-in', async t => {
   for (const answer of ['', ';;expired', '<html>Sign in</html>', ']{"error":"bad token"}']) {
     const page = browser(t, {saved: fresh(), answers: {getassertion: answer}});
-    await assert.rejects(new ShowdownAuth('app-id').assertion('4|abc', false), /Your authorization expired\. Tap Sign in again/, `answer ${JSON.stringify(answer)}`);
+    await assert.rejects(
+      new ShowdownAuth('app-id').assertion('4|abc', false),
+      /Your authorization expired\. Tap Sign in again/,
+      `answer ${JSON.stringify(answer)}`,
+    );
     assert.equal(page.saved(), null, `answer ${JSON.stringify(answer)}`);
   }
 });
@@ -117,7 +177,9 @@ test('the popup goes to Showdown with the application ID, the challenge and the 
   // The promise stays open in this test: nothing answers the popup, and the timers are stand-ins that never fire.
   t.mock.timers.enable({apis: ['setInterval', 'setTimeout']});
   void new ShowdownAuth('app-id').assertion('4|abc', true);
-  const [address, name, features] = page.window.opened[0], url = new URL(address), back = new URL(url.searchParams.get('redirect_uri'));
+  const [address, name, features] = page.window.opened[0],
+    url = new URL(address),
+    back = new URL(url.searchParams.get('redirect_uri'));
   assert.equal(`${url.origin}${url.pathname}`, 'https://play.pokemonshowdown.com/api/oauth/authorize');
   assert.equal(url.searchParams.get('client_id'), 'app-id');
   assert.equal(url.searchParams.get('challenge'), '4|abc');
@@ -134,11 +196,17 @@ test('a blocked popup is reported at once', async t => {
   assert.equal(page.listeners.size, 0);
 });
 
-test('only the popup\'s own answer for this sign-in is taken; it is saved and the popup is closed', async t => {
+test("only the popup's own answer for this sign-in is taken; it is saved and the popup is closed", async t => {
   const page = browser(t);
   t.mock.timers.enable({apis: ['setInterval', 'setTimeout']});
   const signedIn = new ShowdownAuth('app-id').assertion('4|abc', true);
-  const answer = {type: 'ps-oauth', state: stateOf(page), assertion: 'good-assertion', token: 'token-1', user: 'mepc36363636'};
+  const answer = {
+    type: 'ps-oauth',
+    state: stateOf(page),
+    assertion: 'good-assertion',
+    token: 'token-1',
+    user: 'mepc36363636',
+  };
   page.message({origin: 'https://evil.example', data: answer});
   page.message({source: {closed: false}, data: answer});
   page.message({data: {...answer, type: 'something-else'}});
@@ -160,7 +228,16 @@ test('an answer with a part missing saves nothing', async t => {
     const page = browser(t);
     t.mock.timers.enable({apis: ['setInterval', 'setTimeout']});
     const signedIn = new ShowdownAuth('app-id').assertion('4|abc', true);
-    page.message({data: {type: 'ps-oauth', state: stateOf(page), assertion: 'good-assertion', token: 'token-1', user: 'mepc36363636', [missing]: null}});
+    page.message({
+      data: {
+        type: 'ps-oauth',
+        state: stateOf(page),
+        assertion: 'good-assertion',
+        token: 'token-1',
+        user: 'mepc36363636',
+        [missing]: null,
+      },
+    });
     await assert.rejects(signedIn, /Authorization was incomplete/, `missing ${missing}`);
     assert.equal(page.saved(), null);
     assert.equal(page.popup.closed, true);

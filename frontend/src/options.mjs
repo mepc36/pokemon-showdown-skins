@@ -6,14 +6,18 @@ export const DEFAULT_OPTIONS = {hideFoeChat: false};
 
 export function readOptions(storage) {
   let saved = null;
-  try { saved = JSON.parse(storage.getItem(KEY)); } catch {}
+  try {
+    saved = JSON.parse(storage.getItem(KEY));
+  } catch {}
   const options = {...DEFAULT_OPTIONS};
-  for (const name of Object.keys(DEFAULT_OPTIONS)) if (typeof saved?.[name] === typeof DEFAULT_OPTIONS[name]) options[name] = saved[name];
+  for (const name of Object.keys(DEFAULT_OPTIONS))
+    if (typeof saved?.[name] === typeof DEFAULT_OPTIONS[name]) options[name] = saved[name];
   return options;
 }
 
 export function writeOption(storage, name, value) {
-  if (!(name in DEFAULT_OPTIONS) || typeof value !== typeof DEFAULT_OPTIONS[name]) throw new Error(`Unknown option: ${name}`);
+  if (!(name in DEFAULT_OPTIONS) || typeof value !== typeof DEFAULT_OPTIONS[name])
+    throw new Error(`Unknown option: ${name}`);
   const options = {...readOptions(storage), [name]: value};
   storage.setItem(KEY, JSON.stringify(options));
   return options;
