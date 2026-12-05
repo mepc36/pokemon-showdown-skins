@@ -1,0 +1,309 @@
+// Drawing the battle screen: `render` draws the move row, the team rows and the side panels from the session's state,
+// and this file also holds the timer, the overlays over the field, the replay row, and sending a choice.
+import {availableChoices} from '../protocol.mjs';
+import {timerToneDue} from '../music.js';
+import {demoRequest} from '../demo.mjs';
+import {app} from '../app-state.js';
+import {$, escape, btn, modal, closeModal} from '../ui.js';
+import {lastMovesByPokemon, doublesMode, music, teraSpent, refreshMoveHints, updateMusic} from '../battle-state.js';
+import {safe} from './errors.js';
+import {chatStamp, updateChatUnread, showChat} from './chat.js';
+import {showMenu} from './select-menu.js';
+import {
+  incomingChallenger,
+  restoreAfterChallenge,
+  drawChallenge,
+  showBattleMenu,
+  showFormats,
+  showChallenge,
+} from './start-menu.js';
+import {showTeams, showTeamDetail} from './vgc-teams.js';
+import {showInfo} from './pages.js';
+import {lockedMoves, focusFirstMove, teraMarkup, renderMovePreview} from './move-row.js';
+import {renderMatchup} from './side-panels.js';
+import {choicesDisabled, renderRoster, showTeam} from './roster.js';
+
+let selectedRequest;
+let autoTimerRoom = '';
+// Your clock as last drawn during a live battle, so a tone sounds once as it passes 60, 30, 20, 15, 10 and 5 seconds.
+let ownClock = null;
+export function updateTimer() {
+  const on = app.fixture || app.state.timerOn;
+  const seconds = app.session?.timerRemaining();
+  const counting = !app.fixture && app.state.timerOn && !app.state.ended && seconds != null ? seconds : null;
+  if (timerToneDue(ownClock, counting)) music.tone();
+  ownClock = counting;
+  const clock = value => `${Math.floor(value / 60)}:${String(value % 60).padStart(2, '0')}`;
+  $('timer-value').textContent = !on ? 'Timer off' : seconds == null ? 'Timer on' : clock(seconds);
+  // The opponent's clock is only known from server warnings; it shows the last warned value, not a countdown.
+  $('foe-timer-value').textContent = on && app.state.foeTimerSeconds != null ? clock(app.state.foeTimerSeconds) : '—';
+  // A clock at or under 30 seconds turns red. Both rows follow the same rule; only the color changes, so nothing resizes.
+  $('timer-value').parentElement.dataset.low = String(!!on && seconds != null && seconds <= 30);
+  $('foe-timer-value').parentElement.dataset.low = String(
+    !!on && app.state.foeTimerSeconds != null && app.state.foeTimerSeconds <= 30,
+  );
+}
+export function choose(kind, index) {
+  if (app.fixture) {
+    const name =
+      kind === 'move'
+        ? demoRequest.active[0].moves[index - 1].move
+        : demoRequest.side.pokemon[index - 1].details.split(',')[0];
+    app.localNotice = `${name}${app.tera && kind === 'move' ? ' + Tera' : ''} selected. Offline preview; nothing was sent.`;
+    render();
+    return;
+  }
+  safe(() => {
+    app.localNotice = '';
+    app.session.choose(kind, index, kind === 'move' && app.tera);
+  });
+}
+// The overlays on the field that every battle format shares: an incoming challenge, a sent one, the server's last
+// answer about a challenge, the search, and the unread-chat mark.
+function drawOverlays() {
+  // Searching shows as an overlay on the field, so nothing below it moves.
+  // An incoming challenge, a sent challenge that waits for its answer, and the server's last answer about a challenge
+  // show the same way. The incoming challenge covers the other two while it waits.
+  const challenger = incomingChallenger();
+  // An incoming challenge must be answered first, so whatever view is open closes. The error view stays: it is
+  // read and closed with B, and the challenge is there once it closes.
+  if (challenger && modal.open && modal.dataset.view !== 'error') closeModal();
+  drawChallenge();
+  const waitingFor = !app.fixture && app.state.challengeSent ? app.state.challengeTo : '';
+  // The server's last answer about a challenge shows between battles only; it never covers a battle in progress.
+  const challengeStatus = waitingFor
+    ? `Waiting for ${waitingFor}`
+    : (!app.fixture && !app.state.challengeTo && !(app.state.room && !app.state.ended) && app.state.challengeNotice) ||
+      '';
+  $('challenge-status').textContent = challengeStatus;
+  $('challenge-overlay').dataset.waiting = String(!!waitingFor);
+  $('challenge-overlay').hidden = !challengeStatus || !!challenger;
+  $('search-overlay').hidden = app.fixture || !app.state.searching || !!challenger;
+  updateChatUnread();
+}
+// After a battle the replay controls get their own row above the move row, in every format.
+export const replayRowHtml = () =>
+  `<div class="replay-row" role="group" aria-label="Replay">${[btn('replay', '🔁 Replay battle', 'replay'), btn('first-turn', '⏮️ First turn', 'replay'), btn('prev-turn', '◀️ Prev turn', 'replay'), btn('play', '⏯️ Play', 'replay'), btn('next-turn', '▶️ Next turn', 'replay'), btn('end-turn', '⏭️ Last turn', 'replay'), btn('open-replay', '🔗 Open replay', 'replay', !app.state.replayUrl)].map(html => html.replace('<button ', '<button class="end-control" ')).join('')}</div>`;
+export function wireReplayRow() {
+  $('replay').onclick = () => {
+    app.arena.replay();
+    app.replayMusic = true;
+    music.rewind();
+    updateMusic();
+  };
+  $('first-turn').onclick = () => app.arena.seekTurn(1);
+  $('prev-turn').onclick = () => app.arena.seekTurn(app.arena.turn - 1);
+  // Play begins a replay when none is running, so the tune starts from its beginning; a running replay keeps its music as it is.
+  $('play').onclick = () => {
+    app.arena.play();
+    if (!app.replayMusic && !app.arena.atEnd) {
+      app.replayMusic = true;
+      music.rewind();
+    }
+    updateMusic();
+  };
+  $('next-turn').onclick = () => app.arena.seekTurn(app.arena.turn + 1);
+  $('end-turn').onclick = () => app.arena.seekTurn(Infinity);
+  // Disabled until the saved replay's upload finishes and the server reports its link.
+  $('open-replay').onclick = () => {
+    if (app.state.replayUrl) window.open(app.state.replayUrl, '_blank', 'noopener');
+  };
+}
+// The end of every render, in every format: the timer, the field's size, the open view, and the cursor.
+function finishRender(focusId) {
+  // The timer starts itself once per battle; there is no Timer button.
+  if (
+    !app.fixture &&
+    app.state.room &&
+    !app.state.ended &&
+    app.state.authenticated &&
+    !app.state.recovering &&
+    !app.state.timerOn &&
+    !app.state.timerPending &&
+    autoTimerRoom !== app.state.room
+  ) {
+    autoTimerRoom = app.state.room;
+    safe(() => app.session.toggleTimer());
+  }
+  updateTimer();
+  app.arena?.resize();
+  if (modal.open && app.infoPage) showInfo(app.infoPage);
+  if (modal.open && modal.dataset.view === 'menu') showMenu();
+  if (modal.open && modal.dataset.view === 'battle') showBattleMenu();
+  if (modal.open && modal.dataset.view === 'teams') showTeams(false);
+  if (modal.open && modal.dataset.view === 'teamdetail') showTeamDetail();
+  if (modal.open && modal.dataset.view === 'formats') showFormats();
+  // The challenge view closes once the server confirms the challenge; the field then shows who is being waited for.
+  if (modal.open && modal.dataset.view === 'challenge') {
+    if (app.state.challengeSent) closeModal();
+    else showChallenge();
+  }
+  // A chat message that arrives while the chat is open joins the shown turn; the shown turn never moves.
+  if (modal.open && modal.dataset.view === 'chat' && app.chatShown !== chatStamp()) showChat();
+  if (app.landOnFirstMove && !modal.open && document.querySelector('#choices .moves > button[id^="move-"]')) {
+    app.landOnFirstMove = false;
+    if (app.shownTeam !== 'own') showTeam('own');
+    else focusFirstMove();
+    // Redrawing drops the cursor; put it back where it was. A redraw nested inside this one (the automatic timer
+    // request answers at once) may already have placed the cursor, and that placement stands.
+  } else if (focusId && !modal.open && (!document.activeElement || document.activeElement === document.body)) {
+    const target = $(focusId);
+    if (target && !target.disabled) target.focus({preventScroll: true});
+  }
+  restoreAfterChallenge();
+}
+// A doubles battle: the shared parts of render() around the controls doubles-view.js draws.
+function renderDoubles(focusId) {
+  const request = app.state.request;
+  if (request?.side) app.lastRequest = request;
+  $('arena-wrap').dataset.room = app.state.room || '';
+  drawOverlays();
+  $('notice').textContent = '';
+  $('notice').parentElement.hidden = true;
+  renderMatchup();
+  app.doublesView.draw(focusId || '');
+  finishRender(focusId);
+}
+export function render() {
+  const focusId = document.activeElement?.id;
+  if (app.menuAfterLogin && !app.fixture && (app.state.authenticated || app.state.status === 'Sign in required')) {
+    app.menuAfterLogin = false;
+    if (app.state.authenticated && !app.state.room && !modal.open) showBattleMenu();
+  }
+  if (doublesMode()) {
+    renderDoubles(focusId);
+    return;
+  }
+  const request = app.fixture ? demoRequest : app.state.request;
+  if (request?.side) app.lastRequest = request;
+  if (request?.active?.[0]?.moves?.length) {
+    app.lastMovesRequest = request;
+    const ident = request.side?.pokemon?.find(p => p.active)?.ident;
+    if (ident) lastMovesByPokemon.set(ident, request.active[0].moves);
+  }
+  if (request !== selectedRequest) {
+    selectedRequest = request;
+    app.tera = false;
+  }
+  const choices = availableChoices(request);
+  // While the opponent picks a replacement, and after the battle, keep showing the active Pokémon's four moves, locked.
+  if (!app.fixture && (request?.wait || request?.forceSwitch || app.state.ended) && app.lastMovesRequest)
+    choices.moves = lockedMoves(request);
+  app.shownMoves = choices.moves;
+  const disabled = choicesDisabled(request);
+  // While a choice is pending or the opponent is moving, moves stay focusable for review but cannot be chosen.
+  const waiting = !app.fixture && !disabled && (app.state.pending || !!request.wait || !!request.forceSwitch);
+  const activePokemon =
+    request?.side?.pokemon?.find(p => p.active) || app.lastRequest?.side?.pokemon?.find(p => p.active);
+  const teraType = request?.active?.[0]?.canTerastallize || activePokemon?.teraType || 'Unknown';
+  $('tera').hidden = !activePokemon;
+  $('tera').disabled = disabled || waiting || !choices.tera;
+  $('tera').innerHTML = teraMarkup(teraType);
+  $('tera').dataset.used = String(teraSpent());
+  $('tera').dataset.type = teraType;
+  app.teraLabel = {
+    html: $('tera').innerHTML,
+    type: teraType,
+    disabled: $('tera').disabled,
+    used: $('tera').dataset.used,
+  };
+  // A selected Tera looks pressed in, like the move chosen this turn (v1.51.0), and stays so while the choice waits.
+  // After a page reload the server repeats the sent choice ("move 2 terastallize"), so the button is marked from that too.
+  const sentTera = !app.fixture && !!app.state.pending && /^move .*\bterastallize\b/.test(app.state.sent || '');
+  $('tera').setAttribute('aria-pressed', String(app.tera || sentTera));
+  $('tera').title = choices.tera
+    ? 'Toggle Terastallize for your next move'
+    : 'This Pokémon’s Tera type; Terastallize is unavailable right now.';
+  const canCancel =
+    !app.fixture &&
+    app.state.pending &&
+    request &&
+    !request.noCancel &&
+    app.state.authenticated &&
+    !app.state.recovering &&
+    !app.state.ended;
+  // No Cancel button in the row: B is cancel. The node stays in #action-slots so B can trigger it.
+  $('undo').hidden = true;
+  $('undo').disabled = !canCancel;
+  $('arena-wrap').dataset.room = app.state.room || '';
+  // A sent choice (move or switch) grays the move row and the active Pokémon until the server answers.
+  $('choices').dataset.pending = String(!app.fixture && !!app.state.pending);
+  // A wait request (the opponent is choosing, for example their switch-in after Volt Switch) locks the active
+  // Pokémon's moves; a benched Pokémon's previewed moves take the same locked look.
+  $('choices').dataset.waiting = String(!app.fixture && !disabled && !!request.wait);
+  // The move chosen this turn is shaded until the server answers.
+  const chosenMove = !app.fixture && app.state.pending && app.state.chosen?.kind === 'move' ? app.state.chosen : null;
+  // The heading row is gone; the few states worth words share the notice strip.
+  const prompt =
+    app.fixture || app.state.ended
+      ? ''
+      : app.state.recovering
+        ? 'Restoring your battle…'
+        : app.state.pending || request?.wait
+          ? ''
+          : request?.forceSwitch
+            ? 'Choose a Pokémon'
+            : '';
+  drawOverlays();
+  const redundantNotice =
+    (app.state.ended && /won the battle\.$|ended in a tie\.$/.test(app.state.notice || '')) ||
+    app.state.notice === 'Choice sent. Waiting for the server.';
+  $('notice').textContent =
+    app.localNotice ||
+    (!redundantNotice && app.state.notice) ||
+    (!app.fixture && !app.state.authenticated ? app.state.status : prompt);
+  $('notice').parentElement.hidden = true; // the top strip never shows; it would resize the field
+  $('action-slots').append($('tera'), $('undo'));
+  // After the battle the replay controls get their own row above the move slots. The panel grows once,
+  // when the battle ends; both team sides keep their move slots, so flipping teams never resizes it.
+  const endControls = !app.fixture && app.state.ended ? replayRowHtml() : '';
+  // After the battle the own moves stay as locked slots: the cursor can land on them, nothing can be chosen.
+  const reviewOnly = !app.fixture && app.state.ended;
+  $('choices').innerHTML = `${endControls}<div class="moves" role="group" aria-label="Moves">${choices.moves
+    .map(move => {
+      const type = window.BattleMovedex[move.id]?.type || '';
+      return btn(
+        `move-${move.index}`,
+        `<strong>${escape(move.move)}</strong><small><span class="move-type">${escape(type)}</span><span>${escape(move.pp ?? '—')} / ${escape(move.maxpp ?? '—')} PP</span></small>`,
+        'moves',
+        !reviewOnly && (disabled || (!waiting && !move.enabled)),
+        `data-type="${escape(type)}" data-locked="${reviewOnly || waiting || !move.enabled}" data-chosen="${!!chosenMove && (move.index === chosenMove.index || move.id === chosenMove.id)}" aria-description="Y or I for move information"`,
+      );
+    })
+    .join('')}</div>
+    <div class="team-row" data-side="own" ${app.shownTeam === 'own' ? '' : 'hidden'}><span class="team-label">You</span><div id="roster" class="team" role="group" aria-label="Your six Pokémon"></div></div>
+    <div class="team-row" data-side="opponent" ${app.shownTeam === 'opponent' ? '' : 'hidden'}><span class="team-label">Foe</span><div id="opponent-roster" class="team" role="group" aria-label="Opponent’s six Pokémon"></div></div>`;
+  // Tera and Cancel keep their nodes and handlers; they sit at the end of the move row.
+  $('choices').querySelector('.moves').append($('tera'));
+  renderRoster();
+  refreshMoveHints();
+  renderMovePreview();
+  for (const move of choices.moves)
+    $(`move-${move.index}`).onclick = () => {
+      if (!reviewOnly && !waiting && move.enabled) choose('move', move.index);
+    };
+  if (endControls) wireReplayRow();
+  $('tera').onclick = () => {
+    app.tera = !app.tera;
+    render();
+  };
+  $('undo').onclick = () =>
+    safe(() => {
+      app.localNotice = '';
+      app.tera = false;
+      app.session.undo();
+      const previous =
+        choices.moves.find(move => move.id === app.selectedMoveId && move.enabled) ||
+        choices.moves.find(move => move.enabled);
+      if (previous) $(`move-${previous.index}`)?.focus({preventScroll: true});
+    });
+  finishRender(focusId);
+}
+// Their name stands under the Turn badge at the top left of the field, as "vs Name" (Martin, 2026-12-05: names can
+// help him tell whether the opponent is a bot). It is drawn over the field, so it takes no room and moves nothing.
+export function refreshFoeName() {
+  const name = app.arena?.foeName(app.config?.username) || '',
+    mark = $('foe-name');
+  mark.textContent = name ? `vs ${name}` : '';
+  mark.hidden = !name;
+}

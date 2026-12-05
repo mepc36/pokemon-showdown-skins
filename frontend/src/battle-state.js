@@ -1,0 +1,121 @@
+// What the views ask about the battle and the session: is this a doubles battle, your team, their team, the moves
+// that are known, the sets data, the music, and going live from the offline preview.
+import {isDoublesRoom} from './protocol.mjs';
+import {RANDOM} from './formats.mjs';
+import {Music, musicActive, replayMusicOver} from './music.js';
+import {PossibleSets, narrowSets} from './possible-sets.mjs';
+import {demoRequest} from './demo.mjs';
+import {knownOwnMoves, stableOwnOrder} from './information.mjs';
+import {app} from './app-state.js';
+import {$} from './ui.js';
+
+// The last move list the server sent for each own Pokémon, by ident, with PP as of that request.
+export const lastMovesByPokemon = new Map();
+export const doublesMode = () => !app.fixture && !!app.doublesView && isDoublesRoom(app.state.room);
+// The opponent's roster: a random battle fills gaps from its sets data, a doubles battle reads the renderer alone.
+export const foes = () => (doublesMode() ? app.arena.opponentsPlain() : app.arena.opponents());
+// Music is always enabled, including on devices with the old saved mute setting.
+export const music = new Music(undefined, {storage: null});
+export const sets = new PossibleSets();
+// The room the offline preview's test battle plays in, before any real battle.
+export const DEMO_ROOM = `battle-${RANDOM.id}-0`;
+export const currentRequest = () => (app.fixture ? demoRequest : app.state.request);
+// Set inference is pure in the slot's revealed facts, and the roster re-renders several times a
+// second during animations, so each opponent's result is cached until one of those facts changes.
+const inferenceCache = new Map();
+let inferenceSnapshot = null;
+export function inferSets(slot) {
+  if (inferenceSnapshot !== sets.snapshot) {
+    inferenceCache.clear();
+    inferenceSnapshot = sets.snapshot;
+  }
+  const key = JSON.stringify([
+    slot.name,
+    slot.level,
+    !!slot.transformed,
+    slot.baseAbility || '',
+    slot.teraType || '',
+    (slot.moves || []).map(move => [move.id || move.name, !!move.copied]),
+  ]);
+  if (!inferenceCache.has(key)) inferenceCache.set(key, narrowSets(sets.snapshot, slot.name, slot.level, slot));
+  return inferenceCache.get(key);
+}
+// Display order: the lead first, then the rest as first seen. Each entry keeps
+// serverIndex, the position in the latest request, for stats and switches.
+// Tera is used up for the rest of the battle once the log shows the own side Terastallizing.
+export const teraSpent = () => !!app.state.teraSides?.includes((app.state.request || app.lastRequest)?.side?.id);
+export function ownTeam() {
+  const result = stableOwnOrder((app.fixture ? demoRequest : app.lastRequest)?.side?.pokemon || [], app.ownOrder);
+  app.ownOrder = result.order;
+  return result.team;
+}
+const serverIndex = index => ownTeam()[index - 1]?.serverIndex || index;
+export function teamSlots(side) {
+  return side === 'opponent'
+    ? foes()
+    : Array.from({length: 6}, (_, i) => {
+        const p = ownTeam()[i];
+        return {
+          index: i + 1,
+          revealed: !!p,
+          active: !!p && app.arena.ownActive(p),
+          fainted: !!p && app.arena.ownHealth(p).fainted,
+          name: p?.details.split(',')[0] || 'Not available',
+          level: Number(p?.details.match(/, L(\d+)/)?.[1] || 100),
+          gender: p?.details.match(/, ([MF])(?:,|$)/)?.[1] || '',
+        };
+      });
+}
+export function knownMoves(side, index) {
+  if (side === 'opponent') return foes()[index - 1]?.moves || [];
+  // Doubles: each active Pokémon has its own entry in the request, and no single target to read a cue against.
+  if (doublesMode()) {
+    const pokemon = ownTeam()[index - 1];
+    return knownOwnMoves(pokemon, {
+      ...app.state.request,
+      active: [app.state.request?.active?.[pokemon?.serverIndex - 1]],
+    });
+  }
+  return knownOwnMoves(ownTeam()[index - 1], currentRequest()).map(move => ({
+    ...move,
+    ...app.arena.moveHint(serverIndex(index), move.id, ownTeam()[index - 1]?.active && app.tera),
+  }));
+}
+export function refreshMoveHints() {
+  if (!app.arena || doublesMode()) return;
+  const index = ownTeam().find(p => p.active)?.serverIndex || 0;
+  const moves = currentRequest()?.active?.[0]?.moves || [];
+  for (const [i, move] of moves.entries()) {
+    const button = $(`move-${i + 1}`);
+    if (!button) continue;
+    const hint = app.arena.moveHint(index, move.id, app.tera);
+    button.dataset.cue = hint.cue || '';
+    button.title = hint.label ? `${hint.label} vs ${hint.target}. Based on known battle information.` : '';
+    if (hint.type) {
+      button.dataset.type = hint.type;
+      button.querySelector('.move-type').textContent = hint.type;
+    }
+  }
+}
+export function startLive() {
+  app.fixture = false;
+  app.localNotice = '';
+  app.lastRequest = null;
+  app.lastMovesRequest = null;
+  lastMovesByPokemon.clear();
+  app.ownOrder = [];
+  app.selectedMoveId = '';
+  app.arena.reset(DEMO_ROOM);
+  app.session.connect();
+}
+export function updateMusic() {
+  if (app.replayMusic && replayMusicOver(app.state, app.arena.atEnd)) app.replayMusic = false;
+  music.update(
+    musicActive(app.state, {
+      fixture: app.fixture,
+      hidden: document.hidden,
+      stopped: app.session.stopped,
+      replaying: app.replayMusic,
+    }),
+  );
+}

@@ -577,7 +577,7 @@ export class ShowdownSession {
   canStartBattle() {
     return this.state.authenticated && !this.state.searching && !(this.state.room && !this.state.ended);
   }
-  // The VGC team chosen in the Start menu, as {id, title}; null when none is chosen. main.js saves it.
+  // The VGC team chosen in the Start menu, as {id, title}; null when none is chosen. views/vgc-teams.js saves it.
   vgcTeam() {
     try {
       const team = JSON.parse(this.storage.getItem('ps-mve-vgc-team'));

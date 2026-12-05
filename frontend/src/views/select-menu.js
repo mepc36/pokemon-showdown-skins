@@ -1,0 +1,162 @@
+// The Select menu and the views it opens that are not big enough for a file of their own: Options, Controls, the
+// type chart, Setup and the Controller check.
+import {writeOption} from '../options.mjs';
+import {typeChart} from '../move-groups.mjs';
+import {app} from '../app-state.js';
+import {$, escape, btn, modal, showModal, closeModal} from '../ui.js';
+import {showErrors} from './errors.js';
+import {playFormat} from './start-menu.js';
+import {showStats} from './ladder-stats.js';
+import {render} from './battle-screen.js';
+
+// Menu: Select (or H) opens the secondary controls in a modal. There is no header row.
+export function showMenu() {
+  const reopen = modal.open && modal.dataset.view === 'menu';
+  // Three buttons on each of the first two rows, so the d-pad moves between rows instead of jumping to the close
+  // button. Type chart and Options share the third row, the pair in the middle of it.
+  // Chat is not here: X on the controller and C on the keyboard open it.
+  showModal(
+    'Menu',
+    `<div class="menu-grid">${btn('stats', 'Ladder stats', 'menu-1')}${btn('controls', 'Controls', 'menu-1')}${btn('errors', 'Errors', 'menu-1')}
+    ${btn('setup', 'Setup', 'menu-2')}${btn('diagnostics', 'Controller check', 'menu-2')}${btn('github', 'GitHub', 'menu-2')}
+    ${btn('typechart', 'Type chart', 'menu-3')}${btn('options', 'Options', 'menu-3')}</div>`,
+    'menu',
+  );
+  // Ladder stats opens on the format the Start menu is set to.
+  $('stats').onclick = () => {
+    app.statsFormat = playFormat();
+    showStats();
+  };
+  $('controls').onclick = showControls;
+  $('errors').onclick = showErrors;
+  $('typechart').onclick = showTypeChart;
+  $('options').onclick = () => showOptions();
+  $('setup').onclick = setup;
+  $('diagnostics').onclick = diagnostics;
+  // GitHub opens the repository in a new tab. The source archive the build still makes is no longer linked from here.
+  $('github').onclick = () => window.open('https://github.com/mepc36/pokemon-showdown-skins', '_blank', 'noopener');
+  if (!reopen) $('stats').focus({preventScroll: true});
+}
+// Options: one row per choice. Each row is a button that A switches on or off; a check mark shows which it is, and the
+// button's words never change, so nothing in the view moves. A choice is saved at once and read again on the next visit.
+const OPTIONS = [['hideFoeChat', 'Hide chat messages from the other player']];
+function showOptions(focusId = '') {
+  showModal(
+    'Options',
+    `<div class="options-list">${OPTIONS.map(([name, label]) =>
+      btn(
+        `option-${name}`,
+        `<span class="option-check" aria-hidden="true">${app.options[name] ? '✓' : ''}</span><span>${escape(label)}</span>`,
+        `option-${name}`,
+        false,
+        `role="switch" aria-checked="${!!app.options[name]}"`,
+      ),
+    ).join('')}</div>`,
+    'options',
+  );
+  for (const [name] of OPTIONS)
+    $(`option-${name}`).onclick = () => {
+      app.options = writeOption(localStorage, name, !app.options[name]);
+      showOptions(`option-${name}`);
+      render();
+    };
+  $(focusId || `option-${OPTIONS[0][0]}`).focus({preventScroll: true});
+}
+// Controls: what each controller button and keyboard key does, one row per action. Keep it in step with BUTTONS and
+// the keys in controller.mjs.
+const CONTROLS = [
+  ['Move the cursor, page inside a view', 'D-pad or left stick', 'Arrow keys'],
+  ['Press the button under the cursor', 'A', 'Enter'],
+  ['Close a view, undo a choice, go to your first move', 'B', 'Escape'],
+  ['Accept or decline a challenge, then A again to confirm', 'A or B', 'Enter or Escape'],
+  ["Go to your active Pokémon's first move", 'Top left bumper', '1'],
+  ['Go to their active Pokémon', 'Top right bumper', '2'],
+  ['Open or close a move or Pokémon page', 'Y', 'I'],
+  ['Open or close the chat', 'X', 'C'],
+  ['Open the Select menu', 'Select', 'Tab'],
+  ['Open the Start menu', 'Start', 'Space'],
+];
+function showControls() {
+  showModal(
+    'Controls',
+    `<table class="controls-table"><thead><tr><th></th><th>Controller</th><th>Keyboard</th></tr></thead>
+    <tbody>${CONTROLS.map(([does, button, key]) => `<tr><th>${escape(does)}</th><td>${escape(button)}</td><td>${escape(key)}</td></tr>`).join('')}</tbody></table>`,
+    'controls',
+  );
+}
+// Type chart: every attacking type (rows, ⚔️) against every defending type (columns, 🛡️), drawn from the same type data
+// the move groups use. 2 is green, ½ is red, 0 is dark, and a plain 1 is left empty.
+function showTypeChart() {
+  const {types, rows} = typeChart();
+  const mark = factor => (factor === 2 ? '2' : factor === 0.5 ? '½' : factor === 0 ? '0' : '');
+  showModal(
+    'Type chart',
+    `<table class="type-chart"><thead><tr><th class="chart-corner" scope="col"><span>⚔️ ↓</span><span>🛡️ →</span></th>${types.map(type => `<th scope="col" data-type="${type}"><span>${type}</span></th>`).join('')}</tr></thead>
+    <tbody>${rows
+      .map(
+        row =>
+          `<tr><th scope="row" data-type="${row.attacker}">${row.attacker}</th>${row.factors
+            .map(
+              (factor, at) =>
+                `<td data-factor="${factor}" aria-label="${row.attacker} against ${types[at]}: ${factor}x">${mark(factor)}</td>`,
+            )
+            .join('')}</tr>`,
+      )
+      .join('')}</tbody></table>`,
+    'typechart',
+  );
+}
+export function setup() {
+  showModal(
+    'Connect your account',
+    `<p>Sign in through Showdown. Your password stays there.</p>
+    <p class="setup-origin">This origin: <code>${escape(location.origin)}</code></p>
+    <label for="client-id">Public application ID</label><input id="client-id" type="text" autocomplete="off" value="${escape(app.auth.clientId)}" placeholder="Assigned by Pokémon Showdown">
+    <p class="small">Expected account: <strong>${escape(app.config.username)}</strong>. Authorization is saved in this browser. No password is stored.</p>
+    <div class="modal-actions">${btn('save-setup', 'Save setup', 'modal-actions')}${btn('sign-out', 'Clear saved sign-in', 'modal-actions')}</div>`,
+    'setup',
+  );
+  $('save-setup').onclick = () => {
+    const value = $('client-id').value.trim();
+    if (value !== app.auth.clientId) {
+      app.auth.forget();
+      app.session.stop();
+    }
+    app.auth.clientId = value;
+    localStorage.setItem('ps-mve-client-id', value);
+    closeModal();
+    render();
+  };
+  $('sign-out').onclick = () => {
+    app.session.stop();
+    app.auth.forget();
+    closeModal();
+    app.localNotice = 'Saved authorization cleared from this browser.';
+    render();
+  };
+}
+function diagnostics() {
+  showModal(
+    'Controller check',
+    `<p>Press a button to check its mapping.</p>
+    <pre id="input-log"></pre><label for="ignored-buttons">Ignore button numbers (comma separated)</label><input id="ignored-buttons" type="text" inputmode="numeric" value="${[...app.ignoreButtons].join(', ')}" placeholder="For example: 4, 5, 6, 7">
+    <p class="small">Ignored buttons do nothing here. iPadOS shortcuts may still run.</p>${btn('save-ignored', 'Save ignored buttons', 'modal-actions')}`,
+    'diagnostics',
+  );
+  // The cursor starts on no button, so A and B can be pressed to read their numbers. B does not close this screen;
+  // it closes with A on × or on Save.
+  $('input-log').tabIndex = -1;
+  $('input-log').focus({preventScroll: true});
+  $('input-log').textContent = app.diagnosticLines.join('\n') || 'Tap the page, then press a controller button.';
+  $('save-ignored').onclick = () => {
+    app.ignoreButtons = new Set(
+      $('ignored-buttons')
+        .value.split(',')
+        .filter(x => x.trim())
+        .map(Number)
+        .filter(x => Number.isInteger(x) && x >= 0 && x < 64),
+    );
+    localStorage.setItem('ps-mve-ignored', JSON.stringify([...app.ignoreButtons]));
+    closeModal();
+  };
+}

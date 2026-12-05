@@ -1,0 +1,456 @@
+// The two side panels beside the field: your Pokémon attacking theirs on the left, theirs attacking yours on the right.
+import championsData from '../champions-moves.json';
+import {narrowSets, certainMoves, knowsFourMoves} from '../possible-sets.mjs';
+import {itemIcon} from '../info-components.mjs';
+import {moveGroup} from '../move-groups.mjs';
+import {panelRows, factorLabel, hitsEachTarget} from '../immunity.mjs';
+import {moveInformation, effectName, speciesInformation} from '../information.mjs';
+import {app} from '../app-state.js';
+import {$, escape, nameTag} from '../ui.js';
+import {doublesMode, sets, inferSets, teraSpent, ownTeam, knownMoves} from '../battle-state.js';
+
+// The parts both kinds of battle build their side panels from. They only turn values into markup.
+const box = (label, value, estimate = false, cue = '') =>
+  `<div class="stat-box" data-stat="${cue}"><small>${escape(label)}</small><strong>${value == null ? '—' : `${estimate ? '~' : ''}${escape(value)}`}</strong></div>`;
+const cols = (first, second) =>
+  `<div class="matchup-cols" aria-hidden="true"><span>${first}</span><span>${second}</span></div>`;
+// Both names sit above the columns: the attacker over ⚔️, the defender over 🛡️.
+const names = (first, second) =>
+  `<h4 class="matchup-names"><span>${nameTag(first, 'form-tag panel-form-tag')}</span><span>${nameTag(second, 'form-tag panel-form-tag')}</span></h4>`;
+// Their label starts with a mark that shows at a glance whether the role is known: ❓ until it is, ✅ once it is.
+const role = (present, inference, marked = false) =>
+  `<p class="matchup-role${present && marked && inference?.identified ? ' identified' : ''}">${!present ? '' : `${marked ? `${inference?.identified ? '✅' : '❓'} ` : ''}${inference?.identified ? escape(inference.role) : 'Role Unknown'}`}</p>`;
+// Your moves against their Pokémon; every move their remaining sets allow against your Pokémon.
+// A damaging move is a row of three parts: the multiplier (green or red), the move's type as Showdown's type label
+// from public/types, drawn one and a half times its size, then the marks: ✅ for a type they are known to have a move of (seen, or in every remaining set), ❓
+// for a type of a move they may have. Moves with the same multiplier and type share one row. A "?" after
+// the multiplier means their ability is not revealed and the abilities they can still have disagree.
+// A status move keeps its name, which starts where the type labels start. The status moves' icon 🌀 stands where the
+// multiplier would be. When the target is immune to the move, or the move fails against it, "0x" stands there instead,
+// colored like the 0x of a type row.
+// A status row carries the mark of its move after the name, by the same rule as a damaging move's type (Martin,
+// 2026-11-30); a name too wide for the row with its mark steps its own font down (fitMoveGroups).
+const TYPE_LABELS = new Set([
+  'Normal',
+  'Fire',
+  'Water',
+  'Electric',
+  'Grass',
+  'Ice',
+  'Fighting',
+  'Poison',
+  'Ground',
+  'Flying',
+  'Psychic',
+  'Bug',
+  'Rock',
+  'Ghost',
+  'Dragon',
+  'Dark',
+  'Steel',
+  'Fairy',
+  'Stellar',
+]);
+const typeLabel = type =>
+  TYPE_LABELS.has(type)
+    ? `<img class="type-label" src="./types/${encodeURIComponent(type)}.png" alt="${escape(type)}" width="32" height="14">`
+    : `<span class="type-label type-label-text">${escape(type)}</span>`;
+const groups = (entries, ally = false) =>
+  `<div class="matchup-moves">${panelRows(entries)
+    .map(row =>
+      row.kind === 'type'
+        ? `<p class="move-line type-row"${ally ? ' data-ally="true"' : ''} data-factor="${row.label}" data-uncertain="${row.uncertain}" data-type="${escape(row.type)}"><b class="factor">${row.label}${row.uncertain ? '?' : ''}</b>${typeLabel(row.type)}<span class="row-cues">${row.cues.join('')}</span></p>`
+        : `<p class="move-line status-row"${ally ? ' data-ally="true"' : ''} data-blocked="${row.blocked}"${row.blocked ? ' data-factor="0x"' : ''} data-move="${escape(row.id)}"><b class="factor">${row.blocked ? '0x' : '<span class="status-icon" aria-hidden="true">🌀</span>'}</b><span class="status-name">${escape(row.name)}</span>${row.cue ? `<span class="row-cues">${row.cue}</span>` : ''}</p>`,
+    )
+    .join('')}</div>`;
+// The Tera row, for the panel's attacker. It sits under the item row and above the move rows (v1.50.1), so it is at the same
+// height in both panels however many move rows each has. open: nobody on that side has Terastallized, so the gem shows in
+// color. used: this Pokémon has, so the row is a box tinted in its type with the type's name in bold after the gem, on
+// both sides. spent: another Pokémon on that side has, so the gem is gray. Only the used state prints the type's name
+// (Martin, 2026-11-30); in the other states the name is the gem's title.
+// The row carries no ✅ (Martin, 2026-11-30): one gem already says the Tera type is known, several gems say it is not.
+const teraRow = (present, type, used, spent) =>
+  `<div class="matchup-tera" data-state="${!present ? 'none' : used ? 'used' : spent ? 'spent' : 'open'}" data-type="${escape(type || 'Unknown')}"${present ? ` role="img" aria-label="Tera type: ${escape(type || 'Unknown')}"` : ''}>${
+    !present
+      ? ''
+      : `<img class="tera-gem" src="./tera/Tera${encodeURIComponent(type || 'Stellar')}.png" alt="" title="${escape(type || 'Unknown')}" width="22" height="22">${used ? `<span class="tera-type">${escape(type || 'Unknown')}</span>` : ''}`
+  }</div>`;
+// The item row, between the stats and the Tera row, for the panel's attacker (Martin, 2026-11-30: both rows above the move rows,
+// so they are at the same height on both sides; your side has four moves at most and theirs can list more). It shows icons only,
+// never an item's name (Martin, 2026-11-30: "dont print names of items, just the item icon"); the name is the icon's title.
+// It carries no ✅ and no ❓: one icon alone says the item is known, several icons say it is not.
+//   held      the item's icon: yours, or theirs once it is known, because the battle showed it or because their remaining
+//             sets allow only one
+//   lost      🚫 and the lost item's icon in gray: the Pokémon holds nothing now (Knock Off, a berry it ate)
+//   possible  the icon of every item their remaining sets allow, side by side, until the item is known
+//   none      an empty row of the same height
+const itemRow = ({held = '', lost = '', possible = []} = {}) =>
+  held
+    ? `<div class="matchup-item" data-state="held" role="img" aria-label="Item: ${escape(effectName('items', held) || held)}">${itemIcon(held, 'item-icon panel-item')}</div>`
+    : lost
+      ? `<div class="matchup-item" data-state="lost" role="img" aria-label="Lost ${escape(effectName('items', lost) || lost)}"><span class="item-lost" aria-hidden="true">🚫</span>${itemIcon(lost, 'item-icon panel-item')}</div>`
+      : possible.length
+        ? `<div class="matchup-item" data-state="possible" role="img" aria-label="Possible items: ${escape(possible.join(', '))}"><span class="item-icons">${possible.map(name => itemIcon(name, 'item-icon panel-item')).join('')}</span></div>`
+        : '<div class="matchup-item" data-state="none"></div>';
+// The item row never grows or spills. Many possible items are drawn smaller together until they fit the row (seven for Klawf).
+function fitItemRow(panel) {
+  const row = panel?.querySelector('.matchup-item'),
+    icons = row?.querySelector('.item-icons');
+  if (!icons) return;
+  icons.style.zoom = '';
+  const css = getComputedStyle(row),
+    room = row.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight),
+    wide = icons.getBoundingClientRect().width;
+  if (wide > room && room > 0) icons.style.zoom = String(Math.floor((room / wide) * 100) / 100);
+}
+// A panel is redrawn only when its content changes: the rosters re-render several times a second during animations,
+// and fitting the move list measures the layout.
+function drawPanels(panels) {
+  for (const [side, panel] of [
+    ['own', $('matchup-own')],
+    ['foe', $('matchup-foe')],
+  ]) {
+    if (!panel || (shownPanels[side] === panels[side] && panel.firstChild)) continue;
+    shownPanels[side] = panels[side];
+    panel.innerHTML = panels[side];
+    fitItemRow(panel);
+    fitMoveGroups(panel.querySelector('.matchup-moves'));
+  }
+}
+// Side panels: left is the shown own Pokémon attacking their active one, right is
+// their active one attacking it. ⚔️ marks the attacking column, 🛡️ the defending one.
+// The panels stay in place even with no opponent on the field, so the battlefield never resizes.
+export function renderMatchup() {
+  const left = $('matchup-own'),
+    right = $('matchup-foe');
+  if (!left || !right || !app.arena) return;
+  // A doubles battle fills the panels only while a target is being picked (renderDoublesMatchup).
+  if (doublesMode()) {
+    renderDoublesMatchup();
+    return;
+  }
+  const team = ownTeam();
+  // After the battle the left panel follows the replay: your Pokémon on the field at the point the screen shows.
+  const index = app.previewIndex || team.findIndex(p => app.arena.ownActive(p)) + 1;
+  const pokemon = team[index - 1];
+  const data = pokemon ? app.arena.matchup(pokemon.serverIndex, sets.snapshot, app.foePreviewIndex) : null;
+  const own = data?.own || app.arena.ownStats?.(pokemon?.serverIndex) || {};
+  const foe = data?.foe || {};
+  // Every column shows the higher of its pair green and the lower red; a tie turns both yellow. Unknowns get no cue.
+  const higher = (a, b) =>
+    a == null || b == null ? ['', ''] : a === b ? ['tie', 'tie'] : a > b ? ['high', 'low'] : ['low', 'high'];
+  const lower = higher;
+  const [ownAtk, ownSpa] = higher(own.atk, own.spa),
+    [foeDef, foeSpd] = lower(foe.def, foe.spd);
+  const [foeAtk, foeSpa] = higher(foe.atk, foe.spa),
+    [ownDef, ownSpd] = lower(own.def, own.spd);
+  const badge = side =>
+    !data || data.first === 'tie'
+      ? '<div class="speed-badge" data-first="true"><span aria-hidden="true">🐇</span>1</div>'
+      : (data.first === 'own') === (side === 'own')
+        ? '<div class="speed-badge" data-first="true"><span aria-hidden="true">🐇</span>1</div>'
+        : '<div class="speed-badge" data-first="false"><span aria-hidden="true">🐢</span>2</div>';
+  const name = pokemon ? pokemon.details.split(',')[0] : '—',
+    foeName = data?.foeName || '—';
+  // The Pokémon each panel's attacker is: yours on the left, theirs on the right.
+  const foeSlot = data
+    ? app.foePreviewIndex
+      ? app.arena.opponents()[app.foePreviewIndex - 1]
+      : app.arena.opponents().find(slot => slot.active)
+    : null;
+  const foeInference = foeSlot?.revealed && sets.snapshot ? inferSets(foeSlot) : null;
+  // The set label: the role once the remaining sets agree on one. Your own set is narrowed from your four moves, ability and Tera type.
+  const ownInference =
+    pokemon && sets.snapshot
+      ? narrowSets(sets.snapshot, name, Number(pokemon.details.match(/, L(\d+)/)?.[1] || 100), {
+          moves: (pokemon.moves || []).map(id => ({id})),
+          baseAbility: pokemon.baseAbility || '',
+          teraType: pokemon.teraType || '',
+        })
+      : null;
+  // The type chart alone, for the moments the full calculation has no Pokémon to read (see panelEntries in renderer.js).
+  const FACTORS = {'4x': 4, '2x': 2, '1x': 1, '.5x': 0.5, '.25x': 0.25, Immune: 0};
+  const chartEntries = (moves, types) =>
+    !types?.length
+      ? []
+      : moves.flatMap(move => {
+          const group = moveGroup(move.id, types),
+            known = moveInformation(move.id);
+          return !group
+            ? []
+            : [
+                {
+                  ...move,
+                  type: known.type,
+                  category: group === 'Status' ? 'Status' : known.category,
+                  factor: FACTORS[group] ?? 1,
+                  blocked: false,
+                  uncertain: false,
+                },
+              ];
+        });
+  // During a replay the row shows the Tera as it stood at that point (ownTeraNow in renderer.js).
+  const ownTeraNow = app.arena.ownTeraNow(pokemon, teraSpent());
+  const ownTera = teraRow(
+    !!pokemon,
+    pokemon?.terastallized || pokemon?.teraType || '',
+    ownTeraNow.used,
+    ownTeraNow.spent,
+  );
+  // Their Tera row. Once the type is known (it has Terastallized, or the battle has shown it), the row is drawn like
+  // yours. Until then it holds the gems of every type the Pokémon's remaining sets allow, side by side with no words:
+  // in color while their side can still Terastallize, gray once another of their Pokémon has.
+  const foeSpent = app.arena.opponents().some(slot => slot.terastallized);
+  const possibleTera =
+    foeSlot && !foeSlot.teraType
+      ? [
+          ...new Set(
+            (foeInference?.sets || []).flatMap(set => set.roles.flatMap(role => Object.keys(role.teraTypes || {}))),
+          ),
+        ]
+      : [];
+  const knownTera = foeSlot?.teraType || (possibleTera.length === 1 ? possibleTera[0] : '');
+  const foeTera =
+    !foeSlot || knownTera
+      ? teraRow(!!foeSlot, knownTera, !!foeSlot?.terastallized, foeSpent)
+      : `<div class="matchup-tera" data-state="${foeSpent ? 'spent' : 'open'}" data-possible="true" role="img" aria-label="${possibleTera.length ? `Possible Tera types: ${escape(possibleTera.join(', '))}` : 'Tera type not known'}">${possibleTera
+          .map(
+            type =>
+              `<img class="tera-gem" src="./tera/Tera${encodeURIComponent(type)}.png" alt="" title="${escape(type)}" width="22" height="22">`,
+          )
+          .join('')}</div>`;
+  const ownMoves = pokemon ? knownMoves('own', index).map(move => ({id: move.id, name: move.name})) : [];
+  const seen = new Set((foeSlot?.moves || []).map(move => move.id));
+  // ✅ marks the type of a move we know they have: seen, or in every remaining set. ❓ marks the type of every other
+  // possible move, before and after the role is identified.
+  const certainFoeMoves = certainMoves(sets.snapshot, foeInference);
+  // A Pokémon has four moves: once four are known, no possible move is listed any more (knowsFourMoves).
+  const foeMovesFull = knowsFourMoves(foeSlot?.moves, certainFoeMoves);
+  const candidates = foeInference
+    ? foeInference.sets
+        .flatMap(set => set.roles.flatMap(role => Object.keys(role.moves)))
+        .map(move => moveInformation(move))
+        .filter(move => !foeMovesFull || certainFoeMoves.has(move.id))
+    : [];
+  const foeMoves = foeSlot
+    ? [
+        ...(foeSlot.moves || []).map(move => ({id: move.id, name: move.name, cue: '✅'})),
+        ...[
+          ...new Map(
+            candidates
+              .filter(move => !seen.has(move.id))
+              .map(move => [move.id, {id: move.id, name: move.name, cue: certainFoeMoves.has(move.id) ? '✅' : '❓'}]),
+          ).values(),
+        ],
+      ]
+    : [];
+  // While their ability is not revealed, every ability their remaining sets allow is tried; with no sets data, every ability of the species.
+  // A known ability is passed too: during a replay the roster knows it from the end of the battle before the field does.
+  const foeAbilities = !foeSlot
+    ? []
+    : foeSlot.ability
+      ? [foeSlot.ability]
+      : (found => (found.length ? found : speciesInformation(foeSlot.name).abilities))([
+          ...new Set(
+            (foeInference?.sets || []).flatMap(set => set.roles.flatMap(role => Object.keys(role.abilities || {}))),
+          ),
+        ]);
+  const foeAt = foeSlot?.index || null;
+  const ownEntries =
+    !pokemon || !foeSlot
+      ? []
+      : app.arena.panelEntries('own', pokemon.serverIndex, foeAt, ownMoves, foeAbilities) ||
+        chartEntries(ownMoves, foeSlot.types);
+  const foeEntries =
+    !pokemon || !foeSlot
+      ? []
+      : app.arena.panelEntries('foe', pokemon.serverIndex, foeAt, foeMoves, foeAbilities) ||
+        chartEntries(foeMoves, app.arena.ownTypes(pokemon));
+  // The item rows. Yours: what the request says you hold, or the item the battle saw you lose. Theirs: the item once the
+  // battle has shown it; the item it lost; otherwise every item its remaining sets allow. When they allow only one, the
+  // item is known, so the row shows that icon alone. No ✅ and no ❓: one icon says the item is known, several say it is
+  // not (Martin, 2026-11-30).
+  const ownItemNow = pokemon ? app.arena.ownItemNow(pokemon) : null;
+  const ownItem = !pokemon
+    ? itemRow()
+    : ownItemNow.item
+      ? itemRow({held: ownItemNow.item})
+      : itemRow({lost: ownItemNow.previous});
+  const foeItem = !foeSlot
+    ? itemRow()
+    : foeSlot.item
+      ? itemRow({held: foeSlot.item})
+      : foeSlot.previousItem
+        ? itemRow({lost: foeSlot.previousItem})
+        : (possible => (possible.length === 1 ? itemRow({held: possible[0]}) : itemRow({possible})))([
+            ...new Set(
+              (foeInference?.sets || []).flatMap(set => set.roles.flatMap(role => Object.keys(role.items || {}))),
+            ),
+          ]);
+  const panels = {
+    own: `${role(!!pokemon, ownInference)}${names(name, foeName)}${cols('⚔️', '🛡️')}
+    <div class="stat-pair">${box('Atk', own.atk, false, ownAtk)}${box('Def', foe.def, true, foeDef)}</div>
+    <div class="stat-pair">${box('SpA', own.spa, false, ownSpa)}${box('SpD', foe.spd, true, foeSpd)}</div>
+    <div class="stat-pair">${box('Spe', own.spe)}${data ? badge('own') : box('Spe', null)}</div>${ownItem}${ownTera}${groups(ownEntries)}`,
+    // The attacker is always the left column: their name, ⚔️ and attack stats; yours defend on the right.
+    foe: `${role(!!foeSlot, foeInference, true)}${names(foeName, name)}${cols('⚔️', '🛡️')}
+    <div class="stat-pair">${box('Atk', foe.atk, true, foeAtk)}${box('Def', own.def, false, ownDef)}</div>
+    <div class="stat-pair">${box('SpA', foe.spa, true, foeSpa)}${box('SpD', own.spd, false, ownSpd)}</div>
+    <div class="stat-pair">${box('Spe', foe.spe, true)}${data ? badge('foe') : box('Spe', null)}</div>${foeItem}${foeTera}${groups(foeEntries)}`,
+  };
+  drawPanels(panels);
+}
+// Side panels in a doubles (VGC) battle. They show both panels at the size a random battle gives them, with dashes,
+// until a target is being picked. Then the cursor's target button decides what they compare (Martin, 2026-11-30):
+//   one of their Pokémon   left: your Pokémon's picked move into it; right: the moves it has used so far into your Pokémon
+//   your partner           left: the picked move into your partner; right: dashes
+//   a button for several   left: one row per Pokémon the move hits, the multiplier and then the name; right: dashes
+// Their stats and Speed stay dashes: VGC has no sets data to estimate them from. Your own stats are exact.
+// A row that hits your own partner has its colors turned round: 2x into your partner is red, 0x is green.
+function renderDoublesMatchup() {
+  const aim = app.doublesView.matchup();
+  const empty = () => `${role(false)}${names('—', '—')}${cols('⚔️', '🛡️')}
+    <div class="stat-pair">${box('Atk', null)}${box('Def', null)}</div>
+    <div class="stat-pair">${box('SpA', null)}${box('SpD', null)}</div>
+    <div class="stat-pair">${box('Spe', null)}${box('Spe', null)}</div>${groups([])}${teraRow(false)}`;
+  if (!aim) {
+    drawPanels({own: empty(), foe: empty()});
+    return;
+  }
+  const user = aim.user,
+    userName = user.details.split(',')[0],
+    own = app.arena.ownStats(user.serverIndex) || {};
+  const typeOf = id => championsData.moves[id]?.type || '';
+  const picked = [{id: aim.move.id, name: moveInformation(aim.move.id).name}];
+  const nameOf = pokemon => pokemon.details.split(',')[0];
+  // While their ability is not revealed, every ability of the species is tried, as a random battle does without sets data.
+  const abilitiesOf = client =>
+    client.ability || client.baseAbility ? [] : speciesInformation(client.getSpeciesForme()).abilities;
+  const stats = (attack, defense) => `<div class="stat-pair">${box('Atk', attack.atk)}${box('Def', defense.def)}</div>
+    <div class="stat-pair">${box('SpA', attack.spa)}${box('SpD', defense.spd)}</div>
+    <div class="stat-pair">${box('Spe', attack.spe)}${box('Spe', null)}</div>`;
+  const panel = (
+    attacker,
+    defender,
+    attack,
+    defense,
+    list,
+  ) => `${role(false)}${names(attacker, defender)}${cols('⚔️', '🛡️')}
+    ${stats(attack, defense)}${list}${teraRow(false)}`;
+  // One Pokémon the move can hit: {entry, name, ally}. entry is null when the calculation has nothing to read.
+  const against = target => {
+    if (target.side === 'opponent')
+      return target.client
+        ? {
+            name: target.name,
+            ally: false,
+            entry:
+              app.arena.panelEntries('own', user.serverIndex, null, picked, abilitiesOf(target.client), {
+                foe: target.client,
+                typeOf,
+              })?.[0] || null,
+          }
+        : null;
+    const partner = ownTeam()[target.index - 1];
+    return partner
+      ? {
+          name: nameOf(partner),
+          ally: true,
+          entry: app.arena.allyEntries(user.serverIndex, partner.serverIndex, picked, typeOf)?.[0] || null,
+        }
+      : null;
+  };
+  if (aim.targets.length === 1) {
+    const target = aim.targets[0],
+      hit = aim.cells[0] === 'self' ? null : against(target);
+    // A move the Pokémon uses on itself (Protect) has nobody to compare with: its row shows, the defender's column stays dashes.
+    const self =
+      aim.cells[0] === 'self' ? app.arena.allyEntries(user.serverIndex, user.serverIndex, picked, typeOf) : null;
+    const partner = hit?.ally ? ownTeam()[target.index - 1] : null;
+    const ownPanel = panel(
+      userName,
+      hit ? hit.name : '—',
+      own,
+      partner ? app.arena.ownStats(partner.serverIndex) || {} : {},
+      groups(self || (hit?.entry ? [hit.entry] : []), !!hit?.ally),
+    );
+    const client = hit && !hit.ally ? target.client : null;
+    const used = client
+      ? (app.arena.opponentsPlain().find(slot => slot.index === target.index)?.moves || []).map(move => ({
+          id: move.id,
+          name: move.name,
+        }))
+      : [];
+    const foePanel = client
+      ? panel(
+          hit.name,
+          userName,
+          {},
+          own,
+          groups(
+            app.arena.panelEntries('foe', user.serverIndex, null, used, abilitiesOf(client), {foe: client, typeOf}) ||
+              [],
+          ),
+        )
+      : empty();
+    drawPanels({own: ownPanel, foe: foePanel});
+    return;
+  }
+  // One button for several Pokémon. A move that hits each of them (Rock Slide, Earthquake) gets a row per Pokémon;
+  // any other (Rain Dance, Tailwind) gets its own row once.
+  const hits = hitsEachTarget(aim.move.id)
+    ? aim.targets.flatMap((target, at) => (aim.cells[at] === 'self' ? [] : [against(target)].filter(Boolean)))
+    : null;
+  const list = hits
+    ? targetRows(hits)
+    : groups(app.arena.allyEntries(user.serverIndex, user.serverIndex, picked, typeOf) || []);
+  drawPanels({own: panel(userName, '—', own, {}, list), foe: empty()});
+}
+// The rows of a move that hits several Pokémon: the multiplier, then the Pokémon's name where a type label would be.
+// A status move has 🌀 for the multiplier, or 0x when that Pokémon is immune to it.
+const targetRows = hits =>
+  `<div class="matchup-moves">${hits
+    .map(({name, ally, entry}) => {
+      const status = entry?.category === 'Status';
+      const label = !entry ? '' : status ? (entry.blocked ? '0x' : '') : `${factorLabel(entry.factor)}`;
+      return `<p class="move-line target-row"${label ? ` data-factor="${label}"` : ''}${ally ? ' data-ally="true"' : ''}><b class="factor">${!entry ? '—' : status && !entry.blocked ? '<span class="status-icon" aria-hidden="true">🌀</span>' : `${label}${entry.uncertain ? '?' : ''}`}</b><span class="status-name">${nameTag(name, 'form-tag panel-form-tag')}</span></p>`;
+    })
+    .join('')}</div>`;
+// A move list is never cut off. It starts at 14px and steps down a pixel at a time to 10px until it fits its box, which
+// never changes size. A list that still does not fit goes compact: its moves share lines, separated by commas, under
+// their label, and the font steps down again from 14px, to 8px at the lowest.
+const shownPanels = {own: '', foe: ''};
+function fitMoveGroups(list) {
+  if (!list) return;
+  const step = lowest => {
+    list.style.fontSize = '';
+    for (let size = 13; size >= lowest && list.scrollHeight > list.clientHeight; size--)
+      list.style.fontSize = `${size}px`;
+  };
+  list.dataset.compact = 'false';
+  step(10);
+  if (list.scrollHeight > list.clientHeight) {
+    list.dataset.compact = 'true';
+    step(8);
+  }
+  // A status move's name too wide for its row (Clangorous Soul, Burning Bulwark) steps its own font down a pixel at a
+  // time, to 9px at the lowest, so the whole name stays readable. Only that name shrinks; the rest of the list keeps
+  // its size. A name that still does not fit at 9px is cut with dots by the stylesheet.
+  for (const name of list.querySelectorAll('.status-name')) {
+    name.style.fontSize = '';
+    for (
+      let size = Math.floor(parseFloat(getComputedStyle(name).fontSize)) - 1;
+      size >= 9 && name.scrollWidth > name.clientWidth;
+      size--
+    )
+      name.style.fontSize = `${size}px`;
+  }
+}
+// A panel changes size with the window and when the battlefield is laid out, without its content changing, so each
+// panel's list is fitted again whenever the panel's own size changes.
+export const panelSizes = new ResizeObserver(entries => {
+  for (const entry of entries) {
+    fitItemRow(entry.target);
+    fitMoveGroups(entry.target.querySelector('.matchup-moves'));
+  }
+});

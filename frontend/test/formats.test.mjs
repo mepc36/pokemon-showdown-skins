@@ -57,6 +57,7 @@ test('formats.mjs is the only source file whose code writes a format id', async 
   const written = [];
   for (const [folder, files] of [
     ['../src/', await readdir(new URL('../src/', import.meta.url))],
+    ['../src/views/', await readdir(new URL('../src/views/', import.meta.url))],
     ['../scripts/', await readdir(new URL('../scripts/', import.meta.url))],
   ]) {
     for (const file of files.filter(name => /\.(js|mjs|cjs)$/.test(name) && name !== 'formats.mjs')) {
