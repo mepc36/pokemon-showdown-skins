@@ -2,6 +2,7 @@
 import {chromium, webkit} from 'playwright';
 import assert from 'node:assert/strict';
 import {mkdir, readFile} from 'node:fs/promises';
+import {ASSETS_BASE, missingAssetWarning} from '../src/assets.mjs';
 const base = process.env.TEST_BASE_URL || 'http://127.0.0.1:4173';
 const engineName = process.env.TEST_BROWSER === 'webkit' ? 'webkit' : 'chromium';
 const browser = await (engineName === 'webkit' ? webkit : chromium).launch({headless: true,
@@ -12,7 +13,15 @@ await mkdir('test-results', {recursive: true});
 // own stand-in. The answers carry the header GitHub sends, without which the browser would refuse them.
 const fromGitHub = body => ({contentType: 'application/json', headers: {'access-control-allow-origin': '*'}, body: JSON.stringify(body)});
 const nothingNewer = route => route.fulfill(fromGitHub([{sha: '0'.repeat(40), commit: {committer: {date: '2020-01-01T00:00:00Z'}}}]));
-const openPage = async (options, github = nothingNewer) => { const opened = await browser.newPage(options); await opened.route('https://api.github.com/**', github); return opened; };
+// The app's pictures come from the assets bucket (v1.55.0, src/assets.mjs). No check in this file may depend on what the bucket
+// holds that day, or on the bucket being reachable, so every page gets a stand-in that answers each of the bucket's files with a
+// picture of one clear dot. Without it a missing sprite would add a ⚠️ warning in the middle of other checks. Two checks use the
+// real thing: the item sheet check below lets its one file through (where the bucket can be reached), and the check of the
+// warning itself answers one sprite as the bucket answers for a file it does not have.
+const clearDot = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
+const fromBucket = route => !process.env.SKIP_REMOTE_ASSETS && route.request().url().includes('/sprites/itemicons-sheet.png') ? route.continue()
+  : route.fulfill({contentType: 'image/gif', headers: {'access-control-allow-origin': '*'}, body: clearDot});
+const openPage = async (options, github = nothingNewer) => { const opened = await browser.newPage(options); await opened.route('https://api.github.com/**', github); await opened.route(`${ASSETS_BASE}**`, fromBucket); return opened; };
 // The badge must show the version in package.json, whatever it is, so a version bump never breaks this file.
 const appVersion = `v${JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')).version}`;
 let passed = 0; const failures = [];
@@ -256,7 +265,7 @@ try {
     check(!foeRow.wordShown && foeRow.markColor === 'rgb(255, 255, 255)' && foeRow.markSize >= 40 && foeRow.centered, `An unrevealed Foe cell shows one large centered white "?" and no "Unknown" word: ${JSON.stringify(foeRow)}`);
     check(foeRow.active.size === foeRow.revealed.size && foeRow.revealed.size === foeRow.unknown.size && Number(foeRow.unknown.size.split('x')[1]) === foeRow.ownHeight, `The shaded Foe cells keep one size, as tall as the own row's cells: ${JSON.stringify(foeRow)}`);
     check(await page.locator('#all-moves, #info, #move-details').count() === 0, 'Duplicate menus and separate Move info button are removed');
-    check(await settled(page, async () => { const source = await fetch('/vendor/pokemon-showdown/battle-animations.ts').then(r => r.text()); return /pokemonshowdown\.com\/fx\/["'] \+ BattleEffects\[id\]\.url/.test(source) && !source.includes('window.Dex'); }), 'Effect sprite URLs are prefixed with the Showdown fx folder regardless of window.Dex');
+    check(await settled(page, async assetsBase => { const source = await fetch('/vendor/pokemon-showdown/battle-animations.ts').then(r => r.text()); return source.includes(`${JSON.stringify(`${assetsBase}fx/`)} + BattleEffects[id].url`) && !source.includes('window.Dex'); }, ASSETS_BASE), 'Effect sprite URLs are prefixed with the bucket\'s fx folder regardless of window.Dex');
     check(await page.locator('#roster button').count() === 6 && await page.locator('#opponent-roster button').count() === 6 && await page.locator('#roster').isVisible() && !await page.locator('#opponent-roster').isVisible(), 'Six slots per team; your row shows first, one row at a time');
     check(await page.locator('#view-own, #view-opponent, #skip, #music, #display, #reconnect, .controller-bar kbd').count() === 0, 'Redundant controls and hints are removed');
     check(await page.locator('.app-header, #utility, #timer-toggle, #toggle-tools, .controller-bar, #turn-label').count() === 0, 'The header row and the Timer button are gone');
@@ -507,16 +516,16 @@ try {
     check(JSON.stringify(await page.locator('.overview-layout > .info-facts dt').allInnerTexts()) === JSON.stringify(['Ability', 'Item', 'Tera']) && (await page.locator('.overview-layout > .info-facts').innerText()).includes('Thick Fat') && !(await page.locator('#modal-body').innerText()).includes('IVs'), 'Own overview reads Ability, Item, Tera, without the IV note');
     check(await height(page, '.overview-layout .compact-move') >= 0.85 * await height(page, '.stats-layout .info-facts > div'), 'R3 move entries are about as tall as the stat cells');
     check(await page.locator('.compact-moves').evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length) === 4, 'Known moves sit in one row of four');
-    // SKIP_REMOTE_ASSETS=1 skips this where play.pokemonshowdown.com is unreachable; CI always runs it.
+    // SKIP_REMOTE_ASSETS=1 skips this where the assets bucket is unreachable; CI always runs it, against the real bucket.
     if (viewport.height === 540 && !process.env.SKIP_REMOTE_ASSETS) {
-      const icons = await settled(page, async () => {
+      const icons = await settled(page, async assetsBase => {
         const {itemLabel} = await import('/src/info-components.mjs');
-        const sprite = new Image(); sprite.src = 'https://play.pokemonshowdown.com/sprites/itemicons-sheet.png?v1';
+        const sprite = new Image(); sprite.src = `${assetsBase}sprites/itemicons-sheet.png?v1`;
         await sprite.decode();
         const snapshot = await fetch('/data/gen9randombattle.json').then(r => r.json());
         const items = new Set(Object.values(snapshot.pokemon).flatMap(p => Object.values(p.roles).flatMap(r => Object.keys(r.items || {}))));
         return {loaded: sprite.naturalWidth === 384, missing: [...items].filter(name => !itemLabel(name).includes('class="item-icon"'))};
-      });
+      }, ASSETS_BASE);
       check(icons.loaded && !icons.missing.length, `Complete item sheet loads and covers every possible held item: ${icons.missing}`);
     }
     check(!(await fit(page)).length, `Overview fits without scrolling: ${await fit(page)}`);
@@ -949,6 +958,27 @@ try {
     `The Errors view of the Select menu lists the warning as one line, and no error; opening it takes the ⚠️ mark away: ${JSON.stringify(warningLines)}`);
   for (let presses = 0; presses < 3 && await tera.locator('dialog[open]').count(); presses++) await tera.keyboard.press('Escape');
   check(await tera.locator('dialog[open]').count() === 0 && await warningMark() === '' && await fieldPlace() === fieldBeforeWarning, 'After the Errors view closes the mark stays away and the field is where it was');
+  // v1.55.0 (Martin, 2026-12-05): sprites come from the assets bucket, and the app has no second place to load one from. The app
+  // shows the still sprites of sprites/gen5 (it never loads the size table that the renderer needs for the moving ones). Here the
+  // bucket answers for Garchomp's sprites as it answers for a file it does not have. Garchomp comes in: the battle carries on, and
+  // one warning line names the file. A second sprite that fails adds no line.
+  await tera.route(`${ASSETS_BASE}**/garchomp*`, route => route.fulfill({status: 403, contentType: 'application/xml', body: '<Error><Code>AccessDenied</Code></Error>'}));
+  await tera.route(`${ASSETS_BASE}**/dragonite*`, route => route.fulfill({status: 403, contentType: 'application/xml', body: '<Error><Code>AccessDenied</Code></Error>'}));
+  await teraLines(['|switch|p2a: Garchomp|Garchomp, L77, M|100/100']);
+  await tera.waitForFunction(() => { const mark = document.querySelector('#warning-mark'); return !mark.hidden && mark.textContent === '⚠️1'; }, null, {timeout: 30000}).catch(() => {});
+  const missingSprite = await tera.evaluate(() => ({mark: document.querySelector('#warning-mark').hidden ? '' : document.querySelector('#warning-mark').textContent, dialog: !!document.querySelector('dialog[open]'),
+    asked: [...document.querySelectorAll('#arena img')].map(img => img.src).filter(src => src.includes('garchomp'))}));
+  check(missingSprite.mark === '⚠️1' && !missingSprite.dialog && await fieldPlace() === fieldBeforeWarning && missingSprite.asked.every(src => src.startsWith(ASSETS_BASE)) && missingSprite.asked.length > 0,
+    `A sprite that the bucket does not have: the battle carries on, no view opens, the field keeps its place and size, and the ⚠️ mark shows the count 1: ${JSON.stringify(missingSprite)}`);
+  await teraLines(['|switch|p2a: Dragonite|Dragonite, L74, M|100/100']);
+  await tera.waitForFunction(() => [...document.querySelectorAll('#arena img')].some(img => img.src.includes('dragonite')), null, {timeout: 30000}).catch(() => {});
+  await tera.waitForTimeout(500);
+  check(await warningMark() === '⚠️1', `A second sprite that does not load adds no line: ${await warningMark()}`);
+  await tera.keyboard.press('Tab'); await tera.locator('#errors').click();
+  const spriteLines = await tera.evaluate(() => [...document.querySelectorAll('.error-entry')].map(entry => `${entry.querySelector('small').textContent.includes('warning') ? 'warning' : 'error'}|${entry.querySelector('p').textContent}`));
+  check(spriteLines.length === 2 && spriteLines[0] === `warning|${missingAssetWarning('sprites/gen5/garchomp.png')}` && spriteLines[1].startsWith('warning|Sets data is out of date') && await warningMark() === '',
+    `The Errors view names the file that did not load, above the earlier warning, and no error: ${JSON.stringify(spriteLines)}`);
+  for (let presses = 0; presses < 3 && await tera.locator('dialog[open]').count(); presses++) await tera.keyboard.press('Escape');
   await tera.close();
 
   // v1.53.0 (Martin, 2026-12-03): the sets data keeps itself up to date. After the app has opened, the browser asks GitHub whether

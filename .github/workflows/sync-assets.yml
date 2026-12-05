@@ -67,9 +67,10 @@ jobs:
         run: |
           set -euo pipefail
           # The folders the app's pinned renderer loads images from (frontend/vendor/pokemon-showdown/battle-dex.ts and
-          # battle-animations.ts, frontend/public/vendor/battle.css). Each of Showdown's folders shows a list of its
-          # files, which is how new files are found. A folder is copied without the folders inside it.
-          for folder in sprites/ani sprites/ani-back sprites/ani-shiny sprites/ani-back-shiny \
+          # battle-animations.ts, frontend/public/vendor/battle.css and sim-types.css). Each of Showdown's folders shows a
+          # list of its files, which is how new files are found. A folder is copied without the folders inside it.
+          # sprites/typeicons (the type pictures in the side panels) was missing from the first version of this list.
+          for folder in sprites/typeicons sprites/ani sprites/ani-back sprites/ani-shiny sprites/ani-back-shiny \
                         sprites/gen5 sprites/gen5-back sprites/gen5-shiny sprites/gen5-back-shiny \
                         sprites/gen6bgs sprites/types sprites/categories sprites/misc sprites/trainers fx; do
             echo "::group::$folder"

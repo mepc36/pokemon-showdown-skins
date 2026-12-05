@@ -28,7 +28,7 @@ License: GPLv2
 	position: absolute;
 	top: -90px;
 	left: -50px;
-	background: transparent url(https://play.pokemonshowdown.com/fx/bg-beach.png) no-repeat scroll left top;
+	background: transparent url(https://showdownpro-assets.s3.amazonaws.com/fx/bg-beach.png) no-repeat scroll left top;
 	opacity: 0.8;
 }
 .battle a {
@@ -426,58 +426,58 @@ License: GPLv2
 .sunweather,
 .sunnydayweather,
 .desolatelandweather {
-	background: #FFEEBB url(https://play.pokemonshowdown.com/fx/weather-sunnyday.jpg) no-repeat scroll left top;
+	background: #FFEEBB url(https://showdownpro-assets.s3.amazonaws.com/fx/weather-sunnyday.jpg) no-repeat scroll left top;
 	color: #664411;
 }
 .rainweather,
 .raindanceweather,
 .primordialseaweather {
-	background: #99BBFF url(https://play.pokemonshowdown.com/fx/weather-raindance.jpg) no-repeat scroll left top;
+	background: #99BBFF url(https://showdownpro-assets.s3.amazonaws.com/fx/weather-raindance.jpg) no-repeat scroll left top;
 	color: #0044BB;
 }
 .sandstormweather {
-	background: #E6E0AC url(https://play.pokemonshowdown.com/fx/weather-sandstorm.png) no-repeat scroll left top;
+	background: #E6E0AC url(https://showdownpro-assets.s3.amazonaws.com/fx/weather-sandstorm.png) no-repeat scroll left top;
 	color: #554433;
 }
 .snowscapeweather,
 .hailweather {
-	background: #AADDEE url(https://play.pokemonshowdown.com/fx/weather-hail.png) no-repeat scroll left top;
+	background: #AADDEE url(https://showdownpro-assets.s3.amazonaws.com/fx/weather-hail.png) no-repeat scroll left top;
 	color: #114455;
 }
 .deltastreamweather {
-	background: #AAAAAA url(https://play.pokemonshowdown.com/fx/weather-strongwind.png) no-repeat scroll left top;
+	background: #AAAAAA url(https://showdownpro-assets.s3.amazonaws.com/fx/weather-strongwind.png) no-repeat scroll left top;
 	color: #666666;
 }
 .mistyterrainweather {
-	background: #EEAACC url(https://play.pokemonshowdown.com/fx/weather-mistyterrain.png) no-repeat scroll left top;
+	background: #EEAACC url(https://showdownpro-assets.s3.amazonaws.com/fx/weather-mistyterrain.png) no-repeat scroll left top;
 	color: #551144;
 }
 .electricterrainweather {
-	background: #EEEEAA url(https://play.pokemonshowdown.com/fx/weather-electricterrain.png) no-repeat scroll left top;
+	background: #EEEEAA url(https://showdownpro-assets.s3.amazonaws.com/fx/weather-electricterrain.png) no-repeat scroll left top;
 	color: #444411;
 }
 .grassyterrainweather {
-	background: #CCEEAA url(https://play.pokemonshowdown.com/fx/weather-grassyterrain.png) no-repeat scroll left top;
+	background: #CCEEAA url(https://showdownpro-assets.s3.amazonaws.com/fx/weather-grassyterrain.png) no-repeat scroll left top;
 	color: #335511;
 }
 .psychicterrainweather {
-	background: #CCAAEE url(https://play.pokemonshowdown.com/fx/weather-psychicterrain.png) no-repeat scroll left top;
+	background: #CCAAEE url(https://showdownpro-assets.s3.amazonaws.com/fx/weather-psychicterrain.png) no-repeat scroll left top;
 	color: #441155;
 }
 .gravityweather {
-	background: #DDAAEE url(https://play.pokemonshowdown.com/fx/weather-gravity.png) no-repeat scroll left top;
+	background: #DDAAEE url(https://showdownpro-assets.s3.amazonaws.com/fx/weather-gravity.png) no-repeat scroll left top;
 	color: #661155;
 }
 .magicroomweather {
-	background: #DDAAEE url(https://play.pokemonshowdown.com/fx/weather-magicroom.png) no-repeat scroll left top;
+	background: #DDAAEE url(https://showdownpro-assets.s3.amazonaws.com/fx/weather-magicroom.png) no-repeat scroll left top;
 	color: #661155;
 }
 .trickroomweather {
-	background: #DDAAEE url(https://play.pokemonshowdown.com/fx/weather-trickroom.png) no-repeat scroll left top;
+	background: #DDAAEE url(https://showdownpro-assets.s3.amazonaws.com/fx/weather-trickroom.png) no-repeat scroll left top;
 	color: #661155;
 }
 .wonderroomweather {
-	background: #DDAAEE url(https://play.pokemonshowdown.com/fx/weather-wonderroom.png) no-repeat scroll left top;
+	background: #DDAAEE url(https://showdownpro-assets.s3.amazonaws.com/fx/weather-wonderroom.png) no-repeat scroll left top;
 	color: #661155;
 }
 
