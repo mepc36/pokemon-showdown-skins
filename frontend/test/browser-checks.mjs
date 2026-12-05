@@ -42,15 +42,15 @@ async function settled(page, fn, arg) {
 // This file must not hand a promise of the page to page.evaluate again (see settled above), so it reads itself.
 { const ownSource = await readFile(new URL(import.meta.url), 'utf8'), handed = ownSource.split('\n').flatMap((line, at) => /\.evaluate\(\s*async\b/.test(line) || /\.evaluate\(.*=>\s*new Promise\b/.test(line) ? [at + 1] : []);
   check(handed.length === 0, `No page.evaluate in this file is given an async function; such functions go through settled(): lines ${handed.join(', ') || 'none'}`); }
-// The Start menu's buttons are all one size and fill rows of two from the top, so only the last row can hold one
-// button. Every row sits in the middle of the menu, whether it holds two buttons or one.
+// The Start menu's buttons are all one size and fill rows of three from the top (v1.54.0; rows of two before), so only
+// the last row can hold fewer. Every row sits in the middle of the menu, whether it holds three buttons, two or one.
 const startLayout = page => page.evaluate(() => {
   const body = document.querySelector('#modal-body').getBoundingClientRect(), boxes = [...document.querySelectorAll('.start-grid > button')].map(button => button.getBoundingClientRect());
   const same = (one, other) => Math.abs(one.width - other.width) < 1 && Math.abs(one.height - other.height) < 1;
-  const rows = []; for (let at = 0; at < boxes.length; at += 2) rows.push(boxes.slice(at, at + 2));
-  return boxes.length >= 1 && boxes.every(box => same(box, boxes[0])) && boxes[0].left - body.left > 40
-    && rows.every((row, at) => row.every(box => Math.abs(box.top - row[0].top) < 1) && (row.length === 2 || at === rows.length - 1) && Math.abs((row[0].left - body.left) - (body.right - row.at(-1).right)) < 2
-      && (row.length === 1 || row[1].left - row[0].right >= 8) && (at === 0 || row[0].top > rows[at - 1][0].bottom));
+  const rows = []; for (let at = 0; at < boxes.length; at += 3) rows.push(boxes.slice(at, at + 3));
+  return boxes.length >= 1 && boxes.every(box => same(box, boxes[0])) && Math.abs(boxes[0].width - (body.width - 16) / 3) < 1
+    && rows.every((row, at) => row.every(box => Math.abs(box.top - row[0].top) < 1) && (row.length === 3 || at === rows.length - 1) && Math.abs((row[0].left - body.left) - (body.right - row.at(-1).right)) < 2
+      && row.every((box, place) => place === 0 || Math.abs(box.left - row[place - 1].right - 8) < 1) && (at === 0 || row[0].top > rows[at - 1][0].bottom));
 });
 // A row of buttons, or one button, sits in the middle of the open menu: as far from its left edge as from its right edge.
 const rowCentered = (page, firstId, lastId = firstId) => page.evaluate(([first, last]) => { const body = document.querySelector('#modal-body').getBoundingClientRect(), left = document.getElementById(first).getBoundingClientRect(), right = document.getElementById(last).getBoundingClientRect();
@@ -1436,8 +1436,8 @@ try {
     `In their panel ✅ and ❓ stand after a move's type or a status move's name, inside the panel; every status move's name fits; your own panel has no mark: ${JSON.stringify(marked)}`);
   await cancel.keyboard.press('Space');
   check(await cancel.evaluate(() => document.activeElement.id) === 'forfeit' && await cancel.locator('#primary').isDisabled() && (await cancel.locator('.start-grid > button').allInnerTexts()).join(',') === 'Find Battle,Challenge User,Format: Random Battle,Forfeit…' && await startLayout(cancel)
-    && await cancel.evaluate(() => { const box = id => document.getElementById(id).getBoundingClientRect(); return Math.abs(box('format').top - box('forfeit').top) < 1 && box('format').top > box('primary').bottom && Math.abs(box('format').left - box('primary').left) < 1 && Math.abs(box('forfeit').left - box('challenge').left) < 1; }),
-    'Mid-battle the Start menu shows Forfeit and opens on it because Find Battle is disabled; the four buttons fill two rows of two, Forfeit beside Format');
+    && await cancel.evaluate(() => { const box = id => document.getElementById(id).getBoundingClientRect(); return Math.abs(box('format').top - box('primary').top) < 1 && box('format').left > box('challenge').right && box('forfeit').top > box('primary').bottom && Math.abs(box('forfeit').left - box('challenge').left) < 1; }),
+    'Mid-battle the Start menu shows Forfeit and opens on it because Find Battle is disabled; Find Battle, Challenge User and Format fill the first row of three, and Forfeit sits alone in the middle of the second row');
   await cancel.locator('#forfeit').click();
   check(await cancel.evaluate(() => document.activeElement.id) === 'keep-playing' && await cancel.locator('#modal-title').innerText() === 'Forfeit battle?' && await cancel.locator('#confirm-forfeit').innerText() === 'Forfeit' && await cancel.evaluate(() => { const [left, right] = document.querySelectorAll('.modal-actions button'); return left.id === 'keep-playing' && right.id === 'confirm-forfeit' && getComputedStyle(left.parentElement).justifyContent === 'center'; }), 'The forfeit dialog is titled Forfeit battle?, opens on Keep playing (left) with Forfeit on the right, buttons centered');
   await cancel.locator('#keep-playing').click();
@@ -1694,6 +1694,29 @@ try {
   const duringBattle = engineName === 'chromium' ? await tune() : null;
   await cancel.evaluate(() => window.testSocket.onmessage({data: '>battle-gen9randombattle-12345\n|win|Opponent'}));
   await cancel.waitForSelector('.replay-row #replay');
+  // v1.54.0 (Martin, 2026-12-05): after a battle the Start menu shows "Rematch Name" where Forfeit stood during the battle, alone in the
+  // middle of the second row. One press challenges that player in the format of the battle that just ended and closes the menu; the
+  // field then shows "Waiting for Name". While the challenge waits, Rematch is off and the second button cancels the challenge.
+  await cancel.keyboard.press('Space'); await cancel.waitForSelector('#rematch');
+  const rematchMenu = await cancel.evaluate(() => { const box = id => document.getElementById(id).getBoundingClientRect();
+    return {buttons: [...document.querySelectorAll('.start-grid > button')].map(button => button.textContent).join(','), on: !document.getElementById('rematch').disabled, focus: document.activeElement.id, forfeit: !!document.getElementById('forfeit'),
+      under: box('rematch').top > box('primary').bottom && Math.abs(box('rematch').left - box('challenge').left) < 1}; });
+  check(rematchMenu.buttons === 'Find Battle,Challenge User,Format: Random Battle,Rematch Offline preview' && rematchMenu.on && rematchMenu.focus === 'primary' && !rematchMenu.forfeit && rematchMenu.under && await startLayout(cancel),
+    `After a battle the Start menu shows "Rematch" and their name where Forfeit stood, alone in the middle of the second row, and opens on Find Battle: ${JSON.stringify(rematchMenu)}`);
+  await cancel.locator('#rematch').click();
+  const sentByRematch = async () => (await cancel.locator('#test-commands').innerText()).split('\n').filter(Boolean);
+  check((await sentByRematch()).slice(-2).join(' ') === '|/utm null |/challenge Offline preview, gen9randombattle' && await cancel.locator('dialog[open]').count() === 0,
+    `Rematch challenges the player of the battle that just ended, in that battle's format, and closes the menu: ${(await sentByRematch()).slice(-2).join(' ')}`);
+  await cancel.evaluate(() => window.testSocket.onmessage({data: '|pm| mepc36363636| Offline preview|/challenge gen9randombattle|gen9randombattle|||'}));
+  await cancel.waitForFunction(() => !document.querySelector('#challenge-overlay').hidden);
+  check(await cancel.locator('#challenge-status').innerText() === 'Waiting for Offline preview' && await cancel.evaluate(() => JSON.parse(localStorage.getItem('ps-mve-recent-users'))[0]) === 'Offline preview',
+    'Once the server confirms the rematch, the field shows "Waiting for" and their name, and the name is on top of the recent users');
+  await cancel.keyboard.press('Space'); await cancel.waitForSelector('#rematch');
+  check(await cancel.locator('#rematch').isDisabled() && await cancel.locator('#challenge').innerText() === 'Cancel challenge', 'While the rematch waits for its answer, Rematch is off and the second button reads Cancel challenge');
+  await cancel.locator('#challenge').click();
+  check((await sentByRematch()).at(-1) === '|/cancelchallenge Offline preview', 'Cancel challenge takes the rematch back');
+  await cancel.evaluate(() => window.testSocket.onmessage({data: '|pm| mepc36363636| Offline preview|/challenge'}));
+  await cancel.waitForFunction(() => document.querySelector('#challenge-overlay').hidden);
   // A lost battle counts once; the count and the peak Elo sit behind the Select menu.
   await cancel.evaluate(() => window.testSocket.onmessage({data: ">battle-gen9randombattle-12345\n|raw|Opponent's rating: 1700 &rarr; <strong>1720</strong><br />(+20 for winning)\n|raw|mepc36363636's rating: 1432 &rarr; <strong>1412</strong><br />(-20 for losing)"}));
   await cancel.keyboard.press('Tab'); await cancel.locator('#stats').click();
@@ -2262,7 +2285,7 @@ try {
     await press('Escape', 'Tab'); await doubles.waitForFunction(() => document.querySelector('#modal-title').textContent === 'Menu');
     const selectSizes = await sizes('.menu-grid button');
     check(laidOut && longLaidOut && noOverflow && startSizes.length === 4 && selectSizes.length === 8 && new Set([...startSizes, ...longSizes, ...selectSizes]).size === 1,
-      `Every Start menu button is exactly the size of a Select menu button, two to a row with the pair centered, and a long team name is cut and never widens its button: ${[...new Set([...startSizes, ...longSizes, ...selectSizes])].join(' / ')}`);
+      `Every Start menu button is exactly the size of a Select menu button, three to a row with a shorter last row centered, and a long team name is cut and never widens its button: ${[...new Set([...startSizes, ...longSizes, ...selectSizes])].join(' / ')}`);
     await press('Escape');
     check(!doublesErrors.length, `The team list and the team view raise no error: ${doublesErrors.join(' ; ')}`);
     await doubles.close();

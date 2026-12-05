@@ -421,9 +421,16 @@ function showBattleMenu() {
   const vgcMode = live && playFormat() === 'vgc', vgcTeam = vgcMode ? readVgcTeam() : null;
   const needsTeam = vgcMode && !vgcTeam;
   const formatLocked = !live || state.searching || !!state.challengeTo || !!state.room && !state.ended;
+  // After a battle, one button challenges the same player again (Martin, 2026-12-05): "Rematch Name" stands where
+  // Forfeit stands during the battle. It challenges in the format of the battle that just ended, with the team picked
+  // now in VGC. Showdown lets anyone be challenged who has not blocked challenges, so no friendship is needed, and a
+  // sent challenge puts the name on top of the recent users. The name is the one drawn under the Turn badge.
+  const rematchName = live && !!state.room && !!state.ended ? arena?.foeName(config.username) || '' : '';
+  const rematchVgc = !!rematchName && isDoublesRoom(state.room);
   // Until the app is connected and signed in, the menu is the one button that does that. Signed in, its buttons fill
-  // rows of two from the top, in this order: Find Battle, Challenge User, Format, the team (VGC only), Forfeit (during
-  // a battle only). So only the last row can hold one button, and that one sits in the middle of its row (styles.css).
+  // rows of three from the top (Martin, 2026-12-05; rows of two before), in this order: Find Battle, Challenge User,
+  // Format, the team (VGC only), then Forfeit during a battle or Rematch after one. So only the last row can hold
+  // fewer than three buttons, and those sit in the middle of their row (styles.css).
   // Every button is the size of a Select menu button.
   const buttons = [['primary', primaryLabel, primaryDisabled || live && !state.searching && needsTeam, 'class="primary"']];
   if (live) {
@@ -431,9 +438,10 @@ function showBattleMenu() {
     buttons.push(['format', `Format: ${escape(formatLabel(playFormat()))}`, formatLocked, '']);
     if (vgcMode) buttons.push(['vgc-team', escape(vgcTeam ? vgcTeam.title : 'Pick a team'), formatLocked, vgcTeam ? `aria-label="Team: ${escape(vgcTeam.title)}"` : '']);
     if (inBattle) buttons.push(['forfeit', 'Forfeit…', false, '']);
+    else if (rematchName) buttons.push(['rematch', `Rematch ${escape(rematchName)}`, !session.canStartBattle() || !!state.challengeTo || rematchVgc && (!state.vgc || !readVgcTeam()), `aria-label="Rematch: challenge ${escape(rematchName)} again"`]);
   }
-  // The d-pad's rows are the rows on the screen: two buttons each.
-  showModal('Battle', `<div class="menu-grid start-grid">${buttons.map(([id, label, disabled, extra], at) => btn(id, label, `menu-${Math.floor(at / 2) + 1}`, disabled, extra)).join('')}</div>`, 'battle');
+  // The d-pad's rows are the rows on the screen: three buttons each.
+  showModal('Battle', `<div class="menu-grid start-grid">${buttons.map(([id, label, disabled, extra], at) => btn(id, label, `menu-${Math.floor(at / 3) + 1}`, disabled, extra)).join('')}</div>`, 'battle');
   if (live) $('format').onclick = () => showFormats('battle');
   if ($('vgc-team')) $('vgc-team').onclick = () => showTeams();
   $('primary').onclick = () => safe(() => {
@@ -446,6 +454,8 @@ function showBattleMenu() {
   });
   if (live) $('challenge').onclick = () => safe(() => { if (state.challengeTo) { session.cancelChallenge(); closeModal(); } else showChallenge(); });
   if (inBattle) $('forfeit').onclick = forfeit;
+  // Rematch closes the menu: the field then shows "Waiting for Name", or the server's answer if it refuses.
+  if ($('rematch')) $('rematch').onclick = () => safe(() => { challengeError = ''; session.challenge(rematchName, rematchVgc); closeModal(); });
   // Focus the first button that can be pressed: Find Battle is disabled mid-battle, so Forfeit takes the cursor then.
   if (!reopen) (document.querySelector('.start-grid button:not([disabled])') || $('modal-close')).focus({preventScroll: true});
 }
