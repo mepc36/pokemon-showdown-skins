@@ -162,5 +162,8 @@ export function panelRows(entries) {
   const order = ['✅', '❓'];
   const rows = [...damaging.values()].sort((first, second) => second.factor - first.factor);
   for (const row of rows) row.cues.sort((first, second) => order.indexOf(first) - order.indexOf(second));
+  // Their status moves: the ones we know they have (✅) stand above the ones they may have (❓) (Martin, 2026-12-04).
+  // The sort keeps the order inside each mark, and your own status rows carry no mark, so they stay as they came.
+  status.sort((first, second) => order.indexOf(first.cue) - order.indexOf(second.cue));
   return [...rows, ...status];
 }

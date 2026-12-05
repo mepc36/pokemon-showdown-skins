@@ -51,14 +51,16 @@ export function moveList(moves, placeholders = 0) {
 //   ❓ Could have   every other move the remaining roles allow; the moves that the most roles share come first
 // His example: a Dragonite that always has Roost, Dragon Dance and Outrage, and either Iron Head or Dragon Pulse as its
 // fourth move, shows the first three under "Always has" and the last two under "Could have".
-// A Pokémon has four moves, so once four are known the second section is left out (knowsFourMoves).
+// A Pokémon has four moves, so once four are known nothing is left for the second section (knowsFourMoves).
+// Both headings are on every Pokémon's page (Martin, 2026-12-04): a section with no move prints "None" under its
+// heading, so neither section moves from one Pokémon's page to the next.
 // revealed: ids of the moves seen in battle, without copied ones. certain: ids of unseen moves every remaining set has
-// (certainMoves). The moves keep their marks: ✅ on a move of the first section, ❓ on a move of the second.
-// split: how many sections each page holds, e.g. [1, 1]. Left out, both sit on one page. Page 1 carries the
-// fact cards and stats; a later page holds a section only.
+// (certainMoves). The boxes carry no mark on this page: the heading says which kind a move is (Martin, 2026-12-05).
+// Everything is on one page, for every Pokémon (v1.54.0; styles.css sizes the rows for it): the fact cards, the
+// stats and both sections. The ability page is the page after it.
 // The title names the role once it is identified. `titleLead` and `roleLabel` are its two parts, so the page can draw
 // the identified role in color.
-export function rolePages(store, name, level, statsInfo = '', inference, {known = {}, revealed = new Set(), certain = new Set(), split} = {}) {
+export function rolePages(store, name, level, statsInfo = '', inference, {known = {}, revealed = new Set(), certain = new Set()} = {}) {
   if (!store.snapshot) return [{key: 'sets-status', label: 'Possible sets', content: store.status === 'error' ?
     '<p>Possible sets could not load.</p><button id="retry-sets" data-nav data-row="retry-sets">Retry set data</button>' : '<p>Loading possible sets…</p>', note: 'Known and revealed information still works.'}];
   const sets = inference?.sets || possibleSets(store.snapshot, name, level);
@@ -80,35 +82,14 @@ export function rolePages(store, name, level, statsInfo = '', inference, {known 
   const could = knowsFourMoves(seenIds.map(id => ({id})), certain) ? [] : [...roleCount.keys()].filter(id => !knownIds.has(id))
     .sort((a, b) => roleCount.get(b) - roleCount.get(a) || a.localeCompare(b)).map(id => ({id, revealed: false, certain: false, candidate: true}));
   const mismatch = sets.find(set => set.levelMismatch);
-  const section = (kind, heading, moves, extra = '') => `<div class="role-group" data-section="${kind}"><h3 class="role-heading">${heading}${extra}</h3>${moveList(moves)}</div>`;
-  const groups = [section('always', '✅ Always has', always, mismatch ? `<small>snapshot level ${escape(mismatch.level)}</small>` : ''),
-    ...(could.length ? [section('could', '❓ Could have', could)] : [])];
+  const section = (kind, heading, moves, extra = '') => `<div class="role-group" data-section="${kind}"><h3 class="role-heading">${heading}${extra}</h3>${moves.length ? moveList(moves) : '<p class="no-moves">None</p>'}</div>`;
+  const groups = [section('always', '✅ Always has', always, mismatch ? `<small>snapshot level ${escape(mismatch.level)}</small>` : ''), section('could', '❓ Could have', could)];
   const titleLead = `${name} · Lv ${level} · `;
   const roleLabel = identified ? `✅ ${roles[0]?.role.name || ''}` : `❓ ${roles.length === 1 ? roles[0].role.name : `${roles.length} possible roles`}`;
   const title = `${titleLead}${roleLabel}`;
   const note = `${inference?.status === 'unmatched' ? 'Reveals do not match this snapshot; showing all candidates' : identified ? 'Role identified; unrevealed moves and items remain candidates' : 'Candidates, not confirmed'} · snapshot ${store.snapshot.source.updatedAt.slice(0, 10)}`;
-  const counts = split?.length ? split : [groups.length];
-  let start = 0;
-  return counts.map((count, i) => {
-    const shown = groups.slice(start, start + count); start += count;
-    return {key: `roles:${i}`, label: counts.length > 1 ? `Roles ${i + 1}/${counts.length}` : 'Roles', title, titleLead, roleLabel, identified,
-      content: `<div class="overview-layout" data-roles="${roles.length}">${i === 0 ? `${facts(cards)}<h3>Stats (before modifiers)</h3>${statsInfo}` : ''}${shown.join('')}</div>`, note};
-  });
-}
-// A section that does not fit on the page moves to a further page. `content` is the live page area holding the facts,
-// the stats and both sections; the result says how many sections each page holds. Page 1 keeps the facts and stats.
-export function roleSplit(content) {
-  const groups = [...content.querySelectorAll('.role-group')];
-  const height = content.clientHeight, top = content.getBoundingClientRect().top;
-  const box = groups.map(group => { const rect = group.getBoundingClientRect(); return {top: rect.top - top, bottom: rect.bottom - top}; });
-  const split = []; let count = 0, pageTop = 0;
-  box.forEach((group, i) => {
-    // A role starts a new page when it would run past the bottom. Page 1 may hold the facts and stats alone.
-    if (group.bottom - pageTop > height && (count > 0 || split.length === 0)) { split.push(count); count = 0; pageTop = group.top; }
-    count++;
-  });
-  split.push(count);
-  return split;
+  return [{key: 'roles:0', label: 'Roles', title, titleLead, roleLabel, identified,
+    content: `<div class="overview-layout" data-roles="${roles.length}">${facts(cards)}<h3>Stats (before modifiers)</h3>${statsInfo}${groups.join('')}</div>`, note}];
 }
 
 // Long reference descriptions are fully retained as same-level pages.

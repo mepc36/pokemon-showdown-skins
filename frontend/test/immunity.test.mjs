@@ -163,9 +163,14 @@ test('moves with the same multiplier and type share one row, and status moves ke
     {id: 'scald', name: 'Scald', type: 'Water', category: 'Special', factor: 1, uncertain: true},
   ]);
   assert.deepEqual(rows.map(row => row.kind === 'type' ? `${row.label}${row.uncertain ? '?' : ''} ${row.type} ${row.cues.join('')}`.trim() : `${row.blocked ? '0x' : '🌀'} ${row.name} ${row.cue}`.trim()),
-    ['4x Ground', '2x Fire ✅❓', '1x? Water', '.5x Water ❓', '0x Toxic ❓', '🌀 Recover ✅']);
+    ['4x Ground', '2x Fire ✅❓', '1x? Water', '.5x Water ❓', '🌀 Recover ✅', '0x Toxic ❓']);
   assert.deepEqual(rows[1].moves, ['fireblast', 'eruption', 'flamethrower']);
-  // A status row carries its own move's mark.
-  assert.deepEqual(rows.filter(row => row.kind === 'status').map(row => row.cue), ['❓', '✅']);
+  // A status row carries its own move's mark. The status moves we know they have (✅) stand above the ones they may
+  // have (❓), whatever order they came in (Martin, 2026-12-04).
+  assert.deepEqual(rows.filter(row => row.kind === 'status').map(row => row.cue), ['✅', '❓']);
+  const mixed = panelRows(['Spikes ❓', 'Toxic ✅', 'Taunt ❓', 'Recover ✅', 'Protect ✅'].map(text => { const [name, cue] = text.split(' '); return {id: name.toLowerCase(), name, cue, category: 'Status', factor: 1}; }));
+  assert.deepEqual(mixed.map(row => `${row.name} ${row.cue}`), ['Toxic ✅', 'Recover ✅', 'Protect ✅', 'Spikes ❓', 'Taunt ❓']);
+  // Your own status rows carry no mark and keep the order of your moves.
+  assert.deepEqual(panelRows(['Wish', 'Protect', 'Aromatherapy'].map(name => ({id: name.toLowerCase(), name, cue: '', category: 'Status', factor: 1}))).map(row => row.name), ['Wish', 'Protect', 'Aromatherapy']);
   assert.deepEqual(panelRows([]), []);
 });

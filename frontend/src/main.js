@@ -14,7 +14,7 @@ import {readOptions, writeOption} from './options.mjs';
 import {Music, cryFile, musicActive, replayMusicOver, timerToneDue} from './music.js';
 import {PossibleSets, possibleSets, narrowSets, certainMoves, knowsFourMoves, newToSets} from './possible-sets.mjs';
 import {checkForNewerSets, readSavedSets} from './sets-update.mjs';
-import {escapeHtml, facts, typeBadges, moveList, rolePages, roleSplit, movePages, abilityPage, fitMoveDescription, itemIcon, regionalForm} from './info-components.mjs';
+import {escapeHtml, facts, typeBadges, moveList, rolePages, movePages, abilityPage, fitMoveDescription, itemIcon, regionalForm} from './info-components.mjs';
 import {demoLines, demoRequest} from './demo.mjs';
 import {moveGroup, typeChart} from './move-groups.mjs';
 import {panelRows, factorLabel, hitsEachTarget} from './immunity.mjs';
@@ -421,9 +421,16 @@ function showBattleMenu() {
   const vgcMode = live && playFormat() === 'vgc', vgcTeam = vgcMode ? readVgcTeam() : null;
   const needsTeam = vgcMode && !vgcTeam;
   const formatLocked = !live || state.searching || !!state.challengeTo || !!state.room && !state.ended;
+  // After a battle, one button challenges the same player again (Martin, 2026-12-05): "Rematch Name" stands where
+  // Forfeit stands during the battle. It challenges in the format of the battle that just ended, with the team picked
+  // now in VGC. Showdown lets anyone be challenged who has not blocked challenges, so no friendship is needed, and a
+  // sent challenge puts the name on top of the recent users. The name is the one drawn under the Turn badge.
+  const rematchName = live && !!state.room && !!state.ended ? arena?.foeName(config.username) || '' : '';
+  const rematchVgc = !!rematchName && isDoublesRoom(state.room);
   // Until the app is connected and signed in, the menu is the one button that does that. Signed in, its buttons fill
-  // rows of two from the top, in this order: Find Battle, Challenge User, Format, the team (VGC only), Forfeit (during
-  // a battle only). So only the last row can hold one button, and that one sits in the middle of its row (styles.css).
+  // rows of three from the top (Martin, 2026-12-05; rows of two before), in this order: Find Battle, Challenge User,
+  // Format, the team (VGC only), then Forfeit during a battle or Rematch after one. So only the last row can hold
+  // fewer than three buttons, and those sit in the middle of their row (styles.css).
   // Every button is the size of a Select menu button.
   const buttons = [['primary', primaryLabel, primaryDisabled || live && !state.searching && needsTeam, 'class="primary"']];
   if (live) {
@@ -431,9 +438,10 @@ function showBattleMenu() {
     buttons.push(['format', `Format: ${escape(formatLabel(playFormat()))}`, formatLocked, '']);
     if (vgcMode) buttons.push(['vgc-team', escape(vgcTeam ? vgcTeam.title : 'Pick a team'), formatLocked, vgcTeam ? `aria-label="Team: ${escape(vgcTeam.title)}"` : '']);
     if (inBattle) buttons.push(['forfeit', 'Forfeit…', false, '']);
+    else if (rematchName) buttons.push(['rematch', `Rematch ${escape(rematchName)}`, !session.canStartBattle() || !!state.challengeTo || rematchVgc && (!state.vgc || !readVgcTeam()), `aria-label="Rematch: challenge ${escape(rematchName)} again"`]);
   }
-  // The d-pad's rows are the rows on the screen: two buttons each.
-  showModal('Battle', `<div class="menu-grid start-grid">${buttons.map(([id, label, disabled, extra], at) => btn(id, label, `menu-${Math.floor(at / 2) + 1}`, disabled, extra)).join('')}</div>`, 'battle');
+  // The d-pad's rows are the rows on the screen: three buttons each.
+  showModal('Battle', `<div class="menu-grid start-grid">${buttons.map(([id, label, disabled, extra], at) => btn(id, label, `menu-${Math.floor(at / 3) + 1}`, disabled, extra)).join('')}</div>`, 'battle');
   if (live) $('format').onclick = () => showFormats('battle');
   if ($('vgc-team')) $('vgc-team').onclick = () => showTeams();
   $('primary').onclick = () => safe(() => {
@@ -446,6 +454,8 @@ function showBattleMenu() {
   });
   if (live) $('challenge').onclick = () => safe(() => { if (state.challengeTo) { session.cancelChallenge(); closeModal(); } else showChallenge(); });
   if (inBattle) $('forfeit').onclick = forfeit;
+  // Rematch closes the menu: the field then shows "Waiting for Name", or the server's answer if it refuses.
+  if ($('rematch')) $('rematch').onclick = () => safe(() => { challengeError = ''; session.challenge(rematchName, rematchVgc); closeModal(); });
   // Focus the first button that can be pressed: Find Battle is disabled mid-battle, so Forfeit takes the cursor then.
   if (!reopen) (document.querySelector('.start-grid button:not([disabled])') || $('modal-close')).focus({preventScroll: true});
 }
@@ -714,7 +724,7 @@ function showStats(load = true) {
 
 function showInfo(page) {
   // `extra` holds the pages that follow a revealed Pokémon's own pages: its ability page.
-  let title, banner = '', pages, roles = null, extra = [];
+  let title, banner = '', pages, foePage = false, extra = [];
   if (page.kind === 'move') {
     const {current, count} = movePP(page);
     // A VGC battle is played with Pokémon Champions' numbers; a random battle with plain Gen 9's.
@@ -770,8 +780,9 @@ function showInfo(page) {
           ${statCells ? `<div class="stats-layout">${facts(statCells)}</div>` : `<div class="stats-layout">${speedInfo}</div>`}
           <h3>${own ? 'Moves' : 'Revealed moves'}</h3>${moveList(moves.slice(i * 4, i * 4 + 4), 4)}</div>`,
         note: moves.some(m => m.copied) ? '* Copied move' : own ? '' : plain ? 'Only what this battle has revealed is shown.' : inference?.identified ? `Role inferred: ${inference.role}. Unrevealed moves/items remain candidates.` : inference?.status === 'unmatched' ? 'Reveals do not match this snapshot; showing all candidates.' : 'Unrevealed information stays unknown.'}));
-      // An opponent's page: revealed facts on top, then its moves in two sections, "Always has" and "Could have" (rolePages).
-      if (!own && !plain) { roles = split => rolePages(sets, slot.name, slot.level, statCells ? `<div class="stats-layout">${facts(statCells)}</div>` : `<div class="stats-layout">${speedInfo}</div>`, inference, {known: {ability, item: p.item, previousItem: p.previousItem, teraType: p.teraType, inferredTera: inference?.teraType}, revealed: new Set(moves.filter(m => !m.copied).map(m => moveInformation(m.id).id)), certain: certainMoves(sets.snapshot, inference), split}); pages = roles(); }
+      // An opponent's page: revealed facts on top, then its moves in two sections, "Always has" and "Could have" (rolePages),
+      // all on one page. The dialog is marked as such a page (data-foe-page), which sizes its rows so that every Pokémon's moves fit.
+      if (!own && !plain) { foePage = true; pages = rolePages(sets, slot.name, slot.level, statCells ? `<div class="stats-layout">${facts(statCells)}</div>` : `<div class="stats-layout">${speedInfo}</div>`, inference, {known: {ability, item: p.item, previousItem: p.previousItem, teraType: p.teraType, inferredTera: inference?.teraType}, revealed: new Set(moves.filter(m => !m.copied).map(m => moveInformation(m.id).id)), certain: certainMoves(sets.snapshot, inference)}); }
     }
   }
   let tab;
@@ -784,6 +795,7 @@ function showInfo(page) {
     const nav = `<div class="inspection-footer">${single ? '' : `<div class="inspection-paging"><button id="prev-info-page" aria-label="Previous page">${pagingArrows[0]}</button><span>Page ${tab + 1} / ${pages.length}</span><button id="next-info-page" aria-label="Next page">${pagingArrows[1]}</button></div>`}
       ${page.kind === 'pokemon' ? '<div class="inspection-paging"><button id="prev-info-mon" aria-label="Previous Pokémon">←</button><span>Pokémon</span><button id="next-info-mon" aria-label="Next Pokémon">→</button></div>' : ''}<span><kbd>B</kbd> Close</span></div>`;
     showModal(current.title || title, `${banner}<div id="info-content">${current.content}</div>${current.note ? `<p class="inspection-note">${escape(current.note)}</p>` : ''}${nav}`, page.kind);
+    modal.dataset.foePage = String(foePage);
     // An opponent's page names its role in the title. An identified role is drawn in green (Martin, 2026-12-03: identified
     // roles should stand out, not black); the title's text is the same either way.
     if (current.roleLabel) $('modal-title').innerHTML = `${escape(current.titleLead)}<span class="title-role${current.identified ? ' identified' : ''}">${escape(current.roleLabel)}</span>`;
@@ -791,14 +803,6 @@ function showInfo(page) {
   // The ability page keeps the title of the first page, role badge included.
   const withExtra = list => [...list, ...extra.map(added => ({...added, title: list[0].title, titleLead: list[0].titleLead, roleLabel: list[0].roleLabel, identified: list[0].identified}))];
   pages = withExtra(pages);
-  // A move section of an opponent's page that does not fit on the first page moves to a further page (Up/Down). The split is measured on the
-  // first page as drawn, with the page arrows that the ability page always brings.
-  if (roles) {
-    const requested = page.tab;
-    page = {...page, tab: 0}; draw();
-    if ($('info-content').scrollHeight > $('info-content').clientHeight) pages = withExtra(roles(roleSplit($('info-content'))));
-    page = {...page, tab: requested};
-  }
   draw();
   infoPage = {...page, tab, total: pages.length};
   if (page.kind === 'move' || pages[tab].key === 'ability') fitMoveDescription($('info-content'));
@@ -1546,6 +1550,13 @@ function updateMusic() {
 }
 document.addEventListener('keydown', event => { if (!event.repeat && event.isTrusted) music.unlock(); });
 
+// Their name stands under the Turn badge at the top left of the field, as "vs Name" (Martin, 2026-12-05: names can
+// help him tell whether the opponent is a bot). It is drawn over the field, so it takes no room and moves nothing.
+function refreshFoeName() {
+  const name = arena?.foeName(config?.username) || '', mark = $('foe-name');
+  mark.textContent = name ? `vs ${name}` : ''; mark.hidden = !name;
+}
+
 async function init() {
   // The version badge tells a fresh deploy from an iPad cache hit. Bump package.json on every release.
   $('app-version').textContent = typeof __APP_VERSION__ === 'string' ? `v${__APP_VERSION__}` : '';
@@ -1558,6 +1569,7 @@ async function init() {
   onCry((species, delay) => { if (!document.hidden) music.cry(cryFile(species), delay); });
   arena = new Arena($('arena'), $('hidden-log'), () => {
     renderRoster();
+    refreshFoeName();
     refreshFoeMoveRow();
     refreshMoveHints();
     refreshInformation();

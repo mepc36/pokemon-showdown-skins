@@ -183,9 +183,9 @@ test('every sampled Pokémon gets one page with every candidate move listed once
   for (const [name, pokemon] of Object.entries(snapshot.pokemon)) {
     const pages = rolePages({snapshot}, name, pokemon.level);
     assert.equal(pages.length, 1);
-    // v1.52.0: no heading per role any more. "Always has" is always there; "Could have" whenever a possible move is left.
+    // v1.52.0: no heading per role any more. v1.54.0: both headings are on every Pokémon's page, on one page.
     const headings = [...pages[0].content.matchAll(/<h3 class="role-heading">([^<]*)/g)].map(match => match[1]);
-    assert.ok(headings.join('|') === '✅ Always has|❓ Could have' || headings.join('|') === '✅ Always has', `${name}: ${headings.join('|')}`);
+    assert.equal(headings.join('|'), '✅ Always has|❓ Could have', name);
     for (const move of possibleMoves(possibleSets(snapshot, name, pokemon.level))) {
       assert.equal(pages[0].content.split(`data-move="${move.id}"`).length - 1, 1, `${name}: ${move.name} is listed exactly once`);
     }
@@ -194,7 +194,9 @@ test('every sampled Pokémon gets one page with every candidate move listed once
 
 // v1.52.0 (Martin, 2026-12-03): one move list in two sections instead of one list per role, and no fifth possible move.
 test('the role page sorts moves into "Always has" and "Could have", and drops possible moves once four are known', () => {
-  const sections = content => Object.fromEntries([...content.matchAll(/data-section="(\w+)">.*?<ul class="compact-moves">(.*?)<\/ul>/gs)].map(([, kind, list]) => [kind, [...list.matchAll(/data-move="(\w+)"/g)].map(match => match[1])]));
+  // The moves of each section that has any; a section that reads "None" has no list and is left out.
+  const sections = content => Object.fromEntries([...content.matchAll(/<div class="role-group" data-section="(\w+)">(.*?)<\/div>/gs)].filter(([, , body]) => body.includes('<ul class="compact-moves">'))
+    .map(([, kind, body]) => [kind, [...body.matchAll(/data-move="(\w+)"/g)].map(match => match[1])]));
   const page = (name, moves) => { const level = snapshot.pokemon[name].level, inference = narrowSets(snapshot, name, level, {moves});
     return rolePages({snapshot}, name, level, '', inference, {revealed: new Set(moves.map(move => move.id)), certain: certainMoves(snapshot, inference)})[0]; };
   // Dragonite has three roles that all have Dragon Dance, Earthquake and Outrage; the fourth move is Roost, Iron Head or Tera Blast.
@@ -214,6 +216,13 @@ test('the role page sorts moves into "Always has" and "Could have", and drops po
   const vileplume = page('Vileplume', [{id: 'sleeppowder'}, {id: 'sludgebomb'}, {id: 'gigadrain'}, {id: 'strengthsap'}]);
   assert.deepEqual(sections(vileplume.content), {always: ['sleeppowder', 'sludgebomb', 'gigadrain', 'strengthsap']});
   assert.doesNotMatch(vileplume.content, /leechseed/);
+  // v1.54.0 (Martin, 2026-12-04): a section with no move keeps its heading and prints "None" under it.
+  const emptySection = (content, kind) => new RegExp(`data-section="${kind}"><h3 class="role-heading">[^<]*(<small>[^<]*</small>)?</h3><p class="no-moves">None</p></div>`).test(content);
+  assert.ok(emptySection(roosted.content, 'could') && emptySection(vileplume.content, 'could'), 'four known moves: "Could have" reads None');
+  assert.ok(!emptySection(roosted.content, 'always') && !emptySection(dragonite.content, 'could') && !emptySection(dragonite.content, 'always'));
+  // Mew's three roles share no move, so nothing is known before it moves: "Always has" reads None over all 20 possible moves.
+  const mew = page('Mew', []);
+  assert.ok(emptySection(mew.content, 'always') && sections(mew.content).could.length === 20, 'Mew: "Always has" reads None');
   // Before the fourth move is known, both of Vileplume's last-slot moves are still possible.
   assert.deepEqual(sections(page('Vileplume', [{id: 'sludgebomb'}]).content), {always: ['sludgebomb', 'gigadrain', 'strengthsap'], could: ['leechseed', 'sleeppowder']});
   // The four-move count: seen moves and moves every remaining set has, without copied moves and Struggle.
