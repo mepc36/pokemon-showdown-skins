@@ -825,7 +825,7 @@ export default async function () {
       );
       // The two names (v1.54.0 showed "vs Name" under the Turn badge, where it covered the field's weather line). v1.57.0: at the very
       // bottom of their side panel, right above the Tera button of the move row, whatever the panel lists. v1.58.0 (Martin, 2026-12-05):
-      // three lines that each end at the panel's right edge: your own name, "vs.", their name. On a screen under 600px tall "vs." and
+      // three lines that each start at the panel's left edge: your own name, "vs.", their name. On a screen under 600px tall "vs." and
       // their name share one line and your own name is left out, because three lines do not fit under their list there.
       await page.waitForSelector('#arena .turn');
       const foeName = await page.evaluate(() => {
@@ -841,7 +841,7 @@ export default async function () {
         return {
           lines: lines.map(line => line.textContent),
           rows: new Set(lines.map(line => Math.round(line.getBoundingClientRect().top))).size,
-          rights: lines.map(line => Math.round(panel.right - line.getBoundingClientRect().right)),
+          lefts: lines.map(line => Math.round(line.getBoundingClientRect().left - panel.left)),
           hidden: name.hidden,
           position: getComputedStyle(name).position,
           inPanel:
@@ -862,9 +862,9 @@ export default async function () {
       check(
         foeName.lines.join('|') === (short ? 'vs.|Offline preview' : 'mepc36363636|vs.|Offline preview') &&
           foeName.rows === (short ? 1 : 3) &&
-          foeName.rights.at(-1) >= 4 &&
-          foeName.rights.at(-1) <= 10 &&
-          (short || new Set(foeName.rights).size === 1) &&
+          foeName.lefts[0] >= 4 &&
+          foeName.lefts[0] <= 10 &&
+          (short || new Set(foeName.lefts).size === 1) &&
           !foeName.hidden &&
           foeName.position === 'absolute' &&
           foeName.inPanel &&
@@ -876,7 +876,7 @@ export default async function () {
           foeName.blue &&
           foeName.clear &&
           parseFloat(foeName.room) >= (short ? 20 : 60),
-        `Your name, "vs." and their name stand on three lines at the very bottom of their side panel, each ending at the panel's right edge, right above the Tera button, level with the timer box, in the version badge's blue, under everything the panel lists and off the field's Turn badge, weather lines and HP bars (one line, "vs." and their name, on a screen under 600px tall) at ${viewport.width}×${viewport.height}: ${JSON.stringify(foeName)}`,
+        `Your name, "vs." and their name stand on three lines at the very bottom of their side panel, each starting at the panel's left edge, right above the Tera button, level with the timer box, in the version badge's blue, under everything the panel lists and off the field's Turn badge, weather lines and HP bars (one line, "vs." and their name, on a screen under 600px tall) at ${viewport.width}×${viewport.height}: ${JSON.stringify(foeName)}`,
       );
       // A name of 18 wide letters, the longest Showdown allows, is cut with dots and stays inside the panel.
       const longFoeName = await page.evaluate(() => {

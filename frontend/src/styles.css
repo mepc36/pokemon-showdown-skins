@@ -3483,10 +3483,11 @@ dialog[data-view='typechart'] #modal-body {
    the move row, the way the version badge and the timer stand at the bottom of your panel. It keeps that place whatever
    the panel lists: it does not follow the last move row up and down. Before, it stood under the Turn badge on the field,
    which is where Showdown writes the weather, the terrain and the screens, so "Sun (2 or 5 turns)" was under it.
-   v1.58.0 (Martin, 2026-12-05): three lines, each ending at the panel's right edge: your own name, "vs.", their name.
+   v1.58.0 (Martin, 2026-12-05): three lines, each starting at the panel's left edge like everything else in the panel:
+   your own name, "vs.", their name. (He first asked for them at the right edge, then for the left.)
        mepc36363636
-                vs.
-              Gasp6
+       vs.
+       Gasp6
    Their panel always keeps the room for the three lines (padding-bottom below), with or without a battle, so the
    names appearing or changing move nothing. They are in the version badge's blue and size. A name too long for the
    panel is cut with dots. */
@@ -3498,7 +3499,7 @@ dialog[data-view='typechart'] #modal-body {
   z-index: 2;
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
+  align-items: flex-start;
   color: #1d4e89;
   font-size: 14px;
   font-weight: 700;
@@ -3520,7 +3521,7 @@ dialog[data-view='typechart'] #modal-body {
   #foe-name {
     bottom: 3px;
     flex-direction: row;
-    justify-content: flex-end;
+    justify-content: flex-start;
     gap: 4px;
     line-height: 1.15;
   }
