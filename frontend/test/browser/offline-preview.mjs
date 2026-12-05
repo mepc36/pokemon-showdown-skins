@@ -1803,7 +1803,8 @@ export default async function () {
           enlarged.banner === enlarged.size &&
           enlarged.over <= 1 &&
           enlarged.cut === 0 &&
-          enlarged.ownSize === 15 &&
+          // WebKit reports the size of an enlarged element as 15.000001px (CI run #295), so the size is compared to a hundredth.
+          Math.abs(enlarged.ownSize - 15) < 0.01 &&
           enlarged.lineShown >= 15 * 1.2,
         `Their Pokémon's page is enlarged to fill its room, at least 1.2 and at most 1.5 times, banner and all, with nothing off the page and no move's name cut at ${viewport.width}×${viewport.height}: ${JSON.stringify(enlarged)}`,
       );
