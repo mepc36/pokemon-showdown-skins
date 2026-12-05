@@ -21,10 +21,14 @@ export default async function () {
   silence.write('data', 36);
   silence.writeUInt32LE(silence.length - 44, 40);
   await cancel.route('**/audio/*.mp3', route => route.fulfill({status: 200, contentType: 'audio/wav', body: silence}));
-  // Cries get the same silent file. A tune is the looping sound; a sound that does not loop is a cry, recorded
-  // with the seconds between the switch-in and its start.
+  // Cries get one second of the same silence: a short file is ready at once, however busy the machine is. A tune is
+  // the looping sound; a sound that does not loop is a cry, recorded with the moment on the audio clock it is set to
+  // start at. `window.testAudio` is that clock, so a check can read the time when it sends a switch.
+  const shortSilence = Buffer.from(silence.subarray(0, 44 + 8000));
+  shortSilence.writeUInt32LE(shortSilence.length - 8, 4);
+  shortSilence.writeUInt32LE(shortSilence.length - 44, 40);
   await cancel.route('**/audio/cries/*.mp3', route =>
-    route.fulfill({status: 200, contentType: 'audio/wav', body: silence}),
+    route.fulfill({status: 200, contentType: 'audio/wav', body: shortSilence}),
   );
   await cancel.addInitScript(() => {
     window.tuneLog = {playing: false, starts: []};
@@ -32,8 +36,9 @@ export default async function () {
     const start = AudioBufferSourceNode.prototype.start,
       stop = AudioBufferSourceNode.prototype.stop;
     AudioBufferSourceNode.prototype.start = function (when, offset) {
+      window.testAudio = this.context;
       if (!this.loop) {
-        window.cryLog.push(when - this.context.currentTime);
+        window.cryLog.push(when);
         return start.apply(this, arguments);
       }
       window.tuneLog.playing = true;
@@ -296,17 +301,23 @@ export default async function () {
   );
   await cancel.screenshot({path: `test-results/${engineName}-timer-warning.png`});
   await cancel.setViewportSize({width: 1024, height: 540});
-  await cancel.evaluate(() =>
+  // The time on the audio clock when the switch reaches the app. The cry is measured from here, not from the moment
+  // its file was ready: that moment depends on how busy the machine is, and made this check fail when other tests
+  // ran beside it (v1.55.7). The Pokémon leaves its ball 0.3 seconds into its animation, so the cry never starts
+  // before that, and the app drops a cry that would be more than a second late.
+  const switchSentAt = await cancel.evaluate(() => {
+    const at = window.testAudio?.currentTime ?? null;
     window.testSocket.onmessage({
       data: '>battle-gen9randombattle-12345\n|switch|p2a: Raichu|Raichu, L88, M|100/100\n|turn|17',
-    }),
-  );
+    });
+    return at;
+  });
   await cancel.waitForFunction(() => document.querySelector('#opponent-4')?.textContent.includes('Raichu'));
   if (engineName === 'chromium') {
     await cancel.waitForFunction(() => window.cryLog.length > 0, null, {timeout: 15000});
-    const cryDelays = await cancel.evaluate(() => [...window.cryLog]);
+    const cryDelays = (await cancel.evaluate(() => [...window.cryLog])).map(when => when - switchSentAt);
     check(
-      cries.join() === 'raichu' && cryDelays.length === 1 && cryDelays[0] > 0 && cryDelays[0] < 2,
+      cries.join() === 'raichu' && cryDelays.length === 1 && cryDelays[0] >= 0.29 && cryDelays[0] < 3,
       `A Pokémon that switches in sounds its cry once, timed to its appearance: ${cries}, ${cryDelays.map(delay => delay.toFixed(2))} seconds after the switch`,
     );
   }

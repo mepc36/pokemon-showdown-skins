@@ -3,6 +3,7 @@
 // Run against the Vite dev server. All battle traffic is simulated.
 import {chromium, webkit} from 'playwright';
 import {mkdir, readFile} from 'node:fs/promises';
+import {AsyncLocalStorage} from 'node:async_hooks';
 import {ASSETS_BASE, missingAssetWarning} from '../../src/assets.mjs';
 export const base = process.env.TEST_BASE_URL || 'http://127.0.0.1:4173';
 export const engineName = process.env.TEST_BROWSER === 'webkit' ? 'webkit' : 'chromium';
@@ -41,12 +42,14 @@ export const openPage = async (options, github = nothingNewer) => {
 export const appVersion = `v${JSON.parse(await readFile(new URL('../../package.json', import.meta.url), 'utf8')).version}`;
 let passed = 0;
 const failures = [];
+// The parts run side by side (test/browser-checks.mjs), so a failure is kept with the name of the part it happened in.
+export const currentPart = new AsyncLocalStorage();
 export const check = (condition, message) => {
   if (condition) {
     console.log(`PASS: ${message}`);
     passed++;
   } else {
-    failures.push(message);
+    failures.push(`${currentPart.getStore() ? `${currentPart.getStore()}: ` : ''}${message}`);
     console.error(`FAIL: ${message}`);
   }
 };
@@ -142,13 +145,17 @@ export const height = (page, selector) =>
 export const flip = async target =>
   target.keyboard.press((await target.locator('#opponent-roster').isVisible()) ? '1' : '2');
 export async function pad(page, index) {
-  // Synchronize with the real controller poll. A fixed 55 ms pulse can fall
-  // entirely between WebKit frames, especially immediately after a screenshot.
+  // One press is one poll of the real controller code long, however busy the machine is. The page lets the button go
+  // itself, in the poll that sees it pressed (gamepad() below), and this waits until a later poll has seen it let go.
+  // Before v1.55.7 the button stayed down for two round trips from here to the page. With other tests running beside
+  // this one that could take longer than 350 ms, which is when a held d-pad button starts to repeat, and the cursor
+  // then moved twice ("Down returns to the second row" failed that way).
   await page.waitForFunction(() => window.testPadObserved);
-  await page.evaluate(i => (window.testPad.buttons[i].pressed = true), index);
-  await page.waitForFunction(i => window.testPadObserved[i], index, {polling: 10});
-  await page.evaluate(i => (window.testPad.buttons[i].pressed = false), index);
-  await page.waitForFunction(i => !window.testPadObserved[i], index, {polling: 10});
+  await page.evaluate(i => {
+    window.testPad.buttons[i].pressed = true;
+    window.testTap = i;
+  }, index);
+  await page.waitForFunction(i => window.testTap === null && !window.testPadObserved[i], index, {polling: 10});
 }
 // Right-stick push, synchronized with the poll the same way pad() is: a fixed
 // 120 ms wait can straddle WebKit frames and the flip is never observed.
@@ -175,10 +182,22 @@ export async function gamepad(page) {
       axes: [0, 0, 0, 0],
       buttons: Array.from({length: 16}, () => ({pressed: false, value: 0})),
     };
+    // The button pad() pressed, until the app's poll has seen it; null otherwise.
+    window.testTap = null;
     navigator.getGamepads = () => {
       window.testPadObserved = window.testPad.buttons.map(button => button.pressed);
       window.testAxisObserved = [...window.testPad.axes];
-      return [window.testPad];
+      // The app gets the controller as it is at this poll. A button pressed by pad() is let go for the next poll.
+      const seen = {
+        ...window.testPad,
+        axes: [...window.testPad.axes],
+        buttons: window.testPad.buttons.map(button => ({...button})),
+      };
+      if (window.testTap !== null && window.testPad.buttons[window.testTap].pressed) {
+        window.testPad.buttons[window.testTap].pressed = false;
+        window.testTap = null;
+      }
+      return [seen];
     };
   });
 }

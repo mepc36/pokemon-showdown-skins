@@ -67,6 +67,10 @@ export default defineConfig({
   base: './',
   define: {__APP_VERSION__: JSON.stringify(version)},
   plugins: [upstreamEsm],
-  server: {allowedHosts: ['terminal.local']},
+  // TEST_SERVER=1 is set for the dev server the browser tests run against. It switches off the connection Vite's own
+  // code in the page keeps to the dev server. Over that connection the page is told to load itself again when a file
+  // changes, and it loads itself again when the connection is lost and comes back. A test page must never be loaded
+  // again under a test: CI run #288 failed three WebKit tests that way on 2026-12-05 (v1.55.6).
+  server: {allowedHosts: ['terminal.local'], ...(process.env.TEST_SERVER ? {ws: false} : {})},
   build: {target: 'es2020'},
 });

@@ -47,7 +47,7 @@ jobs:
       - run: npm run build
       - name: Browser integration checks
         run: |
-          npm run dev -- --host 127.0.0.1 --port 4173 > /tmp/controller-vite.log 2>&1 &
+          TEST_SERVER=1 npm run dev -- --host 127.0.0.1 --port 4173 > /tmp/controller-vite.log 2>&1 &
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:4173/ > /dev/null && break; sleep 1; done
           npm run test:browser
       - uses: actions/upload-artifact@v4
@@ -55,6 +55,12 @@ jobs:
         with:
           name: controller-browser-screenshots-chromium
           path: frontend/test-results
+      # The dev server's own log, kept so a failed run can be read afterwards.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: controller-dev-server-log-chromium
+          path: /tmp/controller-vite.log
       - uses: actions/upload-artifact@v4
         with:
           name: controller-static-build
@@ -85,7 +91,7 @@ jobs:
       - run: npm ci
       - name: Browser integration checks
         run: |
-          npm run dev -- --host 127.0.0.1 --port 4173 > /tmp/controller-vite.log 2>&1 &
+          TEST_SERVER=1 npm run dev -- --host 127.0.0.1 --port 4173 > /tmp/controller-vite.log 2>&1 &
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:4173/ > /dev/null && break; sleep 1; done
           TEST_BROWSER=webkit npm run test:browser
       - uses: actions/upload-artifact@v4
@@ -93,6 +99,12 @@ jobs:
         with:
           name: controller-browser-screenshots-webkit
           path: frontend/test-results
+      # The dev server's own log, kept so a failed run can be read afterwards.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: controller-dev-server-log-webkit
+          path: /tmp/controller-vite.log
   deploy:
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.deploy)
     needs: [build, webkit]
