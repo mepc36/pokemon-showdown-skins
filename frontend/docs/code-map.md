@@ -79,7 +79,7 @@
 
 - These files read no page and no socket, so the unit tests run them in Node.
 - `src/information.mjs` turns Showdown's data into what the pages and panels show: moves, abilities, stats, the order of a team.
-- `src/info-components.mjs` turns those values into markup.
+- `src/info-components.mjs` turns those values into markup, and fits a page to its room: a move page's description, and the size of an opponent's page.
 - `src/immunity.mjs` works out what a move does to one Pokémon beyond the type chart.
 - `src/move-groups.mjs` groups moves by how effective they are.
 - `src/battle-hints.mjs` holds the rules for the cue on a move button.
@@ -118,8 +118,8 @@
 - `sets-update` checks the download of newer sets data.
 - `challenges-and-chat` checks Find Battle, challenges, the chat, Options and Forfeit.
 - `live-battle` checks a whole battle: sounds, choices, Tera, waiting, Ladder stats, the replay.
-- `doubles` checks a VGC battle. It runs in Chromium only.
-- `sign-in` checks signing in, Setup and the Controller check. It runs in Chromium only.
+- `doubles` checks a VGC battle.
+- `sign-in` checks signing in, Setup and the Controller check.
 - `audio` checks the music loop and reads the 19 real tunes from the assets bucket. It runs in Chromium only.
 - `test/cancel.html`, `test/doubles.html` and `test/sign-in.html` are test pages that stand in for Showdown's server.
 

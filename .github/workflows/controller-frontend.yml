@@ -24,7 +24,7 @@ jobs:
     timeout-minutes: 15
     container:
       # Keep this version aligned with frontend/package-lock.json.
-      image: mcr.microsoft.com/playwright:v1.62.1-noble
+      image: mcr.microsoft.com/playwright:v1.65.0-noble
       options: --init --ipc=host
     defaults:
       run:
@@ -75,7 +75,7 @@ jobs:
     timeout-minutes: 15
     container:
       # Keep this version aligned with frontend/package-lock.json.
-      image: mcr.microsoft.com/playwright:v1.62.1-noble
+      image: mcr.microsoft.com/playwright:v1.65.0-noble
       options: --init --ipc=host
     defaults:
       run:

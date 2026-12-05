@@ -1,4 +1,4 @@
-// VGC doubles. Chromium only, as before the split.
+// VGC doubles.
 import {base, openPage, appVersion, check, settled, startLayout, rowCentered, fit, gamepad} from './support.mjs';
 
 export default async function () {

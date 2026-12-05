@@ -823,41 +823,73 @@ export default async function () {
         }),
         `Version badge shows a semver in the timer's blue and sits right on top of the timer box: ${await page.locator('#app-version').innerText()}`,
       );
-      // v1.54.0 (Martin, 2026-12-05): their name stands under the Turn badge at the top left of the field, as "vs Name". It is drawn over
-      // the field, starts where the badge starts, and touches neither Pokémon's name and HP bar.
+      // Their name, as "vs Name" (v1.54.0). v1.57.0 (Martin, 2026-12-05): it stands at the very bottom of their side panel, right
+      // above the Tera button of the move row, and keeps that place whatever the panel lists. Before, it stood under the Turn badge
+      // on the field, where the field writes the weather, the terrain and the screens, and covered the first of those lines.
       await page.waitForSelector('#arena .turn');
       const foeName = await page.evaluate(() => {
         const name = document.querySelector('#foe-name'),
-          wrap = document.querySelector('#arena-wrap').getBoundingClientRect(),
           box = name.getBoundingClientRect(),
-          badge = document.querySelector('#arena .turn').getBoundingClientRect();
+          panel = document.querySelector('#matchup-foe').getBoundingClientRect(),
+          listed = document.querySelector('#matchup-foe').lastElementChild.getBoundingClientRect(),
+          tera = document.querySelector('#tera').getBoundingClientRect(),
+          timer = document.querySelector('#battle-timer').getBoundingClientRect();
+        const apart = other =>
+          other.left >= box.right || other.right <= box.left || other.top >= box.bottom || other.bottom <= box.top;
         return {
           text: name.textContent,
           hidden: name.hidden,
           position: getComputedStyle(name).position,
-          left: Math.round(box.left - badge.left),
-          gap: Math.round(box.top - badge.bottom),
-          inside: box.left >= wrap.left && box.right <= wrap.right && box.bottom <= wrap.bottom,
+          inPanel:
+            box.left >= panel.left && box.right <= panel.right && box.top >= panel.top && box.bottom <= panel.bottom,
+          fromLeft: Math.round(box.left - panel.left),
+          fromBottom: Math.round(panel.bottom - box.bottom),
+          levelWithTimer: Math.round(timer.bottom - box.bottom),
+          aboveTera: box.bottom <= tera.top && box.left < tera.right && box.right > tera.left,
+          underTheList: Math.round(box.top - listed.bottom),
           blue: getComputedStyle(name).color === getComputedStyle(document.querySelector('#app-version')).color,
-          clear: [...document.querySelectorAll('#arena .statbar')].every(bar => {
-            const other = bar.getBoundingClientRect();
-            return (
-              other.left >= box.right || other.right <= box.left || other.top >= box.bottom || other.bottom <= box.top
-            );
-          }),
+          clear: [...document.querySelectorAll('#arena .statbar, #arena .turn, #arena .weather em')].every(part =>
+            apart(part.getBoundingClientRect()),
+          ),
+          // The panel keeps the room for the name with or without one, so a name appearing moves nothing in the panel.
+          room: getComputedStyle(document.querySelector('#matchup-foe')).paddingBottom,
         };
       });
       check(
         foeName.text === 'vs Offline preview' &&
           !foeName.hidden &&
           foeName.position === 'absolute' &&
-          Math.abs(foeName.left) <= 1 &&
-          foeName.gap >= 2 &&
-          foeName.gap <= 8 &&
-          foeName.inside &&
+          foeName.inPanel &&
+          foeName.fromLeft >= 4 &&
+          foeName.fromLeft <= 10 &&
+          foeName.fromBottom >= 2 &&
+          foeName.fromBottom <= 10 &&
+          Math.abs(foeName.levelWithTimer) <= (viewport.height < 600 ? 6 : 0) &&
+          foeName.aboveTera &&
+          foeName.underTheList >= 2 &&
           foeName.blue &&
-          foeName.clear,
-        `Their name stands right under the Turn badge as "vs Name", in the version badge's blue, drawn over the field and clear of both HP bars at ${viewport.width}×${viewport.height}: ${JSON.stringify(foeName)}`,
+          foeName.clear &&
+          parseFloat(foeName.room) >= (viewport.height < 600 ? 20 : 30),
+        `Their name stands at the very bottom of their side panel as "vs Name", right above the Tera button, level with the timer box (within 6px on a screen under 600px tall), in the version badge's blue, under everything the panel lists and off the field's Turn badge, weather lines and HP bars at ${viewport.width}×${viewport.height}: ${JSON.stringify(foeName)}`,
+      );
+      // A name of 18 wide letters, the longest Showdown allows, is cut with dots and stays inside the panel.
+      const longFoeName = await page.evaluate(() => {
+        const name = document.querySelector('#foe-name'),
+          shown = name.textContent;
+        name.textContent = `vs ${'W'.repeat(18)}`;
+        const box = name.getBoundingClientRect(),
+          panel = document.querySelector('#matchup-foe').getBoundingClientRect();
+        const result = {
+          cut: name.scrollWidth > name.clientWidth && getComputedStyle(name).textOverflow === 'ellipsis',
+          inPanel: box.left >= panel.left && box.right <= panel.right,
+          oneLine: Math.round(box.height) <= 20,
+        };
+        name.textContent = shown;
+        return result;
+      });
+      check(
+        longFoeName.cut && longFoeName.inPanel && longFoeName.oneLine,
+        `A name too long for their side panel is cut with dots on its one line and stays inside the panel: ${JSON.stringify(longFoeName)}`,
       );
       if (viewport.width === 1024 && viewport.height === 650) {
         const fresh = await openPage();
@@ -884,8 +916,8 @@ export default async function () {
         );
         await fresh.close();
       }
-      // Chrome 158 reports `align-items:flex-start` under its new name, `flow-start`; Chrome 151, which Playwright 1.62.1 brings, still
-      // says `flex-start` (Chromium's "Intent to Ship: CSS flow-start and flow-end alignment keywords", October 2026: the two names
+      // Chrome 158 reports `align-items:flex-start` under its new name, `flow-start`; Chrome 151, which Playwright 1.62.1 brought until
+      // v1.57.0, and WebKit still say `flex-start` (Chromium's "Intent to Ship: CSS flow-start and flow-end alignment keywords", October 2026: the two names
       // mean the same, and either one is reported as flow-start). Both names pass, so a newer browser does not fail this check.
       check(
         await page.evaluate(
@@ -1747,6 +1779,33 @@ export default async function () {
           )) &&
           (await page.locator('.compact-move[data-revealed="true"]').count()) >= 1,
         'The opponent page uses the own-Pokémon layout, with revealed moves marked and no duplicate role tags',
+      );
+      // v1.57.0 (Martin, 2026-12-05: "make the font a lot bigger these are laughably hard to read", with an upper limit of 1.5 times):
+      // their page is enlarged until it is full or a move's name would be cut. Landorus lists seven moves, so its page is larger than
+      // the page's own size; the banner is enlarged with it; nothing runs off the page and no name is cut.
+      const enlarged = await page.evaluate(() => {
+        const content = document.querySelector('#info-content'),
+          layout = content.querySelector('.overview-layout'),
+          name = layout.querySelector('.compact-move strong');
+        return {
+          size: Number(layout.style.zoom) || 1,
+          banner: Number(document.querySelector('#modal .inspection-banner').style.zoom) || 1,
+          over: Math.max(content.scrollHeight - content.clientHeight, content.scrollWidth - content.clientWidth),
+          cut: [...layout.querySelectorAll('.move-name')].filter(move => move.scrollWidth > move.clientWidth + 1)
+            .length,
+          ownSize: parseFloat(getComputedStyle(name).fontSize),
+          lineShown: Math.round(name.getBoundingClientRect().height),
+        };
+      });
+      check(
+        enlarged.size >= 1.2 &&
+          enlarged.size <= 1.5 &&
+          enlarged.banner === enlarged.size &&
+          enlarged.over <= 1 &&
+          enlarged.cut === 0 &&
+          enlarged.ownSize === 15 &&
+          enlarged.lineShown >= 15 * 1.2,
+        `Their Pokémon's page is enlarged to fill its room, at least 1.2 and at most 1.5 times, banner and all, with nothing off the page and no move's name cut at ${viewport.width}×${viewport.height}: ${JSON.stringify(enlarged)}`,
       );
       const roleTitle = await page.locator('#modal-title').innerText();
       await page.locator('.compact-move').first().click();

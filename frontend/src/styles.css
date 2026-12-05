@@ -3473,24 +3473,43 @@ dialog[data-view='typechart'] #modal-body {
 #matchup-foe .matchup-role.identified {
   color: #208044;
 }
-/* v1.54.0: their name under the Turn badge at the top left of the field, as "vs Name" (Martin, 2026-12-05). The badge is
-   Showdown's, 110px from the field's left and 38px tall with its 10px top, in the field's own 640×360 units; the renderer
-   publishes where the scaled field starts and its two scales, so the name keeps its place under the badge at every screen
-   size. It is drawn over the field: it takes no room and moves nothing. Its colors are the version badge's and the timer box's. */
+/* Their name, as "vs Name" (v1.54.0; Martin, 2026-12-05: names can help him tell whether the opponent is a bot).
+   v1.57.0 (Martin, 2026-12-05): it stands at the very bottom of their side panel, right above the Tera button of the move
+   row, the way the version badge and the timer stand at the bottom of your panel. It keeps that place whatever the
+   panel lists: it does not follow the last move row up and down. Before, it stood under the Turn badge on the field,
+   which is where Showdown writes the weather, the terrain and the screens, so "Sun (2 or 5 turns)" was under it.
+   Their panel always keeps the room for it (padding-bottom below), with or without a name, so the name appearing or
+   changing moves nothing. It starts at the panel's left edge like everything else in the panel, in the version badge's
+   blue and size. A name too long for the panel is cut with dots. */
 #foe-name {
   position: absolute;
-  left: calc(var(--field-left, 0px) + 110px * var(--field-scale-x, 1));
-  top: calc(42px * var(--field-scale-y, 1));
+  left: calc(100% - max(16%, 120px) + 8px);
+  right: 8px;
+  bottom: 8px;
   z-index: 2;
-  padding: 1px 8px;
-  border-radius: 8px;
-  background: #eef2f5e6;
   color: #1d4e89;
   font-size: 14px;
   font-weight: 700;
   line-height: 1.3;
+  text-align: left;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   pointer-events: none;
+}
+#matchup-foe {
+  padding-bottom: 32px;
+}
+/* A screen under 600px tall (the smallest one the tests cover; the iPad's is taller) gives the name a lower line and
+   less room under it, so their list of seven rows still fits there one row to a line. */
+@media (max-height: 600px) {
+  #foe-name {
+    bottom: 3px;
+    line-height: 1.15;
+  }
+  #matchup-foe {
+    padding-bottom: 22px;
+  }
 }
 #foe-name[hidden] {
   display: none;
@@ -3502,7 +3521,10 @@ dialog[data-view='typechart'] #modal-body {
    the HP on one line, and lower boxes for Ability, Item, Tera and the stats.
    The moves: four columns of narrow boxes that sit in the middle of the page as a block, with wide gray gaps across
    and down. Every row fills from the left column, a row of one move too. The boxes carry no ✅ or ❓ here, since the
-   heading says which kind a move is. A section with no move prints "None" in the middle, one box tall. */
+   heading says which kind a move is. A section with no move prints "None" in the middle, one box tall.
+   v1.57.0 (Martin, 2026-12-05): these are the page's own sizes, the ones Mew needs. A page with room to spare is
+   enlarged as a whole, banner and all, until it is full or a move's name would be cut, and never past 1.5 times
+   (fitFoePage in info-components.mjs). The four columns stay, and on the iPad they stop most pages near 1.3 times. */
 #modal[data-foe-page='true'] .inspection-banner {
   min-height: 0;
   padding: 4px 12px;

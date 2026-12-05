@@ -1,4 +1,4 @@
-// Signing in with Showdown, the Setup view and the Controller check's Save. Chromium only, like the block it was added to.
+// Signing in with Showdown, the Setup view and the Controller check's Save.
 import {base, openPage, check, readFile} from './support.mjs';
 
 export default async function () {
@@ -192,8 +192,8 @@ export default async function () {
   popup = await pressSignIn();
   await noticeIs('Choose the mepc36363636 account on Showdown.');
   check(
-    !(await renames()).length && (await closed(popup)),
-    'An answer for another account sends no name to the server; the app says "Choose the mepc36363636 account on Showdown."',
+    !(await renames()).length && (await saved()) === null && (await closed(popup)),
+    'An answer for another account sends no name to the server and saves nothing; the app says "Choose the mepc36363636 account on Showdown."',
   );
 
   // The Setup view of the Select menu. Save with another application ID forgets the saved sign-in and disconnects.

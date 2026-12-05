@@ -9,6 +9,7 @@ import {
   movePages,
   abilityPage,
   fitMoveDescription,
+  fitFoePage,
 } from '../info-components.mjs';
 import {moveInformation, abilityInformation, effectName, speciesInformation, rosterOrder} from '../information.mjs';
 import {app} from '../app-state.js';
@@ -230,6 +231,8 @@ export function showInfo(page) {
   draw();
   app.infoPage = {...page, tab, total: pages.length};
   if (page.kind === 'move' || pages[tab].key === 'ability') fitMoveDescription($('info-content'));
+  // An opponent's page with its moves grows to use the room it has, up to a limit.
+  if (foePage) fitFoePage($('info-content'));
   if ($('prev-info-page')) {
     $('prev-info-page').onclick = () => turnPage(-1);
     $('next-info-page').onclick = () => turnPage(1);
