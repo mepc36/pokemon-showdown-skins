@@ -1,0 +1,114 @@
+name: Sync assets to the bucket
+# Copies the files a battle shows and plays from Showdown's server into Martin's own S3 bucket, so that the app does
+# not depend on Showdown's server for them (Martin, 2026-12-03: "my only goal by storing them is to make our site
+# robust against showdown").
+#
+# What a run does:
+#   - Pokémon sprites, move effects and battle backgrounds: every file that is new on Showdown's server, and every file
+#     whose size changed there, is copied into the bucket. The bucket keeps versions, so the old copy of a changed file
+#     is still there.
+#   - Tunes and cries: only files the bucket does not have yet are copied. A file that is already there is never
+#     replaced, because the app's build checks every MP3 against a checksum (frontend/vendor/manifest.json), and a
+#     replaced file would stop every deploy.
+#   - Nothing is ever deleted from the bucket.
+#
+# It signs in to AWS without a stored key: the role named in the repository variable ASSETS_SYNC_ROLE trusts only
+# this repository's workflows on the main branch, and can write to this one bucket only.
+on:
+  # Started by hand only: Actions tab, "Sync assets to the bucket", "Run workflow".
+  workflow_dispatch:
+  # HOW TO MAKE THIS RUN BY ITSELF
+  # Take the "#" off the two lines below. The sync then also runs every day at 09:17 UTC, and GitHub emails you when
+  # a run fails. The Run button keeps working.
+  #
+  # WHEN THAT IS WORTH IT
+  # While Showdown is adding or replacing sprites often. The case to expect: a new generation (Gen 10) or a new game
+  # brings new Pokémon and forms, and their sprites arrive on Showdown's server over weeks, first as stand-ins and
+  # then as the final animated ones. During such a stretch a daily run keeps the bucket from falling behind, so a new
+  # Pokémon never shows without its sprite. Outside such a stretch the files this app uses change a few times a year
+  # (checked 2026-12-05), and a run by hand after the app's ⚠️ warning names a missing file is enough.
+  # Put the "#" back once the new sprites have settled.
+  #
+  # schedule:
+  #   - cron: '17 9 * * *'
+permissions:
+  id-token: write   # lets the run ask GitHub for the short-lived token that AWS exchanges for the role
+  contents: read
+concurrency:
+  # Two runs at once would copy the same files twice; a second run waits for the first.
+  group: sync-assets
+  cancel-in-progress: false
+env:
+  BUCKET: showdownpro-assets
+  SOURCE: https://play.pokemonshowdown.com
+  # rclone's settings for the bucket: an S3 remote named "bucket" that signs in with the role's short-lived keys and
+  # never tries to create the bucket.
+  RCLONE_CONFIG_BUCKET_TYPE: s3
+  RCLONE_CONFIG_BUCKET_PROVIDER: AWS
+  RCLONE_CONFIG_BUCKET_ENV_AUTH: 'true'
+  RCLONE_CONFIG_BUCKET_REGION: us-east-1
+  RCLONE_CONFIG_BUCKET_NO_CHECK_BUCKET: 'true'
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Sign in to AWS as the sync role
+        # The commit GitHub's own guide for OpenID Connect with AWS uses (read 2026-12-05).
+        uses: aws-actions/configure-aws-credentials@e3dd6a429d7300a6a4c196c26e071d42e0343502
+        with:
+          role-to-assume: ${{ vars.ASSETS_SYNC_ROLE }}
+          role-session-name: sync-assets
+          aws-region: us-east-1
+      - name: Install rclone
+        run: sudo apt-get update && sudo apt-get install --yes rclone && rclone version
+      - name: Copy sprites, move effects and backgrounds (new and changed files)
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The folders the app's pinned renderer loads images from (frontend/vendor/pokemon-showdown/battle-dex.ts and
+          # battle-animations.ts, frontend/public/vendor/battle.css). Each of Showdown's folders shows a list of its
+          # files, which is how new files are found. A folder is copied without the folders inside it.
+          for folder in sprites/ani sprites/ani-back sprites/ani-shiny sprites/ani-back-shiny \
+                        sprites/gen5 sprites/gen5-back sprites/gen5-shiny sprites/gen5-back-shiny \
+                        sprites/gen6bgs sprites/types sprites/categories sprites/misc sprites/trainers fx; do
+            echo "::group::$folder"
+            # --size-only: a file is copied again when its size on Showdown's server differs from the bucket's copy.
+            # --tpslimit: at most 20 requests a second to Showdown's server.
+            rclone copy --http-url "$SOURCE/$folder/" :http: "bucket:$BUCKET/$folder" --max-depth 1 --size-only \
+              --transfers 8 --checkers 8 --tpslimit 20 --log-level INFO --stats 30s --stats-one-line 2>&1 | tee -a "$RUNNER_TEMP/sync.log"
+            echo "::endgroup::"
+          done
+          # The three sprite sheets (team icons, Poké Ball icons, item icons) sit beside the folders.
+          echo "::group::sprites (the three sheets)"
+          rclone copy --http-url "$SOURCE/sprites/" :http: "bucket:$BUCKET/sprites" --max-depth 1 --size-only \
+            --include "/pokemonicons-sheet.png" --include "/pokemonicons-pokeball-sheet.png" --include "/itemicons-sheet.png" \
+            --tpslimit 20 --log-level INFO 2>&1 | tee -a "$RUNNER_TEMP/sync.log"
+          echo "::endgroup::"
+      - name: Copy tunes and cries (new files only, never replaced)
+        shell: bash
+        run: |
+          set -euo pipefail
+          for folder in audio audio/cries; do
+            echo "::group::$folder"
+            # --ignore-existing: a file the bucket already has is left alone, whatever Showdown's server has now.
+            rclone copy --http-url "$SOURCE/$folder/" :http: "bucket:$BUCKET/$folder" --max-depth 1 --include "*.mp3" --ignore-existing \
+              --transfers 8 --checkers 8 --tpslimit 20 --log-level INFO --stats 30s --stats-one-line 2>&1 | tee -a "$RUNNER_TEMP/sync.log"
+            echo "::endgroup::"
+          done
+      - name: Say what was copied
+        if: always()
+        shell: bash
+        run: |
+          log="$RUNNER_TEMP/sync.log"; touch "$log"
+          added=$(grep --count "Copied (new)" "$log" || true)
+          replaced=$(grep --count "Copied (replaced existing)" "$log" || true)
+          problems=$(grep --count "ERROR" "$log" || true)
+          {
+            echo "## Sync of Showdown's files into the bucket $BUCKET"
+            echo "- New files copied: $added"
+            echo "- Changed files copied again (the old copy stays as a version): $replaced"
+            echo "- Lines with an error: $problems"
+            if [ "$replaced" -gt 0 ]; then echo; echo "### Changed files"; grep "Copied (replaced existing)" "$log" | head --lines 200 | sed 's/^/- /'; fi
+            if [ "$problems" -gt 0 ]; then echo; echo "### Errors"; grep "ERROR" "$log" | head --lines 50 | sed 's/^/- /'; fi
+          } >> "$GITHUB_STEP_SUMMARY"
