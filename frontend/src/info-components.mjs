@@ -209,46 +209,63 @@ export function abilityPage(abilities, possible = false) {
       .join('')}</div>`,
   };
 }
-// An opponent's Pokémon page grows to use the room it has (v1.57.0; Martin, 2026-12-05: "make the font a lot bigger
-// these are laughably hard to read", and "shouldnt we place an upper limit on it?"). The page's own sizes are small
-// enough for Mew, whose roles allow 20 moves (styles.css). Most Pokémon list far fewer, and their page stood half
-// empty with that small text. Now the banner and everything under it are enlarged together, in steps of 5%, down from
-// FOE_PAGE_LIMIT, and the first size that fits is kept. A size fits when the page still shows everything on its one
-// screen, no move's name is cut, and no other text is cut that was whole at the page's own size. So Snorlax's page is
-// large, and Mew's page keeps its own size.
+// An opponent's Pokémon page is fitted to its room in two steps (v1.58.0; Martin, 2026-12-05).
+// First, how roomy: styles.css gives every size on the page a roomy value and a small one, and --tight says where
+// between them the page is (0 roomy, 1 small). The page takes the roomiest of eleven steps at which it shows
+// everything on its one screen with no move's name cut. Most Pokémon list few moves and get the roomy boxes and large
+// text; Mew, whose roles allow 20 moves, gets the small page, which is the page every Pokémon had in v1.54.0 to
+// v1.57.0. Martin: "we just compeltely sacrificied everything else in the service of like 1 or 2 asspects of 1 or 3
+// pokemon".
+// Second, room that is still left is used by enlarging the banner and everything under it together, in steps of 5%
+// down from FOE_PAGE_LIMIT (v1.57.0; Martin: "make the font a lot bigger", and "shouldnt we place an upper limit on
+// it?"). The first size that fits is kept: nothing off the page, and no text cut that was whole before enlarging.
 // `content` is #info-content. The fit is kept for as long as the page's markup and its room stay the same: the battle
 // view shows an open page again whenever the field animates (redraw), and that must not measure the page each time.
+// Returns {tight, size}.
 export const FOE_PAGE_LIMIT = 1.5;
 export function fitFoePage(content) {
   const layout = content?.querySelector('.overview-layout');
-  if (!layout) return 1;
-  const banner = content.parentElement?.querySelector('.inspection-banner'),
+  if (!layout) return {tight: 0, size: 1};
+  const dialog = content.closest('dialog'),
+    banner = content.parentElement?.querySelector('.inspection-banner'),
     parts = [layout, banner].filter(Boolean);
   const room = `${content.parentElement?.clientWidth}x${content.parentElement?.clientHeight}`;
-  if (layout.dataset.fitFor === room) return Number(layout.style.zoom) || 1;
+  if (layout.dataset.fitFor === room)
+    return {tight: Number(layout.dataset.tight) || 0, size: Number(layout.style.zoom) || 1};
   const enlarge = size => {
     for (const part of parts) part.style.zoom = size === 1 ? '' : String(size);
   };
+  const tighten = tight => {
+    dialog?.style.setProperty('--tight', String(tight));
+    if (dialog) dialog.dataset.foeCompact = String(tight === 1);
+  };
+  const onThePage = () =>
+    content.scrollHeight <= content.clientHeight + 1 && content.scrollWidth <= content.clientWidth + 1;
+  const names = [...layout.querySelectorAll('.move-name')];
+  const namesWhole = () => names.every(name => name.scrollWidth <= name.clientWidth + 1);
+  enlarge(1);
+  let tight = 0;
+  for (; tight < 1; tight = Math.round((tight + 0.1) * 10) / 10) {
+    tighten(tight);
+    if (onThePage() && namesWhole()) break;
+  }
+  tighten(tight);
   const texts = parts.flatMap(part => [...part.querySelectorAll('*')]);
   const cut = () =>
     texts.filter(text => text.scrollWidth > text.clientWidth + 1 || text.scrollHeight > text.clientHeight + 1).length;
-  enlarge(1);
   const cutAtOwnSize = cut();
-  const fits = () =>
-    content.scrollHeight <= content.clientHeight + 1 &&
-    content.scrollWidth <= content.clientWidth + 1 &&
-    cut() <= cutAtOwnSize;
   let size = FOE_PAGE_LIMIT;
   for (; size > 1; size = Math.round((size - 0.05) * 100) / 100) {
     enlarge(size);
-    if (fits()) break;
+    if (onThePage() && cut() <= cutAtOwnSize) break;
   }
   if (size <= 1) {
     size = 1;
     enlarge(1);
   }
   layout.dataset.fitFor = room;
-  return size;
+  layout.dataset.tight = String(tight);
+  return {tight, size};
 }
 // The whole description stays on the one page: long ones step their text size down until the page stops overflowing.
 export function fitMoveDescription(content) {

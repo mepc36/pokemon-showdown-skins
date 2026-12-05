@@ -15,9 +15,10 @@ export default async function () {
   // the facts and the stats, so the ability page is always page 2. The moves stand in four columns that sit in the middle of the page
   // as a block; every row fills from the left column, a row of one move too; no name is cut; no box carries ✅ or ❓; a section with no
   // move reads "None" in the middle.
-  // v1.57.0 (Martin, 2026-12-05: "make the font a lot bigger", with an upper limit): each page is then enlarged the way the app
-  // enlarges it (fitFoePage), and everything above must still hold at that size. No page is enlarged past the limit of 1.5, Mew's
-  // page keeps its own size, and most pages are at least a fifth larger.
+  // v1.57.0 and v1.58.0 (Martin, 2026-12-05): each page is then fitted the way the app fits it (fitFoePage), and everything above
+  // must still hold. The page takes the roomiest sizes at which it fits (tight 0 is roomy, 1 is the small page of v1.54.0), and room
+  // that is left enlarges it, never past 1.5 times. Mew's page is the tightest of all, Snorlax's is far roomier, and on the iPad's
+  // screen size most pages are in the roomy half.
   for (const viewport of [
     {width: 1024, height: 540},
     {width: 1000, height: 622},
@@ -30,12 +31,13 @@ export default async function () {
       const el = document.querySelector('#info-content'),
         stats = el.querySelector('.stats-layout').outerHTML;
       const failures = [],
-        sizes = {};
+        fitted = {};
       let count = 0,
         most = 0,
         none = 0,
         lone = 0,
-        larger = 0;
+        roomy = 0,
+        tightest = 0;
       for (const [name, pokemon] of Object.entries(snapshot.pokemon)) {
         const inference = narrowSets(snapshot, name, pokemon.level);
         const pages = rolePages({snapshot}, name, pokemon.level, stats, inference, {
@@ -43,18 +45,20 @@ export default async function () {
         });
         el.innerHTML = pages[0].content;
         count++;
-        const size = fitFoePage(el);
-        sizes[name] = size;
-        if (size >= 1.2) larger++;
+        const {tight, size} = fitFoePage(el);
+        fitted[name] = {tight, size};
+        if (tight <= 0.5) roomy++;
+        tightest = Math.max(tightest, tight);
         const page = el.getBoundingClientRect(),
           groups = [...el.querySelectorAll('.role-group')];
         const problems = [];
         if (pages.length !== 1) problems.push(`${pages.length} pages`);
         if (
           !(size >= 1 && size <= FOE_PAGE_LIMIT) ||
+          !(tight >= 0 && tight <= 1) ||
           (Number(el.querySelector('.overview-layout').style.zoom) || 1) !== size
         )
-          problems.push(`enlarged ${size} times`);
+          problems.push(`tight ${tight}, enlarged ${size} times`);
         if (
           groups.map(group => group.dataset.section).join() !== 'always,could' ||
           groups.some(group => !group.firstElementChild.matches('.role-heading'))
@@ -108,7 +112,18 @@ export default async function () {
         }
         if (problems.length) failures.push(`${name}: ${[...new Set(problems)].join(', ')}`);
       }
-      return {count, most, none, lone, failures, larger, limit: FOE_PAGE_LIMIT, mew: sizes.Mew, snorlax: sizes.Snorlax};
+      return {
+        count,
+        most,
+        none,
+        lone,
+        failures,
+        roomy,
+        tightest,
+        limit: FOE_PAGE_LIMIT,
+        mew: fitted.Mew,
+        snorlax: fitted.Snorlax,
+      };
     });
     check(
       !coverage.failures.length &&
@@ -117,10 +132,11 @@ export default async function () {
         coverage.none > 0 &&
         coverage.lone > 0 &&
         coverage.limit === 1.5 &&
-        coverage.mew === 1 &&
-        coverage.snorlax >= 1.2 &&
-        coverage.larger > coverage.count / 2,
-      `All ${coverage.count} Pokémon show facts, stats and both move sections on one page at ${viewport.width}×${viewport.height}: four columns in the middle of the page, every row filled from the left, no name cut, no mark in a box, and "None" under an empty heading (most moves in a section: ${coverage.most}; sections reading None: ${coverage.none}; sections with fewer than four moves: ${coverage.lone}). Each page is enlarged until it is full or a name would be cut, never past ${coverage.limit} times: Mew's stays at ${coverage.mew}, Snorlax's is ${coverage.snorlax} times, and ${coverage.larger} pages are at least 1.2 times: ${coverage.failures.slice(0, 10).join(' | ')}`,
+        coverage.mew.tight === coverage.tightest &&
+        coverage.mew.tight >= 0.8 &&
+        coverage.snorlax.tight <= coverage.mew.tight - 0.5 &&
+        (viewport.height < 600 || coverage.roomy > coverage.count / 2),
+      `All ${coverage.count} Pokémon show facts, stats and both move sections on one page at ${viewport.width}×${viewport.height}: four columns in the middle of the page, every row filled from the left, no name cut, no mark in a box, and "None" under an empty heading (most moves in a section: ${coverage.most}; sections reading None: ${coverage.none}; sections with fewer than four moves: ${coverage.lone}). Each page takes the roomiest sizes at which it fits and is then enlarged, never past ${coverage.limit} times: Mew's is the tightest (${JSON.stringify(coverage.mew)}), Snorlax's is ${JSON.stringify(coverage.snorlax)}, and ${coverage.roomy} pages are in the roomy half: ${coverage.failures.slice(0, 10).join(' | ')}`,
     );
   }
   await pools.setViewportSize({width: 1024, height: 540});

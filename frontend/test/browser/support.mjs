@@ -116,6 +116,7 @@ export async function settled(page, fn, arg) {
 }
 // The Start menu's buttons are all one size and fill rows of three from the top (v1.54.0; rows of two before), so only
 // the last row can hold fewer. Every row sits in the middle of the menu, whether it holds three buttons, two or one.
+// v1.58.0: the buttons stand 24px apart across and 12px apart down (8px both ways before).
 export const startLayout = page =>
   page.evaluate(() => {
     const body = document.querySelector('#modal-body').getBoundingClientRect(),
@@ -126,14 +127,14 @@ export const startLayout = page =>
     return (
       boxes.length >= 1 &&
       boxes.every(box => same(box, boxes[0])) &&
-      Math.abs(boxes[0].width - (body.width - 16) / 3) < 1 &&
+      Math.abs(boxes[0].width - (body.width - 48) / 3) < 1 &&
       rows.every(
         (row, at) =>
           row.every(box => Math.abs(box.top - row[0].top) < 1) &&
           (row.length === 3 || at === rows.length - 1) &&
           Math.abs(row[0].left - body.left - (body.right - row.at(-1).right)) < 2 &&
-          row.every((box, place) => place === 0 || Math.abs(box.left - row[place - 1].right - 8) < 1) &&
-          (at === 0 || row[0].top > rows[at - 1][0].bottom),
+          row.every((box, place) => place === 0 || Math.abs(box.left - row[place - 1].right - 24) < 1) &&
+          (at === 0 || Math.abs(row[0].top - rows[at - 1][0].bottom - 12) < 1),
       )
     );
   });

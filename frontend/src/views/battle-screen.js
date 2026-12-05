@@ -77,11 +77,19 @@ function drawOverlays() {
   $('challenge-overlay').hidden = !challengeStatus || !!challenger;
   $('search-overlay').hidden = app.fixture || !app.state.searching || !!challenger;
   updateChatUnread();
-  // Their name stands at the bottom of their side panel, as "vs Name" (Martin, 2026-12-05: names can help him tell
-  // whether the opponent is a bot). The panel always keeps the room for it, so it moves nothing (styles.css).
-  const name = app.arena?.foeName(app.config?.username) || '',
+  // The two names stand at the bottom of their side panel on three lines: your own, "vs.", theirs (Martin, 2026-12-05:
+  // names can help him tell whether the opponent is a bot). The panel always keeps the room for them, so they move
+  // nothing (styles.css).
+  const own = app.config?.username || '',
+    name = app.arena?.foeName(own) || '',
     mark = $('foe-name');
-  mark.textContent = name ? `vs ${name}` : '';
+  setHtml(
+    mark,
+    name
+      ? `<span class="own-name">${escape(own)}</span><span>vs.</span><span class="their-name">${escape(name)}</span>`
+      : '',
+  );
+  mark.setAttribute('aria-label', name ? `${own} against ${name}` : '');
   mark.hidden = !name;
 }
 // After a battle the replay controls get their own row above the move row, in every format.

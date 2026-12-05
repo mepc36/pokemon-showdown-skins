@@ -823,9 +823,10 @@ export default async function () {
         }),
         `Version badge shows a semver in the timer's blue and sits right on top of the timer box: ${await page.locator('#app-version').innerText()}`,
       );
-      // Their name, as "vs Name" (v1.54.0). v1.57.0 (Martin, 2026-12-05): it stands at the very bottom of their side panel, right
-      // above the Tera button of the move row, and keeps that place whatever the panel lists. Before, it stood under the Turn badge
-      // on the field, where the field writes the weather, the terrain and the screens, and covered the first of those lines.
+      // The two names (v1.54.0 showed "vs Name" under the Turn badge, where it covered the field's weather line). v1.57.0: at the very
+      // bottom of their side panel, right above the Tera button of the move row, whatever the panel lists. v1.58.0 (Martin, 2026-12-05):
+      // three lines that each start at the panel's left edge: your own name, "vs.", their name. On a screen under 600px tall "vs." and
+      // their name share one line and your own name is left out, because three lines do not fit under their list there.
       await page.waitForSelector('#arena .turn');
       const foeName = await page.evaluate(() => {
         const name = document.querySelector('#foe-name'),
@@ -833,16 +834,18 @@ export default async function () {
           panel = document.querySelector('#matchup-foe').getBoundingClientRect(),
           listed = document.querySelector('#matchup-foe').lastElementChild.getBoundingClientRect(),
           tera = document.querySelector('#tera').getBoundingClientRect(),
-          timer = document.querySelector('#battle-timer').getBoundingClientRect();
+          timer = document.querySelector('#battle-timer').getBoundingClientRect(),
+          lines = [...name.children].filter(line => getComputedStyle(line).display !== 'none');
         const apart = other =>
           other.left >= box.right || other.right <= box.left || other.top >= box.bottom || other.bottom <= box.top;
         return {
-          text: name.textContent,
+          lines: lines.map(line => line.textContent),
+          rows: new Set(lines.map(line => Math.round(line.getBoundingClientRect().top))).size,
+          lefts: lines.map(line => Math.round(line.getBoundingClientRect().left - panel.left)),
           hidden: name.hidden,
           position: getComputedStyle(name).position,
           inPanel:
             box.left >= panel.left && box.right <= panel.right && box.top >= panel.top && box.bottom <= panel.bottom,
-          fromLeft: Math.round(box.left - panel.left),
           fromBottom: Math.round(panel.bottom - box.bottom),
           levelWithTimer: Math.round(timer.bottom - box.bottom),
           aboveTera: box.bottom <= tera.top && box.left < tera.right && box.right > tera.left,
@@ -851,40 +854,43 @@ export default async function () {
           clear: [...document.querySelectorAll('#arena .statbar, #arena .turn, #arena .weather em')].every(part =>
             apart(part.getBoundingClientRect()),
           ),
-          // The panel keeps the room for the name with or without one, so a name appearing moves nothing in the panel.
+          // The panel keeps the room for the names with or without a battle, so the names appearing move nothing in the panel.
           room: getComputedStyle(document.querySelector('#matchup-foe')).paddingBottom,
         };
       });
+      const short = viewport.height < 600;
       check(
-        foeName.text === 'vs Offline preview' &&
+        foeName.lines.join('|') === (short ? 'vs.|Offline preview' : 'mepc36363636|vs.|Offline preview') &&
+          foeName.rows === (short ? 1 : 3) &&
+          foeName.lefts[0] >= 4 &&
+          foeName.lefts[0] <= 10 &&
+          (short || new Set(foeName.lefts).size === 1) &&
           !foeName.hidden &&
           foeName.position === 'absolute' &&
           foeName.inPanel &&
-          foeName.fromLeft >= 4 &&
-          foeName.fromLeft <= 10 &&
           foeName.fromBottom >= 2 &&
           foeName.fromBottom <= 10 &&
-          Math.abs(foeName.levelWithTimer) <= (viewport.height < 600 ? 6 : 0) &&
+          Math.abs(foeName.levelWithTimer) <= (short ? 6 : 0) &&
           foeName.aboveTera &&
           foeName.underTheList >= 2 &&
           foeName.blue &&
           foeName.clear &&
-          parseFloat(foeName.room) >= (viewport.height < 600 ? 20 : 30),
-        `Their name stands at the very bottom of their side panel as "vs Name", right above the Tera button, level with the timer box (within 6px on a screen under 600px tall), in the version badge's blue, under everything the panel lists and off the field's Turn badge, weather lines and HP bars at ${viewport.width}×${viewport.height}: ${JSON.stringify(foeName)}`,
+          parseFloat(foeName.room) >= (short ? 20 : 60),
+        `Your name, "vs." and their name stand on three lines at the very bottom of their side panel, each starting at the panel's left edge, right above the Tera button, level with the timer box, in the version badge's blue, under everything the panel lists and off the field's Turn badge, weather lines and HP bars (one line, "vs." and their name, on a screen under 600px tall) at ${viewport.width}×${viewport.height}: ${JSON.stringify(foeName)}`,
       );
       // A name of 18 wide letters, the longest Showdown allows, is cut with dots and stays inside the panel.
       const longFoeName = await page.evaluate(() => {
-        const name = document.querySelector('#foe-name'),
-          shown = name.textContent;
-        name.textContent = `vs ${'W'.repeat(18)}`;
-        const box = name.getBoundingClientRect(),
+        const line = document.querySelector('#foe-name .their-name'),
+          shown = line.textContent;
+        line.textContent = 'W'.repeat(18);
+        const box = line.getBoundingClientRect(),
           panel = document.querySelector('#matchup-foe').getBoundingClientRect();
         const result = {
-          cut: name.scrollWidth > name.clientWidth && getComputedStyle(name).textOverflow === 'ellipsis',
+          cut: line.scrollWidth > line.clientWidth && getComputedStyle(line).textOverflow === 'ellipsis',
           inPanel: box.left >= panel.left && box.right <= panel.right,
           oneLine: Math.round(box.height) <= 20,
         };
-        name.textContent = shown;
+        line.textContent = shown;
         return result;
       });
       check(
@@ -1295,7 +1301,7 @@ export default async function () {
               body = document.querySelector('#modal-body').getBoundingClientRect();
             return (
               Math.abs((button.left + button.right) / 2 - (body.left + body.right) / 2) < 1 &&
-              Math.abs(button.width - (body.width - 16) / 3) < 1
+              Math.abs(button.width - (body.width - 48) / 3) < 1
             );
           })),
         'Before the app is connected, Start opens a menu with one button, Connect to Showdown, in the middle of the menu at the size of a Select menu button, with the cursor on it: no Format, no Challenge User, no Forfeit',
@@ -1780,33 +1786,48 @@ export default async function () {
           (await page.locator('.compact-move[data-revealed="true"]').count()) >= 1,
         'The opponent page uses the own-Pokémon layout, with revealed moves marked and no duplicate role tags',
       );
-      // v1.57.0 (Martin, 2026-12-05: "make the font a lot bigger these are laughably hard to read", with an upper limit of 1.5 times):
-      // their page is enlarged until it is full or a move's name would be cut. Landorus lists seven moves, so its page is larger than
-      // the page's own size; the banner is enlarged with it; nothing runs off the page and no name is cut.
-      const enlarged = await page.evaluate(() => {
+      // v1.57.0 and v1.58.0 (Martin, 2026-12-05: "make the font a lot bigger these are laughably hard to read", and later that the
+      // boxes above "Always has" were squeezed together and the heading touched the rows above and below it). Their page takes the
+      // roomiest sizes at which it fits: Landorus lists seven moves, so on a screen of 600px or taller its page is in the roomy half, a
+      // move's name is at least 17px, a fact's box has at least 5px of room above its text, and "Always has" stands at least 8px from
+      // the stat boxes above it and 5px from the moves below it. Room that is left enlarges the page, banner and all, never past 1.5
+      // times. Nothing runs off the page and no name is cut.
+      const fittedPage = await page.evaluate(() => {
         const content = document.querySelector('#info-content'),
           layout = content.querySelector('.overview-layout'),
-          name = layout.querySelector('.compact-move strong');
+          dialog = document.querySelector('#modal'),
+          name = layout.querySelector('.compact-move strong'),
+          heading = layout.querySelector('.role-group .role-heading').getBoundingClientRect(),
+          stats = layout.querySelector('.stats-layout').getBoundingClientRect(),
+          firstMove = layout.querySelector('.role-group .compact-move, .role-group .no-moves').getBoundingClientRect();
         return {
+          tight: Number(getComputedStyle(dialog).getPropertyValue('--tight')),
           size: Number(layout.style.zoom) || 1,
           banner: Number(document.querySelector('#modal .inspection-banner').style.zoom) || 1,
           over: Math.max(content.scrollHeight - content.clientHeight, content.scrollWidth - content.clientWidth),
           cut: [...layout.querySelectorAll('.move-name')].filter(move => move.scrollWidth > move.clientWidth + 1)
             .length,
-          ownSize: parseFloat(getComputedStyle(name).fontSize),
-          lineShown: Math.round(name.getBoundingClientRect().height),
+          nameSize: Math.round(parseFloat(getComputedStyle(name).fontSize) * 10) / 10,
+          boxRoom: Math.round(parseFloat(getComputedStyle(layout.querySelector('.info-facts > div')).paddingTop)),
+          aboveHeading: Math.round(heading.top - stats.bottom),
+          belowHeading: Math.round(firstMove.top - heading.bottom),
         };
       });
+      const tall = viewport.height >= 600;
       check(
-        enlarged.size >= 1.2 &&
-          enlarged.size <= 1.5 &&
-          enlarged.banner === enlarged.size &&
-          enlarged.over <= 1 &&
-          enlarged.cut === 0 &&
-          // WebKit reports the size of an enlarged element as 15.000001px (CI run #295), so the size is compared to a hundredth.
-          Math.abs(enlarged.ownSize - 15) < 0.01 &&
-          enlarged.lineShown >= 15 * 1.2,
-        `Their Pokémon's page is enlarged to fill its room, at least 1.2 and at most 1.5 times, banner and all, with nothing off the page and no move's name cut at ${viewport.width}×${viewport.height}: ${JSON.stringify(enlarged)}`,
+        fittedPage.tight >= 0 &&
+          fittedPage.tight <= (tall ? 0.5 : 1) &&
+          fittedPage.size >= 1 &&
+          fittedPage.size <= 1.5 &&
+          fittedPage.banner === fittedPage.size &&
+          fittedPage.over <= 1 &&
+          fittedPage.cut === 0 &&
+          (!tall ||
+            (fittedPage.nameSize >= 17 &&
+              fittedPage.boxRoom >= 5 &&
+              fittedPage.aboveHeading >= 8 &&
+              fittedPage.belowHeading >= 5)),
+        `Their Pokémon's page takes the roomiest sizes at which it fits, with room round the text in its boxes and above and below "Always has", and is enlarged at most 1.5 times, banner and all, with nothing off the page and no move's name cut at ${viewport.width}×${viewport.height}: ${JSON.stringify(fittedPage)}`,
       );
       const roleTitle = await page.locator('#modal-title').innerText();
       await page.locator('.compact-move').first().click();
