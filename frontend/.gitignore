@@ -2,8 +2,5 @@ node_modules/
 dist/
 .env.local
 .DS_Store
-public/vendor/
-vendor/text/
-vendor/pokemon-showdown/battle*.ts
 test-results/
 public/audio/

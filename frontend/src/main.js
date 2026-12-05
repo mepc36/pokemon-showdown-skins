@@ -14,6 +14,7 @@ import {readOptions, writeOption} from './options.mjs';
 import {Music, cryFile, musicActive, replayMusicOver, timerToneDue} from './music.js';
 import {PossibleSets, possibleSets, narrowSets, certainMoves, knowsFourMoves, newToSets} from './possible-sets.mjs';
 import {checkForNewerSets, readSavedSets} from './sets-update.mjs';
+import {assetPath, missingAssetWarning} from './assets.mjs';
 import {escapeHtml, facts, typeBadges, moveList, rolePages, movePages, abilityPage, fitMoveDescription, itemIcon, regionalForm} from './info-components.mjs';
 import {demoLines, demoRequest} from './demo.mjs';
 import {moveGroup, typeChart} from './move-groups.mjs';
@@ -1695,4 +1696,10 @@ async function init() {
 init().catch(error => { reportError(error, 'startup'); console.error(error); });
 // Errors outside the guarded paths (event handlers, timers, promises) open the error view too.
 window.addEventListener('error', event => { if (event.error) reportError(event.error, 'uncaught'); });
+// v1.55.0 (Martin, 2026-12-05): pictures come from the assets bucket (assets.mjs), no longer from Showdown's server. A
+// picture that does not load from there, such as the sprite of a Pokémon Showdown added after the bucket's last sync,
+// stays empty on the field and adds one warning line that names the file. The battle carries on. The app does not
+// load the file from Showdown's server instead. One line per page load, for the first such file.
+// A failed load does not bubble, so this listens in the capture phase.
+document.addEventListener('error', event => { const path = assetPath(event.target?.src); if (path) reportWarning('asset', missingAssetWarning(path)); }, true);
 window.addEventListener('unhandledrejection', event => reportError(event.reason, 'promise'));
