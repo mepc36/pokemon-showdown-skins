@@ -26,7 +26,7 @@
 ## What the views share
 
 - `src/app-state.js` holds the values that more than one file reads or changes, as fields of `app`. Search for `app.NAME` to find every use of one.
-- `src/ui.js` holds `$`, `escape`, `btn`, `nameTag`, and the one dialog every view opens in (`showModal`, `closeModal`).
+- `src/ui.js` holds `$`, `escape`, `btn`, `nameTag`, `setHtml`, and the one dialog every view opens in (`showModal`, `closeModal`).
 - `src/battle-state.js` holds what the views ask about the battle: `doublesMode`, `ownTeam`, `foes`, `knownMoves`, the sets data, the music, and `startLive`.
 - `src/formats.mjs` lists the formats the app plays. It is the only file whose code writes a format's id.
 - `src/sets-watch.js` keeps the random battle sets data up to date while the app runs.
@@ -34,7 +34,7 @@
 ## The views
 
 - A view is one thing on the screen. Each has a file under `src/views/`.
-- `battle-screen.js` holds `render`, which draws the battle screen from the session's state. It also holds the timer, the overlays over the field, the replay row, and `choose`, which sends a choice.
+- `battle-screen.js` holds `redraw`, the one function that draws the battle view: the move row, the team rows, the side panels and the overlays over the field. It also holds the timer, the replay row, and `choose`, which sends a choice.
 - `move-row.js` holds the move row along the bottom, the previewed moves, their move row, and the Tera button.
 - `roster.js` holds the two team rows.
 - `side-panels.js` holds the two panels beside the field.
@@ -47,6 +47,15 @@
 - `errors.js` holds the error view, the Errors view, the warning mark, and `safe`.
 - `src/doubles-view.js` holds the controls of a VGC doubles battle. The views hand a doubles battle to it.
 - A view may import another view. No view imports `main.js`.
+
+## Drawing the battle view
+
+- After anything changes what the battle view shows, call `redraw()` from `views/battle-screen.js`, and nothing else. It draws every part from what the app knows now.
+- `redraw()` runs after every message from the server, every step of the field's animation, every move of the cursor to another Pokémon, and when newer sets data arrives.
+- `renderRoster`, `renderMatchup`, `renderMovePreview` and `refreshMoveHints` each draw one part. Only `redraw()` calls them. `test/redraw.test.mjs` fails when another file does.
+- A part is written with `setHtml` from `ui.js`, which writes only when the markup changed. That keeps the cursor on its button and keeps a tap from being lost. A new part must use it too.
+- A redraw can start inside another one, when putting the cursor back changes which Pokémon is previewed. The outer one then stops (`redraws` in `battle-screen.js`).
+- `doubles-view.js` still draws its own move row, team rows and panels from inside itself when a button of a doubles battle is pressed. From outside, `redraw()` calls its `draw`.
 
 ## The battlefield
 

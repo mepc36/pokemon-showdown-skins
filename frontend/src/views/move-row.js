@@ -3,9 +3,9 @@ import {availableChoices} from '../protocol.mjs';
 import {certainMoves, knowsFourMoves} from '../possible-sets.mjs';
 import {moveInformation} from '../information.mjs';
 import {app} from '../app-state.js';
-import {$, escape} from '../ui.js';
+import {$, escape, setHtml} from '../ui.js';
 import {lastMovesByPokemon, doublesMode, sets, inferSets, teraSpent, ownTeam, knownMoves} from '../battle-state.js';
-import {renderMatchup} from './side-panels.js';
+import {redraw} from './battle-screen.js';
 
 // The locked move row belongs to the Pokémon that is active now. The last request with moves can belong to the one
 // that just left the field: you switch, the opponent uses U-turn, and the server's wait request carries no move list.
@@ -36,7 +36,7 @@ export function setFoeMovePreview(index) {
   if (index === app.foeMoveIndex) return;
   app.foeMoveIndex = index;
   app.foeMoveOffset = 0;
-  renderMovePreview();
+  redraw();
 }
 // The opponent's move row: revealed moves first, then the unseen moves every remaining set has, then every other move
 // the remaining sets allow, before and after the role is identified (Martin, 2026-11-30). The row has four buttons.
@@ -88,7 +88,7 @@ export function slideFoeMoves(direction) {
   if (foe.all.length <= 4) return false;
   if (!(direction === 'right' ? foe.after : foe.before)) return true;
   app.foeMoveOffset = foe.before + (direction === 'right' ? 1 : -1);
-  renderMovePreview();
+  redraw();
   $(`preview-move-${at}`)?.focus({preventScroll: true});
   return true;
 }
@@ -97,18 +97,15 @@ export function setFoePreview(index) {
   const next = slot?.revealed && !slot.active ? index : null;
   if (next === app.foePreviewIndex) return;
   app.foePreviewIndex = next;
-  renderMatchup();
+  redraw();
 }
 // Preview: which own Pokémon the move row and side panels describe. null = the active one.
 export function setPreview(index) {
   const next = index && !ownTeam()[index - 1]?.active ? index : null;
   if (next === app.previewIndex) return;
   app.previewIndex = next;
-  renderMovePreview();
-  renderMatchup();
+  redraw();
 }
-// Bench preview: the focused Pokémon's four known moves, with effectiveness cues. The cursor can
-// land on them, but pressing one does nothing; only the active Pokémon's moves can be chosen.
 // Tera button: the type name plus Showdown's Tera gem for that type, kept in the repository under public/tera. Selected and used states are drawn, not written:
 // selected deepens the tint, and used (data-used) turns the button gray with the type struck through.
 export function teraMarkup(type) {
@@ -118,82 +115,65 @@ export function teraMarkup(type) {
       : '';
   return `<span class="tera-type">${escape(type)}</span>${gem}`;
 }
-// What their move row shows, as one string: the moves with their marks, how many are hidden on each side, and the Tera
-// type. The row is drawn again only when this string changes (refreshFoeMoveRow).
-const foeRowStamp = foe =>
-  JSON.stringify([foe.moves.map(move => [move.id, !!move.candidate]), foe.before, foe.after, foe.teraType]);
-let foeRowShown = '';
+// The grayed buttons each move row holds now, as markup. They are written only when that markup changes.
+const previewShown = new WeakMap();
+// The part of the move row that follows the cursor: a benched Pokémon's moves, or their Pokémon's moves, in place of
+// your active Pokémon's own, and the Tera button of whichever Pokémon the row describes. redraw() calls this.
 // Their move row follows the battle while the cursor stays on their Pokémon (v1.52.1). The field learns of a move
-// when its animation plays, which is seconds after the turn's lines arrived and the screen was drawn for them. Before
-// this, the row kept what it showed until the cursor moved: their Ninetales used Encore, the side panel listed Encore
-// with ✅, and the move buttons still showed Encore with ❓ and "+2▶". Now the row is drawn again as soon as it would
-// read differently, and never otherwise. A cursor on one of the four buttons stays on that button.
-export function refreshFoeMoveRow() {
-  if (doublesMode() || !app.foeMoveIndex || !document.querySelector('#choices .moves')) return;
-  if (foeRowStamp(foeMoveSlots(app.arena?.opponents()[app.foeMoveIndex - 1], app.foeMoveOffset)) === foeRowShown)
-    return;
-  const focused = /^preview-move-\d$/.test(document.activeElement?.id || '') ? document.activeElement.id : '';
-  renderMovePreview();
-  if (focused) $(focused)?.focus({preventScroll: true});
-}
+// when its animation plays, which is seconds after the turn's lines arrived. Their Ninetales used Encore, the side
+// panel listed Encore with ✅, and the move buttons still showed Encore with ❓ and "+2▶" until the cursor moved.
+// Every step of the animation redraws, so the row reads differently as soon as the field knows. A row that reads the
+// same is not written again, so a cursor on one of the four buttons stays on that button.
 export function renderMovePreview() {
   const row = document.querySelector('#choices .moves');
   if (!row) return;
-  foeRowShown = '';
-  for (const el of row.querySelectorAll('.move-preview')) el.remove();
   // The roster button of the Pokémon whose moves the row shows: theirs under the cursor, your benched one under the
   // cursor, or your active one. The d-pad reads it to go from the move row back down to that button (controller.mjs).
   row.dataset.owner = app.foeMoveIndex
     ? `opponent-${app.foeMoveIndex}`
     : `switch-${app.previewIndex || ownTeam().findIndex(p => p.active) + 1 || 1}`;
-  row.dataset.preview = String(!!app.previewIndex);
+  row.dataset.preview = String(!!app.previewIndex || !!app.foeMoveIndex);
   row.dataset.bench = String(!!app.previewIndex && !app.foeMoveIndex);
-  // The Tera button follows the previewed Pokémon too, and returns to the active one's type.
+  // The Tera button follows the previewed Pokémon too, and returns to the active one's type (app.teraLabel).
   const previewed = app.previewIndex ? ownTeam()[app.previewIndex - 1] : null;
   // Once anyone on the team has Terastallized, the previewed Pokémon's Tera button is grayed out too.
   const teraUsed = teraSpent();
+  let tera = app.teraLabel,
+    buttons = '';
   if (app.foeMoveIndex) {
     const slot = app.arena?.opponents()[app.foeMoveIndex - 1];
     const foe = foeMoveSlots(slot, app.foeMoveOffset);
     app.foeMoveOffset = foe.before;
-    foeRowShown = foeRowStamp(foe);
-    row.dataset.preview = 'true';
-    $('tera').innerHTML = teraMarkup(foe.teraType || 'Unknown');
-    $('tera').dataset.type = foe.teraType || 'Unknown';
-    $('tera').disabled = true;
-    $('tera').dataset.used = 'false';
-    row.insertAdjacentHTML(
-      'afterbegin',
-      Array.from({length: 4}, (_, i) =>
-        previewMoveButton(
-          foe.moves[i],
-          i,
-          foe.moves[i]?.candidate ? 'Not selectable: possible move, not certain' : "Not selectable: opponent's move",
-          foe.moves[i]?.candidate ? 'data-candidate="true"' : foe.moves[i] ? 'data-seen="true"' : '',
-          '',
-          {before: i === 0 ? foe.before : 0, after: i === 3 ? foe.after : 0},
-        ),
-      ).join(''),
-    );
-    return;
-  }
-  if (previewed) {
-    const type = previewed.terastallized || previewed.teraType || 'Unknown';
-    $('tera').innerHTML = teraMarkup(type);
-    $('tera').dataset.type = type;
-    $('tera').disabled = app.teraLabel ? app.teraLabel.disabled || teraUsed : teraUsed;
-    $('tera').dataset.used = String(teraUsed);
-  } else if (app.teraLabel) {
-    $('tera').innerHTML = app.teraLabel.html;
-    $('tera').dataset.type = app.teraLabel.type;
-    $('tera').disabled = app.teraLabel.disabled;
-    $('tera').dataset.used = app.teraLabel.used;
-  }
-  if (!app.previewIndex) return;
-  const moves = knownMoves('own', app.previewIndex);
-  row.insertAdjacentHTML(
-    'afterbegin',
-    Array.from({length: 4}, (_, i) => {
+    tera = {
+      html: teraMarkup(foe.teraType || 'Unknown'),
+      type: foe.teraType || 'Unknown',
+      disabled: true,
+      used: 'false',
+    };
+    buttons = Array.from({length: 4}, (_, i) =>
+      previewMoveButton(
+        foe.moves[i],
+        i,
+        foe.moves[i]?.candidate ? 'Not selectable: possible move, not certain' : "Not selectable: opponent's move",
+        foe.moves[i]?.candidate ? 'data-candidate="true"' : foe.moves[i] ? 'data-seen="true"' : '',
+        '',
+        {before: i === 0 ? foe.before : 0, after: i === 3 ? foe.after : 0},
+      ),
+    ).join('');
+  } else if (app.previewIndex) {
+    if (previewed) {
+      const type = previewed.terastallized || previewed.teraType || 'Unknown';
+      tera = {
+        html: teraMarkup(type),
+        type,
+        disabled: app.teraLabel ? app.teraLabel.disabled || teraUsed : teraUsed,
+        used: String(teraUsed),
+      };
+    }
+    // Bench preview: the focused Pokémon's four known moves, with effectiveness cues. The cursor can land on them,
+    // but pressing one does nothing; only the active Pokémon's moves can be chosen.
+    const moves = knownMoves('own', app.previewIndex);
+    buttons = Array.from({length: 4}, (_, i) => {
       const move = moves[i];
       const pp = move?.current ? `${escape(move.current.pp ?? '—')} / ${escape(move.current.maxpp ?? '—')} PP` : '';
       return previewMoveButton(
@@ -203,8 +183,18 @@ export function renderMovePreview() {
         move ? `data-cue="${escape(move.cue || '')}" title="${escape(move.label || '')}"` : '',
         pp,
       );
-    }).join(''),
-  );
+    }).join('');
+  }
+  if (tera) {
+    setHtml($('tera'), tera.html);
+    $('tera').dataset.type = tera.type;
+    $('tera').disabled = tera.disabled;
+    $('tera').dataset.used = tera.used;
+  }
+  if ((previewShown.get(row) || '') === buttons) return;
+  previewShown.set(row, buttons);
+  for (const el of row.querySelectorAll('.move-preview')) el.remove();
+  row.insertAdjacentHTML('afterbegin', buttons);
 }
 // One grayed preview-move button, shared by own bench previews and foe previews.
 // `hidden` is for their sliding row: the first button counts the moves hidden to its left (◀2) in front of its type, and

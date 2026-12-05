@@ -1,10 +1,10 @@
-// Drawing the battle screen: `render` draws the move row, the team rows and the side panels from the session's state,
-// and this file also holds the timer, the overlays over the field, the replay row, and sending a choice.
+// Drawing the battle view: `redraw` draws the move row, the team rows, the side panels and the overlays over the field
+// from what the app knows now. This file also holds the timer, the replay row, and sending a choice.
 import {availableChoices} from '../protocol.mjs';
 import {timerToneDue} from '../music.js';
 import {demoRequest} from '../demo.mjs';
 import {app} from '../app-state.js';
-import {$, escape, btn, modal, closeModal} from '../ui.js';
+import {$, escape, btn, modal, closeModal, holds, setHtml} from '../ui.js';
 import {lastMovesByPokemon, doublesMode, music, teraSpent, refreshMoveHints, updateMusic} from '../battle-state.js';
 import {safe} from './errors.js';
 import {chatStamp, updateChatUnread, showChat} from './chat.js';
@@ -50,7 +50,7 @@ export function choose(kind, index) {
         ? demoRequest.active[0].moves[index - 1].move
         : demoRequest.side.pokemon[index - 1].details.split(',')[0];
     app.localNotice = `${name}${app.tera && kind === 'move' ? ' + Tera' : ''} selected. Offline preview; nothing was sent.`;
-    render();
+    redraw();
     return;
   }
   safe(() => {
@@ -59,15 +59,12 @@ export function choose(kind, index) {
   });
 }
 // The overlays on the field that every battle format shares: an incoming challenge, a sent one, the server's last
-// answer about a challenge, the search, and the unread-chat mark.
+// answer about a challenge, the search, the unread-chat mark, and their name.
 function drawOverlays() {
   // Searching shows as an overlay on the field, so nothing below it moves.
   // An incoming challenge, a sent challenge that waits for its answer, and the server's last answer about a challenge
   // show the same way. The incoming challenge covers the other two while it waits.
   const challenger = incomingChallenger();
-  // An incoming challenge must be answered first, so whatever view is open closes. The error view stays: it is
-  // read and closed with B, and the challenge is there once it closes.
-  if (challenger && modal.open && modal.dataset.view !== 'error') closeModal();
   drawChallenge();
   const waitingFor = !app.fixture && app.state.challengeSent ? app.state.challengeTo : '';
   // The server's last answer about a challenge shows between battles only; it never covers a battle in progress.
@@ -80,6 +77,12 @@ function drawOverlays() {
   $('challenge-overlay').hidden = !challengeStatus || !!challenger;
   $('search-overlay').hidden = app.fixture || !app.state.searching || !!challenger;
   updateChatUnread();
+  // Their name stands under the Turn badge at the top left of the field, as "vs Name" (Martin, 2026-12-05: names can
+  // help him tell whether the opponent is a bot). It is drawn over the field, so it takes no room and moves nothing.
+  const name = app.arena?.foeName(app.config?.username) || '',
+    mark = $('foe-name');
+  mark.textContent = name ? `vs ${name}` : '';
+  mark.hidden = !name;
 }
 // After a battle the replay controls get their own row above the move row, in every format.
 export const replayRowHtml = () =>
@@ -109,8 +112,8 @@ export function wireReplayRow() {
     if (app.state.replayUrl) window.open(app.state.replayUrl, '_blank', 'noopener');
   };
 }
-// The end of every render, in every format: the timer, the field's size, the open view, and the cursor.
-function finishRender(focusId) {
+// The end of every redraw, in every format: the timer, the field's size, the open view, and the cursor.
+function finishRedraw(focusId) {
   // The timer starts itself once per battle; there is no Timer button.
   if (
     !app.fixture &&
@@ -152,8 +155,8 @@ function finishRender(focusId) {
   }
   restoreAfterChallenge();
 }
-// A doubles battle: the shared parts of render() around the controls doubles-view.js draws.
-function renderDoubles(focusId) {
+// A doubles battle: the shared parts of redraw() around the controls doubles-view.js draws.
+function redrawDoubles(focusId) {
   const request = app.state.request;
   if (request?.side) app.lastRequest = request;
   $('arena-wrap').dataset.room = app.state.room || '';
@@ -162,16 +165,34 @@ function renderDoubles(focusId) {
   $('notice').parentElement.hidden = true;
   renderMatchup();
   app.doublesView.draw(focusId || '');
-  finishRender(focusId);
+  finishRedraw(focusId);
 }
-export function render() {
+// How many redraws have started. A redraw can start inside another one: putting the cursor back on a button tells the
+// app the cursor moved (`focusin` in main.js), and that redraws when it changes which Pokémon is previewed. The inner
+// redraw is the newer one and draws everything, so the outer one stops where it is.
+let redraws = 0;
+// The one function that draws the battle view. Whatever changes what the battle view shows calls it and nothing else:
+// a message from the server, a step of the field's animation, the cursor moving to another Pokémon, a button, newer
+// sets data. It draws every part from what the app knows now, so no caller picks parts and no part is left showing
+// old information. A part whose markup has not changed is not written again (setHtml in ui.js), so the cursor stays
+// on its button and calling this often costs little.
+// The parts' own functions (renderRoster, renderMatchup, renderMovePreview, refreshMoveHints) are called from here
+// only; test/redraw.test.mjs fails when another file calls one.
+export function redraw() {
+  // Before the app has finished starting there is nothing to draw from. `init` in main.js redraws once it has.
+  if (!app.doublesView) return;
+  const mine = ++redraws;
   const focusId = document.activeElement?.id;
   if (app.menuAfterLogin && !app.fixture && (app.state.authenticated || app.state.status === 'Sign in required')) {
     app.menuAfterLogin = false;
     if (app.state.authenticated && !app.state.room && !modal.open) showBattleMenu();
   }
+  // An incoming challenge must be answered first, so whatever view is open closes. The error view stays: it is
+  // read and closed with B, and the challenge is there once it closes.
+  if (incomingChallenger() && modal.open && modal.dataset.view !== 'error') closeModal();
+  if (mine !== redraws) return;
   if (doublesMode()) {
-    renderDoubles(focusId);
+    redrawDoubles(focusId);
     return;
   }
   const request = app.fixture ? demoRequest : app.state.request;
@@ -197,15 +218,12 @@ export function render() {
     request?.side?.pokemon?.find(p => p.active) || app.lastRequest?.side?.pokemon?.find(p => p.active);
   const teraType = request?.active?.[0]?.canTerastallize || activePokemon?.teraType || 'Unknown';
   $('tera').hidden = !activePokemon;
-  $('tera').disabled = disabled || waiting || !choices.tera;
-  $('tera').innerHTML = teraMarkup(teraType);
-  $('tera').dataset.used = String(teraSpent());
-  $('tera').dataset.type = teraType;
+  // What the Tera button says for the active Pokémon. renderMovePreview writes it, or the previewed Pokémon's in its place.
   app.teraLabel = {
-    html: $('tera').innerHTML,
+    html: teraMarkup(teraType),
     type: teraType,
-    disabled: $('tera').disabled,
-    used: $('tera').dataset.used,
+    disabled: !!(disabled || waiting || !choices.tera),
+    used: String(teraSpent()),
   };
   // A selected Tera looks pressed in, like the move chosen this turn (v1.51.0), and stays so while the choice waits.
   // After a page reload the server repeats the sent choice ("move 2 terastallize"), so the button is marked from that too.
@@ -245,6 +263,7 @@ export function render() {
             ? 'Choose a Pokémon'
             : '';
   drawOverlays();
+  if (mine !== redraws) return;
   const redundantNotice =
     (app.state.ended && /won the battle\.$|ended in a tie\.$/.test(app.state.notice || '')) ||
     app.state.notice === 'Choice sent. Waiting for the server.';
@@ -253,13 +272,12 @@ export function render() {
     (!redundantNotice && app.state.notice) ||
     (!app.fixture && !app.state.authenticated ? app.state.status : prompt);
   $('notice').parentElement.hidden = true; // the top strip never shows; it would resize the field
-  $('action-slots').append($('tera'), $('undo'));
   // After the battle the replay controls get their own row above the move slots. The panel grows once,
   // when the battle ends; both team sides keep their move slots, so flipping teams never resizes it.
   const endControls = !app.fixture && app.state.ended ? replayRowHtml() : '';
   // After the battle the own moves stay as locked slots: the cursor can land on them, nothing can be chosen.
   const reviewOnly = !app.fixture && app.state.ended;
-  $('choices').innerHTML = `${endControls}<div class="moves" role="group" aria-label="Moves">${choices.moves
+  const shell = `${endControls}<div class="moves" role="group" aria-label="Moves">${choices.moves
     .map(move => {
       const type = window.BattleMovedex[move.id]?.type || '';
       return btn(
@@ -271,11 +289,21 @@ export function render() {
       );
     })
     .join('')}</div>
-    <div class="team-row" data-side="own" ${app.shownTeam === 'own' ? '' : 'hidden'}><span class="team-label">You</span><div id="roster" class="team" role="group" aria-label="Your six Pokémon"></div></div>
-    <div class="team-row" data-side="opponent" ${app.shownTeam === 'opponent' ? '' : 'hidden'}><span class="team-label">Foe</span><div id="opponent-roster" class="team" role="group" aria-label="Opponent’s six Pokémon"></div></div>`;
-  // Tera and Cancel keep their nodes and handlers; they sit at the end of the move row.
-  $('choices').querySelector('.moves').append($('tera'));
+    <div class="team-row" data-side="own"><span class="team-label">You</span><div id="roster" class="team" role="group" aria-label="Your six Pokémon"></div></div>
+    <div class="team-row" data-side="opponent"><span class="team-label">Foe</span><div id="opponent-roster" class="team" role="group" aria-label="Opponent’s six Pokémon"></div></div>`;
+  // The move row and the two team rows are written only when their markup changed. Tera and Cancel keep their nodes
+  // and handlers through that: they wait in #action-slots while it is written, and Tera then sits at the end of the
+  // move row.
+  if (!holds($('choices'), shell)) {
+    $('action-slots').append($('tera'), $('undo'));
+    setHtml($('choices'), shell);
+    $('choices').querySelector('.moves').append($('tera'));
+  }
+  // One team row shows at a time (showTeam in roster.js).
+  for (const row of document.querySelectorAll('.team-row')) row.hidden = row.dataset.side !== app.shownTeam;
   renderRoster();
+  if (mine !== redraws) return;
+  renderMatchup();
   refreshMoveHints();
   renderMovePreview();
   for (const move of choices.moves)
@@ -285,7 +313,7 @@ export function render() {
   if (endControls) wireReplayRow();
   $('tera').onclick = () => {
     app.tera = !app.tera;
-    render();
+    redraw();
   };
   $('undo').onclick = () =>
     safe(() => {
@@ -297,13 +325,5 @@ export function render() {
         choices.moves.find(move => move.enabled);
       if (previous) $(`move-${previous.index}`)?.focus({preventScroll: true});
     });
-  finishRender(focusId);
-}
-// Their name stands under the Turn badge at the top left of the field, as "vs Name" (Martin, 2026-12-05: names can
-// help him tell whether the opponent is a bot). It is drawn over the field, so it takes no room and moves nothing.
-export function refreshFoeName() {
-  const name = app.arena?.foeName(app.config?.username) || '',
-    mark = $('foe-name');
-  mark.textContent = name ? `vs ${name}` : '';
-  mark.hidden = !name;
+  finishRedraw(focusId);
 }

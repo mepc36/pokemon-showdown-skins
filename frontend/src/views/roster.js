@@ -3,21 +3,17 @@ import {availableChoices} from '../protocol.mjs';
 import {itemIcon} from '../info-components.mjs';
 import {effectName, rosterOrder} from '../information.mjs';
 import {app} from '../app-state.js';
-import {$, escape, nameTag, btn, modal} from '../ui.js';
+import {$, escape, nameTag, btn, modal, setHtml} from '../ui.js';
 import {doublesMode, currentRequest, inferSets, ownTeam} from '../battle-state.js';
 import {checkSetsData} from '../sets-watch.js';
 import {focusFirstMove, setFoeMovePreview, setFoePreview} from './move-row.js';
-import {renderMatchup} from './side-panels.js';
-import {choose} from './battle-screen.js';
+import {choose, redraw} from './battle-screen.js';
 
 // Nothing can be chosen while signed out, recovering, after the battle, or without a request.
 export const choicesDisabled = request =>
   !app.fixture && (!app.state.authenticated || app.state.recovering || app.state.ended || !request);
+// The two team rows of a random battle. redraw() calls this; a doubles battle's rows are drawn by doubles-view.js.
 export function renderRoster() {
-  if (doublesMode()) {
-    app.doublesView.refresh();
-    return;
-  }
   if (!$('roster')) return;
   const focusId = document.activeElement?.id;
   const request = currentRequest();
@@ -75,7 +71,7 @@ export function renderRoster() {
           status: '',
           canSwitch: false,
         });
-    roster.innerHTML = team
+    const html = team
       .map(p => {
         const inference = rosterSide === 'opponent' && p.revealed ? inferSets(p) : null;
         // Speed and stat comparisons live in the side panels now, not on borders.
@@ -138,6 +134,8 @@ export function renderRoster() {
         );
       })
       .join('');
+    // A row is written only when it changed, so the cursor on one of its buttons stays there while the field animates.
+    setHtml(roster, html);
     // A on a roster button only switches. The Pokémon's page opens with R3 alone, so A does nothing on the active
     // Pokémon, a fainted one, or an opponent.
     for (const p of team)
@@ -146,7 +144,6 @@ export function renderRoster() {
       };
   }
   if (!modal.open && focusId) $(focusId)?.focus({preventScroll: true});
-  renderMatchup();
 }
 // One team row shows at a time; the top bumpers (4 and 5) or the keys 1 and 2 pick one. The right stick does nothing.
 // Focus always lands on the shown side's active Pokémon, wherever the cursor was.
@@ -157,7 +154,7 @@ export function showTeam(side) {
   }
   app.shownTeam = side;
   const focused = document.activeElement?.id.match(/^(switch|opponent)-(\d+)$/);
-  for (const row of document.querySelectorAll('.team-row')) row.hidden = row.dataset.side !== side;
+  redraw();
   // Their active Pokémon just fainted and no replacement is in yet: nobody is active, so the cursor lands on the fainted one in the first cell.
   const justFainted =
     side === 'opponent' ? document.querySelector('#opponent-roster button:first-child[data-fainted="true"]') : null;
@@ -174,6 +171,7 @@ export function showTeam(side) {
   // Flipping back to the own side lands on the active Pokémon's first move, like B does.
   if (side === 'own' && !modal.open && document.querySelector('#choices .moves > button[id^="move-"]'))
     focusFirstMove();
-  else active?.focus({preventScroll: true});
+  // The button is looked up again by its id: the two previews above each redraw.
+  else $(active?.id || '')?.focus({preventScroll: true});
   app.arena?.resize();
 }

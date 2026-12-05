@@ -23,29 +23,20 @@ import {
   DEMO_ROOM,
   currentRequest,
   ownTeam,
-  refreshMoveHints,
   updateMusic,
 } from './battle-state.js';
 import {reportError, reportWarning, safe} from './views/errors.js';
-import {redrawForSets, lookForNewerSets} from './sets-watch.js';
-import {updateTimer, replayRowHtml, wireReplayRow, render, refreshFoeName} from './views/battle-screen.js';
+import {lookForNewerSets} from './sets-watch.js';
+import {updateTimer, replayRowHtml, wireReplayRow, redraw} from './views/battle-screen.js';
 import {openChat, showChat, refreshChat} from './views/chat.js';
 import {showMenu} from './views/select-menu.js';
 import {incomingChallenger, pressChallenge, showBattleMenu} from './views/start-menu.js';
 import {showTeams, turnTeamsPage, openTeamDetail, showTeamProblems} from './views/vgc-teams.js';
 import {showStats} from './views/ladder-stats.js';
-import {showInfo, navigateInfo, refreshInformation, info} from './views/pages.js';
-import {
-  focusFirstMove,
-  setFoeMovePreview,
-  slideFoeMoves,
-  setFoePreview,
-  setPreview,
-  refreshFoeMoveRow,
-  renderMovePreview,
-} from './views/move-row.js';
+import {showInfo, navigateInfo, info} from './views/pages.js';
+import {focusFirstMove, setFoeMovePreview, slideFoeMoves, setFoePreview, setPreview} from './views/move-row.js';
 import {renderMatchup, panelSizes} from './views/side-panels.js';
-import {renderRoster, showTeam} from './views/roster.js';
+import {showTeam} from './views/roster.js';
 
 $('modal-close').onclick = closeModal;
 modal.addEventListener('cancel', event => {
@@ -76,7 +67,7 @@ document.addEventListener('focusin', event => {
   // Their slid move row returns to its first four moves once the cursor is anywhere else on the battle screen.
   if (app.foeMoveOffset && !event.target.classList.contains('move-preview') && !event.target.closest('dialog')) {
     app.foeMoveOffset = 0;
-    renderMovePreview();
+    redraw();
   }
   if (foe || move || (event.target.closest('.moves') && !event.target.classList.contains('move-preview')) || own)
     setFoeMovePreview(foe ? Number(foe[1]) : null);
@@ -104,12 +95,9 @@ async function init() {
   onCry((species, delay) => {
     if (!document.hidden) music.cry(cryFile(species), delay);
   });
+  // The field tells the app whenever it shows something new: a turn's lines arrived, or a step of the animation played.
   app.arena = new Arena($('arena'), $('hidden-log'), () => {
-    renderRoster();
-    refreshFoeName();
-    refreshFoeMoveRow();
-    refreshMoveHints();
-    refreshInformation();
+    redraw();
     // A replay ends when it reaches the last step; that lands here.
     if (app.replayMusic) updateMusic();
   });
@@ -159,7 +147,7 @@ async function init() {
         closeModal();
       app.state = next;
       updateMusic();
-      render();
+      redraw();
       if (problems) showTeamProblems(problems);
     },
     onBattle(packet) {
@@ -191,15 +179,15 @@ async function init() {
     wireReplayRow,
     drawPanels: renderMatchup,
   });
-  render();
+  redraw();
   setInterval(updateTimer, 1000);
-  // Their move row lists moves from the sets data (foeMoveSlots), so it is drawn again once that data has loaded.
+  // Their move row lists moves from the sets data (foeMoveSlots), so the battle view is drawn again once that data has loaded.
   // The sets data: the copy shipped with the app, or a newer one this browser saved earlier. Then, in the background, the
   // look for a newer copy (once a day at most). The app never waits for that look.
   void sets.load().then(shipped => {
     const saved = shipped ? readSavedSets(localStorage, shipped) : null;
     if (saved) sets.use(saved);
-    redrawForSets();
+    redraw();
     if (shipped) void lookForNewerSets();
   });
   startController({
@@ -266,7 +254,7 @@ async function init() {
         else {
           if (app.tera && !app.state.pending) {
             app.tera = false;
-            render();
+            redraw();
           } else $('undo')?.click();
           showTeam('own');
           focusFirstMove();

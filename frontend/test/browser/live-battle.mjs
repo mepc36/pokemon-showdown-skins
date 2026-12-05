@@ -300,6 +300,50 @@ export default async function () {
     `At 30 seconds your clock turns red: ${await clockColors()}`,
   );
   await cancel.screenshot({path: `test-results/${engineName}-timer-warning.png`});
+  // v1.55.8: every event draws the whole battle view again (redraw), and a part that reads the same is not written
+  // again. A timer warning changes the Them clock and nothing else, so every button is the element it was before, and
+  // the cursor is still on its own. Before, each message from the server made new buttons and put the cursor back.
+  const keptIds = ['move-1', 'switch-1', 'opponent-1', 'tera'];
+  const kept = await cancel.evaluate(ids => {
+    const before = ids.map(id => document.getElementById(id)),
+      cursor = document.activeElement;
+    window.testSocket.onmessage({
+      data: '>battle-gen9randombattle-12345\n|inactive|Offline preview has 19 seconds left.',
+    });
+    return {
+      clock: document.querySelector('#foe-timer-value').textContent,
+      same: ids.map((id, at) => document.getElementById(id) === before[at]),
+      cursor: document.activeElement === cursor ? cursor.id : '',
+    };
+  }, keptIds);
+  check(
+    kept.clock === '0:19' && kept.same.every(Boolean) && kept.cursor === 'move-1',
+    `A message that changes only the Them clock leaves every button in place and the cursor on its move: ${JSON.stringify(kept)}`,
+  );
+  // The same holds for an open view: the Select menu is shown again after the message, with the buttons it had.
+  await cancel.keyboard.press('Tab');
+  const keptMenu = await cancel.evaluate(() => {
+    const before = document.getElementById('stats'),
+      cursor = document.activeElement;
+    window.testSocket.onmessage({
+      data: '>battle-gen9randombattle-12345\n|inactive|Offline preview has 18 seconds left.',
+    });
+    return {
+      view: document.querySelector('#modal').dataset.view,
+      clock: document.querySelector('#foe-timer-value').textContent,
+      same: document.getElementById('stats') === before,
+      cursor: document.activeElement === cursor ? cursor.id : '',
+    };
+  });
+  await cancel.keyboard.press('Tab');
+  check(
+    keptMenu.view === 'menu' &&
+      keptMenu.clock === '0:18' &&
+      keptMenu.same &&
+      !!keptMenu.cursor &&
+      (await cancel.evaluate(() => !document.querySelector('#modal').open && document.activeElement.id)) === 'move-1',
+    `With the Select menu open, the same message leaves the menu's buttons in place and the cursor on its button; closing the menu puts the cursor back on the move: ${JSON.stringify(keptMenu)}`,
+  );
   await cancel.setViewportSize({width: 1024, height: 540});
   // The time on the audio clock when the switch reaches the app. The cry is measured from here, not from the moment
   // its file was ready: that moment depends on how busy the machine is, and made this check fail when other tests

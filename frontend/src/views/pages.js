@@ -25,6 +25,7 @@ import {
   knownMoves,
 } from '../battle-state.js';
 import {foeMoveSlots} from './move-row.js';
+import {redraw} from './battle-screen.js';
 
 export function showInfo(page) {
   // `extra` holds the pages that follow a revealed Pokémon's own pages: its ability page.
@@ -241,7 +242,7 @@ export function showInfo(page) {
     $('retry-sets').onclick = () => {
       const loading = sets.load();
       showInfo(app.infoPage);
-      void loading.then(refreshInformation);
+      void loading.then(redraw);
     };
     $('retry-sets').focus({preventScroll: true});
   }
@@ -318,9 +319,6 @@ export function navigateInfo(direction) {
   const revealed = slots.flatMap(slot => (slot.revealed ? [slot.index] : []));
   const index = revealed.length ? wrap(revealed, app.infoPage.index) : app.infoPage.index;
   if (index !== app.infoPage.index) showInfo({...app.infoPage, index, tab: 0});
-}
-export function refreshInformation() {
-  if (modal.open && app.infoPage) showInfo(app.infoPage);
 }
 export function info(index) {
   if (doublesMode()) {

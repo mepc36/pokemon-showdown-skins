@@ -13,18 +13,40 @@ export const nameTag = (name, tagClass = 'form-tag') => {
 };
 export const btn = (id, label, row, disabled = false, extra = '') =>
   `<button id="${id}" data-nav data-row="${row}" ${disabled ? 'disabled' : ''} ${extra}>${label}</button>`;
+// What setHtml last wrote into each element, and the first node that write made. Another write into the same element
+// (innerHTML set somewhere else) makes a new first node, so it is noticed.
+const written = new WeakMap();
+// True while `element` still holds exactly what setHtml last wrote into it as `html`.
+export const holds = (element, html) => {
+  const last = written.get(element);
+  return !!last && last.html === html && last.first === element.firstChild;
+};
+// Writes an element's content, unless the element already holds it. The battle view is drawn again after every event
+// (redraw in views/battle-screen.js), and most of those times most of it has not changed. A part that is not written
+// again keeps its buttons: the cursor stays on its button, and a finger's tap on one is not lost halfway.
+// Returns true when it wrote.
+export function setHtml(element, html) {
+  if (holds(element, html)) return false;
+  element.innerHTML = html;
+  written.set(element, {html, first: element.firstChild});
+  return true;
+}
 export const modal = $('modal');
 export function showModal(title, content, view = '') {
   const previousFocus = modal.open ? document.activeElement?.id : '';
   if (!modal.open) app.modalReturnFocus = document.activeElement?.id || '';
   if (view !== 'chat') releaseReplay();
   app.infoPage = null;
+  // A view that is open and is shown again with the same content keeps its buttons and stays scrolled where it is.
+  // A view that opens, or that takes another view's place, is always written.
+  const again = modal.open && modal.dataset.view === view;
+  if (!again) written.delete($('modal-body'));
   modal.dataset.view = view;
   $('modal-title').textContent = title;
-  $('modal-body').innerHTML = content;
+  const wrote = setHtml($('modal-body'), content);
   if (!modal.open) modal.showModal();
   ($(previousFocus) || $('modal-close')).focus({preventScroll: true});
-  modal.scrollTop = 0;
+  if (wrote) modal.scrollTop = 0;
 }
 export function closeModal() {
   app.infoPage = null;
