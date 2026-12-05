@@ -1,0 +1,1993 @@
+// The offline preview, which is the app's own page with its test battle, at three screen sizes at the same time: the field,
+// the move row and team rows, the Select menu and its views, the Start menu, the Pokémon pages and the move pages.
+import {
+  base,
+  engineName,
+  openPage,
+  appVersion,
+  check,
+  settled,
+  rowCentered,
+  fit,
+  height,
+  flip,
+  pad,
+  stick,
+  gamepad,
+  ASSETS_BASE,
+} from './support.mjs';
+
+export default async function () {
+  // The three screen sizes run at the same time, each in its own page, so the block takes as long as one size.
+  await Promise.all(
+    [
+      {width: 1024, height: 650},
+      {width: 1180, height: 700},
+      {width: 1024, height: 540},
+    ].map(async viewport => {
+      const page = await openPage({viewport, hasTouch: true, isMobile: true});
+      await gamepad(page);
+      const errors = [];
+      page.on('pageerror', error => errors.push(error.message));
+      await page.goto(base);
+      await page.waitForSelector('#switch-1');
+      // Side panels: the set label on top, then the names and stats, then one row per multiplier and type, then the status moves.
+      await page.waitForFunction(
+        () =>
+          document.querySelectorAll('#matchup-foe .move-line').length > 1 &&
+          [...document.querySelectorAll('.matchup img')].every(image => image.complete),
+      );
+      const panelState = () =>
+        page.evaluate(() =>
+          Object.fromEntries(
+            ['own', 'foe'].map(side => {
+              const panel = document.querySelector(`#matchup-${side}`),
+                list = panel.querySelector('.matchup-moves'),
+                role = panel.querySelector('.matchup-role');
+              const spot = el => {
+                const box = el.getBoundingClientRect();
+                return [box.left, box.top, box.width, box.height].map(Math.round).join(',');
+              };
+              const box = el => el.getBoundingClientRect();
+              const rowText = line =>
+                line.matches('.type-row')
+                  ? `${line.querySelector('.factor').textContent} ${line.querySelector('.type-label').alt} ${line.querySelector('.row-cues').textContent}`.trim()
+                  : `${line.querySelector('.factor').textContent} ${line.querySelector('.status-name').textContent} ${line.querySelector('.row-cues')?.textContent || ''}`.trim();
+              return [
+                side,
+                {
+                  role: role.textContent,
+                  roleAlign: getComputedStyle(role).textAlign,
+                  roleFirst: panel.firstElementChild === role,
+                  groups: [...list.querySelectorAll('.move-line')].map(rowText),
+                  html: list.innerHTML,
+                  lineTops: [...list.querySelectorAll('.move-line')].map(line =>
+                    Math.round(line.getBoundingClientRect().top),
+                  ),
+                  // Every row's two parts: where the multiplier ends, where the type label (or the status move's name) starts, and the label's size.
+                  rows: [...list.querySelectorAll('.move-line')].map(line => {
+                    const factor = line.querySelector('.factor'),
+                      label = line.querySelector('.type-label'),
+                      name = line.querySelector('.status-name'),
+                      css = getComputedStyle(factor);
+                    return {
+                      kind: label ? 'type' : 'status',
+                      factor: line.dataset.factor || '',
+                      factorLeft: Math.round(box(factor).left - box(list).left),
+                      inside: box(line.lastElementChild).right <= box(list).right + 0.5,
+                      parts: line.children.length,
+                      marksLast:
+                        !label ||
+                        (line.lastElementChild.matches('.row-cues') &&
+                          box(line.lastElementChild).left >= box(label).right - 0.5),
+                      second: Math.round(box(label || name).left),
+                      size: label ? `${Math.round(box(label).width)}x${Math.round(box(label).height)}` : '',
+                      loaded: label ? label.complete && label.naturalWidth === 32 && label.naturalHeight === 14 : true,
+                      src: label?.getAttribute('src') || '',
+                      color: css.color,
+                      background: css.backgroundColor,
+                    };
+                  }),
+                  tera: (row => ({
+                    state: row.dataset.state,
+                    type: row.dataset.type,
+                    label: row.getAttribute('aria-label') || '',
+                    gem: row.querySelector('img.tera-gem')?.getAttribute('src') || '',
+                    text: row.textContent.trim(),
+                    gems: [...row.querySelectorAll('img.tera-gem')].map(gem => gem.getAttribute('src')),
+                    gemsInside: [...row.querySelectorAll('img.tera-gem')].every(gem => {
+                      const box = gem.getBoundingClientRect(),
+                        outer = row.getBoundingClientRect();
+                      return (
+                        box.width >= 10 &&
+                        box.left >= outer.left &&
+                        box.right <= outer.right + 0.5 &&
+                        box.top >= outer.top &&
+                        box.bottom <= outer.bottom + 0.5
+                      );
+                    }),
+                    allLoaded: [...row.querySelectorAll('img.tera-gem')].every(
+                      gem => gem.complete && gem.naturalWidth > 0,
+                    ),
+                    loaded: row.querySelector('img.tera-gem')
+                      ? row.querySelector('img.tera-gem').complete && row.querySelector('img.tera-gem').naturalWidth > 0
+                      : true,
+                    spot: spot(row),
+                    left: Math.round(
+                      row.firstElementChild.getBoundingClientRect().left - list.getBoundingClientRect().left,
+                    ),
+                    above: row.getBoundingClientRect().bottom <= list.getBoundingClientRect().top,
+                    listGap: Math.round(list.getBoundingClientRect().top - row.getBoundingClientRect().bottom),
+                    top: Math.round(row.getBoundingClientRect().top),
+                    gap: Math.round(
+                      row.getBoundingClientRect().top -
+                        panel.querySelector('.matchup-item').getBoundingClientRect().bottom,
+                    ),
+                    insidePanel:
+                      row.getBoundingClientRect().bottom <=
+                      (side === 'own'
+                        ? document.querySelector('#app-version').getBoundingClientRect().top
+                        : panel.getBoundingClientRect().bottom),
+                  }))(panel.querySelector('.matchup-tera')),
+                  // The item row: its state, its words, the item its icon names, where its first part starts, and how far under the last row of stats it sits.
+                  item: (row => ({
+                    state: row.dataset.state,
+                    text: row.textContent,
+                    icon: row.querySelector('.item-icon')?.title || '',
+                    height: Math.round(box(row).height),
+                    left: Math.round(box(row.firstElementChild).left - box(list).left),
+                    gap: Math.round(
+                      box(row).top -
+                        Math.max(...[...panel.querySelectorAll('.stat-pair')].map(pair => box(pair).bottom)),
+                    ),
+                    top: Math.round(box(row).top),
+                    spot: spot(row),
+                    aboveTera: box(row).bottom <= box(panel.querySelector('.matchup-tera')).top,
+                    inside: [...row.children].every(part => box(part).right <= box(row).right + 0.5),
+                  }))(panel.querySelector('.matchup-item')),
+                  font: getComputedStyle(list).fontSize,
+                  compact: list.dataset.compact,
+                  fits: list.scrollHeight <= list.clientHeight,
+                  list: spot(list),
+                  stats: [...panel.querySelectorAll('.stat-pair')].map(spot).join('|'),
+                  clear:
+                    side === 'foe' ||
+                    list.getBoundingClientRect().bottom <=
+                      document.querySelector('#app-version').getBoundingClientRect().top,
+                },
+              ];
+            }),
+          ),
+        );
+      const panels = await panelState();
+      check(
+        panels.own.roleFirst &&
+          panels.foe.roleFirst &&
+          panels.own.roleAlign === 'left' &&
+          panels.foe.roleAlign === 'right' &&
+          panels.own.role === 'Role Unknown' &&
+          panels.foe.role === '❓ Role Unknown',
+        `Each side panel starts with its set label, yours at the left and theirs at the right, and says Role Unknown until the set is known, theirs with ❓ in front: ${panels.own.role} / ${panels.foe.role}`,
+      );
+      check(
+        JSON.stringify(panels.own.groups) === JSON.stringify(['1x Ghost', '1x Fairy', '1x Psychic', '🌀 Nasty Plot']),
+        `Your panel has one row per damaging move type, the multiplier first and then the type, and your status move by its name after the status icon: ${panels.own.groups.join(' / ')}`,
+      );
+      check(
+        panels.foe.groups[0] === '1x Ground ✅' &&
+          panels.foe.groups.includes('🌀 Stealth Rock ❓') &&
+          panels.foe.groups.every(row =>
+            /^((4x|2x|1x|\.5x|\.25x|0x)\??) [A-Z][a-z]+( [✅❓]+)?$|^(🌀|0x) [A-Z][A-Za-z' -]+( [✅❓])?$/u.test(row),
+          ) &&
+          panels.foe.groups.filter(row => row.startsWith('🌀')).every(row => /[✅❓]$/u.test(row)) &&
+          !/✅|❓/u.test(panels.own.html) &&
+          panels.foe.groups.filter(row => /^[.\d]/.test(row)).every(row => /[✅❓]$/u.test(row)) &&
+          panels.foe.groups.join().includes('❓') &&
+          new Set(panels.foe.groups.filter(row => /^[.\d]/.test(row)).map(row => row.split(' ').slice(0, 2).join(' ')))
+            .size === panels.foe.groups.filter(row => /^[.\d]/.test(row)).length,
+        `Their panel has one row per multiplier and type for every move their remaining sets allow, ✅ after the type of a move they are known to have, ❓ after the type of every other possible move, status moves by name after 🌀 with the same marks after the name, and no mark in your own panel: ${panels.foe.groups.join(' / ')}`,
+      );
+      // v1.49.0: the item row takes 30px of your panel. On the short test screen (540px tall) that leaves your four rows 50px, so your
+      // list is in its compact form there, two rows to a line. The checks of one row per line look at the sides that are not compact.
+      const rowSides = panels.own.compact === 'true' ? ['foe'] : ['own', 'foe'];
+      check(
+        panels.foe.compact === 'false' && (panels.own.compact === 'true') === viewport.height <= 540,
+        `Only your list on the 540px screen is in its compact form: ${panels.own.compact} / ${panels.foe.compact} at ${viewport.width}×${viewport.height}`,
+      );
+      check(
+        panels.foe.lineTops.length >= 5 &&
+          panels.own.lineTops.length === 4 &&
+          rowSides.every(side => new Set(panels[side].lineTops).size === panels[side].lineTops.length),
+        `Every row takes a line of its own (${rowSides.join(' and ')}): ${panels.own.lineTops} / ${panels.foe.lineTops}`,
+      );
+      // Uniform rows: in a panel every multiplier starts at the list's left edge, every type label starts at the same place and is the same
+      // size (Showdown's 32x14 picture from the repository, drawn one and a half times as big: 48x21 at the list's full 14px). A status move's 🌀
+      // starts where the multipliers start and its name starts where the type labels start. The marks are the last part of a type row.
+      const uniform = rowSides.every(side => {
+        const rows = panels[side].rows,
+          types = rows.filter(row => row.kind === 'type');
+        return (
+          types.length >= 1 &&
+          rows.some(row => row.kind === 'status') &&
+          rows.every(row => row.factorLeft === 0) &&
+          new Set(rows.map(row => row.second)).size === 1 &&
+          new Set(types.map(row => row.size)).size === 1 &&
+          rows.every(row => row.inside) &&
+          types.every(row => row.loaded && /^\.\/types\/[A-Z][a-z]+\.png$/.test(row.src)) &&
+          rows.every(row => row.parts === (row.kind === 'type' || side === 'foe' ? 3 : 2) && row.marksLast)
+        );
+      });
+      check(
+        uniform && (viewport.height <= 540 || panels.own.rows[0].size === '48x21'),
+        `In each panel the multipliers start at the list's left edge, the type labels start at one line and are all one size, a status move's name starts on that same line, the marks come after the type, and every row stays inside the panel: ${JSON.stringify(panels.foe.rows)}`,
+      );
+      const foeHalf = panels.foe.rows.find(row => row.factor === '.5x'),
+        plain = [...panels.own.rows, ...panels.foe.rows].filter(row => row.factor === '1x');
+      check(
+        foeHalf.color === 'rgb(20, 107, 54)' &&
+          foeHalf.background === 'rgb(201, 237, 214)' &&
+          plain.length >= 4 &&
+          plain.every(row => row.color === 'rgb(39, 48, 59)' && row.background === 'rgba(0, 0, 0, 0)'),
+        `.5x is green on their side, on the green of a Pokémon on the field, and 1x is black with no tint: ${JSON.stringify(foeHalf)}`,
+      );
+      // The other multiplier colors, read by giving a drawn row each multiplier in turn.
+      const labelColors = await page.evaluate(() =>
+        Object.fromEntries(
+          ['own', 'foe'].map(side => {
+            const row = document.querySelector(`#matchup-${side} .type-row`),
+              drawn = row.dataset.factor;
+            const colors = Object.fromEntries(
+              ['4x', '2x', '.5x', '.25x', '0x'].map(value => {
+                row.dataset.factor = value;
+                const css = getComputedStyle(row.querySelector('.factor'));
+                return [value, `${css.color} on ${css.backgroundColor}`];
+              }),
+            );
+            row.dataset.factor = drawn;
+            return [side, colors];
+          }),
+        ),
+      );
+      // The green of a Pokémon on the field and the red of a fainted one, with the type chart's text colors for those tints.
+      const green = 'rgb(20, 107, 54) on rgb(201, 237, 214)',
+        red = 'rgb(156, 30, 38) on rgb(243, 196, 196)';
+      check(
+        JSON.stringify(labelColors) ===
+          JSON.stringify({
+            own: {'4x': green, '2x': green, '.5x': red, '.25x': red, '0x': red},
+            foe: {'4x': red, '2x': red, '.5x': green, '.25x': green, '0x': green},
+          }),
+        `4x and 2x are green on your side and red on theirs; .5x, .25x and 0x are red on your side and green on theirs: ${JSON.stringify(labelColors)}`,
+      );
+      // A status move the target is immune to: "0x" stands where 🌀 was, in the colors of a 0x type row, and the name stays in place.
+      const blockedRow = await page.evaluate(() =>
+        Object.fromEntries(
+          ['own', 'foe'].map(side => {
+            const row = document.querySelector(`#matchup-${side} .status-row`),
+              kept = row.outerHTML,
+              nameLeft = row.querySelector('.status-name').getBoundingClientRect().left,
+              typeLeft = document.querySelector(`#matchup-${side} .type-row .factor`).getBoundingClientRect().left;
+            row.dataset.blocked = 'true';
+            row.dataset.factor = '0x';
+            row.querySelector('.factor').textContent = '0x';
+            const factor = row.querySelector('.factor'),
+              css = getComputedStyle(factor),
+              result = {
+                colors: `${css.color} on ${css.backgroundColor}`,
+                lined: Math.abs(factor.getBoundingClientRect().left - typeLeft) < 1,
+                still: row.querySelector('.status-name').getBoundingClientRect().left === nameLeft,
+              };
+            row.outerHTML = kept;
+            return [side, result];
+          }),
+        ),
+      );
+      check(
+        blockedRow.own.colors === red &&
+          blockedRow.foe.colors === green &&
+          rowSides.every(side => blockedRow[side].lined && blockedRow[side].still),
+        `A status move the target is immune to reads 0x in front of its name, red on your side and green on theirs, in line with the other multipliers, and the name does not move: ${JSON.stringify(blockedRow)}`,
+      );
+      // A status move's name too wide for its row shrinks by itself until it fits; the rows around it keep their font size.
+      const longName = await settled(page, () => {
+        const panel = document.querySelector('#matchup-own'),
+          list = panel.querySelector('.matchup-moves'),
+          row = list.querySelector('.status-row'),
+          name = row.querySelector('.status-name'),
+          kept = name.textContent;
+        const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const look = () => ({
+          font: parseFloat(getComputedStyle(name).fontSize),
+          fits: name.scrollWidth <= name.clientWidth,
+          left: Math.round(name.getBoundingClientRect().left),
+          list: parseFloat(getComputedStyle(list).fontSize),
+          rowTop: Math.round(row.getBoundingClientRect().top),
+        });
+        // The panel's own size has to change for the list to be fitted again: a pixel narrower, then back.
+        const refit = async () => {
+          panel.style.width = `${panel.getBoundingClientRect().width - 1}px`;
+          await frame();
+          panel.style.width = '';
+          await frame();
+        };
+        return (async () => {
+          const before = look();
+          name.textContent = 'Clangorous Soul';
+          const tooWide = name.scrollWidth > name.clientWidth;
+          await refit();
+          const long = {...look(), tooWide};
+          name.textContent = kept;
+          await refit();
+          return {before, long, back: look()};
+        })();
+      });
+      check(
+        longName.before.fits &&
+          longName.long.fits &&
+          (longName.long.tooWide
+            ? longName.long.font < longName.before.font
+            : longName.long.font === longName.before.font) &&
+          longName.long.font >= 9 &&
+          (rowSides.length === 1 ||
+            (longName.long.left === longName.before.left && longName.long.rowTop === longName.before.rowTop)) &&
+          longName.long.list === longName.before.list &&
+          longName.back.font === longName.before.font,
+        `A status move's name too wide for its row (Clangorous Soul, where the panel is narrow enough) shrinks by itself until it fits, stays in place, leaves the list's font alone, and returns to full size: ${JSON.stringify(longName)}`,
+      );
+      check(
+        panels.own.tera.state === 'open' &&
+          panels.own.tera.type === 'Psychic' &&
+          panels.own.tera.text === '' &&
+          panels.own.tera.label === 'Tera type: Psychic' &&
+          panels.own.tera.gem === './tera/TeraPsychic.png' &&
+          panels.own.tera.loaded &&
+          ['own', 'foe'].every(side => panels[side].tera.above && panels[side].tera.insidePanel),
+        `The Tera row sits above the moves, with your type's gem from the repository in color and no type name: ${JSON.stringify(panels.own.tera)}`,
+      );
+      check(
+        panels.foe.tera.state === 'open' &&
+          panels.foe.tera.gems.length >= 1 &&
+          new Set(panels.foe.tera.gems).size === panels.foe.tera.gems.length &&
+          panels.foe.tera.gems.every(gem => /^\.\/tera\/Tera[A-Z][a-z]+\.png$/.test(gem) && !gem.includes('Stellar')) &&
+          panels.foe.tera.text === '' &&
+          panels.foe.tera.allLoaded &&
+          panels.foe.tera.gemsInside,
+        `While their Tera type is not known, their Tera row holds the gem of every type their remaining sets allow, side by side, with no rainbow gem and no words: ${JSON.stringify(panels.foe.tera.gems)}`,
+      );
+      // The most types any Pokémon's sets allow is nine (Gothitelle). Nine gems still fit the row.
+      const nineGems = await page.evaluate(() => {
+        const row = document.querySelector('#matchup-foe .matchup-tera'),
+          kept = row.innerHTML,
+          outer = row.getBoundingClientRect();
+        row.innerHTML = ['Bug', 'Dark', 'Dragon', 'Electric', 'Fairy', 'Fighting', 'Fire', 'Ghost', 'Grass']
+          .map(type => `<img class="tera-gem" src="./tera/Tera${type}.png" alt="" width="22" height="22">`)
+          .join('');
+        const boxes = [...row.querySelectorAll('img')].map(gem => gem.getBoundingClientRect()),
+          after = row.getBoundingClientRect();
+        const result = {
+          fits: boxes.every(
+            box => box.right <= after.right + 0.5 && box.bottom <= after.bottom + 0.5 && box.width >= 10,
+          ),
+          sameRow:
+            Math.round(after.height) === Math.round(outer.height) && Math.round(after.top) === Math.round(outer.top),
+          width: Math.round(boxes[0].width),
+        };
+        row.innerHTML = kept;
+        return result;
+      });
+      check(
+        nineGems.fits && nineGems.sameRow,
+        `Nine possible Tera types still fit their Tera row, each gem a little smaller, and the row keeps its size and place: ${JSON.stringify(nineGems)}`,
+      );
+      // The smallest screen leaves less room, so its lists may already have stepped down; the other two show the full 14px.
+      const fullSize = viewport.height > 540;
+      check(
+        ['own', 'foe'].every(
+          side =>
+            panels[side].fits &&
+            (fullSize
+              ? panels[side].font === '14px' && panels[side].compact === 'false'
+              : parseFloat(panels[side].font) >= 8 && parseFloat(panels[side].font) <= 14),
+        ) && panels.own.clear,
+        `The move lists fit their boxes${fullSize ? ' at 14px with one move per line on their side' : ', stepped down where needed'}, and yours stays clear of the version badge and the timer at ${viewport.width}×${viewport.height}: ${panels.own.font} / ${panels.foe.font}`,
+      );
+      // v1.50.1: the item row sits directly under the stats, the Tera row directly under the item row and the move rows directly under the Tera row, with only the panel's own gap between them.
+      check(
+        ['own', 'foe'].every(
+          side =>
+            panels[side].tera.above &&
+            panels[side].tera.gap >= 0 &&
+            panels[side].tera.gap <= 8 &&
+            panels[side].item.gap >= 0 &&
+            panels[side].item.gap <= 8 &&
+            panels[side].tera.listGap >= 0 &&
+            panels[side].tera.listGap <= 8 &&
+            panels[side].item.aboveTera &&
+            panels[side].item.height === 26,
+        ),
+        `In both panels the item row sits directly under the stats, the Tera row directly under the item row and the move rows directly under the Tera row, with no empty space between them: ${panels.own.item.gap}px, ${panels.own.tera.gap}px, ${panels.own.tera.listGap}px / ${panels.foe.item.gap}px, ${panels.foe.tera.gap}px, ${panels.foe.tera.listGap}px`,
+      );
+      // The two panels have different numbers of move rows, and their item rows and Tera rows are still at the same height.
+      check(
+        panels.own.groups.length !== panels.foe.groups.length &&
+          panels.own.item.top === panels.foe.item.top &&
+          panels.own.tera.top === panels.foe.tera.top,
+        `The item row and the Tera row are at the same height in both panels, with ${panels.own.groups.length} move rows on your side and ${panels.foe.groups.length} on theirs: item ${panels.own.item.top} / ${panels.foe.item.top}, Tera ${panels.own.tera.top} / ${panels.foe.tera.top}`,
+      );
+      // Items (v1.49.0, v1.49.1): the row is the item's icon alone on both sides, with no name and no ✅.
+      check(
+        panels.own.item.state === 'held' &&
+          panels.own.item.text === '' &&
+          panels.own.item.icon === 'Leftovers' &&
+          panels.foe.item.state === 'held' &&
+          panels.foe.item.text === '' &&
+          panels.foe.item.icon === 'Life Orb' &&
+          panels.own.item.inside &&
+          panels.foe.item.inside,
+        `Both item rows show the item's icon alone, with no name and no ✅: ${JSON.stringify(panels.own.item)} / ${JSON.stringify(panels.foe.item)}`,
+      );
+      // Moves, items and Tera types all start at the panel's left edge, on both sides.
+      check(
+        rowSides.every(side => panels[side].rows.every(row => row.factorLeft === 0)) &&
+          ['own', 'foe'].every(
+            side =>
+              panels[side].item.left >= 0 &&
+              panels[side].item.left <= 5 &&
+              panels[side].tera.left >= 0 &&
+              panels[side].tera.left <= 5,
+          ),
+        `On both sides the move rows, the item and the Tera type start at the panel's left edge: ${JSON.stringify(['own', 'foe'].map(side => [panels[side].rows[0].factorLeft, panels[side].item.left, panels[side].tera.left]))}`,
+      );
+      // The cursor on a bench Pokémon changes the rows; the stats, the item row and the Tera row stay exactly where they were.
+      await page.locator('#roster button[data-active="false"][data-fainted="false"]').first().focus();
+      await page.waitForFunction(
+        before => document.querySelector('#matchup-own .matchup-moves').innerHTML !== before,
+        panels.own.html,
+      );
+      const benchPanels = await panelState();
+      check(
+        ['own', 'foe'].every(
+          side =>
+            benchPanels[side].stats === panels[side].stats &&
+            benchPanels[side].list.split(',').slice(0, 3).join() === panels[side].list.split(',').slice(0, 3).join() &&
+            benchPanels[side].tera.spot === panels[side].tera.spot &&
+            benchPanels[side].item.spot === panels[side].item.spot &&
+            benchPanels[side].tera.insidePanel,
+        ) && benchPanels.own.html !== panels.own.html,
+        `Rows that appear or disappear move nothing: the stats, the item row, the Tera row and the top of each list keep their place when the cursor goes to the bench: ${benchPanels.own.groups.join(' / ')}`,
+      );
+      // Up from any roster cell lands on that Pokémon's first move, also from the last cell, which sits under the fourth move and Tera.
+      await page.locator('#roster button').last().focus();
+      await page.waitForFunction(() => document.querySelectorAll('#choices .moves .move-preview').length === 4);
+      const lastCell = await page.evaluate(() => ({
+        id: document.activeElement.id,
+        tera: document.querySelector('#tera .tera-type').textContent,
+        teraEnabled: !document.querySelector('#tera').disabled,
+        name: document.activeElement.querySelector('strong').firstChild.textContent,
+      }));
+      await page.keyboard.press('ArrowUp');
+      const afterUp = await page.evaluate(() => ({
+        focus: document.activeElement.id,
+        tera: document.querySelector('#tera .tera-type').textContent,
+        panel: document.querySelector('#matchup-own .matchup-names span').textContent,
+      }));
+      check(
+        lastCell.teraEnabled &&
+          afterUp.focus === 'preview-move-1' &&
+          afterUp.tera === lastCell.tera &&
+          afterUp.panel === lastCell.name,
+        `Up from the last roster cell goes to that Pokémon's first move, and the preview stays on it: ${JSON.stringify([lastCell, afterUp])}`,
+      );
+      // Down from any of its moves goes back to that Pokémon's roster cell, not to the cell under the move.
+      await page.keyboard.press('ArrowRight');
+      const onSecond = await page.evaluate(() => document.activeElement.id);
+      await page.keyboard.press('ArrowDown');
+      check(
+        onSecond === 'preview-move-2' && (await page.evaluate(() => document.activeElement.id)) === lastCell.id,
+        `Down from the second move of the Pokémon in the last roster cell goes back to that cell: ${onSecond} then ${await page.evaluate(() => document.activeElement.id)}`,
+      );
+      await page.keyboard.press('ArrowUp');
+      for (let presses = 0; presses < 4; presses++) await page.keyboard.press('ArrowRight');
+      check(
+        (await page.evaluate(() => document.activeElement.id)) === 'tera',
+        'Right from the fourth move still reaches the Tera button',
+      );
+      // The same on their side: up from their Pokémon's roster cell is its first move, and down from a move is that cell again.
+      await page.keyboard.press('2');
+      const foeCell = await page.evaluate(() => document.activeElement.id);
+      await page.keyboard.press('ArrowUp');
+      const foeUp = await page.evaluate(() => document.activeElement.id);
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('ArrowDown');
+      check(
+        /^opponent-\d$/.test(foeCell) &&
+          foeUp === 'preview-move-1' &&
+          (await page.evaluate(() => document.activeElement.id)) === foeCell,
+        `On their side, up from ${foeCell} goes to that Pokémon's first move and down from its second move goes back to ${foeCell}: ${foeUp}`,
+      );
+      await page.keyboard.press('1');
+      await page.locator('#roster button[data-active="false"][data-fainted="false"]').first().focus();
+      // A list is never cut off. Too tall for its box, it steps its font down; still too tall at 10px, it goes compact: the rows
+      // share lines. With room again it returns to what it was.
+      const squeezed = await settled(page, () => {
+        const panel = document.querySelector('#matchup-foe'),
+          list = panel.querySelector('.matchup-moves');
+        const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const look = () => ({
+          font: parseFloat(getComputedStyle(list).fontSize),
+          compact: list.dataset.compact,
+          fits: list.scrollHeight <= list.clientHeight,
+          height: list.clientHeight,
+          sameLine: (lines =>
+            lines.length > 1 &&
+            Math.abs(lines[0].getBoundingClientRect().top - lines[1].getBoundingClientRect().top) < 2)([
+            ...list.querySelectorAll('.move-line'),
+          ]),
+        });
+        return (async () => {
+          const before = look();
+          // The room the list could take: its own height plus the empty space under it (the list is the last thing in the panel). All of it but 60px is taken away.
+          const css = getComputedStyle(panel),
+            free =
+              panel.getBoundingClientRect().bottom -
+              parseFloat(css.paddingBottom) -
+              list.getBoundingClientRect().bottom;
+          panel.style.width = `${panel.getBoundingClientRect().width - 1}px`;
+          panel.style.paddingBottom = `${parseFloat(css.paddingBottom) + list.clientHeight + free - 60}px`;
+          await frame();
+          const small = look();
+          panel.style.width = '';
+          panel.style.paddingBottom = '';
+          await frame();
+          return {before, small, back: look()};
+        })();
+      });
+      check(
+        squeezed.small.compact === 'true' &&
+          squeezed.small.fits &&
+          squeezed.small.sameLine &&
+          squeezed.small.font >= 8 &&
+          squeezed.small.font <= 14 &&
+          squeezed.back.font === squeezed.before.font &&
+          squeezed.back.compact === squeezed.before.compact &&
+          squeezed.back.fits,
+        `A move list too tall for one row per line goes compact, with rows sharing lines, instead of being cut off, and returns to what it was with room: ${JSON.stringify(squeezed)}`,
+      );
+      await page.keyboard.press('ArrowUp');
+      // The Foe row is shaded by state: revealed yellow, active green, not revealed dark slate with one large "?".
+      const foeRow = await page.evaluate(() => {
+        const look = id => {
+          const el = document.querySelector(id),
+            box = el.getBoundingClientRect();
+          return {
+            background: getComputedStyle(el).backgroundColor,
+            size: `${Math.round(box.width)}x${Math.round(box.height)}`,
+          };
+        };
+        const row = document.querySelector('.team-row[data-side="opponent"]'),
+          wasHidden = row.hidden,
+          ownHeight = document.querySelector('#switch-1').getBoundingClientRect().height;
+        row.hidden = false;
+        const unknown = document.querySelector('#opponent-5'),
+          mark = unknown.querySelector('.unknown-pokemon'),
+          markBox = mark.getBoundingClientRect(),
+          cellBox = unknown.getBoundingClientRect();
+        const result = {
+          active: look('#opponent-1'),
+          revealed: look('#opponent-3'),
+          unknown: look('#opponent-5'),
+          ownHeight: Math.round(ownHeight),
+          wordShown: !!unknown.querySelector('strong').getClientRects().length,
+          markColor: getComputedStyle(mark).color,
+          markSize: parseFloat(getComputedStyle(mark).fontSize),
+          centered:
+            Math.abs((markBox.left + markBox.right) / 2 - (cellBox.left + cellBox.right) / 2) <= 2 &&
+            Math.abs((markBox.top + markBox.bottom) / 2 - (cellBox.top + cellBox.bottom) / 2) <= 6,
+        };
+        row.hidden = wasHidden;
+        return result;
+      });
+      check(
+        foeRow.active.background === 'rgb(201, 237, 214)' &&
+          foeRow.revealed.background === 'rgb(251, 238, 181)' &&
+          foeRow.unknown.background === 'rgb(74, 85, 96)',
+        `Foe row cells are green when active, yellow when revealed and dark slate when not revealed: ${JSON.stringify(foeRow)}`,
+      );
+      check(
+        !foeRow.wordShown && foeRow.markColor === 'rgb(255, 255, 255)' && foeRow.markSize >= 40 && foeRow.centered,
+        `An unrevealed Foe cell shows one large centered white "?" and no "Unknown" word: ${JSON.stringify(foeRow)}`,
+      );
+      check(
+        foeRow.active.size === foeRow.revealed.size &&
+          foeRow.revealed.size === foeRow.unknown.size &&
+          Number(foeRow.unknown.size.split('x')[1]) === foeRow.ownHeight,
+        `The shaded Foe cells keep one size, as tall as the own row's cells: ${JSON.stringify(foeRow)}`,
+      );
+      check(
+        (await page.locator('#all-moves, #info, #move-details').count()) === 0,
+        'Duplicate menus and separate Move info button are removed',
+      );
+      check(
+        await settled(
+          page,
+          async assetsBase => {
+            const source = await fetch('/vendor/pokemon-showdown/battle-animations.ts').then(r => r.text());
+            return (
+              source.includes(`${JSON.stringify(`${assetsBase}fx/`)} + BattleEffects[id].url`) &&
+              !source.includes('window.Dex')
+            );
+          },
+          ASSETS_BASE,
+        ),
+        "Effect sprite URLs are prefixed with the bucket's fx folder regardless of window.Dex",
+      );
+      check(
+        (await page.locator('#roster button').count()) === 6 &&
+          (await page.locator('#opponent-roster button').count()) === 6 &&
+          (await page.locator('#roster').isVisible()) &&
+          !(await page.locator('#opponent-roster').isVisible()),
+        'Six slots per team; your row shows first, one row at a time',
+      );
+      check(
+        (await page
+          .locator('#view-own, #view-opponent, #skip, #music, #display, #reconnect, .controller-bar kbd')
+          .count()) === 0,
+        'Redundant controls and hints are removed',
+      );
+      check(
+        (await page
+          .locator('.app-header, #utility, #timer-toggle, #toggle-tools, .controller-bar, #turn-label')
+          .count()) === 0,
+        'The header row and the Timer button are gone',
+      );
+      check(
+        (await page.locator('#arena-wrap > #battle-timer').count()) === 1 &&
+          (await page.locator('#battle-timer').evaluate(el => {
+            const r = el.getBoundingClientRect(),
+              w = el.parentElement.getBoundingClientRect();
+            const panel = document.querySelector('#matchup-own').getBoundingClientRect();
+            return (
+              parseFloat(getComputedStyle(el).borderTopWidth) >= 2 &&
+              Math.abs(r.bottom - w.bottom) < 20 &&
+              r.left >= panel.left - 1 &&
+              r.right <= panel.right + 1
+            );
+          })),
+        'The bordered timer clock sits in the bottom-left corner, inside your panel',
+      );
+      check((await page.locator('#timer-value').innerText()) !== 'Timer off', 'The timer is on without a Timer button');
+      const rosterText = await page.locator('#roster button, #opponent-roster button').allInnerTexts();
+      check(
+        rosterText.length === 12 && rosterText.every(text => !/%|\d+\/\d+|Active/.test(text)),
+        `Roster entries show no HP numbers and no Active text: ${rosterText.join(' | ')}`,
+      );
+      check(
+        (await page.locator('#switch-1[data-active=true]').count()) === 1 &&
+          (await page.locator('#roster [data-active=true]').count()) === 1,
+        'The active Pokémon is marked by attribute, not text',
+      );
+      check(
+        await page.evaluate(
+          () =>
+            ['#switch-1', '#opponent-1'].every(sel => {
+              const css = getComputedStyle(document.querySelector(sel));
+              return (
+                css.backgroundColor === 'rgb(201, 237, 214)' &&
+                css.backgroundImage === 'none' &&
+                css.boxShadow === 'none'
+              );
+            }) &&
+            ['#switch-2', '#opponent-2'].every(
+              sel => getComputedStyle(document.querySelector(sel)).backgroundColor !== 'rgb(201, 237, 214)',
+            ),
+        ),
+        'Active Pokémon on both rosters are shaded green, with no blue border; bench Pokémon are not',
+      );
+      await page.locator('#switch-3').focus();
+      await stick(page, 1);
+      check(
+        (await page.locator('#roster').isVisible()) &&
+          (await page.evaluate(() => document.activeElement.id)) === 'switch-3',
+        'The right stick no longer flips the team row',
+      );
+      await pad(page, 3);
+      const bumperOpened = await page.evaluate(
+        () => document.querySelector('#modal').open && document.querySelector('#modal').dataset.view === 'chat',
+      );
+      await pad(page, 3);
+      check(
+        bumperOpened &&
+          (await page.locator('dialog[open]').count()) === 0 &&
+          (await page.locator('#roster').isVisible()) &&
+          (await page.evaluate(() => document.activeElement.id)) === 'switch-3',
+        'X (button 3) opens the chat from the battle screen and closes it again, back on the same button',
+      );
+      for (const other of [6, 7, 10, 11]) await pad(page, other);
+      check(
+        (await page.locator('dialog[open]').count()) === 0 &&
+          (await page.evaluate(() => document.activeElement.id)) === 'switch-3',
+        'Buttons 6, 7, 10 and 11 (R3) do nothing on the battle screen',
+      );
+      await pad(page, 4);
+      check(
+        (await page.locator('#roster').isVisible()) &&
+          (await page.evaluate(() => document.activeElement.id)) === 'move-1',
+        "The top left bumper (4) on the own side puts the cursor on the active Pokémon's first move",
+      );
+      await page.locator('#switch-3').focus();
+      await pad(page, 5);
+      check(
+        (await page.locator('#opponent-roster').isVisible()) &&
+          !(await page.locator('#roster').isVisible()) &&
+          (await page.evaluate(
+            () => document.activeElement.id === 'opponent-1' && document.activeElement.dataset.active === 'true',
+          )) &&
+          (await page.locator('.move-preview').count()) === 4,
+        'The top right bumper (5) flips to the opponent row and focuses their active Pokémon, with its moves in the move row',
+      );
+      const foeFirstMove = await page.locator('#preview-move-1 strong').innerText();
+      await page.locator('#preview-move-1').focus();
+      await pad(page, 2);
+      await page.waitForSelector('#info-content');
+      check(
+        (await page.locator('#modal-title').innerText()).startsWith(foeFirstMove.replace(/ ✅$/, '')),
+        `R3 on the foe's first move opens that move, not an own move: ${await page.locator('#modal-title').innerText()}`,
+      );
+      const foeTitles = [await page.locator('#modal-title').innerText()];
+      for (let press = 0; press < 12; press++) {
+        await pad(page, 15);
+        const shown = await page.locator('#modal-title').innerText();
+        if (shown === foeTitles[0]) break;
+        foeTitles.push(shown);
+      }
+      const foeListed = await page.evaluate(
+        () =>
+          [...document.querySelectorAll('#choices .move-preview strong')]
+            .map(el => el.textContent)
+            .filter(text => text && text !== '—' && !text.startsWith('+')).length,
+      );
+      await pad(page, 14);
+      check(
+        new Set(foeTitles).size === foeTitles.length &&
+          foeTitles.length >= foeListed &&
+          foeTitles.length <= 12 &&
+          (await page.locator('#modal-title').innerText()) === foeTitles.at(-1),
+        `Left and right on a foe move page run through that Pokémon's listed moves and wrap around: ${foeTitles.join('|')} (${foeListed} in the move row)`,
+      );
+      await pad(page, 2);
+      check((await page.locator('dialog[open]').count()) === 0, 'Y closes the move page it opened');
+      await page.locator('#opponent-3').focus();
+      check(
+        (await page.locator('#opponent-3 strong').innerText()).replace(/\s+/g, ' ') === 'Rotom-Wash PAR',
+        'Status sits on the name line of the roster button',
+      );
+      check(
+        (await page.locator('.move-preview').count()) === 4 &&
+          (await page.locator('.move-preview:not(.unknown-move)').count()) >= 1 &&
+          (await page.locator('.move-preview').first().innerText()).includes('Hydro Pump') &&
+          !(await page.locator('#move-1').isVisible()) &&
+          (await page.locator('#tera').isDisabled()),
+        "The cursor on an opponent shows that Pokémon's known moves in the move row, blanks for the rest",
+      );
+      await page.locator('#opponent-5').focus();
+      check(
+        (await page.locator('.move-preview.unknown-move').count()) === 4,
+        'An unrevealed opponent shows four blank move slots',
+      );
+      await page.locator('#opponent-3').focus();
+      await page.waitForFunction(
+        () => document.querySelector('#matchup-own .matchup-names > span:last-child')?.textContent === 'Rotom-Wash',
+        null,
+        {timeout: 20000},
+      );
+      check(
+        (await page.locator('#matchup-foe .matchup-names span').first().innerText()) === 'Rotom-Wash',
+        'The cursor on an opponent roster button swaps that Pokémon into both side panels',
+      );
+      await flip(page);
+      check(
+        (await page.locator('#roster').isVisible()) &&
+          (await page.evaluate(() => document.activeElement.id)) === 'move-1',
+        "F flips back to your row and focuses your active Pokémon's first move",
+      );
+      await page.waitForFunction(
+        () => document.querySelector('#matchup-own .matchup-names > span:last-child')?.textContent === 'Landorus',
+        null,
+        {timeout: 20000},
+      );
+      check(true, 'Leaving the opponent row returns the panels to their active Pokémon');
+      check(
+        (await page.evaluate(() =>
+          parseFloat(getComputedStyle(document.querySelector('#switch-1 strong')).fontSize),
+        )) >= 14.5,
+        'Roster names are larger',
+      );
+      check(
+        (await page.locator('#battle-timer').evaluate(el => getComputedStyle(el).color)) !== 'rgb(17, 17, 17)',
+        'Timer is no longer black',
+      );
+      check(
+        await page.evaluate(() => {
+          const badge = document.querySelector('#app-version'),
+            timer = document.querySelector('#battle-timer');
+          const wrap = document.querySelector('#arena-wrap').getBoundingClientRect(),
+            r = badge.getBoundingClientRect();
+          return (
+            /^v\d+\.\d+\.\d+$/.test(badge.textContent) &&
+            getComputedStyle(badge).color === getComputedStyle(timer).color &&
+            r.left - wrap.left < 20 &&
+            r.left === timer.getBoundingClientRect().left &&
+            timer.getBoundingClientRect().top - r.bottom >= 2 &&
+            timer.getBoundingClientRect().top - r.bottom <= 12
+          );
+        }),
+        `Version badge shows a semver in the timer's blue and sits right on top of the timer box: ${await page.locator('#app-version').innerText()}`,
+      );
+      // v1.54.0 (Martin, 2026-12-05): their name stands under the Turn badge at the top left of the field, as "vs Name". It is drawn over
+      // the field, starts where the badge starts, and touches neither Pokémon's name and HP bar.
+      await page.waitForSelector('#arena .turn');
+      const foeName = await page.evaluate(() => {
+        const name = document.querySelector('#foe-name'),
+          wrap = document.querySelector('#arena-wrap').getBoundingClientRect(),
+          box = name.getBoundingClientRect(),
+          badge = document.querySelector('#arena .turn').getBoundingClientRect();
+        return {
+          text: name.textContent,
+          hidden: name.hidden,
+          position: getComputedStyle(name).position,
+          left: Math.round(box.left - badge.left),
+          gap: Math.round(box.top - badge.bottom),
+          inside: box.left >= wrap.left && box.right <= wrap.right && box.bottom <= wrap.bottom,
+          blue: getComputedStyle(name).color === getComputedStyle(document.querySelector('#app-version')).color,
+          clear: [...document.querySelectorAll('#arena .statbar')].every(bar => {
+            const other = bar.getBoundingClientRect();
+            return (
+              other.left >= box.right || other.right <= box.left || other.top >= box.bottom || other.bottom <= box.top
+            );
+          }),
+        };
+      });
+      check(
+        foeName.text === 'vs Offline preview' &&
+          !foeName.hidden &&
+          foeName.position === 'absolute' &&
+          Math.abs(foeName.left) <= 1 &&
+          foeName.gap >= 2 &&
+          foeName.gap <= 8 &&
+          foeName.inside &&
+          foeName.blue &&
+          foeName.clear,
+        `Their name stands right under the Turn badge as "vs Name", in the version badge's blue, drawn over the field and clear of both HP bars at ${viewport.width}×${viewport.height}: ${JSON.stringify(foeName)}`,
+      );
+      if (viewport.width === 1024 && viewport.height === 650) {
+        const fresh = await openPage();
+        await fresh.goto(`${base}/fresh.html`);
+        await fresh.waitForSelector('#switch-1');
+        // The icons must load from the page (Chrome's new-tab tiles want a 192px icon, iPad Chrome the apple-touch-icon).
+        for (const href of [
+          './icons/favicon-32.png',
+          './icons/icon-192.png',
+          './icons/apple-touch-icon.png',
+          './manifest.webmanifest',
+        ]) {
+          const linked = await page.evaluate(h => !!document.querySelector(`head link[href="${h}"]`), href);
+          const status = (await page.request.get(`${base}/${href.slice(2)}`)).status();
+          check(linked && status === 200, `${href} is linked in the head and loads (${status})`);
+        }
+        check(
+          (await page.title()) === 'Showdown Pro+',
+          `The browser tab reads "Showdown Pro+" (Martin, 2026-12-03): ${await page.title()}`,
+        );
+        check(
+          /\?fresh=\d{13}$/.test(fresh.url()) && (await fresh.locator('#app-version').innerText()) === appVersion,
+          `fresh.html redirects to the app under a timestamped query string: ${fresh.url()}`,
+        );
+        await fresh.close();
+      }
+      // Chrome 158 reports `align-items:flex-start` under its new name, `flow-start`; Chrome 151, which Playwright 1.62.1 brings, still
+      // says `flex-start` (Chromium's "Intent to Ship: CSS flow-start and flow-end alignment keywords", October 2026: the two names
+      // mean the same, and either one is reported as flow-start). Both names pass, so a newer browser does not fail this check.
+      check(
+        await page.evaluate(
+          () =>
+            ['flex-start', 'flow-start'].includes(
+              getComputedStyle(document.querySelector('#battle-timer')).alignItems,
+            ) && [...document.querySelectorAll('.timer-who')].every(el => getComputedStyle(el).textAlign === 'left'),
+        ),
+        'Timer rows are left-justified',
+      );
+      check(
+        (await page.locator('.moves > #tera').count()) === 1 &&
+          (await page.locator('.command-heading, #prompt').count()) === 0 &&
+          (await page
+            .locator('#tera')
+            .evaluate(
+              el => el.getBoundingClientRect().right > document.querySelector('#move-4').getBoundingClientRect().right,
+            )),
+        'Tera sits at the right end of the move row and the heading row is gone',
+      );
+      check(
+        await page.evaluate(() => {
+          const widths = [...document.querySelectorAll('.moves > button')]
+            .map(b => Math.round(b.getBoundingClientRect().width))
+            .filter(Boolean);
+          return widths.length === 5 && new Set(widths).size === 1 && !document.querySelector('.moves > #undo');
+        }),
+        'Four moves and Tera share one width; there is no Cancel button in the row',
+      );
+      check(
+        (await page.locator('#roster button[data-cue]:not([data-cue=""])').count()) === 0,
+        'Own roster no longer carries speed cue borders',
+      );
+      await page.waitForFunction(
+        () => document.querySelector('#matchup-foe .matchup-names span:first-child')?.textContent === 'Landorus',
+        null,
+        {timeout: 20000},
+      );
+      await page.locator('#switch-1').focus(); // Focusing the active Pokémon ends the bench preview
+      const panelNames = async id => page.locator(`${id} .matchup-names > span`).allInnerTexts();
+      check(
+        JSON.stringify(await panelNames('#matchup-own')) === '["Grumpig","Landorus"]' &&
+          JSON.stringify(await panelNames('#matchup-foe')) === '["Landorus","Grumpig"]',
+        'Both panels name the attacker on the left and the defender on the right',
+      );
+      // Query and measure in one evaluate: the panels re-render during animations, and a two-step locator read can land on detached nodes.
+      check(
+        await page.evaluate(() => {
+          const els = [...document.querySelectorAll('.matchup-names span')];
+          return (
+            els.length > 0 &&
+            els.every(
+              el => getComputedStyle(el).textOverflow === 'ellipsis' && getComputedStyle(el).overflow === 'hidden',
+            )
+          );
+        }),
+        'Panel names clip with an ellipsis',
+      );
+      const cues = async id =>
+        page.evaluate(
+          sel =>
+            [...document.querySelectorAll(`${sel} .stat-box`)].map(
+              el => `${el.querySelector('small').textContent}:${el.dataset.stat}`,
+            ),
+          id,
+        );
+      check(
+        JSON.stringify(await cues('#matchup-own')) === '["Atk:tie","Def:high","SpA:tie","SpD:low","Spe:"]',
+        `Left panel marks their higher defense green and lower red, your tied attack stats yellow: ${await cues('#matchup-own')}`,
+      );
+      check(
+        JSON.stringify(await cues('#matchup-foe')) === '["Atk:high","Def:tie","SpA:low","SpD:tie","Spe:"]',
+        `Right panel puts their attack stats left, higher green and lower red, your tied defenses yellow: ${await cues('#matchup-foe')}`,
+      );
+      check(
+        await page.evaluate(() => {
+          const style = el => getComputedStyle(el);
+          const high = document.querySelector('.stat-box[data-stat=high]'),
+            low = document.querySelector('.stat-box[data-stat=low]'),
+            plain = document.querySelector('.stat-box[data-stat=""]');
+          const key = el => style(el).borderTopColor + style(el).backgroundColor;
+          return (
+            key(high) !== key(plain) &&
+            key(low) !== key(plain) &&
+            key(high) !== key(low) &&
+            key(high) === 'rgb(143, 207, 168)rgb(201, 237, 214)' &&
+            key(low) === 'rgb(220, 154, 154)rgb(243, 196, 196)'
+          );
+        }),
+        'Cued stat boxes look different from plain ones and from each other, in the roster green and the roster red',
+      );
+      const pairs = await page.locator('#matchup-own .stat-pair small').allInnerTexts();
+      check(
+        JSON.stringify(pairs) === JSON.stringify(['Atk', 'Def', 'SpA', 'SpD', 'Spe']) &&
+          (await page.locator('#matchup-own .stat-pair strong').allInnerTexts()).slice(0, 2).join() ===
+            '150,~' + (Math.floor((Math.floor(2 * 90 + 31 + 21) * 76) / 100) + 5),
+        'Left panel pairs your Attack with their estimated Defense',
+      );
+      check(
+        (await page.locator('#matchup-own .speed-badge').count()) === 1 &&
+          (await page.locator('#matchup-foe .speed-badge').count()) === 1 &&
+          ((await page.locator('#matchup-own .speed-badge').innerText()).includes('1') !==
+            (await page.locator('#matchup-foe .speed-badge').innerText()).includes('1') ||
+            (await page.locator('.speed-badge[data-first=true]').count()) === 2),
+        'Exactly one side moves first unless tied',
+      );
+      await page.locator('#switch-2').focus();
+      check(
+        (await panelNames('#matchup-own'))[0] === 'Palossand' &&
+          (await page.locator('.move-preview').count()) === 4 &&
+          !(await page.locator('#move-1').isVisible()) &&
+          (await page.locator('.move-preview strong').allInnerTexts()).includes('Earth Power'),
+        'Cursor on a bench Pokémon previews its moves and matchup',
+      );
+      check(
+        (await page.locator('#tera .tera-type').innerText()) === 'Water' &&
+          (await page.locator('#tera .tera-gem').getAttribute('src')) === './tera/TeraWater.png' &&
+          (await page.locator('#tera .tera-gem').evaluate(gem => gem.decode().then(() => gem.naturalWidth > 0))),
+        'The Tera button follows the previewed Pokémon, name plus the gem kept in the repository',
+      );
+      check(
+        (await page.locator('.form-tag').count()) === 0 &&
+          (await page.evaluate(() => {
+            const name = document.querySelector('#switch-1 .mon-name');
+            return name.scrollWidth <= name.clientWidth + 1;
+          })),
+        'Roster names fit; no region tags on the demo team',
+      );
+      await pad(page, 5);
+      await pad(page, 4);
+      await page.locator('#switch-2').focus();
+      await pad(page, 13);
+      check(
+        /^preview-move-\d$/.test(await page.evaluate(() => document.activeElement.id)) &&
+          (await page.locator('.move-preview').count()) === 4,
+        'The cursor can move onto a previewed move without ending the preview',
+      );
+      check(
+        (await page.evaluate(() => getComputedStyle(document.querySelector('#preview-move-1')).opacity)) === '1',
+        'Previewed moves are not grayed out',
+      );
+      await pad(page, 1);
+      check(
+        (await page.locator('.move-preview').count()) === 4 &&
+          !(await page.locator('#notice').innerText()).includes('selected'),
+        'Pressing a previewed move selects nothing',
+      );
+      await page.locator('#switch-2').focus();
+      await pad(page, 12);
+      check(
+        (await page.locator('.move-preview').count()) === 4 &&
+          /^preview-move-\d$/.test(await page.evaluate(() => document.activeElement.id)) &&
+          (await page.evaluate(() => getComputedStyle(document.querySelector('.move-preview')).borderTopStyle)) ===
+            'solid',
+        "Up from the bench lands on the benched Pokémon's moves, drawn solid and gray",
+      );
+      await pad(page, 2);
+      check(
+        (await page.locator('#modal').isVisible()) && (await page.locator('#modal-title').innerText()) !== '',
+        "R3 on a grayed preview move opens that move's info",
+      );
+      await pad(page, 0);
+      check(
+        (await page.locator('.move-preview').count()) === 4 &&
+          /^preview-move-\d$/.test(await page.evaluate(() => document.activeElement.id)),
+        'Closing the info returns to the preview move; the preview stays',
+      );
+      await page.locator('#switch-2').focus();
+      await pad(page, 0);
+      check(
+        (await page.locator('.move-preview').count()) === 0 &&
+          (await page.evaluate(() => document.activeElement.id === 'move-1')),
+        "B on a bench Pokémon returns to the active Pokémon's first move and ends the preview",
+      );
+      await page.locator('#switch-2').focus();
+      await pad(page, 4);
+      check(
+        (await page.locator('.move-preview').count()) === 0 &&
+          (await page.evaluate(() => document.activeElement.id === 'move-1')) &&
+          (await page.locator('#tera').getAttribute('aria-pressed')) === 'false',
+        "The top left bumper on an own bench Pokémon returns to the active Pokémon's first move and ends the preview",
+      );
+      await page.locator('#switch-2').focus();
+      await pad(page, 5);
+      await page.locator('#opponent-3').focus();
+      await pad(page, 8);
+      await pad(page, 0);
+      check(
+        (await page.locator('dialog[open]').count()) === 0 &&
+          (await page.locator('#opponent-roster').isVisible()) &&
+          !(await page.locator('#roster').isVisible()),
+        'B in a menu opened from the opponent row only closes the menu and keeps the opponent row',
+      );
+      await page.locator('#opponent-3').focus();
+      await pad(page, 0);
+      check(
+        (await page.locator('#roster').isVisible()) &&
+          !(await page.locator('#opponent-roster').isVisible()) &&
+          (await page.locator('.move-preview').count()) === 0 &&
+          (await page.evaluate(() => document.activeElement.id === 'move-1')),
+        "B on an opponent flips to the own row and returns to the active Pokémon's first move",
+      );
+      await pad(page, 5);
+      await page.locator('#opponent-3').focus();
+      await pad(page, 4);
+      check(
+        (await page.locator('.move-preview').count()) === 0 &&
+          (await page.locator('#move-1').isVisible()) &&
+          (await page.evaluate(() => document.activeElement.id === 'move-1')),
+        "The top left bumper on an opponent returns to the active Pokémon's first move and ends the preview",
+      );
+      check(
+        (await page.locator('#roster').isVisible()) && !(await page.locator('#opponent-roster').isVisible()),
+        'The top left bumper on an opponent flips the team row back to the own side',
+      );
+      await page.locator('#switch-1').focus();
+      check(
+        (await page.locator('#tera .tera-type').innerText()) === 'Psychic',
+        "Leaving the preview restores the active Pokémon's Tera type",
+      );
+      check(
+        (await page.locator('.info-facts > div[data-cue]:not([data-cue=""])').count()) === 0,
+        'No stale cue borders remain outside the panels',
+      );
+      check((await height(page, '#switch-1')) >= 60, 'Roster buttons are at least 60px tall');
+      check((await height(page, '#switch-1 .team-hp')) >= 8, 'Roster HP bars are at least 8px tall');
+      check(
+        (await page.locator('#switch-4').getAttribute('data-fainted')) === 'true' &&
+          (await page.locator('#switch-4').getAttribute('aria-label')).includes('Fainted') &&
+          (await page.locator('#switch-4 .status-tag').count()) === 0,
+        'Fainted Pokémon are styled and announced, with no tag or numbers',
+      );
+      await page.screenshot({path: `test-results/${engineName}-battle-${viewport.width}-${viewport.height}.png`});
+      check(
+        !(await fit(page)).length,
+        `Battle and header controls fit ${viewport.width}×${viewport.height}: ${await fit(page)}`,
+      );
+      await page.locator('#switch-1').focus();
+      await pad(page, 8);
+      check(
+        (await page.locator('dialog[open]').count()) === 1 &&
+          (await page.locator('#modal-title').innerText()) === 'Menu' &&
+          (await page
+            .locator(
+              '#modal #stats, #modal #controls, #modal #errors, #modal #setup, #modal #diagnostics, #modal #github, #modal #typechart, #modal #options',
+            )
+            .count()) === 8 &&
+          (await page.locator('#modal #chat, #modal #source').count()) === 0 &&
+          (await page.locator('#modal #rating, #modal #record').count()) === 0 &&
+          (await page.locator('#modal #open-replay').count()) === 0 &&
+          (await page.locator('#modal #primary, #modal #forfeit').count()) === 0 &&
+          (await page.locator('.menu-grid button').allInnerTexts()).join(',') ===
+            'Ladder stats,Controls,Errors,Setup,Controller check,GitHub,Type chart,Options' &&
+          (await page.evaluate(() => {
+            const box = id => document.querySelector(id).getBoundingClientRect();
+            return (
+              ['#controls', '#errors'].every(id => box(id).top === box('#stats').top) &&
+              box('#stats').left < box('#controls').left &&
+              box('#controls').left < box('#errors').left &&
+              box('#setup').top > box('#stats').top &&
+              box('#setup').left === box('#stats').left &&
+              ['#diagnostics', '#github'].every(id => box(id).top === box('#setup').top) &&
+              box('#diagnostics').left === box('#controls').left &&
+              box('#github').left === box('#errors').left &&
+              box('#typechart').top > box('#setup').top &&
+              box('#options').top === box('#typechart').top &&
+              box('#typechart').left > box('#setup').left &&
+              box('#options').left > box('#typechart').left &&
+              box('#typechart').width === box('#setup').width
+            );
+          })),
+        'Select opens a menu modal with Ladder stats, Controls, Errors on the first row, Setup, Controller check, GitHub on the second, and Type chart and Options on the third, and no Chat, Source, battle buttons or Open replay',
+      );
+      check(
+        (await rowCentered(page, 'stats', 'errors')) &&
+          (await rowCentered(page, 'setup', 'github')) &&
+          (await rowCentered(page, 'typechart', 'options')) &&
+          (await page.evaluate(
+            () =>
+              new Set(
+                [...document.querySelectorAll('.menu-grid button')].map(button => {
+                  const box = button.getBoundingClientRect();
+                  return `${Math.round(box.width)}x${Math.round(box.height)}`;
+                }),
+              ).size,
+          )) === 1,
+        'Every row of the Select menu sits in the middle of the menu, the last row of two included, and every button is the same size',
+      );
+      const popup = page.waitForEvent('popup', {timeout: 5000});
+      await page.locator('#github').focus();
+      await pad(page, 1);
+      const opened = await popup;
+      check(
+        opened.url() === 'https://github.com/mepc36/pokemon-showdown-skins' &&
+          (await page.locator('#modal-title').innerText()) === 'Menu',
+        `GitHub opens the repository in a new tab and leaves the menu open: ${opened.url()}`,
+      );
+      await opened.close();
+      await page.locator('#diagnostics').focus();
+      await pad(page, 12);
+      check(
+        (await page.evaluate(() => document.activeElement.id)) === 'controls',
+        'Up from the second menu row lands on the button above, not the close button',
+      );
+      await pad(page, 13);
+      check((await page.evaluate(() => document.activeElement.id)) === 'diagnostics', 'Down returns to the second row');
+      check((await page.locator('#modal #replay').count()) === 0, 'Replay is not in the menu');
+      // Type chart: our own table, drawn from the type data, fills the view without scrolling, and B goes back to the menu.
+      await page.locator('#typechart').focus();
+      await pad(page, 1);
+      await page.waitForSelector('table.type-chart');
+      const chart = await page.evaluate(() => {
+        const table = document.querySelector('.type-chart'),
+          box = table.getBoundingClientRect(),
+          body = document.querySelector('#modal-body');
+        const types = [...table.querySelectorAll('thead th[data-type]')].map(cell => cell.textContent);
+        const cell = (attacker, defender) => {
+          const found = [...table.querySelectorAll('tbody tr')]
+            .find(row => row.querySelector('th').textContent === attacker)
+            .querySelectorAll('td')[types.indexOf(defender)];
+          return `${found.textContent}|${getComputedStyle(found).backgroundColor}`;
+        };
+        return {
+          title: document.querySelector('#modal-title').innerText,
+          types: types.length,
+          rows: table.querySelectorAll('tbody tr').length,
+          images: document.querySelectorAll('#modal img').length,
+          fireGrass: cell('Fire', 'Grass'),
+          fireWater: cell('Fire', 'Water'),
+          normalGhost: cell('Normal', 'Ghost'),
+          fireNormal: cell('Fire', 'Normal'),
+          tint: getComputedStyle(table.querySelector('tbody th[data-type="Water"]')).backgroundColor,
+          top: box.top,
+          bottom: box.bottom,
+          left: box.left,
+          right: box.right,
+          scrolls: body.scrollHeight > body.clientHeight + 1 || body.scrollWidth > body.clientWidth + 1,
+          rowHeight: table.querySelector('tbody tr').getBoundingClientRect().height,
+        };
+      });
+      check(
+        chart.title === 'Type chart' &&
+          chart.types === 18 &&
+          chart.rows === 18 &&
+          chart.images === 0 &&
+          chart.fireGrass === '2|rgb(201, 237, 214)' &&
+          chart.fireWater === '½|rgb(243, 196, 196)' &&
+          chart.normalGhost === '0|rgb(74, 85, 96)' &&
+          chart.fireNormal === '|rgb(255, 255, 255)' &&
+          chart.tint === 'rgb(212, 227, 250)' &&
+          chart.top >= 0 &&
+          chart.bottom <= viewport.height &&
+          chart.left >= 0 &&
+          chart.right <= viewport.width &&
+          !chart.scrolls &&
+          chart.rowHeight >= 20 &&
+          !(await fit(page)).length,
+        `Type chart is our own 18 by 18 table in the app's colors (2 green, ½ red, 0 dark, 1 empty), inside the screen without scrolling at ${viewport.width}×${viewport.height}: ${JSON.stringify(chart)} ${await fit(page)}`,
+      );
+      await page.screenshot({path: `test-results/${engineName}-type-chart-${viewport.width}-${viewport.height}.png`});
+      await pad(page, 0);
+      check(
+        (await page.locator('#modal-title').innerText()) === 'Menu',
+        'B on the Type chart goes back to the Select menu',
+      );
+      await pad(page, 0);
+      await pad(page, 9);
+      check(
+        (await page.locator('dialog[open]').count()) === 1 &&
+          (await page.locator('#modal-title').innerText()) === 'Battle' &&
+          (await page.locator('#modal-body button').allInnerTexts()).join(',') === 'Connect to Showdown' &&
+          (await page.evaluate(() => document.activeElement.id)) === 'primary' &&
+          (await page.evaluate(() => {
+            const button = document.querySelector('#primary').getBoundingClientRect(),
+              body = document.querySelector('#modal-body').getBoundingClientRect();
+            return (
+              Math.abs((button.left + button.right) / 2 - (body.left + body.right) / 2) < 1 &&
+              Math.abs(button.width - (body.width - 16) / 3) < 1
+            );
+          })),
+        'Before the app is connected, Start opens a menu with one button, Connect to Showdown, in the middle of the menu at the size of a Select menu button, with the cursor on it: no Format, no Challenge User, no Forfeit',
+      );
+      await pad(page, 0);
+      check((await page.locator('dialog[open]').count()) === 0, 'B closes the battle menu');
+      await pad(page, 9);
+      await pad(page, 9);
+      check((await page.locator('dialog[open]').count()) === 0, 'Start pressed again closes the battle menu');
+      await pad(page, 8);
+      await pad(page, 8);
+      check((await page.locator('dialog[open]').count()) === 0, 'Select pressed again closes the Select menu');
+      await pad(page, 8);
+      check(!(await fit(page)).length, `Menu has no scrolling: ${await fit(page)}`);
+      await page.screenshot({path: `test-results/${engineName}-menu-${viewport.width}-${viewport.height}.png`});
+      await pad(page, 0);
+      check(
+        (await page.locator('dialog[open]').count()) === 0 &&
+          (await page.evaluate(() => document.activeElement.id)) === 'switch-1',
+        'B closes the menu and returns to the battle choices',
+      );
+      await page.locator('#move-1').focus();
+      await pad(page, 5);
+      check(
+        (await page.locator('dialog[open]').count()) === 0 &&
+          (await page.locator('#opponent-roster').isVisible()) &&
+          (await page.evaluate(
+            () => document.activeElement.id === 'opponent-1' && document.activeElement.dataset.active === 'true',
+          )) &&
+          (await page.locator('.move-preview').count()) === 4,
+        "The top right bumper from the move row flips to the opponent row, shows their active Pokémon's moves and focuses that Pokémon",
+      );
+      await page.locator('#opponent-3').focus();
+      await pad(page, 5);
+      check(
+        await page.evaluate(
+          () => document.activeElement.id === 'opponent-1' && document.activeElement.dataset.active === 'true',
+        ),
+        'The top right bumper on the opponent side returns to their active Pokémon',
+      );
+      await page.locator('#opponent-3').focus();
+      await pad(page, 1);
+      check(
+        (await page.locator('dialog[open]').count()) === 0 &&
+          (await page.evaluate(() => document.activeElement.id)) === 'opponent-3',
+        'A on an opponent roster button does nothing; only Y opens the page',
+      );
+      await flip(page);
+      await page.locator('#switch-1').focus();
+      await pad(page, 1);
+      check(
+        (await page.locator('dialog[open]').count()) === 0 &&
+          (await page.evaluate(() => document.activeElement.id)) === 'switch-1',
+        "A on your active Pokémon's roster button does nothing",
+      );
+      await page.locator('#switch-4').focus();
+      await pad(page, 1);
+      check(
+        (await page.locator('dialog[open]').count()) === 0 &&
+          (await page.evaluate(() => document.activeElement.id)) === 'switch-4',
+        "A on a fainted Pokémon's roster button does nothing",
+      );
+      await pad(page, 2);
+      check(
+        (await page.locator('dialog[open]').count()) === 1 &&
+          (await page.locator('#modal-title').innerText()).includes('Breloom'),
+        "Y still opens that Pokémon's page",
+      );
+      await pad(page, 0);
+      await pad(page, 5);
+      await pad(page, 4);
+      await page.keyboard.press('t');
+      check(
+        (await page.locator('dialog[open]').count()) === 0 &&
+          (await page.locator('#roster').isVisible()) &&
+          (await page.evaluate(() => document.activeElement.id)) === 'move-1',
+        "The top left bumper flips back to the own side on the active Pokémon's first move; T does nothing",
+      );
+      const fieldBefore = await page.locator('#arena').evaluate(el => el.getBoundingClientRect().width);
+      await page.keyboard.press('Tab');
+      check(
+        (await page.evaluate(() => document.activeElement.id)) === 'stats' &&
+          (await page
+            .locator('.menu-grid button')
+            .first()
+            .evaluate(el => el.id)) === 'stats',
+        'The menu opens with Ladder stats as the first button and focused',
+      );
+      await pad(page, 5);
+      check(
+        (await page.locator('#modal-title').innerText()) === 'Menu',
+        'A bumper does nothing while the menu is open',
+      );
+      // An error in the app's code replaces the open view with the error view; B returns to the battle screen.
+      await page.evaluate(() => {
+        setTimeout(() => {
+          throw new Error('Test failure 1');
+        }, 0);
+      });
+      await page.waitForFunction(() => document.querySelector('#modal').dataset.view === 'error');
+      check(
+        (await page.locator('#modal-title').innerText()) === 'Error' &&
+          (await page.locator('.error-entry p').innerText()) === 'Error: Test failure 1' &&
+          (await page.locator('.error-stack').count()) === 1 &&
+          (await page.locator('dialog[open]').count()) === 1,
+        'An error opens the error view at once, over the menu that was open, with its exact message and stack',
+      );
+      await page.waitForTimeout(4000);
+      check(
+        (await page.evaluate(() => document.querySelector('#modal').dataset.view)) === 'error',
+        'The error view stays until dismissed',
+      );
+      await pad(page, 0);
+      check(
+        (await page.locator('dialog[open]').count()) === 0 &&
+          (await page.evaluate(() => document.activeElement.id)) === 'move-1',
+        'B dismisses the error view and the cursor returns to where it was before the menu',
+      );
+      await page.keyboard.press('Tab');
+      await page.locator('#errors').click();
+      check(
+        (await page.locator('#modal-title').innerText()) === 'Errors' &&
+          (await page.locator('.error-entry').count()) === 1 &&
+          (await page.locator('.error-entry p').innerText()) === 'Error: Test failure 1' &&
+          (await page.locator('.error-stack').count()) === 0 &&
+          (await page.evaluate(() => document.activeElement.id)) === 'modal-close',
+        'The Errors view lists the error and opens with the cursor on close',
+      );
+      await page.locator('#clear-errors').focus();
+      await pad(page, 1);
+      check(
+        (await page.locator('.error-entry').count()) === 0 &&
+          (await page.locator('#modal-body').innerText()).includes('No errors') &&
+          (await page.locator('#clear-errors').isDisabled()),
+        'Clear empties the list',
+      );
+      await pad(page, 0);
+      check((await page.locator('#modal-title').innerText()) === 'Menu', 'B on Errors goes back to the Select menu');
+      await pad(page, 0);
+      // The chat is opened with the key C now that it has no menu button.
+      await page.keyboard.press('c');
+      const chatTitle = async () => page.locator('#modal-title').innerText();
+      const turnCount = await page.locator('#hidden-log .inner > h2').count();
+      // The fixture's last heading (Turn 16) has no lines under it, so the chat opens on the turn before it.
+      const lastWithLines = await page.evaluate(() => {
+        const nodes = [...document.querySelectorAll('#hidden-log .inner > *')];
+        let title = 'Battle start';
+        let lines = 0;
+        let shown = 'Battle start';
+        for (const node of nodes) {
+          if (node.tagName === 'H2') {
+            if (lines) shown = title;
+            title = node.textContent;
+            lines = 0;
+          } else lines++;
+        }
+        return lines ? title : shown;
+      });
+      check(
+        (await page.locator('dialog[open]').count()) === 1 &&
+          (await page.evaluate(() => document.querySelector('#modal').dataset.view)) === 'chat' &&
+          (await chatTitle()) === lastWithLines &&
+          (await page.locator('.chat-turn').count()) === 1 &&
+          (await page.locator('.chat-hint').count()) === 0,
+        `Chat opens a modal on the last turn with lines, no hint text: ${await chatTitle()}`,
+      );
+      check(
+        !(await page.locator('#chat-drawer').isVisible()) &&
+          (await page.locator('#arena').evaluate(el => el.getBoundingClientRect().width)) === fieldBefore,
+        'No chat drawer; the field keeps its size',
+      );
+      const openedTitle = await chatTitle();
+      await pad(page, 12);
+      const upMoved = (await chatTitle()) !== openedTitle;
+      check(
+        turnCount < 2 || openedTitle === 'Battle start' || upMoved,
+        `Up shows the previous turn: ${await chatTitle()}`,
+      );
+      const shownTitle = await chatTitle();
+      await pad(page, 14);
+      await pad(page, 15);
+      // v1.51.0: the chat ends with the text box and Send on one row. The offline preview has no battle on a server, so both are switched off.
+      const offRow = () =>
+        page.evaluate(() => {
+          const box = document.querySelector('#chat-text'),
+            send = document.querySelector('#send-chat'),
+            spot = el => {
+              const r = el.getBoundingClientRect();
+              return [r.left, r.top, r.width, r.height].map(Math.round).join(',');
+            };
+          return {
+            box: spot(box),
+            send: spot(send),
+            off: box.disabled && send.disabled,
+            focus: document.activeElement.id,
+          };
+        });
+      const chatRowBefore = await offRow();
+      check(
+        (await chatTitle()) === shownTitle &&
+          (await page.evaluate(() => document.querySelector('#modal').dataset.view)) === 'chat' &&
+          chatRowBefore.off &&
+          chatRowBefore.focus === 'modal-close',
+        `With no battle on a server the chat's text box and Send are switched off, and Left and Right leave the cursor on the ×: ${JSON.stringify(chatRowBefore)}`,
+      );
+      await pad(page, 13);
+      check(!upMoved || (await chatTitle()) === openedTitle, 'Down returns to the opened turn');
+      await pad(page, 13);
+      check(
+        (await chatTitle()) === 'Battle start',
+        `Down from the newest turn with lines wraps to Battle start, skipping the empty current turn: ${await chatTitle()}`,
+      );
+      await pad(page, 12);
+      check(
+        (await chatTitle()) === lastWithLines,
+        `Up from Battle start wraps back to the newest turn with lines: ${await chatTitle()}`,
+      );
+      const chatRowAfter = await offRow();
+      check(
+        chatRowAfter.box === chatRowBefore.box && chatRowAfter.send === chatRowBefore.send,
+        `The chat's text box and Send keep their place and size from turn to turn: ${chatRowAfter.box} / ${chatRowAfter.send}`,
+      );
+      check(!(await fit(page)).length, `Chat turn fits without scrolling: ${await fit(page)}`);
+      const chatBox = async () =>
+        page.evaluate(() => {
+          const r = document.querySelector('#modal').getBoundingClientRect();
+          return `${Math.round(r.width)}x${Math.round(r.height)}`;
+        });
+      const sizeLatest = await chatBox();
+      await pad(page, 12);
+      const sizePrevious = await chatBox();
+      await pad(page, 13);
+      check(
+        sizeLatest === sizePrevious &&
+          (await page.evaluate(
+            () =>
+              document.querySelector('#modal').getBoundingClientRect().height >= Math.min(650, innerHeight - 24) - 1,
+          )),
+        `Chat modal keeps one size across turns: ${sizeLatest} vs ${sizePrevious}`,
+      );
+      await pad(page, 0);
+      check(
+        (await page.locator('dialog[open]').count()) === 0 &&
+          (await page.evaluate(() => document.activeElement.id)) === 'move-1',
+        'B in the chat closes it, back on the battle screen',
+      );
+      await page.locator('#switch-1').focus();
+      await pad(page, 2);
+      await page.waitForSelector('#info-content');
+      check(
+        (await page.locator('[data-info-tab], .inspection-note').count()) === 0 &&
+          (await page.locator('.inspection-footer').innerText()).includes('Page 1 / 2'),
+        'Own Pokémon have the main page and the ability page: no Overview tab, no footnote',
+      );
+      check(
+        (await page.locator('#modal-title').innerText()) === 'Grumpig · Lv 92',
+        'R3 shows name and level without gender',
+      );
+      check(
+        (await page.locator('.identity-hp strong').innerText()).startsWith('297/297 (100%)') &&
+          (await page.locator('.identity-types .type-badge').innerText()) === 'Psychic',
+        'Types and exact HP share the banner',
+      );
+      for (const label of ['Attack', 'Defense', 'Sp. Atk', 'Sp. Def']) {
+        check(
+          (await page
+            .locator('.info-facts > div')
+            .filter({has: page.getByText(label, {exact: true})})
+            .locator('dd')
+            .innerText()) === '150',
+          `Exact private ${label} remains available`,
+        );
+      }
+      check(
+        (await page.locator('.compact-move').count()) === 4 &&
+          (await page.locator('.compact-move button').count()) === 0,
+        'Four compact moves cannot open a nested menu',
+      );
+      check(
+        JSON.stringify(await page.locator('.stats-layout dt').allInnerTexts()) ===
+          JSON.stringify(['Attack', 'Defense', 'Sp. Atk', 'Sp. Def', 'Speed']) &&
+          (await page.locator('.identity-speed').count()) === 0,
+        'Stats read Attack, Defense, Sp. Atk, Sp. Def, Speed in one row',
+      );
+      check(
+        JSON.stringify(await page.locator('.overview-layout > .info-facts dt').allInnerTexts()) ===
+          JSON.stringify(['Ability', 'Item', 'Tera']) &&
+          (await page.locator('.overview-layout > .info-facts').innerText()).includes('Thick Fat') &&
+          !(await page.locator('#modal-body').innerText()).includes('IVs'),
+        'Own overview reads Ability, Item, Tera, without the IV note',
+      );
+      check(
+        (await height(page, '.overview-layout .compact-move')) >=
+          0.85 * (await height(page, '.stats-layout .info-facts > div')),
+        'R3 move entries are about as tall as the stat cells',
+      );
+      check(
+        (await page
+          .locator('.compact-moves')
+          .evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length)) === 4,
+        'Known moves sit in one row of four',
+      );
+      // SKIP_REMOTE_ASSETS=1 skips this where the assets bucket is unreachable; CI always runs it, against the real bucket.
+      if (viewport.height === 540 && !process.env.SKIP_REMOTE_ASSETS) {
+        const icons = await settled(
+          page,
+          async assetsBase => {
+            const {itemLabel} = await import('/src/info-components.mjs');
+            const sprite = new Image();
+            sprite.src = `${assetsBase}sprites/itemicons-sheet.png?v1`;
+            await sprite.decode();
+            const snapshot = await fetch('/data/gen9randombattle.json').then(r => r.json());
+            const items = new Set(
+              Object.values(snapshot.pokemon).flatMap(p =>
+                Object.values(p.roles).flatMap(r => Object.keys(r.items || {})),
+              ),
+            );
+            return {
+              loaded: sprite.naturalWidth === 384,
+              missing: [...items].filter(name => !itemLabel(name).includes('class="item-icon"')),
+            };
+          },
+          ASSETS_BASE,
+        );
+        check(
+          icons.loaded && !icons.missing.length,
+          `Complete item sheet loads and covers every possible held item: ${icons.missing}`,
+        );
+      }
+      check(!(await fit(page)).length, `Overview fits without scrolling: ${await fit(page)}`);
+      await page.screenshot({path: `test-results/${engineName}-overview-${viewport.width}-${viewport.height}.png`});
+      await pad(page, 13);
+      check(
+        (await page.locator('#modal-title').innerText()) === 'Grumpig · Lv 92' &&
+          (await page.locator('.inspection-banner').innerText()).includes('297/297') &&
+          (await page.locator('.identity-types .type-badge').innerText()) === 'Psychic' &&
+          (await page.locator('.overview-layout').count()) === 0 &&
+          (await page.locator('.ability-entry strong').innerText()) === 'Thick Fat' &&
+          (await page.locator('.ability-entry .move-description').innerText()).length > 20 &&
+          (await page.locator('.inspection-footer').innerText()).includes('Page 2 / 2'),
+        `Down on an own Pokémon shows its ability page under the same title and banner: ${await page.locator('.ability-entry').innerText()}`,
+      );
+      check(!(await fit(page)).length, `The ability page fits without scrolling: ${await fit(page)}`);
+      await page.screenshot({path: `test-results/${engineName}-ability-${viewport.width}-${viewport.height}.png`});
+      await pad(page, 13);
+      check(
+        (await page.locator('.ability-entry').count()) === 1 &&
+          (await page.locator('.inspection-footer').innerText()).includes('Page 2 / 2'),
+        'Down on the ability page goes nowhere',
+      );
+      await pad(page, 12);
+      check(
+        (await page.locator('.overview-layout').count()) === 1 && (await page.locator('.ability-entry').count()) === 0,
+        'Up on the ability page returns to the main page',
+      );
+      await pad(page, 12);
+      check(
+        (await page.locator('.overview-layout').count()) === 1 &&
+          (await page.locator('.inspection-footer').innerText()).includes('Page 1 / 2'),
+        'Up on the main page goes nowhere',
+      );
+      await pad(page, 15);
+      check(
+        (await page.locator('#modal-title').innerText()).includes('Palossand'),
+        'D-pad right moves to the next Pokémon, matching the roster',
+      );
+      await pad(page, 4);
+      await pad(page, 5);
+      await flip(page);
+      await pad(page, 3);
+      await pad(page, 11);
+      check(
+        (await page.locator('#modal-title').innerText()).includes('Palossand') &&
+          (await page.locator('#roster').isVisible()),
+        'The bumpers, the side keys, X and R3 inside a page do nothing',
+      );
+      await pad(page, 14);
+      check(
+        (await page.locator('#modal-title').innerText()).includes('Grumpig'),
+        'D-pad left moves to the previous Pokémon',
+      );
+      await pad(page, 14);
+      check(
+        (await page.locator('#modal-title').innerText()).includes('Iron Hands') &&
+          (await page.locator('#roster').isVisible()) &&
+          !(await page.locator('#opponent-roster').isVisible()),
+        'D-pad left from your first Pokémon wraps to your sixth, and the roster behind stays on your side',
+      );
+      await pad(page, 15);
+      check(
+        (await page.locator('#modal-title').innerText()).includes('Grumpig') &&
+          (await page.locator('#roster').isVisible()),
+        'D-pad right from your sixth wraps to your first',
+      );
+      for (let press = 0; press < 5; press++) await pad(page, 15);
+      check(
+        (await page.locator('#modal-title').innerText()).includes('Iron Hands') &&
+          /0(\/\d+)? \(0%\)/.test(await page.locator('.identity-hp').innerText()) &&
+          !(await page.locator('.identity-hp').innerText()).includes('fnt'),
+        `D-pad right reaches the sixth, fainted Pokémon, whose banner reads zero HP and 0%, not fnt: ${await page.locator('.identity-hp').innerText()}`,
+      );
+      await pad(page, 2);
+      check(
+        !(await page.locator('#modal').isVisible()) &&
+          (await page.evaluate(() => document.activeElement.id)) === 'switch-1',
+        'One Y closes the whole panel and restores the original roster focus',
+      );
+      await page.locator('#switch-2').focus();
+      await pad(page, 2);
+      await pad(page, 14);
+      await pad(page, 14);
+      await pad(page, 2);
+      check(
+        (await page.locator('#roster').isVisible()) &&
+          (await page.evaluate(() => document.activeElement.id)) === 'switch-2',
+        'Paging past your first Pokémon inside a page keeps your row, and closing lands on the opening button',
+      );
+      check(
+        !(await page.locator('#arena .leftbar').isVisible()) && !(await page.locator('#arena .rightbar').isVisible()),
+        'Renderer side bars are hidden',
+      );
+      await page.locator('#switch-1').focus();
+      await page.locator('#move-2').focus();
+      await pad(page, 2);
+      check(
+        (await page.locator('#modal-title').innerText()) === 'Shadow Ball' &&
+          (await page.locator('#info-content').innerText()).includes('20%'),
+        'R3 on a main move opens its detailed effects',
+      );
+      check(!(await fit(page)).length, `Move details fit: ${await fit(page)}`);
+      check(
+        await page.evaluate(() => {
+          const layout = document.querySelector('.move-detail-layout');
+          const desc = layout.querySelector('.move-description'),
+            facts = layout.querySelector('.info-facts');
+          const labels = [...facts.querySelectorAll('dt')].map(d => d.textContent);
+          return (
+            desc &&
+            facts &&
+            desc.getBoundingClientRect().bottom <= facts.getBoundingClientRect().top &&
+            getComputedStyle(facts).gridTemplateColumns.split(' ').length === 3 &&
+            labels.join('|') === '💥 Power|🎯 Accuracy|🔋 PP|🏃 Priority|🥊 Contact|👥 Target' &&
+            /^(?:⚔️|✨|🌀)/u.test(document.querySelector('.move-banner strong').textContent)
+          );
+        }),
+        'Move page: description on top, then two rows of three emoji-led fact boxes, category emoji in the banner',
+      );
+      await page.screenshot({path: `test-results/${engineName}-move-${viewport.width}-${viewport.height}.png`});
+      const moveTitles = [];
+      for (const button of [15, 15, 15, 14]) {
+        await pad(page, button);
+        moveTitles.push(await page.locator('#modal-title').innerText());
+      }
+      check(
+        moveTitles.join('|') === 'Dazzling Gleam|Psyshock|Nasty Plot|Psyshock',
+        `Left and right on a move page run through that Pokémon's four moves and wrap around: ${moveTitles.join('|')}`,
+      );
+      await pad(page, 13);
+      check((await page.locator('#modal-title').innerText()) === 'Psyshock', 'Up and down do nothing on a move page');
+      await pad(page, 0);
+      check(
+        (await page.evaluate(() => document.activeElement.id)) === 'move-2',
+        'B closes move details directly to the battle move',
+      );
+      await flip(page);
+      await page.locator('#opponent-1').focus();
+      await pad(page, 2);
+      check(
+        /^Landorus · Lv 76 · [✅❓] /u.test(await page.locator('#modal-title').innerText()) &&
+          (await page.locator('.info-facts').first().innerText()).includes('Sheer Force') &&
+          (await page.locator('.identity-hp').innerText()).includes('31%'),
+        'Opponent title shows level and the role badge; cards show the revealed ability and last shown HP',
+      );
+      check(
+        (await page.locator('.overview-layout').count()) === 1 &&
+          (await page.locator('.role-layout, .merged-overview, [data-identified]').count()) === 0 &&
+          (await page.evaluate(() =>
+            [...document.querySelectorAll('.role-group')].every(
+              group => group.querySelector('.role-heading') && group.querySelector('.compact-moves'),
+            ),
+          )) &&
+          (await page.locator('.compact-move[data-revealed="true"]').count()) >= 1,
+        'The opponent page uses the own-Pokémon layout, with revealed moves marked and no duplicate role tags',
+      );
+      const roleTitle = await page.locator('#modal-title').innerText();
+      await page.locator('.compact-move').first().click();
+      await pad(page, 11);
+      check(
+        (await page.locator('#modal-title').innerText()) === roleTitle &&
+          (await page.locator('.overview-layout').count()) === 1,
+        'R3 on a role move never opens another menu',
+      );
+      await pad(page, 2);
+      check(
+        (await page.locator('dialog[open]').count()) === 0 &&
+          (await page.evaluate(() => document.activeElement.id)) === 'opponent-1',
+        'Y on a role move closes the page, back on the roster button',
+      );
+      await pad(page, 2);
+      check((await page.locator('#modal-title').innerText()) === roleTitle, 'Y opens the page again');
+      check(
+        (await page
+          .locator('#info-content .move-description, #info-content .move-metrics, #info-content .move-summary')
+          .count()) === 0,
+        'Role move lists omit power and descriptions',
+      );
+      check(!(await fit(page)).length, `Role fits without scrolling: ${await fit(page)}`);
+      await page.screenshot({
+        path: `test-results/${engineName}-possible-role-${viewport.width}-${viewport.height}.png`,
+      });
+      await pad(page, 15);
+      await pad(page, 15);
+      check(
+        (await page.locator('.info-facts > div[data-list="true"]').count()) >= 1 &&
+          (await page.locator('.overview-layout > h3').allInnerTexts()).join('|') === 'Stats (before modifiers)' &&
+          (await page.locator('.role-group').count()) >= 1 &&
+          (await page.locator('.stats-layout dt').allInnerTexts()).join(',') ===
+            'Attack,Defense,Sp. Atk,Sp. Def,Speed' &&
+          (await page.locator('.stats-layout dd').allInnerTexts()).every(text => text.startsWith('~')),
+        'Right moves to the next opponent; the page uses the own layout: Ability/Item/Tera cards, five ~estimated stat boxes, one move row per role',
+      );
+      check(
+        await page.evaluate(() =>
+          [...document.querySelectorAll('.overview-layout .role-heading')].every(heading => {
+            const range = document.createRange();
+            range.selectNodeContents(heading);
+            const text = range.getBoundingClientRect(),
+              box = heading.getBoundingClientRect();
+            return Math.abs((text.left + text.right) / 2 - (box.left + box.right) / 2) <= 1;
+          }),
+        ),
+        'Role names are centered above their moves',
+      );
+      const lastKnownFoe = await page.locator('#modal-title').innerText();
+      await pad(page, 15);
+      check(
+        (await page.locator('#modal-title').innerText()).includes('Landorus') &&
+          (await page.locator('#opponent-roster').isVisible()),
+        `Right from the opponent's last known Pokémon wraps to their first, skipping unknown slots: ${lastKnownFoe}`,
+      );
+      await pad(page, 14);
+      check(
+        (await page.locator('#modal-title').innerText()) === lastKnownFoe &&
+          (await page.locator('#opponent-roster').isVisible()),
+        "Left from the opponent's first Pokémon wraps to their last known one",
+      );
+      await pad(page, 2);
+      await page.locator('#opponent-5').focus();
+      await pad(page, 2);
+      check(
+        (await page.locator('[data-info-tab]').count()) === 0 &&
+          (await page.locator('#modal .type-badge, #modal .compact-move').count()) === 0 &&
+          (await page.locator('#modal-title').innerText()).includes('Unknown'),
+        'Unknown slots expose neither a guessed identity nor possible sets',
+      );
+      await pad(page, 15);
+      check(
+        (await page.locator('#modal-title').innerText()).includes('Landorus'),
+        "Right from an unknown slot goes to the opponent's first Pokémon",
+      );
+      await pad(page, 2);
+      await flip(page);
+      for (const id of ['setup', 'diagnostics']) {
+        await page.keyboard.press('Tab');
+        await page.locator(`#${id}`).click();
+        check(!(await fit(page)).length, `${id} has no scrolling: ${await fit(page)}`);
+        if (id === 'diagnostics') {
+          await pad(page, 0);
+          check(
+            (await page.locator('dialog[open]').count()) === 1 &&
+              (await page.locator('#input-log').innerText()).includes('Button 0'),
+            'B on the controller check shows its number and does not close the screen',
+          );
+          await pad(page, 1);
+          check(
+            (await page.locator('dialog[open]').count()) === 1 &&
+              (await page.locator('#input-log').innerText()).includes('Button 1') &&
+              (await page.evaluate(() => document.activeElement.id)) === 'modal-close',
+            'The first A on the controller check shows its number and moves the cursor to a button',
+          );
+          await pad(page, 1);
+          check(
+            (await page.locator('dialog[open]').count()) === 0,
+            'A on the close button closes the controller check',
+          );
+          await page.keyboard.press('Tab');
+          await page.locator(`#${id}`).click();
+        }
+        await page.locator('#modal-close').click();
+      }
+      // Keyboard: Tab and Space open and close the two menus, I a page; 2 goes to their side and 1 back to yours.
+      const titleNow = async () =>
+        (await page.locator('dialog[open]').count()) ? await page.locator('#modal-title').innerText() : '';
+      const keyTitles = [];
+      for (const key of ['Tab', 'Tab', 'Space', 'Space']) {
+        await page.keyboard.press(key);
+        keyTitles.push(await titleNow());
+      }
+      check(
+        keyTitles.join('|') === 'Menu||Battle|',
+        `Tab opens and closes the Select menu, Space the Start menu: ${keyTitles.join('|')}`,
+      );
+      await page.locator('#switch-1').focus();
+      await page.keyboard.press('i');
+      const pageByKey = await page.locator('dialog[data-view=pokemon][open]').count();
+      await page.keyboard.press('i');
+      check(
+        pageByKey === 1 &&
+          (await page.locator('dialog[open]').count()) === 0 &&
+          (await page.evaluate(() => document.activeElement.id)) === 'switch-1',
+        'I opens the page under the cursor and closes it again',
+      );
+      await page.keyboard.press('2');
+      const theirSide =
+        (await page.locator('#opponent-roster').isVisible()) &&
+        (await page.evaluate(() => document.activeElement.id === 'opponent-1'));
+      await page.keyboard.press('2');
+      const stillTheirs =
+        (await page.locator('#opponent-roster').isVisible()) &&
+        (await page.evaluate(() => document.activeElement.id === 'opponent-1'));
+      await page.keyboard.press('1');
+      const backHome =
+        (await page.locator('#roster').isVisible()) &&
+        (await page.evaluate(() => document.activeElement.id)) === 'move-1';
+      await page.locator('#switch-2').focus();
+      await page.keyboard.press('1');
+      const benchToMove = (await page.evaluate(() => document.activeElement.id)) === 'move-1';
+      await page.keyboard.press('2');
+      await page.locator('#opponent-3').focus();
+      await page.keyboard.press('2');
+      const backToActiveFoe = await page.evaluate(
+        () => document.activeElement.id === 'opponent-1' && document.activeElement.dataset.active === 'true',
+      );
+      await page.keyboard.press('1');
+      check(
+        theirSide &&
+          stillTheirs &&
+          backHome &&
+          benchToMove &&
+          backToActiveFoe &&
+          (await page.locator('#roster').isVisible()) &&
+          (await page.evaluate(() => document.activeElement.id)) === 'move-1',
+        '2 goes to their side and, pressed there, returns to their active Pokémon; 1 goes to your side and, pressed there, returns to your first move',
+      );
+      const rowBefore = await page.locator('#roster').isVisible();
+      for (const key of ['f', 'l', 'h', 'x', 't', 'a', 's']) await page.keyboard.press(key);
+      check(
+        (await page.locator('dialog[open]').count()) === 0 &&
+          (await page.locator('#roster').isVisible()) === rowBefore &&
+          (await page.evaluate(() => document.activeElement.id)) === 'move-1' &&
+          (await page.locator('#tera').getAttribute('aria-pressed')) === 'false',
+        'The removed keys F, L, H, X, A and S, and T, do nothing',
+      );
+      await page.keyboard.press('Tab');
+      await page.locator('#controls').click();
+      check(
+        (await page.locator('#modal-title').innerText()) === 'Controls' &&
+          (await page.locator('.controls-table thead th').allInnerTexts()).join('|') === '|Controller|Keyboard' &&
+          (await page.locator('.controls-table tbody tr').count()) === 10 &&
+          !(await page.locator('.controls-table').innerText()).includes('Flip') &&
+          (await page.locator('.controls-table tbody tr').allInnerTexts())
+            .map(row => row.replace(/\s+/g, ' '))
+            .includes("Go to your active Pokémon's first move Top left bumper 1") &&
+          (await page.locator('#modal-body button').count()) === 0,
+        `Controls lists each action with its controller button and keyboard key: ${(await page.locator('.controls-table tbody td').allInnerTexts()).join(',')}`,
+      );
+      check(
+        !(await fit(page)).length &&
+          (await page.evaluate(() => {
+            const dialog = document.querySelector('#modal');
+            return dialog.scrollHeight <= dialog.clientHeight + 1;
+          })),
+        `Controls fit without scrolling: ${await fit(page)}`,
+      );
+      await page.screenshot({path: `test-results/${engineName}-controls-${viewport.width}-${viewport.height}.png`});
+      await pad(page, 0);
+      check(
+        (await page.locator('dialog[open]').count()) === 1 &&
+          (await page.locator('#modal-title').innerText()) === 'Menu',
+        'B on Controls goes back to the Select menu',
+      );
+      await pad(page, 0);
+      check((await page.locator('dialog[open]').count()) === 0, 'A second B closes the Select menu');
+      await page.route('**/users/mepc36363636.json', route =>
+        route.fulfill({
+          json: {userid: 'mepc36363636', ratings: {gen9randombattle: {elo: 1375.16, gxe: 54.5, w: 228, l: 244}}},
+        }),
+      );
+      await page.keyboard.press('Tab');
+      await page.locator('#stats').click();
+      await page.waitForFunction(() => document.querySelector('#modal-body').textContent.includes('1375'));
+      check(
+        (await page.locator('#modal-title').innerText()) === 'Ladder stats' &&
+          (await page.locator('#modal .info-facts').first().locator('dt').allInnerTexts()).join('|') ===
+            'GXE|Elo|Peak Elo' &&
+          (await page.locator('#modal .info-facts').first().locator('dd').allInnerTexts()).join('|') ===
+            '54.5%|1375|1375' &&
+          (await page.locator('#rating-source').count()) === 0 &&
+          !(await page.locator('#modal-body').innerText()).includes('estimated win chance') &&
+          (await page.locator('#modal-body').innerText()).includes('Last successful check') &&
+          (await page.locator('.stats-columns h3').allInnerTexts()).slice(0, 2).join('|') ===
+            'All time|Since last reset' &&
+          (await page.locator('.stats-columns dd').allInnerTexts()).join('|') === '228|244|0|0' &&
+          (await page.evaluate(() => {
+            const [first, second] = [...document.querySelectorAll('.stats-columns > div')].map(el =>
+              el.getBoundingClientRect(),
+            );
+            return first.top === second.top && first.right <= second.left;
+          })),
+        `Ladder stats reads GXE, Elo, Peak Elo, then the all-time and since-last-reset counts side by side, with the last check and no GXE note or link: ${(await page.locator('#modal dd').allInnerTexts()).join('|')}`,
+      );
+      check(!(await fit(page)).length, `Ladder stats fit: ${await fit(page)}`);
+      await page.screenshot({path: `test-results/${engineName}-ladder-stats-${viewport.width}-${viewport.height}.png`});
+      await pad(page, 0);
+      check(
+        (await page.locator('#modal-title').innerText()) === 'Menu',
+        'B on Ladder stats goes back to the Select menu',
+      );
+      await pad(page, 0);
+      check(
+        errors.every(message => message.includes('Test failure 1')),
+        `No runtime errors other than the one the check threw: ${errors.join(', ')}`,
+      );
+      await page.close();
+    }),
+  );
+}

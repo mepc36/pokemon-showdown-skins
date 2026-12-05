@@ -1,0 +1,1222 @@
+// VGC doubles. Chromium only, as before the split.
+import {base, openPage, appVersion, check, settled, startLayout, rowCentered, fit, gamepad} from './support.mjs';
+
+export default async function () {
+  // VGC doubles (v1.40.0). The server is simulated with messages a real Showdown server sent (test/doubles-fixture.json).
+  const doubles = await openPage({viewport: {width: 1180, height: 820}});
+  await gamepad(doubles);
+  const doublesErrors = [];
+  doubles.on('pageerror', error => doublesErrors.push(String(error)));
+  await doubles.route('**/users/mepc36363636.json', route =>
+    route.fulfill({
+      json: {
+        userid: 'mepc36363636',
+        ratings: {
+          gen9randombattle: {elo: 1375.16, gxe: 54.5, w: 228, l: 244},
+          gen9championsvgc2026regmc: {elo: 1288.4, gxe: 61.2, w: 31, l: 22},
+        },
+      },
+    }),
+  );
+  // Where the shared parts of the battle screen sit: the field, the move row and its cells, and the team row.
+  const places = () =>
+    doubles.evaluate(() =>
+      Object.fromEntries(
+        [
+          '#arena-wrap',
+          '#choices .moves',
+          '#choices .team-row:not([hidden])',
+          '#app-version',
+          '#tera',
+          '#choices .moves > :nth-child(1)',
+          '#choices .moves > :nth-child(4)',
+        ].map(selector => {
+          const box = document.querySelector(selector)?.getBoundingClientRect();
+          return [
+            selector,
+            box ? [box.x, box.y, box.width, box.height].map(value => Math.round(value)).join(',') : 'missing',
+          ];
+        }),
+      ),
+    );
+  // The team row's buttons, each as "x,y,width,height".
+  const teamCells = () =>
+    doubles.evaluate(() =>
+      [...document.querySelectorAll('#choices .team-row:not([hidden]) .team > button')].map(button => {
+        const box = button.getBoundingClientRect();
+        return [box.x, box.y, box.width, box.height].map(value => Math.round(value)).join(',');
+      }),
+    );
+  const timerPlace = () =>
+    doubles.evaluate(() => {
+      const box = document.querySelector('#battle-timer').getBoundingClientRect();
+      return [Math.round(box.x), Math.round(box.bottom), Math.round(box.height)].join(',');
+    });
+  const sent = () => doubles.evaluate(() => document.querySelector('#test-commands').textContent.trim().split('\n'));
+  const row = () =>
+    doubles.evaluate(() => ({
+      step: document.querySelector('#choices .moves')?.dataset.step,
+      focus: document.activeElement?.id,
+      cells: [...document.querySelectorAll('#choices .moves > button')].map(
+        button =>
+          `${button.id}${button.disabled ? '(off)' : ''}${button.hidden ? '(hidden)' : ''}:${button.querySelector('strong')?.textContent || button.textContent.trim()}`,
+      ),
+      own: [...document.querySelectorAll('#roster button:not(.start-cell)')].map(
+        button =>
+          `${button.querySelector('.mon-name')?.textContent}:${button.dataset.active === 'true' ? 'A' : ''}${button.dataset.fainted === 'true' ? 'F' : ''}${button.dataset.turn === 'true' ? 'T' : ''}${button.dataset.unavailable === 'false' ? 'u' : ''}${button.querySelector('.pick-badge')?.textContent || ''}`,
+      ),
+      targets: [...document.querySelectorAll('#targets .target-cell[data-cells]')]
+        .map(button => `${button.id}:${button.querySelector('strong').textContent}`)
+        .join(),
+      foe: [...document.querySelectorAll('#opponent-roster button')].map(
+        button => button.querySelector('.mon-name')?.textContent,
+      ),
+    }));
+  const menu = () =>
+    doubles.evaluate(() => ({
+      title: document.querySelector('#modal-title').textContent,
+      focus: document.activeElement?.id,
+      top: [...document.querySelectorAll('#format, #vgc-team')]
+        .map(button => `${button.textContent}${button.disabled ? '(off)' : ''}`)
+        .join(),
+      buttons: [...document.querySelectorAll('#primary, #challenge, #forfeit')]
+        .map(button => `${button.textContent}${button.disabled ? '(off)' : ''}`)
+        .join(),
+    }));
+  const press = async (...keys) => {
+    for (const key of keys) await doubles.keyboard.press(key);
+  };
+  const stepIs = name =>
+    doubles.waitForFunction(wanted => document.querySelector('#choices .moves')?.dataset.step === wanted, name);
+  const startMenu = async () => {
+    await press('Space');
+    await doubles.waitForFunction(
+      () => document.querySelector('#modal').open && document.querySelector('#modal-title').textContent === 'Battle',
+    );
+  };
+  // The two side panels: where each sits and how big it is.
+  // What the two side panels say: the names over the columns, the six stat boxes, and each row of the list ("2x Ice", "🌀 Protect",
+  // or for a move that hits several Pokémon "2x Inteleon"), with the row's colors and whether it is a row into your own partner.
+  const PRESSED = 'rgb(95, 157, 240)',
+    GREEN_CHIP = 'rgb(201, 237, 214)',
+    RED_CHIP = 'rgb(243, 196, 196)',
+    NO_CHIP = 'rgba(0, 0, 0, 0)';
+  const panelSays = () =>
+    doubles.evaluate(() =>
+      Object.fromEntries(
+        ['own', 'foe'].map(side => {
+          const panel = document.querySelector(`#matchup-${side}`),
+            lines = [...panel.querySelectorAll('.move-line')];
+          return [
+            side,
+            {
+              names: [...panel.querySelectorAll('.matchup-names > span')].map(name => name.textContent).join('>'),
+              stats: [...panel.querySelectorAll('.stat-box strong')].map(box => box.textContent).join(),
+              rows: lines
+                .map(line =>
+                  `${line.querySelector('.factor').textContent} ${line.querySelector('.type-label')?.alt || line.querySelector('.status-name')?.textContent || ''}`.trim(),
+                )
+                .join('|'),
+              chips: lines.map(line => getComputedStyle(line.querySelector('.factor')).backgroundColor).join('|'),
+              ally: lines.map(line => line.dataset.ally === 'true').join(),
+            },
+          ];
+        }),
+      ),
+    );
+  const panels = () =>
+    doubles.evaluate(() =>
+      ['#matchup-own', '#matchup-foe'].map(selector => {
+        const node = document.querySelector(selector),
+          box = node.getBoundingClientRect();
+        return `${getComputedStyle(node).display}:${[box.x, box.y, box.width, box.height].map(value => Math.round(value)).join(',')}`;
+      }),
+    );
+  await doubles.goto(`${base}/`);
+  await doubles.waitForSelector('#move-1');
+  const randomPlaces = await places(),
+    randomTimer = await timerPlace(),
+    randomCells = await teamCells(),
+    randomPanels = await panels();
+  await doubles.goto(`${base}/test/doubles.html?reject`);
+  await doubles.waitForSelector('#switch-1');
+  await press('Space');
+  await doubles.locator('#primary').click();
+  await doubles.waitForFunction(
+    () => document.querySelector('#modal').open && document.querySelector('#primary')?.textContent === 'Find Battle',
+  );
+  let shownMenu = await menu();
+  check(
+    shownMenu.top === 'Format: Random Battle' &&
+      shownMenu.buttons === 'Find Battle,Challenge User' &&
+      shownMenu.focus === 'primary' &&
+      (await doubles.locator('#vgc-team').count()) === 0,
+    `The Start menu has a Format button over Find Battle and Challenge User, no Forfeit outside a battle, and no team button in Random Battle: ${JSON.stringify(shownMenu)}`,
+  );
+  await doubles.locator('#format').click();
+  await doubles.waitForSelector('#format-1');
+  check(
+    (await doubles.locator('#modal-title').innerText()) === 'Format' &&
+      (await doubles.locator('#format-list button:not(.recent-empty)').allInnerTexts()).join() ===
+        'Random Battle,VGC Reg M-C' &&
+      (await doubles.locator('#format-list button').count()) === 10 &&
+      (await doubles.evaluate(
+        () => document.activeElement.id === 'format-1' && document.querySelector('#format-1').dataset.chosen === 'true',
+      )) &&
+      !(await fit(doubles)).length,
+    'A on Format opens the list of formats in ten fixed cells: Random Battle and the VGC regulation the server lists, with the cursor on the current one',
+  );
+  await press('ArrowDown', 'Enter');
+  check(
+    (await doubles.locator('#modal-title').innerText()) === 'Format' &&
+      (await doubles.evaluate(
+        () =>
+          document.activeElement.id === 'format-2' &&
+          document.querySelector('#format-2').dataset.chosen === 'true' &&
+          document.querySelector('#format-1').dataset.chosen === 'false' &&
+          localStorage.getItem('ps-mve-format') === 'vgc',
+      )),
+    'A marks a format and stays in the list',
+  );
+  await press('Escape');
+  shownMenu = await menu();
+  check(
+    shownMenu.title === 'Battle' &&
+      shownMenu.top === 'Format: VGC Reg M-C,Pick a team' &&
+      shownMenu.buttons === 'Find Battle(off),Challenge User(off)',
+    `B goes back to the Start menu, now for VGC: a Pick a team button, and Find Battle and Challenge User wait for a team: ${JSON.stringify(shownMenu)}`,
+  );
+  await doubles.locator('#vgc-team').click();
+  await doubles.waitForSelector('#team-1');
+  check(
+    (await doubles.locator('#modal-title').innerText()) === 'VGC team' &&
+      (await doubles.locator('#team-list button:not(.recent-empty) .team-title').allInnerTexts()).join('|') ===
+        "Rilla & Starmie's team|old reg team" &&
+      (await doubles.locator('#team-list button').count()) === 10 &&
+      (await doubles.evaluate(() => document.activeElement.id)) === 'team-1' &&
+      (await sent()).includes('|/join view-teams-all-mepc36363636-200') &&
+      !(await fit(doubles)).length,
+    "Pick a team lists the account's uploaded VGC teams, newest first, in ten fixed cells, with the cursor on the first",
+  );
+  await press('Enter');
+  check(
+    (await doubles.locator('#modal-title').innerText()) === 'VGC team' &&
+      (await doubles.evaluate(
+        () => document.activeElement.id === 'team-1' && document.querySelector('#team-1').dataset.chosen === 'true',
+      )),
+    'A marks a team and stays in the list',
+  );
+  await press('Escape');
+  shownMenu = await menu();
+  check(
+    shownMenu.title === 'Battle' &&
+      shownMenu.top === "Format: VGC Reg M-C,Rilla & Starmie's team" &&
+      shownMenu.buttons === 'Find Battle,Challenge User' &&
+      shownMenu.focus === 'primary',
+    `B goes back to the Start menu, where the team's name sits in place of Pick a team and both buttons are live: ${JSON.stringify(shownMenu)}`,
+  );
+  await press('Enter');
+  await doubles.waitForFunction(() => document.querySelector('#modal-title')?.textContent === 'Team not accepted');
+  let commands = await sent();
+  check(
+    commands.at(-1) === '|/search gen9championsvgc2026regmc' &&
+      /^\|\/utm Rillaboom\|\|MiracleSeed\|GrassySurge\|/.test(commands.at(-2)) &&
+      commands.includes('|/join view-team-2097516') &&
+      (await doubles.locator('.team-problems li').allInnerTexts()).join('|') ===
+        'Starmie has more than 32 Stat Points in HP.|You are limited to 1 of each item by Item Clause.' &&
+      (await doubles.locator('#search-overlay').isHidden()),
+    "Find Battle in VGC reads the team from the account, sends it packed, and shows the server's reasons when the server rejects it",
+  );
+  await press('Escape');
+  await startMenu();
+  await doubles.locator('#primary').click();
+  await stepIs('team');
+  let shown = await row();
+  // What team preview looks like: no move row, Start as the last cell of your team row, and team buttons with no color.
+  const YELLOW = 'rgb(251, 238, 181)';
+  const previewLook = () =>
+    doubles.evaluate(() => {
+      const start = document.querySelector('#preview-start');
+      return {
+        rowHidden: getComputedStyle(document.querySelector('#choices .moves')).visibility === 'hidden',
+        start: `${start?.textContent}${start?.disabled ? '(off)' : ''}`,
+        last: !!start && document.querySelector('#roster').lastElementChild === start,
+        colors: [...document.querySelectorAll('.team-row:not([hidden]) .team > button')]
+          .map(button => getComputedStyle(button).backgroundColor)
+          .join('|'),
+      };
+    });
+  const part = (cell, at) => Number(cell.split(',')[at]);
+  let look = await previewLook();
+  check(
+    look.rowHidden &&
+      look.start === 'Start(off)' &&
+      look.last &&
+      shown.own.join() === 'Rillaboom:u,Wyrdeer:u,Hawlucha:u,Feraligatr:u,Infernape:u,Starmie:u' &&
+      shown.focus === 'switch-1' &&
+      (await sent()).filter(line => line.endsWith('|/rejectopenteamsheets')).length === 1 &&
+      (await sent()).filter(line => line.startsWith('|/join view-team-2097516')).length === 2,
+    `Team preview draws no move row; your six sit in the team row with Start as its last cell, off until four are picked; open team sheets are declined once, and the team was read from the account again for this search: ${JSON.stringify(look)}`,
+  );
+  check(
+    !look.colors.includes(YELLOW) && new Set(look.colors.split('|')).size === 1,
+    `At team preview your team buttons and Start carry no color: ${look.colors}`,
+  );
+  let previewCells = await teamCells();
+  check(
+    JSON.stringify(await places()) === JSON.stringify(randomPlaces) &&
+      (await timerPlace()) === randomTimer &&
+      JSON.stringify(await panels()) === JSON.stringify(randomPanels) &&
+      !(await fit(doubles)).length &&
+      previewCells.length === 7 &&
+      part(previewCells[0], 0) === part(randomCells[0], 0) &&
+      Math.abs(
+        part(previewCells[6], 0) + part(previewCells[6], 2) - part(randomCells[5], 0) - part(randomCells[5], 2),
+      ) <= 1 &&
+      previewCells.every(
+        cell =>
+          part(cell, 1) === part(randomCells[0], 1) &&
+          part(cell, 3) === part(randomCells[0], 3) &&
+          Math.abs(part(cell, 2) - part(previewCells[0], 2)) <= 1,
+      ),
+    `At team preview the field, both side panels, timer and version badge sit where a random battle has them, the hidden move row keeps its room, and the team row holds seven equal cells in the same band: ${previewCells.join(' ')}`,
+  );
+  await press('2');
+  shown = await row();
+  look = await previewLook();
+  check(
+    shown.foe.join() === 'Inteleon,Sandaconda,Farfetch’d,Rampardos,Malamar,Wyrdeer' &&
+      shown.focus === 'opponent-1' &&
+      !look.colors.includes(YELLOW),
+    'The top right bumper shows their six Pokémon at team preview, with no color either',
+  );
+  await press(
+    '1',
+    'Enter',
+    'ArrowRight',
+    'ArrowRight',
+    'ArrowRight',
+    'ArrowRight',
+    'ArrowRight',
+    'Enter',
+    'ArrowLeft',
+    'ArrowLeft',
+    'Enter',
+  );
+  await press('Escape');
+  shown = await row();
+  check(
+    shown.own.join() === 'Rillaboom:u1,Wyrdeer:u,Hawlucha:u,Feraligatr:u,Infernape:u,Starmie:u2' &&
+      shown.focus === 'switch-1' &&
+      (await previewLook()).start === 'Start(off)',
+    'Each pick numbers its team button; B takes the last pick back',
+  );
+  await press('ArrowRight', 'ArrowRight', 'ArrowRight', 'Enter', 'ArrowLeft', 'ArrowLeft', 'Enter');
+  shown = await row();
+  look = await previewLook();
+  check(
+    shown.own.join() === 'Rillaboom:u1,Wyrdeer:u4,Hawlucha:u,Feraligatr:u3,Infernape:u,Starmie:u2' &&
+      look.start === 'Start' &&
+      shown.focus === 'preview-start' &&
+      JSON.stringify(await places()) === JSON.stringify(randomPlaces) &&
+      JSON.stringify(await teamCells()) === JSON.stringify(previewCells),
+    'The fourth pick enables Start and moves the cursor onto it, and nothing on the screen has moved',
+  );
+  await press('Enter');
+  await stepIs('move');
+  shown = await row();
+  commands = await sent();
+  // v1.54.0: their name is on the field in a VGC battle too, at the same place.
+  check(
+    await doubles.evaluate(() => {
+      const name = document.querySelector('#foe-name');
+      return !name.hidden && name.textContent === 'vs Opponent';
+    }),
+    'A VGC battle shows their name over the field as "vs Name"',
+  );
+  check(
+    commands.includes('battle-gen9championsvgc2026regmc-12345|/choose team 1642|2') &&
+      shown.cells.join() ===
+        'move-1:Grassy Glide,move-2:Fake Out,move-3:Wood Hammer,move-4:U-turn,tera(off)(hidden):Mega' &&
+      shown.focus === 'move-1' &&
+      shown.own.join() === 'Rillaboom:AT,Starmie:A,Wyrdeer:u,Feraligatr:u' &&
+      (await doubles.evaluate(() => getComputedStyle(document.querySelector('#tera')).visibility)) === 'hidden',
+    "Start sends the four picks in order; the battle opens on the left Pokémon's moves with the cursor on the first, its team button marked as the one choosing, and no Mega button for a Pokémon without a Mega",
+  );
+  // The Pokémon that is choosing has the pressed look of a sent choice in a random battle; its partner keeps the green of a Pokémon on the field.
+  const turnLook = await doubles.evaluate(() => {
+    const [first, second] = document.querySelectorAll('#roster button'),
+      css = getComputedStyle(first);
+    return {
+      choosing: css.backgroundColor,
+      shadow: css.boxShadow,
+      partner: getComputedStyle(second).backgroundColor,
+      sameSize: first.offsetWidth === second.offsetWidth && first.offsetHeight === second.offsetHeight,
+    };
+  });
+  check(
+    turnLook.choosing === PRESSED && /inset/.test(turnLook.shadow) && turnLook.partner !== PRESSED && turnLook.sameSize,
+    `The team button of the Pokémon that is choosing has the pressed look, not a ring, and keeps its size: ${JSON.stringify(turnLook)}`,
+  );
+  const battlePlaces = JSON.stringify(await places());
+  const panelText = await doubles.evaluate(() =>
+    ['#matchup-own', '#matchup-foe']
+      .map(selector => document.querySelector(selector).innerText.replace(/\s+/g, ' ').trim())
+      .join(' | '),
+  );
+  check(
+    JSON.stringify(await panels()) === JSON.stringify(randomPanels) &&
+      !/Rillaboom|Starmie|Inteleon|Sandaconda|\d/.test(panelText) &&
+      /Atk/.test(panelText),
+    `In a doubles battle both side panels show at the size a random battle gives them, with no Pokémon and no numbers in them: ${panelText}`,
+  );
+  check(
+    battlePlaces === JSON.stringify(randomPlaces) &&
+      (await timerPlace()) === randomTimer &&
+      (await doubles.locator('#app-version').innerText()) === appVersion,
+    'In the battle the move row, the cell of the hidden Mega button, the team row, timer and version badge sit exactly where a random battle has them',
+  );
+  check(
+    JSON.stringify(await teamCells()) === JSON.stringify(randomCells.slice(1, 5)) &&
+      (await doubles.evaluate(
+        () => getComputedStyle(document.querySelector('#roster button:nth-child(3)')).backgroundColor,
+      )) === YELLOW,
+    "Your four Pokémon sit in the middle four of the team row's six cells, each exactly where a random battle has a cell, and the bench is yellow again",
+  );
+  // Where the target buttons sit: their two Pokémon in a row on top, your two underneath, over the move row and the team row.
+  const targetLook = () =>
+    doubles.evaluate(() => {
+      const box = id => {
+        const rect = document.getElementById(id)?.getBoundingClientRect();
+        return rect ? [rect.x, rect.y, rect.width, rect.height].map(value => Math.round(value)) : null;
+      };
+      const panel = document.querySelector('#choices').getBoundingClientRect();
+      return {
+        boxes: [1, 2, 3, 4].map(at => box(`target-${at}`)),
+        inside: [...document.querySelectorAll('#targets .target-cell')].every(cell => {
+          const rect = cell.getBoundingClientRect();
+          return (
+            rect.top >= panel.top - 1 &&
+            rect.bottom <= panel.bottom + 1 &&
+            rect.left >= panel.left &&
+            rect.right <= panel.right
+          );
+        }),
+        under: [...document.querySelectorAll('#choices .moves, #choices .team-row:not([hidden])')]
+          .map(node => getComputedStyle(node).visibility)
+          .join(),
+      };
+    });
+  const sameBox = (one, other) => !!one && !!other && one.join() === other.join();
+  // A move that hits several Pokémon has one button for them, so the cursor cannot name one. The left panel then lists every
+  // Pokémon the move hits. The recorded battle has no such move, so the left Pokémon is handed two for this check and then
+  // its own request back: Discharge (Electric, everyone next to the user) and Icy Wind (Ice, both of theirs).
+  await settled(doubles, async () => {
+    const fixture = await (await fetch('/test/doubles-fixture.json')).json(),
+      room = 'battle-gen9championsvgc2026regmc-12345';
+    const packet = fixture.battles['1']
+      .flat()
+      .filter(text => text.includes('|request|{') && !text.includes('"teamPreview":true'))[0];
+    const request = JSON.parse(packet.slice(packet.indexOf('|request|') + 9).split('\n')[0]);
+    window.keptRequest = JSON.stringify(request);
+    request.rqid += 1000;
+    request.active[0].moves[0] = {
+      ...request.active[0].moves[0],
+      move: 'Discharge',
+      id: 'discharge',
+      target: 'allAdjacent',
+    };
+    request.active[0].moves[1] = {
+      ...request.active[0].moves[1],
+      move: 'Icy Wind',
+      id: 'icywind',
+      target: 'allAdjacentFoes',
+    };
+    window.testSocket.onmessage({data: `>${room}\n|request|${JSON.stringify(request)}`});
+  });
+  await doubles.waitForFunction(() => document.querySelector('#move-1 strong')?.textContent === 'Discharge');
+  await press('Enter');
+  await stepIs('target');
+  await doubles.waitForFunction(() => document.querySelectorAll('#matchup-own .move-line').length === 3);
+  let said = await panelSays();
+  check(
+    said.own.names === 'Rillaboom>—' &&
+      said.own.rows === '0x Sandaconda|2x Inteleon|2x Starmie' &&
+      said.own.ally === 'false,false,true' &&
+      said.own.chips === `${RED_CHIP}|${GREEN_CHIP}|${RED_CHIP}` &&
+      said.foe.names === '—>—' &&
+      said.foe.rows === '' &&
+      /^\d+,—,\d+,—,\d+,—$/.test(said.own.stats) &&
+      !/\d/.test(said.foe.stats) &&
+      (await doubles.evaluate(() => !!document.querySelector('#target-user'))),
+    `A move that hits everyone next to the user lists each Pokémon it hits in the left panel, with your partner's row colored the other way round, your own stats as numbers, theirs as dashes, and nothing in the right panel: ${JSON.stringify(said)}`,
+  );
+  await press('Escape', 'ArrowRight', 'Enter');
+  await stepIs('target');
+  await doubles.waitForFunction(() => document.querySelectorAll('#matchup-own .move-line').length === 2);
+  said = await panelSays();
+  check(
+    said.own.rows === '2x Sandaconda|.5x Inteleon' &&
+      said.own.ally === 'false,false' &&
+      said.own.chips === `${GREEN_CHIP}|${RED_CHIP}` &&
+      said.foe.rows === '',
+    `A move that hits both of theirs lists those two and not your partner: ${JSON.stringify(said.own)}`,
+  );
+  await press('Escape');
+  await doubles.evaluate(() =>
+    window.testSocket.onmessage({data: `>battle-gen9championsvgc2026regmc-12345\n|request|${window.keptRequest}`}),
+  );
+  await doubles.waitForFunction(
+    () =>
+      document.querySelector('#move-1 strong')?.textContent === 'Grassy Glide' &&
+      document.activeElement?.id === 'move-1',
+  );
+  said = await panelSays();
+  check(
+    said.own.names === '—>—' && said.own.rows === '' && !/\d/.test(said.own.stats + said.foe.stats),
+    `Back among the moves both panels are empty again: ${JSON.stringify(said.own)}`,
+  );
+  await press('ArrowRight', 'Enter');
+  shown = await row();
+  let aim = await targetLook();
+  const [topLeft, topRight, , bottomRight] = aim.boxes;
+  check(
+    shown.step === 'target' &&
+      shown.targets === 'target-1:Sandaconda,target-2:Inteleon,target-4:Starmie' &&
+      shown.focus === 'target-1' &&
+      JSON.stringify(await places()) === battlePlaces &&
+      aim.inside &&
+      aim.under === 'hidden,hidden' &&
+      topLeft[1] === topRight[1] &&
+      topRight[0] > topLeft[0] + topLeft[2] &&
+      bottomRight[0] === topRight[0] &&
+      bottomRight[1] >= topRight[1] + topRight[3] &&
+      topLeft[2] === topRight[2] &&
+      topRight[2] === bottomRight[2] &&
+      topLeft[3] === bottomRight[3],
+    `Picking a move shows a button for each Pokémon it can hit and no other: their left and their right Pokémon in a row on top, your partner underneath on its own side, and no button for the user. The cursor starts on a foe, and nothing around the buttons moves: ${shown.targets} ${JSON.stringify(aim)}`,
+  );
+  await press('ArrowRight');
+  const afterRight = await doubles.evaluate(() => document.activeElement.id);
+  await press('ArrowDown');
+  const afterDown = await doubles.evaluate(() => document.activeElement.id);
+  await press('ArrowUp', 'ArrowLeft');
+  check(
+    afterRight === 'target-2' &&
+      afterDown === 'target-4' &&
+      (await doubles.evaluate(() => document.activeElement.id)) === 'target-1',
+    'The d-pad moves between the target buttons as they are laid out, and never onto the hidden rows',
+  );
+  // The Pokémon that is choosing stands in its own place among the targets, with the pressed look, its name and the picked move.
+  // It is not a target: no cursor reaches it (the d-pad check above went round it).
+  const userCell = await doubles.evaluate(() => {
+    const cell = document.querySelector('#target-user'),
+      box = cell?.getBoundingClientRect(),
+      partner = document.querySelector('#target-4').getBoundingClientRect(),
+      foe = document.querySelector('#target-1').getBoundingClientRect();
+    return cell
+      ? {
+          text: cell.innerText.replace(/\s+/g, ' ').trim(),
+          off: cell.disabled && !cell.hasAttribute('data-nav'),
+          background: getComputedStyle(cell).backgroundColor,
+          opacity: getComputedStyle(cell).opacity,
+          place:
+            Math.round(box.x) === Math.round(foe.x) &&
+            Math.round(box.y) === Math.round(partner.y) &&
+            Math.round(box.width) === Math.round(partner.width) &&
+            Math.round(box.height) === Math.round(partner.height),
+        }
+      : null;
+  });
+  check(
+    userCell &&
+      /^Rillaboom Using Fake Out$/i.test(userCell.text) &&
+      userCell.off &&
+      userCell.background === PRESSED &&
+      userCell.opacity === '1' &&
+      userCell.place,
+    `Among the targets the Pokémon that is choosing has a pressed cell in its own place, under itself on the field, with its name and the picked move, and it cannot be selected: ${JSON.stringify(userCell)}`,
+  );
+  check(
+    await doubles.evaluate(() => {
+      const cells = [...document.querySelectorAll('#targets .target-cell[data-cells]')];
+      return (
+        cells.every(cell => !cell.hasAttribute('data-cue')) &&
+        new Set(
+          cells.map(
+            cell =>
+              getComputedStyle(cell).borderTopColor +
+              getComputedStyle(cell).backgroundImage +
+              getComputedStyle(cell).boxShadow,
+          ),
+        ).size <= 2
+      );
+    }),
+    'The target buttons are plain: none carries an effectiveness color',
+  );
+  // The side panels follow the cursor's target: Rillaboom's Fake Out into Sandaconda, then into Inteleon, then into its own partner.
+  said = await panelSays();
+  check(
+    said.own.names === 'Rillaboom>Sandaconda' &&
+      said.own.rows === '1x Normal' &&
+      said.own.chips === NO_CHIP &&
+      /^\d+,—,\d+,—,\d+,—$/.test(said.own.stats) &&
+      said.foe.names === 'Sandaconda>Rillaboom' &&
+      /^—,\d+,—,\d+,—,—$/.test(said.foe.stats) &&
+      said.foe.rows === '',
+    `With the cursor on one of their Pokémon the left panel shows your Pokémon's picked move into it, with your stats as numbers and theirs as dashes, and the right panel shows that Pokémon against yours, with no moves while it has used none: ${JSON.stringify(said)}`,
+  );
+  await press('ArrowRight');
+  await doubles.waitForFunction(() =>
+    document.querySelector('#matchup-own .matchup-names')?.textContent.includes('Inteleon'),
+  );
+  const onSecond = await panelSays();
+  await press('ArrowDown');
+  await doubles.waitForFunction(() =>
+    document.querySelector('#matchup-own .matchup-names')?.textContent.includes('Starmie'),
+  );
+  const onPartner = await panelSays();
+  await press('ArrowUp', 'ArrowLeft');
+  await doubles.waitForFunction(() =>
+    document.querySelector('#matchup-own .matchup-names')?.textContent.includes('Sandaconda'),
+  );
+  check(
+    onSecond.own.names === 'Rillaboom>Inteleon' &&
+      onSecond.foe.names === 'Inteleon>Rillaboom' &&
+      onPartner.own.names === 'Rillaboom>Starmie' &&
+      onPartner.own.rows === '1x Normal' &&
+      onPartner.own.ally === 'true' &&
+      /^\d+,\d+,\d+,\d+,\d+,—$/.test(onPartner.own.stats) &&
+      onPartner.foe.names === '—>—' &&
+      onPartner.foe.rows === '',
+    `Moving the cursor to their other Pokémon flips both panels to it; on your own partner the left panel shows the move into your partner, with its real Def and SpD, and the right panel is empty: ${JSON.stringify([onSecond.own, onPartner])}`,
+  );
+  await press('i');
+  await doubles.waitForFunction(() =>
+    document.querySelector('dialog[open] #modal-title')?.textContent.startsWith('Sandaconda'),
+  );
+  check(
+    (await panelSays()).own.names === 'Rillaboom>Sandaconda',
+    "With the Pokémon's page open over the targets, the panels keep showing the target the cursor was on",
+  );
+  await press('Escape');
+  await press('Enter');
+  shown = await row();
+  check(
+    shown.step === 'move' &&
+      shown.cells.join() === 'move-1:Zen Headbutt,move-2:Ice Spinner,move-3:Liquidation,move-4:Protect,tera:Mega' &&
+      shown.own.join() === 'Rillaboom:A,Starmie:AT,Wyrdeer:u,Feraligatr:u' &&
+      shown.focus === 'move-1' &&
+      (await doubles.evaluate(() => document.querySelector('#tera').dataset.mega)) === 'ready' &&
+      !shown.targets &&
+      JSON.stringify(await places()) === battlePlaces,
+    "Y on a target opens that Pokémon's page; picking the target brings the move row and the team row back for the right Pokémon, which has a Mega, so its Mega button shows and can be pressed",
+  );
+  await press('ArrowRight', 'ArrowRight', 'ArrowRight', 'i');
+  await doubles.waitForFunction(() => document.querySelector('dialog[open] #modal-title')?.textContent === 'Protect');
+  const protectPP = await doubles.evaluate(
+    () =>
+      [...document.querySelectorAll('#info-content .info-facts > div')]
+        .find(fact => fact.querySelector('dt').textContent.includes('PP'))
+        ?.querySelector('dd').textContent,
+  );
+  check(
+    /^\d+\/8$/.test(protectPP) && !/base PP/.test(await doubles.locator('#info-content').innerText()),
+    `A move page in a VGC battle shows Pokémon Champions' numbers: Protect has 8 PP in full, not Gen 9's 16, as PP remaining over full PP: ${protectPP}`,
+  );
+  await press('Escape', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft');
+  await press('ArrowLeft', 'Enter');
+  check(
+    (await doubles.evaluate(
+      () =>
+        document.activeElement.id === 'tera' && document.querySelector('#tera').getAttribute('aria-pressed') === 'true',
+    )) && JSON.stringify(await places()) === battlePlaces,
+    'A on Mega switches it on and keeps the cursor there',
+  );
+  await press('ArrowRight', 'ArrowRight', 'Enter');
+  await doubles.waitForFunction(() => document.querySelector('#matchup-own .move-line .type-label')?.alt === 'Ice');
+  shown = await row();
+  aim = await targetLook();
+  check(
+    shown.targets === 'target-1:Sandaconda,target-2:Inteleon,target-3:Rillaboom' &&
+      shown.focus === 'target-1' &&
+      sameBox(aim.boxes[0], topLeft) &&
+      sameBox(aim.boxes[1], topRight) &&
+      aim.boxes[2][0] === topLeft[0] &&
+      aim.boxes[2][1] === bottomRight[1] &&
+      (await doubles.evaluate(() => getComputedStyle(document.querySelector('#tera')).visibility)) === 'hidden',
+    `From your right Pokémon the same places hold the same Pokémon: their two on top, and your left Pokémon underneath on the left. No Mega button shows among targets: ${shown.targets}`,
+  );
+  said = await panelSays();
+  await press('ArrowRight');
+  await doubles.waitForFunction(() =>
+    document.querySelector('#matchup-own .matchup-names')?.textContent.includes('Inteleon'),
+  );
+  const iceSecond = await panelSays();
+  await press('ArrowDown');
+  await doubles.waitForFunction(() =>
+    document.querySelector('#matchup-own .matchup-names')?.textContent.includes('Rillaboom'),
+  );
+  const icePartner = await panelSays();
+  check(
+    said.own.names === 'Starmie>Sandaconda' &&
+      said.own.rows === '2x Ice' &&
+      said.own.chips === GREEN_CHIP &&
+      iceSecond.own.rows === '.5x Ice' &&
+      iceSecond.own.chips === RED_CHIP &&
+      icePartner.own.names === 'Starmie>Rillaboom' &&
+      icePartner.own.rows === '2x Ice' &&
+      icePartner.own.chips === RED_CHIP &&
+      icePartner.own.ally === 'true' &&
+      (await doubles.evaluate(() => document.querySelector('#target-user')?.innerText.replace(/\s+/g, ' ').trim())) ===
+        'Starmie Using Ice Spinner',
+    `The side panel carries the move's effectiveness against the target under the cursor: Ice Spinner is 2x and green into Sandaconda, .5x and red into Inteleon, and 2x into your own partner Rillaboom is red: ${JSON.stringify([said.own, iceSecond.own, icePartner.own])}`,
+  );
+  // Pokémon Champions gives a few moves another type than Gen 9 has. No move in the recorded battle is one of them,
+  // so Ice Spinner is made Electric by hand here: the side panel and the Pokémon's page must then treat it as Electric.
+  await settled(doubles, async () => {
+    const data = (await import('/src/champions-moves.json?import')).default;
+    window.keptEntry = data.moves.icespinner;
+    data.moves.icespinner = {...data.moves.icespinner, type: 'Electric'};
+  });
+  await press('Escape', 'ArrowRight', 'Enter');
+  await doubles.waitForFunction(
+    () => document.querySelector('#matchup-own .move-line .type-label')?.alt === 'Electric',
+  );
+  const changedFirst = (await panelSays()).own.rows;
+  await press('ArrowRight');
+  await doubles.waitForFunction(() =>
+    document.querySelector('#matchup-own .matchup-names')?.textContent.includes('Inteleon'),
+  );
+  const changedCues = `${changedFirst},${(await panelSays()).own.rows}`;
+  await press('Escape');
+  await doubles.locator('#roster button', {hasText: 'Starmie'}).focus();
+  await press('i');
+  await doubles.waitForSelector('dialog[open] .compact-move');
+  const changedPage = await doubles.evaluate(
+    () => document.querySelector('.compact-move[data-move="icespinner"]')?.dataset.type,
+  );
+  await press('Escape');
+  await settled(doubles, async () => {
+    const data = (await import('/src/champions-moves.json?import')).default;
+    if (window.keptEntry) data.moves.icespinner = window.keptEntry;
+    else delete data.moves.icespinner;
+  });
+  check(
+    changedCues === '0x Electric,2x Electric' && changedPage === 'Electric',
+    `A move whose type the format changes is rated by that type in the side panel (Electric: 0x into the Ground type, 2x into the Water type) and colored by it on the Pokémon's page: ${changedCues} ${changedPage}`,
+  );
+  await press('1', 'ArrowRight', 'Enter');
+  await doubles.waitForFunction(() => document.querySelector('#matchup-own .move-line .type-label')?.alt === 'Ice');
+  await press('Escape');
+  shown = await row();
+  check(
+    shown.step === 'move' &&
+      shown.focus === 'move-1' &&
+      shown.own[1] === 'Starmie:AT' &&
+      (await doubles.locator('#tera').getAttribute('aria-pressed')) === 'true',
+    "B on a target goes back to that Pokémon's moves and keeps Mega on",
+  );
+  await press('Escape');
+  shown = await row();
+  check(
+    shown.step === 'move' && shown.cells[0] === 'move-1:Grassy Glide' && shown.own[0] === 'Rillaboom:AT',
+    "B again goes back to the left Pokémon's moves",
+  );
+  await press('Enter', 'Enter', 'ArrowLeft', 'Enter', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'Enter');
+  shown = await row();
+  aim = await targetLook();
+  check(
+    shown.step === 'target' &&
+      shown.targets === 'target-4:Starmie' &&
+      shown.focus === 'target-4' &&
+      sameBox(aim.boxes[3], bottomRight),
+    "A move that needs no target is still confirmed: Protect shows one button, the user itself, in the user's place",
+  );
+  said = await panelSays();
+  check(
+    said.own.names === 'Starmie>—' &&
+      said.own.rows === '🌀 Protect' &&
+      said.foe.names === '—>—' &&
+      (await doubles.evaluate(
+        () =>
+          !document.querySelector('#target-user') &&
+          getComputedStyle(document.querySelector('#target-4')).backgroundColor,
+      )) === PRESSED,
+    `For a move the Pokémon uses on itself the left panel shows the move by its name, and the Pokémon's own button has the pressed look: ${JSON.stringify(said.own)}`,
+  );
+  await doubles.evaluate(() => {
+    window.holdAnswer = true;
+  });
+  await press('Enter');
+  await doubles.waitForFunction(() => document.querySelector('#choices').dataset.pending === 'true');
+  shown = await row();
+  commands = await sent();
+  check(
+    commands.at(-1) === 'battle-gen9championsvgc2026regmc-12345|/choose move 1 2, move 4 mega|4' &&
+      shown.step === 'locked' &&
+      (await doubles.locator('#move-1').getAttribute('data-chosen')) === 'true' &&
+      JSON.stringify(await places()) === battlePlaces,
+    "The last target sends one line for both Pokémon, with Mega; the row then shows the left Pokémon's moves locked with the sent one shaded",
+  );
+  await press('Escape');
+  shown = await row();
+  check(
+    (await sent()).at(-1) === 'battle-gen9championsvgc2026regmc-12345|/undo |4' &&
+      shown.step === 'move' &&
+      shown.own[0] === 'Rillaboom:AT' &&
+      shown.focus === 'move-1',
+    'B takes a sent choice back and starts the turn again',
+  );
+  await doubles.evaluate(() => window.releaseAnswer());
+  await doubles.waitForFunction(() => document.querySelector('#move-2')?.disabled);
+  // Turn 2: the left Pokémon switches out through the team row.
+  await press('ArrowDown', 'ArrowRight', 'ArrowRight');
+  shown = await row();
+  check(
+    shown.step === 'preview' &&
+      shown.cells.slice(0, 4).every(cell => cell.startsWith('preview-move-')) &&
+      JSON.stringify(await places()) === battlePlaces,
+    'The cursor on a bench Pokémon shows its moves in the move row, as in a random battle',
+  );
+  await press('Enter');
+  shown = await row();
+  check(
+    shown.step === 'move' && shown.own[1].endsWith('AT') && shown.focus === 'move-1',
+    'A on a bench Pokémon switches it in for the Pokémon that is choosing, and the right Pokémon chooses next',
+  );
+  // The recorded battle has no Mega Evolution, so the used and spent looks are put on the button by hand here; which
+  // state a Pokémon is in is covered by the unit tests of megaState().
+  const megaLook = await doubles.evaluate(() => {
+    const mega = document.querySelector('#tera'),
+      was = [mega.dataset.mega, mega.dataset.used];
+    const read = (state, used) => {
+      mega.dataset.mega = state;
+      mega.dataset.used = used;
+      const style = getComputedStyle(mega);
+      return `${style.fontWeight},${getComputedStyle(mega.querySelector('.tera-type')).textDecorationLine}`;
+    };
+    const looks = [was[0], read('used', 'false'), read('spent', 'true')].join('|');
+    [mega.dataset.mega, mega.dataset.used] = was;
+    return looks;
+  });
+  check(
+    megaLook === 'ready|800,none|500,line-through',
+    `The Mega button's used state is bold and its spent state is struck through, as Tera's are: ${megaLook}`,
+  );
+  await press('Enter', 'Enter');
+  commands = await sent();
+  check(
+    /\|\/choose switch [34], move 1 [12]\|6$/.test(commands.at(-1)),
+    'A switch and a move go out together in one line',
+  );
+  // The rest of the battle: the first move and the first target each time, until the server names the winner.
+  for (let turn = 0; turn < 12 && !(await doubles.locator('.replay-row').count()); turn++) {
+    const before = (await sent()).length;
+    await press('Enter', 'Enter', 'Enter', 'Enter');
+    await doubles.waitForFunction(
+      count =>
+        document.querySelector('#test-commands').textContent.trim().split('\n').length > count ||
+        document.querySelector('.replay-row'),
+      before,
+    );
+  }
+  await doubles.waitForSelector('.replay-row');
+  check(
+    (await doubles.locator('.replay-row button').count()) === 7 &&
+      (await sent()).at(-1).endsWith('|/savereplay') &&
+      (await doubles.evaluate(() => !localStorage.getItem('ps-mve-record'))) &&
+      !doublesErrors.length &&
+      (await doubles.evaluate(() => !document.querySelector('dialog[open] .error-entry'))),
+    'The battle plays to its end with no error, saves its replay, and leaves the random battle wins and losses alone',
+  );
+  // Ladder stats: one view, one format at a time. It opens on the Start menu's format.
+  await doubles.evaluate(() =>
+    localStorage.setItem(
+      'ps-mve-record:gen9championsvgc2026regmc',
+      JSON.stringify({wins: 2, losses: 1, peak: 1301, counted: [], recent: ['W', 'W', 'L'], since: null}),
+    ),
+  );
+  await press('Tab');
+  await doubles.locator('#stats').click();
+  await doubles.waitForFunction(() => /1288/.test(document.querySelector('#modal-body')?.textContent || ''));
+  const statsText = () =>
+    doubles.evaluate(() => ({
+      format: document.querySelector('#stats-format').textContent,
+      kicker: document.querySelector('.info-kicker').textContent,
+      body: document.querySelector('#modal-body').textContent.replace(/\s+/g, ' '),
+      recent: document.querySelector('#recent-results').textContent,
+      focus: document.activeElement.id,
+    }));
+  let stats = await statsText();
+  check(
+    stats.format === 'Format: VGC Reg M-C' &&
+      stats.kicker.startsWith('mepc36363636 · VGC Reg M-C') &&
+      /Elo\s*1288/.test(stats.body) &&
+      /Peak Elo\s*1301/.test(stats.body) &&
+      /All time\s*Wins\s*31\s*Losses\s*22/.test(stats.body) &&
+      stats.recent === 'WWL' &&
+      stats.focus === 'stats-format' &&
+      !(await fit(doubles)).length &&
+      (await rowCentered(doubles, 'stats-format')),
+    `Ladder stats opens on the Start menu's format, with the Format button in the middle of its row, and shows that format's rating, peak, wins, losses and last games: ${JSON.stringify({...stats, body: ''})}`,
+  );
+  await doubles.locator('#reset-record').click();
+  stats = await statsText();
+  check(
+    stats.recent === '' &&
+      (await doubles.evaluate(() => {
+        const record = JSON.parse(localStorage.getItem('ps-mve-record:gen9championsvgc2026regmc'));
+        return (
+          record.wins === 0 && record.losses === 0 && record.peak === 1301 && !localStorage.getItem('ps-mve-record')
+        );
+      })),
+    "Reset clears the shown format's wins, losses and last games, keeps its peak, and touches no other format",
+  );
+  await doubles.locator('#stats-format').click();
+  await doubles.waitForSelector('#format-1');
+  check(
+    await doubles.evaluate(
+      () => document.activeElement.id === 'format-2' && document.querySelector('#format-2').dataset.chosen === 'true',
+    ),
+    'The Format button in Ladder stats opens the same list, with the cursor on the shown format',
+  );
+  await press('ArrowUp', 'Enter', 'Escape');
+  await doubles.waitForFunction(() => /1375/.test(document.querySelector('#modal-body')?.textContent || ''));
+  stats = await statsText();
+  check(
+    stats.format === 'Format: Random Battle' &&
+      stats.kicker.startsWith('mepc36363636 · Gen 9 Random Battle') &&
+      /All time\s*Wins\s*228\s*Losses\s*244/.test(stats.body) &&
+      (await doubles.evaluate(() => localStorage.getItem('ps-mve-format'))) === 'vgc',
+    "Picking Random Battle there and pressing B shows the random battle stats, and the Start menu's format stays VGC",
+  );
+  await press('Escape');
+  check((await doubles.locator('#modal-title').innerText()) === 'Menu', 'B in Ladder stats returns to the Select menu');
+  await press('Escape');
+  // Battle 2 starts from a challenge. First this account challenges a user in VGC, then it accepts one.
+  await doubles.goto(`${base}/test/doubles.html?battle=2`);
+  await doubles.waitForSelector('#switch-1');
+  await press('Space');
+  await doubles.locator('#primary').click();
+  await doubles.waitForFunction(
+    () => document.querySelector('#modal').open && document.querySelector('#primary')?.textContent === 'Find Battle',
+  );
+  shownMenu = await menu();
+  check(
+    shownMenu.top === "Format: VGC Reg M-C,Rilla & Starmie's team" &&
+      shownMenu.buttons === 'Find Battle,Challenge User',
+    'The format and the team are remembered when the page loads again',
+  );
+  await doubles.locator('#challenge').click();
+  check(
+    (await doubles.locator('#modal-title').innerText()) === 'Challenge a user · VGC Reg M-C',
+    'Challenge User in VGC opens the same view, named after the format',
+  );
+  await doubles.locator('#challenge-name').click();
+  await doubles.keyboard.type('Rival');
+  await press('Enter');
+  await doubles.waitForFunction(() => /\/challenge Rival/.test(document.querySelector('#test-commands').textContent));
+  commands = await sent();
+  check(
+    commands.at(-1) === '|/challenge Rival, gen9championsvgc2026regmc' &&
+      /^\|\/utm Rillaboom\|\|/.test(commands.at(-2)) &&
+      commands.at(-3) === '|/join view-team-2097516',
+    'A VGC challenge reads the team from the account, sends it packed, and challenges in the VGC format',
+  );
+  await doubles.evaluate(() =>
+    window.testSocket.onmessage({
+      data: '|pm| mepc36363636| Rival|/challenge gen9championsvgc2026regmc|gen9championsvgc2026regmc|||',
+    }),
+  );
+  await doubles.waitForFunction(() => !document.querySelector('#challenge-overlay').hidden);
+  await startMenu();
+  await doubles.locator('#challenge').click();
+  check((await sent()).at(-1) === '|/cancelchallenge Rival', 'Cancel challenge takes the VGC challenge back');
+  await doubles.evaluate(() => window.testSocket.onmessage({data: '|pm| mepc36363636| Rival|/challenge'}));
+  await doubles.evaluate(() =>
+    window.testSocket.onmessage({data: '|pm| Rival| mepc36363636|/challenge gen9ou|gen9ou|||'}),
+  );
+  check(
+    await doubles.locator('#challenge-incoming').isHidden(),
+    'A challenge in a format this app does not play is left unanswered',
+  );
+  await doubles.evaluate(() =>
+    window.testSocket.onmessage({
+      data: '|pm| Rival| mepc36363636|/challenge gen9championsvgc2026regmc|gen9championsvgc2026regmc|||',
+    }),
+  );
+  await doubles.waitForFunction(() => !document.querySelector('#challenge-incoming').hidden);
+  check(
+    (await doubles.locator('#challenge-question').innerText()) === 'Rival challenges you · VGC Reg M-C' &&
+      (await doubles.locator('.challenge-answers button').allInnerTexts()).join() === 'Accept,Decline' &&
+      (await doubles.evaluate(() => document.activeElement.id)) === 'challenge-a',
+    'An incoming VGC challenge names its format, with the cursor on Accept',
+  );
+  await press('Enter');
+  await press('Enter');
+  await stepIs('team');
+  commands = await sent();
+  check(
+    commands.includes('|/accept Rival') &&
+      /^\|\/utm Rillaboom\|\|/.test(commands[commands.indexOf('|/accept Rival') - 1]) &&
+      commands[commands.indexOf('|/accept Rival') - 2] === '|/join view-team-2097516',
+    'Accept and then Yes reads the team from the account, sends it packed, and accepts',
+  );
+  await press('Enter', 'ArrowRight', 'Enter', 'ArrowRight', 'Enter', 'ArrowRight', 'Enter', 'Enter');
+  await stepIs('move');
+  const room2 = 'battle-gen9championsvgc2026regmc-67890';
+  check((await sent()).includes(`${room2}|/choose team 1234|2`), 'A format that sets no number brings the whole team');
+  // A forced switch: nothing in the move row can be pressed, and the bench can be.
+  const forced = () =>
+    doubles.evaluate(
+      () =>
+        !document.querySelector(
+          '#choices .moves > button[id^="move-"]:not([data-locked="true"]), #targets .target-cell',
+        ) && document.querySelectorAll('#roster button[data-unavailable="false"]').length > 0,
+    );
+  const marks = list => list.map(entry => entry.replace('F', '')).join(); // the faint itself shows once its animation has played
+  for (let turn = 0; turn < 6 && !(await forced()); turn++) {
+    const before = (await sent()).length;
+    await press('Enter', 'Enter', 'Enter', 'Enter');
+    await doubles.waitForFunction(
+      count => document.querySelector('#test-commands').textContent.trim().split('\n').length > count,
+      before,
+    );
+    await doubles.waitForTimeout(50);
+  }
+  shown = await row();
+  check(
+    marks(shown.own) === 'Pikachu:AT,Eevee:A,Bulbasaur:u,Charmander:u' && shown.focus === 'switch-3',
+    'After a double faint the left slot is marked as the one choosing, the two bench Pokémon can be sent in, and the cursor waits on the first',
+  );
+  await press('Enter');
+  shown = await row();
+  check(
+    marks(shown.own) === 'Pikachu:A,Eevee:AT,Bulbasaur:,Charmander:u' && shown.focus === 'switch-4',
+    'The first replacement is taken; the mark moves to the right slot and the cursor to the next Pokémon that can be sent in',
+  );
+  await press('Enter');
+  await stepIs('move');
+  check((await sent()).includes(`${room2}|/choose switch 3, switch 4|10`), 'Both replacements go out in one line');
+  for (let turn = 0; turn < 8 && !(await doubles.locator('.replay-row').count()); turn++) {
+    const before = (await sent()).length;
+    await press('Enter', 'Enter', 'Enter', 'Enter');
+    await doubles.waitForFunction(
+      count =>
+        document.querySelector('#test-commands').textContent.trim().split('\n').length > count ||
+        document.querySelector('.replay-row'),
+      before,
+    );
+    await doubles.waitForTimeout(50);
+  }
+  await doubles.waitForSelector('.replay-row');
+  commands = await sent();
+  check(
+    commands.some(line => /\|\/choose move 1 \d, pass\|1[46]$/.test(line)) &&
+      !doublesErrors.length &&
+      (await doubles.evaluate(() => !document.querySelector('dialog[open] .error-entry'))),
+    'With one Pokémon left the other slot is passed, and the battle plays to its end with no error',
+  );
+  // The team list has pages of ten, and Y on a team shows its Pokémon. "?teams=23" gives the account 23 VGC teams.
+  await doubles.goto(`${base}/test/doubles.html?teams=23`);
+  await doubles.waitForSelector('#switch-1');
+  await press('Space');
+  await doubles.locator('#primary').click();
+  await doubles.waitForFunction(
+    () => document.querySelector('#modal').open && document.querySelector('#primary')?.textContent === 'Find Battle',
+  );
+  await doubles.locator('#vgc-team').click();
+  await doubles.waitForFunction(() => document.querySelector('#teams-status')?.textContent === 'Page 1 of 3');
+  const teamList = () =>
+    doubles.evaluate(() => ({
+      title: document.querySelector('#modal-title').textContent,
+      status: document.querySelector('#teams-status')?.textContent,
+      focus: document.activeElement?.id,
+      names: [...document.querySelectorAll('#team-list button')]
+        .map(button => (button.disabled ? '' : button.querySelector('.team-title').textContent))
+        .filter(Boolean)
+        .join(),
+      cells: document.querySelectorAll('#team-list button').length,
+      chosen: document.querySelector('#team-list button[data-chosen="true"] .team-title')?.textContent || '',
+      box: ['#modal', '#team-list']
+        .map(selector => {
+          const box = document.querySelector(selector).getBoundingClientRect();
+          return [box.x, box.y, box.width, box.height].map(Math.round).join();
+        })
+        .join(' '),
+    }));
+  let listed = await teamList();
+  const listBox = listed.box;
+  check(
+    listed.focus === 'team-1' &&
+      listed.names ===
+        "Rilla & Starmie's team,old reg team,Team 03,Team 04,Team 05,Team 06,Team 07,Team 08,Team 09,Team 10" &&
+      (await sent()).includes('|/join view-teams-all-mepc36363636-200') &&
+      !(await fit(doubles)).length,
+    `With more than ten teams the list shows the first ten and says "Page 1 of 3": ${JSON.stringify(listed)}`,
+  );
+  await press('ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown');
+  listed = await teamList();
+  check(listed.focus === 'team-5' && listed.status === 'Page 1 of 3', 'The d-pad moves inside a page as before');
+  await press('ArrowDown');
+  listed = await teamList();
+  check(
+    listed.status === 'Page 2 of 3' &&
+      listed.focus === 'team-1' &&
+      listed.names === 'Team 11,Team 12,Team 13,Team 14,Team 15,Team 16,Team 17,Team 18,Team 19,Team 20' &&
+      listed.cells === 10 &&
+      listed.box === listBox,
+    `Down on the last row shows the next ten, with the cursor on the first row of the same column, and nothing moves: ${JSON.stringify(listed)}`,
+  );
+  await press('ArrowRight', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown');
+  listed = await teamList();
+  check(
+    listed.status === 'Page 3 of 3' &&
+      listed.focus === 'team-1' &&
+      listed.names === 'Team 21,Team 22,Team 23' &&
+      listed.cells === 10 &&
+      listed.box === listBox &&
+      !(await fit(doubles)).length,
+    'The last page keeps its ten cells, seven of them empty, and the cursor goes to the first team when its column is empty',
+  );
+  await press('ArrowDown', 'ArrowDown', 'ArrowDown');
+  check((await teamList()).status === 'Page 3 of 3', 'Down on the last page turns no page');
+  await doubles.locator('#team-1').focus();
+  await press('ArrowUp');
+  listed = await teamList();
+  check(
+    listed.status === 'Page 2 of 3' && listed.focus === 'team-5' && listed.box === listBox,
+    'Up on the first row shows the ten before, with the cursor on the last row',
+  );
+  await press('ArrowUp', 'ArrowUp', 'ArrowUp', 'Enter');
+  listed = await teamList();
+  check(
+    listed.focus === 'team-2' && listed.chosen === 'Team 12' && listed.status === 'Page 2 of 3',
+    'A marks a team on a later page and stays there',
+  );
+  const commandsBefore = (await sent()).length;
+  await press('i');
+  await doubles.waitForSelector('.team-set strong');
+  const detail = () =>
+    doubles.evaluate(() => ({
+      title: document.querySelector('#modal-title').textContent,
+      status: document.querySelector('#team-detail-status').textContent,
+      cells: document.querySelectorAll('#team-detail .team-set').length,
+      first: document.querySelector('.team-set').innerText.replace(/\s*\n\s*/g, '|'),
+      species: [...document.querySelectorAll('.team-set strong')].map(node => node.textContent).join(),
+      types: [...document.querySelectorAll('.team-set:first-child .team-moves li')]
+        .map(node => node.dataset.type)
+        .join(),
+    }));
+  let shownTeam = await detail();
+  commands = await sent();
+  check(
+    shownTeam.title === 'Team 12' &&
+      shownTeam.status === 'VGC Reg M-C' &&
+      shownTeam.cells === 6 &&
+      shownTeam.species === 'Rillaboom,Wyrdeer,Hawlucha,Feraligatr,Infernape,Starmie' &&
+      shownTeam.first.startsWith('Rillaboom|Item Miracle Seed|Ability Grassy Surge|') &&
+      shownTeam.first.endsWith('|Grassy Glide|Fake Out|Wood Hammer|U-turn') &&
+      shownTeam.types === 'Grass,Normal,Grass,Bug' &&
+      commands.length === commandsBefore + 1 &&
+      commands.at(-1) === '|/join view-team-3012' &&
+      !(await fit(doubles)).length,
+    `Y on a team reads it from the account and shows its six Pokémon with item, ability, nature, spread and moves, and sends nothing else: ${JSON.stringify(shownTeam)}`,
+  );
+  await doubles.setViewportSize({width: 1000, height: 622});
+  check(
+    !(await fit(doubles)).length &&
+      (await doubles.evaluate(() => {
+        const box = document.querySelector('#modal').getBoundingClientRect();
+        return (
+          box.top >= 0 &&
+          box.bottom <= innerHeight &&
+          document.querySelector('#team-detail').getBoundingClientRect().bottom <= box.bottom
+        );
+      })),
+    'The six Pokémon fit a small screen too',
+  );
+  await doubles.setViewportSize({width: 1180, height: 820});
+  await press('i');
+  listed = await teamList();
+  check(
+    listed.title === 'VGC team' &&
+      listed.status === 'Page 2 of 3' &&
+      listed.focus === 'team-2' &&
+      listed.box === listBox,
+    'Y again goes back to the list, on the same page with the cursor on the same team',
+  );
+  await press('ArrowDown', 'i');
+  await doubles.waitForFunction(() => document.querySelector('#modal-title').textContent === 'Team 13');
+  await press('Escape');
+  listed = await teamList();
+  check(
+    listed.title === 'VGC team' && listed.focus === 'team-3' && listed.chosen === 'Team 12',
+    'B goes back to the list the same way, and looking at a team does not mark it',
+  );
+  await press('Escape');
+  shownMenu = await menu();
+  check(
+    shownMenu.title === 'Battle' && shownMenu.top === 'Format: VGC Reg M-C,Team 12',
+    "B from the list returns to the Start menu with the marked team's name",
+  );
+  await doubles.locator('#vgc-team').click();
+  await doubles.waitForFunction(() => document.activeElement?.id === 'team-2');
+  listed = await teamList();
+  check(
+    listed.status === 'Page 2 of 3' && listed.chosen === 'Team 12',
+    'The list opens on the page of the marked team, with the cursor on it',
+  );
+  // Every Start menu button is the size of a Select menu button: same width, height, padding and type.
+  await press('Escape');
+  await doubles.waitForFunction(() => document.querySelector('#modal-title').textContent === 'Battle');
+  const sizes = selector =>
+    doubles.evaluate(
+      pick =>
+        [...document.querySelectorAll(pick)].map(button => {
+          const style = getComputedStyle(button),
+            box = button.getBoundingClientRect();
+          return [
+            Math.round(box.width),
+            Math.round(box.height),
+            style.padding,
+            style.fontSize,
+            style.fontWeight,
+          ].join();
+        }),
+      selector,
+    );
+  const startSizes = await sizes('#primary, #challenge, #format, #vgc-team'),
+    laidOut = await startLayout(doubles);
+  await doubles.evaluate(() =>
+    localStorage.setItem(
+      'ps-mve-vgc-team',
+      JSON.stringify({
+        id: 3012,
+        title: 'a team name far too long for one button to hold in a single line',
+        format: 'gen9championsvgc2026regmc',
+      }),
+    ),
+  );
+  await press('Escape', 'Space');
+  await doubles.waitForFunction(() => document.querySelector('#vgc-team')?.textContent.startsWith('a team name'));
+  const longSizes = await sizes('#primary, #challenge, #format, #vgc-team'),
+    longLaidOut = await startLayout(doubles),
+    noOverflow = !(await fit(doubles)).length;
+  await press('Escape', 'Tab');
+  await doubles.waitForFunction(() => document.querySelector('#modal-title').textContent === 'Menu');
+  const selectSizes = await sizes('.menu-grid button');
+  check(
+    laidOut &&
+      longLaidOut &&
+      noOverflow &&
+      startSizes.length === 4 &&
+      selectSizes.length === 8 &&
+      new Set([...startSizes, ...longSizes, ...selectSizes]).size === 1,
+    `Every Start menu button is exactly the size of a Select menu button, three to a row with a shorter last row centered, and a long team name is cut and never widens its button: ${[...new Set([...startSizes, ...longSizes, ...selectSizes])].join(' / ')}`,
+  );
+  await press('Escape');
+  check(!doublesErrors.length, `The team list and the team view raise no error: ${doublesErrors.join(' ; ')}`);
+  await doubles.close();
+}
