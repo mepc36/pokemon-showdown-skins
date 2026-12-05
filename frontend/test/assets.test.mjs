@@ -87,3 +87,10 @@ test('the sync workflow copies every folder the app reads pictures from', async 
   }
   for (const sheet of ['pokemonicons-sheet.png', 'pokemonicons-pokeball-sheet.png', 'itemicons-sheet.png']) assert.ok(workflow.includes(`--include "/${sheet}"`), sheet);
 });
+
+test('the sync workflow\'s AWS sign-in lasts as long as the job may run', async () => {
+  // 2026-12-05: the first upload ran past the default one hour, and every copy after that failed with "ExpiredToken".
+  const workflow = await readFile(new URL('../../.github/workflows/sync-assets.yml', import.meta.url), 'utf8');
+  const minutes = Number(workflow.match(/^ {4}timeout-minutes: (\d+)$/m)?.[1]), seconds = Number(workflow.match(/^ {10}role-duration-seconds: (\d+)$/m)?.[1]);
+  assert.ok(minutes > 0 && seconds >= minutes * 60, `the job may run ${minutes} minutes and the sign-in lasts ${seconds} seconds`);
+});

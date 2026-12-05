@@ -60,6 +60,12 @@ jobs:
           role-to-assume: ${{ vars.ASSETS_SYNC_ROLE }}
           role-session-name: sync-assets
           aws-region: us-east-1
+          # How long the sign-in lasts, in seconds: two hours, the same as timeout-minutes above, so a run can never
+          # outlast it. Without this line it lasts one hour. The first upload ran longer than that on 2026-12-05, and
+          # every copy after the hour failed with "ExpiredToken". The role must allow this length: its
+          # MaxSessionDuration was set to 7200 with "aws iam update-role". A longer value here needs that raised first,
+          # or the sign-in step itself fails.
+          role-duration-seconds: 7200
       - name: Install rclone
         run: sudo apt-get update && sudo apt-get install --yes rclone && rclone version
       - name: Copy sprites, move effects and backgrounds (new and changed files)
