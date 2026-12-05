@@ -7,7 +7,7 @@ import {$, escape, btn, modal, showModal, closeModal} from '../ui.js';
 import {showErrors} from './errors.js';
 import {playFormat} from './start-menu.js';
 import {showStats} from './ladder-stats.js';
-import {render} from './battle-screen.js';
+import {redraw} from './battle-screen.js';
 
 // Menu: Select (or H) opens the secondary controls in a modal. There is no header row.
 export function showMenu() {
@@ -58,7 +58,7 @@ function showOptions(focusId = '') {
     $(`option-${name}`).onclick = () => {
       app.options = writeOption(localStorage, name, !app.options[name]);
       showOptions(`option-${name}`);
-      render();
+      redraw();
     };
   $(focusId || `option-${OPTIONS[0][0]}`).focus({preventScroll: true});
 }
@@ -125,14 +125,14 @@ export function setup() {
     app.auth.clientId = value;
     localStorage.setItem('ps-mve-client-id', value);
     closeModal();
-    render();
+    redraw();
   };
   $('sign-out').onclick = () => {
     app.session.stop();
     app.auth.forget();
     closeModal();
     app.localNotice = 'Saved authorization cleared from this browser.';
-    render();
+    redraw();
   };
 }
 function diagnostics() {

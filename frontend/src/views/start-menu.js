@@ -9,6 +9,7 @@ import {safe} from './errors.js';
 import {TEAM_CELLS, readVgcTeam, showTeams} from './vgc-teams.js';
 import {setup} from './select-menu.js';
 import {startLive} from '../battle-state.js';
+import {redraw} from './battle-screen.js';
 
 // The user whose challenge is waiting for an answer. It shows the moment it arrives, during a battle too, over the
 // whole screen, and nothing else can be done until it is answered. It has two buttons, Accept and Decline; the d-pad
@@ -73,8 +74,7 @@ export function pressChallenge(button) {
     app.challengeStep = {name: '', choice: ''};
     safe(() => (accept ? app.session.acceptChallenge(challenger) : app.session.rejectChallenge(challenger)));
   }
-  drawChallenge();
-  restoreAfterChallenge();
+  redraw();
 }
 // Start (9) opens the battle menu: sign in / find a battle / cancel the search, challenge a user / cancel the
 // challenge, and Forfeit.

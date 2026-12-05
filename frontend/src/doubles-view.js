@@ -11,6 +11,7 @@
 import {escapeHtml as escape, itemIcon, regionalForm} from './info-components.mjs';
 import {effectName} from './information.mjs';
 import championsData from './champions-moves.json';
+import {holds, setHtml} from './ui.js';
 import {
   startChoice,
   currentStep,
@@ -642,7 +643,9 @@ export function createDoublesView(ctx) {
     drawRow();
   });
 
-  // The whole control panel. views/battle-screen.js calls this from render() whenever the room is a doubles battle.
+  // The whole control panel. views/battle-screen.js calls this from redraw() whenever the room is a doubles battle,
+  // which is after every message from the server and every step of the field's animation: the team rows follow the
+  // animation (HP bars, who is on the field), and so do the target cells, which name who stands where.
   function draw(focusId = '') {
     sync();
     const current = state(),
@@ -660,12 +663,17 @@ export function createDoublesView(ctx) {
       !current.ended
     );
     $('undo').onclick = () => cancel();
-    $('action-slots').append($('tera'), $('undo'));
     const endControls = current.ended ? ctx.replayRow() : '';
-    $('choices').innerHTML =
-      `${endControls}<div class="moves" data-doubles="true" role="group" aria-label="Moves"></div>
-    <div class="team-row" data-side="own" ${shownSide === 'own' ? '' : 'hidden'}><span class="team-label">You</span><div id="roster" class="team" role="group" aria-label="Your Pokémon"></div></div>
-    <div class="team-row" data-side="opponent" ${shownSide === 'opponent' ? '' : 'hidden'}><span class="team-label">Foe</span><div id="opponent-roster" class="team" role="group" aria-label="Opponent’s Pokémon"></div></div>`;
+    const shell = `${endControls}<div class="moves" data-doubles="true" role="group" aria-label="Moves"></div>
+    <div class="team-row" data-side="own"><span class="team-label">You</span><div id="roster" class="team" role="group" aria-label="Your Pokémon"></div></div>
+    <div class="team-row" data-side="opponent"><span class="team-label">Foe</span><div id="opponent-roster" class="team" role="group" aria-label="Opponent’s Pokémon"></div></div>`;
+    // The rows' frame is written only when it changed (the replay row appearing), so a redraw during the field's
+    // animation leaves the cursor in its row. Tera and Cancel keep their nodes through a write, as in a random battle.
+    if (!holds($('choices'), shell)) {
+      $('action-slots').append($('tera'), $('undo'));
+      setHtml($('choices'), shell);
+    }
+    for (const row of document.querySelectorAll('.team-row')) row.hidden = row.dataset.side !== shownSide;
     drawRow();
     drawRosters();
     if (endControls) ctx.wireReplayRow();
@@ -684,17 +692,6 @@ export function createDoublesView(ctx) {
       }
     }
   }
-  // The renderer plays a turn's messages over a few seconds. The team rows follow it (HP bars, who is on the field),
-  // and so do the target cells, which name who stands where.
-  function refresh() {
-    if (!$('roster')) return;
-    drawRosters();
-    if (document.querySelector('#choices .moves')?.dataset.step === 'target') {
-      const focused = document.activeElement?.id;
-      drawRow();
-      if (!modal.open && /^target-\d$/.test(focused || '')) ($(focused) || firstTarget())?.focus({preventScroll: true});
-    }
-  }
   function reset() {
     builder = null;
     preview = null;
@@ -704,5 +701,5 @@ export function createDoublesView(ctx) {
     aimedId = '';
     lastMoves.clear();
   }
-  return {draw, refresh, reset, showTeam, focusHome, cancel, info, moveEntry, matchup};
+  return {draw, reset, showTeam, focusHome, cancel, info, moveEntry, matchup};
 }
