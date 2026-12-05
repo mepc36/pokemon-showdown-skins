@@ -560,7 +560,7 @@ try {
     await page.locator('#switch-1').focus(); await page.locator('#move-2').focus(); await pad(page, 2);
     check(await page.locator('#modal-title').innerText() === 'Shadow Ball' && (await page.locator('#info-content').innerText()).includes('20%'), 'R3 on a main move opens its detailed effects');
     check(!(await fit(page)).length, `Move details fit: ${await fit(page)}`);
-    check(await page.evaluate(() => { const layout = document.querySelector('.move-detail-layout'); const desc = layout.querySelector('.move-description'), facts = layout.querySelector('.info-facts'); const labels = [...facts.querySelectorAll('dt')].map(d => d.textContent); return desc && facts && desc.getBoundingClientRect().bottom <= facts.getBoundingClientRect().top && getComputedStyle(facts).gridTemplateColumns.split(' ').length === 3 && labels.join('|') === '💥 Power|🎯 Accuracy|🔋 PP|🏃 Priority|🥊 Contact|👥 Target' && /^[⚔️✨🌀]/u.test(document.querySelector('.move-banner strong').textContent); }), 'Move page: description on top, then two rows of three emoji-led fact boxes, category emoji in the banner');
+    check(await page.evaluate(() => { const layout = document.querySelector('.move-detail-layout'); const desc = layout.querySelector('.move-description'), facts = layout.querySelector('.info-facts'); const labels = [...facts.querySelectorAll('dt')].map(d => d.textContent); return desc && facts && desc.getBoundingClientRect().bottom <= facts.getBoundingClientRect().top && getComputedStyle(facts).gridTemplateColumns.split(' ').length === 3 && labels.join('|') === '💥 Power|🎯 Accuracy|🔋 PP|🏃 Priority|🥊 Contact|👥 Target' && /^(?:⚔️|✨|🌀)/u.test(document.querySelector('.move-banner strong').textContent); }), 'Move page: description on top, then two rows of three emoji-led fact boxes, category emoji in the banner');
     await page.screenshot({path: `test-results/${engineName}-move-${viewport.width}-${viewport.height}.png`});
     const moveTitles = [];
     for (const button of [15, 15, 15, 14]) { await pad(page, button); moveTitles.push(await page.locator('#modal-title').innerText()); }
@@ -771,7 +771,7 @@ try {
   const send = (lines, ownItem) => settled(items, async ([lines, ownItem]) => { const {demoRequest} = await import('/src/demo.mjs');
     const request = structuredClone(demoRequest); request.rqid = (window.testRqid = (window.testRqid || 1) + 1); request.side.pokemon[0].item = ownItem;
     window.testSocket.onmessage({data: `>battle-gen9randombattle-12345\n${lines.join('\n')}\n|request|${JSON.stringify(request)}`}); }, [lines, ownItem]);
-  const held = (id, timeout = 5000) => items.evaluate(id => { const button = document.getElementById(id), cell = button.querySelector('.roster-held'), mark = cell?.querySelector('.roster-item-mark'), icon = cell?.querySelector('.roster-item'), box = button.getBoundingClientRect();
+  const held = id => items.evaluate(id => { const button = document.getElementById(id), cell = button.querySelector('.roster-held'), mark = cell?.querySelector('.roster-item-mark'), icon = cell?.querySelector('.roster-item'), box = button.getBoundingClientRect();
     return {mark: mark?.textContent || '', markSize: mark ? `${Math.round(mark.getBoundingClientRect().width)}x${Math.round(mark.getBoundingClientRect().height)}` : '', icon: icon?.title || '', markOverIcon: !!(mark && icon && mark.getBoundingClientRect().left < icon.getBoundingClientRect().right && mark.getBoundingClientRect().left > icon.getBoundingClientRect().left), heldWidth: cell ? cell.scrollWidth : 0, iconLeft: icon ? Math.round(icon.getBoundingClientRect().left) : null, size: `${Math.round(box.width)}x${Math.round(box.height)}`, label: button.getAttribute('aria-label')}; }, id);
   // The side panels' item rows (v1.49.0) follow the same events.
   const itemRows = () => items.evaluate(() => Object.fromEntries(['own', 'foe'].map(side => { const row = document.querySelector(`#matchup-${side} .matchup-item`), outer = row.getBoundingClientRect(), icons = [...row.querySelectorAll('.item-icon')];
@@ -1330,6 +1330,11 @@ try {
   await lobby2.keyboard.press('Enter');
   await lobby2.waitForFunction(() => document.querySelector('#arena-wrap').dataset.room.includes('12345'));
   check((await lobby2.locator('#test-commands').innerText()).match(/\/search gen9randombattle/g).length === 1 && await lobby2.locator('dialog[open]').count() === 0, 'Find Battle searches once and closes the menu');
+  // Forfeit, pressed for real: until v1.55.1 the tests only looked at the dialog. Mid-battle the Start menu opens on Forfeit.
+  await lobby2.keyboard.press('Space'); await lobby2.waitForFunction(() => document.activeElement?.id === 'forfeit');
+  await lobby2.locator('#forfeit').click(); await lobby2.locator('#confirm-forfeit').click();
+  check((await lobby2.locator('#test-commands').innerText()).trim().split('\n').at(-1) === 'battle-gen9randombattle-12345|/forfeit' && await lobby2.locator('dialog[open]').count() === 0,
+    'Forfeit in the Forfeit battle? dialog sends /forfeit to the battle\'s room and closes the dialog');
   await lobby2.close();
 
   const cancel = await openPage(); await gamepad(cancel);
@@ -1463,7 +1468,7 @@ try {
     const cut = name.scrollWidth > name.clientWidth && getComputedStyle(name).textOverflow === 'ellipsis', room = strong.getBoundingClientRect().width - name.getBoundingClientRect().width;
     strong.style.width = widthBefore;
     return cut && room >= 0; }), 'When a move name on an opponent\'s page is cut off, the name ends in an ellipsis inside its box');
-  check(await cancel.evaluate(() => { const items = [...document.querySelectorAll('.role-group .compact-move[data-move]')]; const unseen = items.filter(li => li.dataset.revealed !== 'true'); const after = li => getComputedStyle(li.querySelector('strong'), '::after').content; const under = li => li.closest('.role-group').dataset.section; return unseen.length >= 1 && unseen.every(li => li.dataset.certain === 'true' ? li.dataset.candidate === 'false' && under(li) === 'always' : li.dataset.candidate === 'true' && under(li) === 'could') && items.filter(li => li.dataset.revealed === 'true').every(li => li.dataset.candidate === 'false' && under(li) === 'always'); }), 'On an opponent\'s page a seen move and an unseen move that every remaining set has stand under "Always has", and every other unseen move under "Could have"');
+  check(await cancel.evaluate(() => { const items = [...document.querySelectorAll('.role-group .compact-move[data-move]')]; const unseen = items.filter(li => li.dataset.revealed !== 'true'); const under = li => li.closest('.role-group').dataset.section; return unseen.length >= 1 && unseen.every(li => li.dataset.certain === 'true' ? li.dataset.candidate === 'false' && under(li) === 'always' : li.dataset.candidate === 'true' && under(li) === 'could') && items.filter(li => li.dataset.revealed === 'true').every(li => li.dataset.candidate === 'false' && under(li) === 'always'); }), 'On an opponent\'s page a seen move and an unseen move that every remaining set has stand under "Always has", and every other unseen move under "Could have"');
   check(await cancel.evaluate(() => { const items = [...document.querySelectorAll('.compact-move:not(.unknown-move)')]; const firstUnseen = items.findIndex(li => li.dataset.revealed !== 'true'); return items[0]?.dataset.revealed === 'true' && items.slice(Math.max(firstUnseen, 0)).every(li => firstUnseen < 0 || li.dataset.revealed !== 'true'); }), 'Seen moves come first in the role page move list');
   await cancel.keyboard.press('i'); await cancel.locator('#opponent-3').focus(); await cancel.locator('#opponent-4').focus();
   const foeRow = await cancel.evaluate(() => { const b = [...document.querySelectorAll('.move-preview')]; return {total: b.length, revealed: b.filter(x => !x.dataset.candidate && !x.classList.contains('more-moves') && !x.classList.contains('unknown-move')).length, candidates: b.filter(x => x.dataset.candidate).length, more: b.filter(x => x.classList.contains('more-moves')).length, shown: b.map(x => x.querySelector('strong')?.textContent || ''), after: b[3]?.querySelector('.more-mark[data-side=after]')?.textContent || '', blanks: b.filter(x => x.classList.contains('unknown-move')).length}; });
@@ -2043,7 +2048,6 @@ try {
     const previewLook = () => doubles.evaluate(() => { const start = document.querySelector('#preview-start');
       return {rowHidden: getComputedStyle(document.querySelector('#choices .moves')).visibility === 'hidden', start: `${start?.textContent}${start?.disabled ? '(off)' : ''}`, last: !!start && document.querySelector('#roster').lastElementChild === start,
         colors: [...document.querySelectorAll('.team-row:not([hidden]) .team > button')].map(button => getComputedStyle(button).backgroundColor).join('|')}; });
-    const boxOf = id => doubles.evaluate(name => { const box = document.getElementById(name).getBoundingClientRect(); return [box.x, box.y, box.width, box.height].map(value => Math.round(value)).join(','); }, id);
     const part = (cell, at) => Number(cell.split(',')[at]);
     let look = await previewLook();
     check(look.rowHidden && look.start === 'Start(off)' && look.last && shown.own.join() === 'Rillaboom:u,Wyrdeer:u,Hawlucha:u,Feraligatr:u,Infernape:u,Starmie:u' && shown.focus === 'switch-1'
@@ -2337,6 +2341,148 @@ try {
     await press('Escape');
     check(!doublesErrors.length, `The team list and the team view raise no error: ${doublesErrors.join(' ; ')}`);
     await doubles.close();
+  }
+  // Signing in with Showdown (src/auth.mjs and public/auth-callback.html), the Setup view, and Save in the Controller check
+  // (v1.55.1). Until this block no test ran the sign-in code at all. The page test/sign-in.html stands in for the battle
+  // server as it meets a visitor who is not signed in. Showdown's sign-in service (play.pokemonshowdown.com/api/oauth/) is
+  // answered here: `showdown` holds how it answers, and `asked` lists what the app asked it.
+  {
+    const signIn = await openPage({viewport: {width: 1000, height: 622}});
+    const signInErrors = []; signIn.on('pageerror', error => signInErrors.push(String(error)));
+    const {clientId} = JSON.parse(await readFile(new URL('../public/config.json', import.meta.url), 'utf8'));
+    const asked = [];
+    const showdown = {grant: {assertion: 'good-1', token: 'token-1', user: 'mepc36363636'}, stay: false, refreshed: 'token-2', assertion: 'good-2'};
+    const fromShowdown = body => ({contentType: 'text/plain', headers: {'access-control-allow-origin': '*'}, body});
+    // The route is on the context, so it also answers the sign-in popup, which is a page of its own.
+    await signIn.context().route('https://play.pokemonshowdown.com/api/oauth/**', route => {
+      const url = new URL(route.request().url()), values = Object.fromEntries(url.searchParams), name = url.pathname.split('/').pop();
+      asked.push({name, ...values});
+      if (name === 'authorize') {
+        // Showdown's own page, where the person picks the account. It sends the popup back to the app's address with the
+        // answer added to it. With `stay` it stays open, like a page whose question has not been answered yet.
+        const back = new URL(values.redirect_uri);
+        for (const [key, value] of Object.entries(showdown.grant)) back.searchParams.set(key, value);
+        return route.fulfill({contentType: 'text/html', body: showdown.stay ? '<p>Showdown sign-in</p>' : `<script>location.replace(${JSON.stringify(back.href)})</script>`});
+      }
+      if (name === 'refreshtoken') return route.fulfill(fromShowdown(`]${JSON.stringify({success: showdown.refreshed})}`));
+      if (name === 'getassertion') return route.fulfill(fromShowdown(showdown.assertion));
+      return route.fulfill({status: 404, body: ''});
+    });
+    const sentToServer = async () => (await signIn.locator('#test-commands').innerText()).split('\n').filter(Boolean);
+    const renames = async () => (await sentToServer()).filter(line => line.startsWith('|/trn '));
+    const saved = () => signIn.evaluate(() => JSON.parse(localStorage.getItem('ps-mve-auth')));
+    const names = () => asked.map(entry => entry.name).join();
+    const startMenu = async () => { await signIn.keyboard.press('Space'); await signIn.waitForFunction(() => document.querySelector('#modal').open && !!document.querySelector('#primary')); return signIn.locator('#primary').innerText(); };
+    const closeMenu = async () => { await signIn.keyboard.press('Escape'); await signIn.waitForFunction(() => !document.querySelector('#modal').open); };
+    const noticeIs = text => signIn.waitForFunction(wanted => document.querySelector('#notice').textContent === wanted, text);
+    const signedIn = () => signIn.waitForFunction(() => document.querySelector('#modal').open && document.querySelector('#primary')?.textContent === 'Find Battle');
+    // Loads the page and presses Connect to Showdown in the Start menu. The server has answered once the Start menu is back
+    // with Find Battle (signed in), or once the app says that a sign-in is needed.
+    const connect = async () => {
+      await signIn.goto(`${base}/test/sign-in.html`); await signIn.waitForSelector('#switch-1');
+      await signIn.keyboard.press('Space'); await signIn.locator('#primary').click();
+      await signIn.waitForFunction(() => document.querySelector('#modal').open && document.querySelector('#primary')?.textContent === 'Find Battle'
+        || /^Sign in required$|authorization expired/.test(document.querySelector('#notice').textContent));
+    };
+    // Presses Sign in with Showdown in the open Start menu and returns the popup it opens.
+    const pressSignIn = async () => { const opened = signIn.context().waitForEvent('page'); await signIn.locator('#primary').click(); return opened; };
+    const closed = async popup => { if (!popup.isClosed()) await popup.waitForEvent('close'); return popup.isClosed(); };
+
+    await connect();
+    check(await startMenu() === 'Sign in with Showdown' && await signIn.locator('#primary').isEnabled() && !asked.length && !(await renames()).length && await saved() === null,
+      `With no saved sign-in, connecting asks Showdown nothing and renames nothing, and the Start menu's button reads "Sign in with Showdown": asked ${names() || 'nothing'}`);
+
+    // A first sign-in: the popup goes to Showdown with the app's ID, the server's challenge and the address to come back to.
+    let popup = await pressSignIn();
+    await signedIn();
+    const first = asked[0] || {}, cameBack = new URL(first.redirect_uri || 'http://none/'), kept = await saved();
+    check(names() === 'authorize' && first.client_id === clientId && first.challenge === '4|0123456789abcdef' && `${cameBack.origin}${cameBack.pathname}` === `${base}/auth-callback.html` && /^[0-9a-f-]{36}$/.test(cameBack.searchParams.get('state') || ''),
+      `Sign in with Showdown opens Showdown's page with the app's ID, the server's challenge and the address of the app's own return page: ${JSON.stringify(first)}`);
+    check((await renames()).join() === '|/trn mepc36363636,0,good-1' && kept?.token === 'token-1' && kept.user === 'mepc36363636' && Math.abs(Date.now() - kept.created) < 60000 && await closed(popup) && await signIn.evaluate(() => document.activeElement.id) === 'primary',
+      `Showdown's answer signs the connection in as the account, the sign-in is saved in this browser, the popup closes, and the Start menu comes back on Find Battle: ${JSON.stringify(kept)}`);
+
+    // The next visit signs in by itself from the saved sign-in: no popup, one question to Showdown.
+    asked.length = 0; await connect();
+    check(await signIn.locator('#primary').innerText() === 'Find Battle' && names() === 'getassertion' && asked[0].token === 'token-1' && asked[0].challenge === '4|0123456789abcdef' && asked[0].client_id === clientId
+      && (await renames()).join() === '|/trn mepc36363636,0,good-2' && signIn.context().pages().length === 1,
+      `With a saved sign-in, connecting signs in by itself with no popup: it asks Showdown for one assertion with the saved token and the new challenge: ${JSON.stringify(asked)}`);
+
+    // A saved sign-in older than a week is renewed first, and the renewed one is what gets saved and used.
+    await signIn.evaluate(() => { const held = JSON.parse(localStorage.getItem('ps-mve-auth')); held.created = Date.now() - 8 * 24 * 60 * 60 * 1000; localStorage.setItem('ps-mve-auth', JSON.stringify(held)); });
+    asked.length = 0; await connect();
+    const renewed = await saved();
+    check(names() === 'refreshtoken,getassertion' && asked[0].token === 'token-1' && asked[1].token === 'token-2' && renewed.token === 'token-2' && renewed.user === 'mepc36363636' && Math.abs(Date.now() - renewed.created) < 60000 && (await renames()).join() === '|/trn mepc36363636,0,good-2',
+      `A saved sign-in older than a week is renewed before it is used, and the renewed one is saved with today's date: ${JSON.stringify(asked.map(entry => `${entry.name} ${entry.token}`))}`);
+
+    // Showdown no longer accepts the saved sign-in: it is forgotten, nothing is sent to the server, and the app says what to do.
+    showdown.assertion = ';;expired'; asked.length = 0; await connect();
+    check(await signIn.locator('#notice').textContent() === 'Your authorization expired. Tap Sign in again.' && await saved() === null && !(await renames()).length && await startMenu() === 'Sign in with Showdown',
+      'When Showdown refuses the saved sign-in, the app forgets it, sends no name to the server, says "Your authorization expired. Tap Sign in again." and offers Sign in with Showdown');
+
+    // The person closes Showdown's popup without answering.
+    showdown.stay = true; asked.length = 0;
+    popup = await pressSignIn(); await popup.waitForLoadState(); await popup.close();
+    await noticeIs('Sign-in window closed.');
+    check(!(await renames()).length && await saved() === null && await startMenu() === 'Sign in with Showdown', 'Closing Showdown\'s popup without answering signs nothing in and saves nothing; the app says "Sign-in window closed." and offers Sign in with Showdown again');
+
+    // Showdown answers without a token.
+    showdown.stay = false; showdown.grant = {assertion: 'good-1', token: '', user: 'mepc36363636'};
+    popup = await pressSignIn();
+    await noticeIs('Authorization was incomplete.');
+    check(!(await renames()).length && await saved() === null && await closed(popup), 'An answer from Showdown with a part missing signs nothing in and saves nothing; the app says "Authorization was incomplete."');
+
+    // The person picked another account on Showdown's page.
+    showdown.grant = {assertion: 'good-1', token: 'token-9', user: 'someoneelse'};
+    await startMenu(); popup = await pressSignIn();
+    await noticeIs('Choose the mepc36363636 account on Showdown.');
+    check(!(await renames()).length && await closed(popup), 'An answer for another account sends no name to the server; the app says "Choose the mepc36363636 account on Showdown."');
+
+    // The Setup view of the Select menu. Save with another application ID forgets the saved sign-in and disconnects.
+    showdown.grant = {assertion: 'good-1', token: 'token-1', user: 'mepc36363636'};
+    await startMenu(); popup = await pressSignIn(); await signedIn(); await closeMenu();
+    await signIn.keyboard.press('Tab'); await signIn.locator('#setup').click();
+    const shownId = await signIn.locator('#client-id').inputValue();
+    await signIn.locator('#client-id').fill('  another-app-id '); await signIn.locator('#save-setup').click();
+    check(shownId === clientId && await signIn.evaluate(() => localStorage.getItem('ps-mve-client-id')) === 'another-app-id' && await saved() === null && await signIn.locator('dialog[open]').count() === 0 && await startMenu() === 'Connect to Showdown',
+      `Setup shows the application ID in use; Save with another ID keeps the new ID in this browser, forgets the saved sign-in, closes the view and disconnects, so the Start menu reads "Connect to Showdown": shown ${shownId}`);
+    await signIn.locator('#primary').click();
+    await noticeIs('Sign in required');
+    asked.length = 0; await startMenu(); popup = await pressSignIn(); await signedIn();
+    check(names() === 'authorize' && asked[0].client_id === 'another-app-id' && (await saved())?.token === 'token-1', `The next sign-in goes to Showdown with the new application ID: ${asked[0]?.client_id}`);
+
+    // Clear saved sign-in.
+    await closeMenu(); await signIn.keyboard.press('Tab'); await signIn.locator('#setup').click(); await signIn.locator('#sign-out').click();
+    check(await saved() === null && await signIn.locator('dialog[open]').count() === 0 && await signIn.locator('#notice').textContent() === 'Saved authorization cleared from this browser.' && await startMenu() === 'Connect to Showdown',
+      'Clear saved sign-in in Setup forgets the saved sign-in, closes the view, disconnects, and the app says "Saved authorization cleared from this browser."');
+
+    // With no application ID at all, Sign in with Showdown opens Setup and asks Showdown nothing.
+    await closeMenu(); await signIn.keyboard.press('Tab'); await signIn.locator('#setup').click();
+    await signIn.locator('#client-id').fill(''); await signIn.locator('#save-setup').click();
+    await startMenu(); await signIn.locator('#primary').click(); await noticeIs('Sign in required');
+    asked.length = 0; await startMenu(); await signIn.locator('#primary').click();
+    await signIn.waitForFunction(() => document.querySelector('#modal').open && document.querySelector('#modal-title').textContent === 'Connect your account');
+    check(!asked.length && await signIn.locator('#client-id').inputValue() === '' && signIn.context().pages().length === 1, 'With no application ID, Sign in with Showdown opens the Setup view and no popup, and asks Showdown nothing');
+
+    // The Controller check's Save keeps the listed button numbers in this browser and drops everything that is not a button number.
+    await signIn.locator('#modal-close').click(); await signIn.keyboard.press('Tab'); await signIn.locator('#diagnostics').click();
+    await signIn.locator('#ignored-buttons').fill('4, 5, x, 99, -1, 5, 2.5'); await signIn.locator('#save-ignored').click();
+    const ignoredSaved = await signIn.evaluate(() => localStorage.getItem('ps-mve-ignored'));
+    const ignoredClosed = await signIn.locator('dialog[open]').count() === 0;
+    await signIn.keyboard.press('Tab'); await signIn.locator('#diagnostics').click();
+    const ignoredShown = await signIn.locator('#ignored-buttons').inputValue();
+    await signIn.goto(`${base}/test/sign-in.html`); await signIn.waitForSelector('#switch-1');
+    await signIn.keyboard.press('Tab'); await signIn.locator('#diagnostics').click();
+    check(ignoredSaved === '[4,5]' && ignoredClosed && ignoredShown === '4, 5' && await signIn.locator('#ignored-buttons').inputValue() === '4, 5',
+      `Save ignored buttons keeps only whole button numbers from 0 to 63, once each, closes the view, and the list is still there after the page is loaded again: ${ignoredSaved}, shown "${ignoredShown}"`);
+    check(!signInErrors.length, `Signing in, Setup and the Controller check raise no error: ${signInErrors.join(' ; ')}`);
+    await signIn.close();
+
+    // The return page opened by itself, with no app tab behind it: it tells the person what to do, and the answer leaves the address bar.
+    const alone = await openPage();
+    await alone.goto(`${base}/auth-callback.html?state=s&assertion=a&token=t&user=u`);
+    check((await alone.locator('#message').innerText()).startsWith('Return to the app and try Sign in again.') && alone.url() === `${base}/auth-callback.html`,
+      `The return page opened without the app behind it says to go back to the app, and takes the answer out of its address: ${alone.url()}`);
+    await alone.close();
   }
   const audio = await openPage();
   await audio.goto(base); await audio.waitForSelector('#switch-1');

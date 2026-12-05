@@ -468,7 +468,7 @@ export class ShowdownSession {
     if (!search || search.team !== id) return;
     this.pendingSearch = null;
     const page = parseTeamPage(html);
-    let packed = '';
+    let packed;
     try { packed = page.text ? this.packTeam(page.text) : ''; } catch { packed = ''; }
     if (!packed) {
       Object.assign(this.state, {searching: false, teamProblems: [page.error || 'This team could not be read from your account.']});

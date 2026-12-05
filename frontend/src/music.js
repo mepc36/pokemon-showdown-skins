@@ -87,7 +87,7 @@ export class Music {
     if (this.loading || this.buffer || this.error) return;
     const track = this.track;
     const loading = this.loading = Promise.resolve().then(async () => {
-      let buffer = null, error = '';
+      let buffer, error = '';
       try {
         const response = await this.fetcher(track.url, {mode: 'cors', credentials: 'omit', signal: AbortSignal.timeout(30000)});
         if (!response.ok) throw new Error('Audio download failed');
