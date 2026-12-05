@@ -823,9 +823,10 @@ export default async function () {
         }),
         `Version badge shows a semver in the timer's blue and sits right on top of the timer box: ${await page.locator('#app-version').innerText()}`,
       );
-      // Their name, as "vs Name" (v1.54.0). v1.57.0 (Martin, 2026-12-05): it stands at the very bottom of their side panel, right
-      // above the Tera button of the move row, and keeps that place whatever the panel lists. Before, it stood under the Turn badge
-      // on the field, where the field writes the weather, the terrain and the screens, and covered the first of those lines.
+      // The two names (v1.54.0 showed "vs Name" under the Turn badge, where it covered the field's weather line). v1.57.0: at the very
+      // bottom of their side panel, right above the Tera button of the move row, whatever the panel lists. v1.58.0 (Martin, 2026-12-05):
+      // three lines that each end at the panel's right edge: your own name, "vs.", their name. On a screen under 600px tall "vs." and
+      // their name share one line and your own name is left out, because three lines do not fit under their list there.
       await page.waitForSelector('#arena .turn');
       const foeName = await page.evaluate(() => {
         const name = document.querySelector('#foe-name'),
@@ -833,16 +834,18 @@ export default async function () {
           panel = document.querySelector('#matchup-foe').getBoundingClientRect(),
           listed = document.querySelector('#matchup-foe').lastElementChild.getBoundingClientRect(),
           tera = document.querySelector('#tera').getBoundingClientRect(),
-          timer = document.querySelector('#battle-timer').getBoundingClientRect();
+          timer = document.querySelector('#battle-timer').getBoundingClientRect(),
+          lines = [...name.children].filter(line => getComputedStyle(line).display !== 'none');
         const apart = other =>
           other.left >= box.right || other.right <= box.left || other.top >= box.bottom || other.bottom <= box.top;
         return {
-          text: name.textContent,
+          lines: lines.map(line => line.textContent),
+          rows: new Set(lines.map(line => Math.round(line.getBoundingClientRect().top))).size,
+          rights: lines.map(line => Math.round(panel.right - line.getBoundingClientRect().right)),
           hidden: name.hidden,
           position: getComputedStyle(name).position,
           inPanel:
             box.left >= panel.left && box.right <= panel.right && box.top >= panel.top && box.bottom <= panel.bottom,
-          fromLeft: Math.round(box.left - panel.left),
           fromBottom: Math.round(panel.bottom - box.bottom),
           levelWithTimer: Math.round(timer.bottom - box.bottom),
           aboveTera: box.bottom <= tera.top && box.left < tera.right && box.right > tera.left,
@@ -851,40 +854,43 @@ export default async function () {
           clear: [...document.querySelectorAll('#arena .statbar, #arena .turn, #arena .weather em')].every(part =>
             apart(part.getBoundingClientRect()),
           ),
-          // The panel keeps the room for the name with or without one, so a name appearing moves nothing in the panel.
+          // The panel keeps the room for the names with or without a battle, so the names appearing move nothing in the panel.
           room: getComputedStyle(document.querySelector('#matchup-foe')).paddingBottom,
         };
       });
+      const short = viewport.height < 600;
       check(
-        foeName.text === 'vs Offline preview' &&
+        foeName.lines.join('|') === (short ? 'vs.|Offline preview' : 'mepc36363636|vs.|Offline preview') &&
+          foeName.rows === (short ? 1 : 3) &&
+          foeName.rights.at(-1) >= 4 &&
+          foeName.rights.at(-1) <= 10 &&
+          (short || new Set(foeName.rights).size === 1) &&
           !foeName.hidden &&
           foeName.position === 'absolute' &&
           foeName.inPanel &&
-          foeName.fromLeft >= 4 &&
-          foeName.fromLeft <= 10 &&
           foeName.fromBottom >= 2 &&
           foeName.fromBottom <= 10 &&
-          Math.abs(foeName.levelWithTimer) <= (viewport.height < 600 ? 6 : 0) &&
+          Math.abs(foeName.levelWithTimer) <= (short ? 6 : 0) &&
           foeName.aboveTera &&
           foeName.underTheList >= 2 &&
           foeName.blue &&
           foeName.clear &&
-          parseFloat(foeName.room) >= (viewport.height < 600 ? 20 : 30),
-        `Their name stands at the very bottom of their side panel as "vs Name", right above the Tera button, level with the timer box (within 6px on a screen under 600px tall), in the version badge's blue, under everything the panel lists and off the field's Turn badge, weather lines and HP bars at ${viewport.width}×${viewport.height}: ${JSON.stringify(foeName)}`,
+          parseFloat(foeName.room) >= (short ? 20 : 60),
+        `Your name, "vs." and their name stand on three lines at the very bottom of their side panel, each ending at the panel's right edge, right above the Tera button, level with the timer box, in the version badge's blue, under everything the panel lists and off the field's Turn badge, weather lines and HP bars (one line, "vs." and their name, on a screen under 600px tall) at ${viewport.width}×${viewport.height}: ${JSON.stringify(foeName)}`,
       );
       // A name of 18 wide letters, the longest Showdown allows, is cut with dots and stays inside the panel.
       const longFoeName = await page.evaluate(() => {
-        const name = document.querySelector('#foe-name'),
-          shown = name.textContent;
-        name.textContent = `vs ${'W'.repeat(18)}`;
-        const box = name.getBoundingClientRect(),
+        const line = document.querySelector('#foe-name .their-name'),
+          shown = line.textContent;
+        line.textContent = 'W'.repeat(18);
+        const box = line.getBoundingClientRect(),
           panel = document.querySelector('#matchup-foe').getBoundingClientRect();
         const result = {
-          cut: name.scrollWidth > name.clientWidth && getComputedStyle(name).textOverflow === 'ellipsis',
+          cut: line.scrollWidth > line.clientWidth && getComputedStyle(line).textOverflow === 'ellipsis',
           inPanel: box.left >= panel.left && box.right <= panel.right,
           oneLine: Math.round(box.height) <= 20,
         };
-        name.textContent = shown;
+        line.textContent = shown;
         return result;
       });
       check(
@@ -1295,7 +1301,7 @@ export default async function () {
               body = document.querySelector('#modal-body').getBoundingClientRect();
             return (
               Math.abs((button.left + button.right) / 2 - (body.left + body.right) / 2) < 1 &&
-              Math.abs(button.width - (body.width - 16) / 3) < 1
+              Math.abs(button.width - (body.width - 48) / 3) < 1
             );
           })),
         'Before the app is connected, Start opens a menu with one button, Connect to Showdown, in the middle of the menu at the size of a Select menu button, with the cursor on it: no Format, no Challenge User, no Forfeit',

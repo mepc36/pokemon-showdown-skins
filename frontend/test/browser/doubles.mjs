@@ -326,13 +326,13 @@ export default async function () {
   await stepIs('move');
   shown = await row();
   commands = await sent();
-  // v1.54.0: their name is on the field in a VGC battle too, at the same place.
+  // v1.54.0: their name shows in a VGC battle too. v1.58.0: your name, "vs." and their name, on three lines in their side panel.
   check(
     await doubles.evaluate(() => {
       const name = document.querySelector('#foe-name');
-      return !name.hidden && name.textContent === 'vs Opponent';
+      return !name.hidden && [...name.children].map(line => line.textContent).join('|') === 'mepc36363636|vs.|Opponent';
     }),
-    'A VGC battle shows their name over the field as "vs Name"',
+    'A VGC battle shows your name, "vs." and their name at the bottom of their side panel',
   );
   check(
     commands.includes('battle-gen9championsvgc2026regmc-12345|/choose team 1642|2') &&

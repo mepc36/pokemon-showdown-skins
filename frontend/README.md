@@ -4,7 +4,7 @@
 - It talks to the official Showdown server over its own WebSocket connection, as the account in `public/config.json` (`mepc36363636`).
 - It never reads or changes the official site's page. The battlefield is Showdown's own renderer, pinned in `vendor/`.
 - It plays Gen 9 Random Battle and the current Pokémon Champions VGC regulation, which is a doubles format. `src/formats.mjs` lists the formats.
-- This page was reviewed against the code at v1.57.1. `docs/code-map.md` says which file holds what, and it is the page to keep current when files change.
+- This page was reviewed against the code at v1.58.0. `docs/code-map.md` says which file holds what, and it is the page to keep current when files change.
 - `docs/authentication.md` and `docs/showdown-components.md` are notes from the first version. They were not reviewed with this page.
 
 ## Open it
@@ -36,7 +36,7 @@
 
 - The battle view: the field, a side panel on each side of it, the move row with the Tera button, and one team row at a time.
 - Your side panel compares your Pokémon with theirs: stats, who is faster, items, Tera type, and how well each move hits. Their panel does the same from their side. A random battle fills unknown values from the sets data and marks them.
-- The version badge and the two timers stand at the bottom of your side panel. Their name, as "vs Name", stands at the bottom of theirs.
+- The version badge and the two timers stand at the bottom of your side panel. Your name, "vs." and their name stand on three lines at the bottom of theirs.
 - Nothing on the battle view changes size or place when something appears, disappears or changes.
 - A ⚠️ mark over the field counts warnings, and a 💬 mark names the turn of an unread chat message.
 - A move's page shows its power, accuracy, PP, priority, target and effect on one page.
@@ -122,7 +122,7 @@
 
 ## Branches and merges
 
-- A change is made on one branch from current `main`. The branch's name starts with its version, like `v1.57.1-readme-music-paragraph`.
+- A change is made on one branch from current `main`. The branch's name starts with its version, like `v1.58.0-names-menu-gaps-readme`.
 - A feature or a change that can be seen raises the middle number. A fix or a change that cannot be seen raises the last.
 - The owner merges, with a merge commit (`git merge --no-ff`), and that push deploys.
 - A change whose risk is WebKit goes up as a pull request first, and is merged after both browser jobs passed there.
