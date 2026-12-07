@@ -25,9 +25,23 @@ const likeTheIpad = page =>
     );
   });
 
+// Where an element is, found and measured in the page in one step, once it is there (v1.62.1).
+// Why not Playwright's boundingBox: it finds the element and then measures it, in two steps. The battle view is drawn
+// again at every step of the field's animation, and a VGC battle's target cells are written anew each time, so the
+// element it found can be gone before it is measured, and the answer is then null. CI run #309 failed that way at the
+// "Using" cell, while the run for the same code's pull request had passed: it depended on whether the field was still
+// animating. With the battle view redrawn all the time, boundingBox answered null 300 times out of 300 for that cell,
+// and this never did.
+const boxOf = async (page, selector) =>
+  (
+    await page.waitForFunction(wanted => {
+      const found = document.querySelector(wanted)?.getBoundingClientRect();
+      return found?.width ? {x: found.x, y: found.y, width: found.width, height: found.height} : null;
+    }, selector)
+  ).jsonValue();
 // The middle of an element, as one finger of a touch event.
 const fingerOn = async (page, selector, across = 0, down = 0) => {
-  const box = await page.locator(selector).boundingBox();
+  const box = await boxOf(page, selector);
   return {identifier: 1, clientX: box.x + box.width / 2 + across, clientY: box.y + box.height / 2 + down};
 };
 // A finger comes down on an element, moves `across` and `down` pixels, and leaves.
@@ -426,7 +440,7 @@ export default async function () {
   await live.goto(`${base}/test/cancel.html`);
   await live.waitForSelector('#switch-1');
   const sent = async () => (await live.locator('#test-commands').innerText()).split('\n').filter(Boolean);
-  const field = await live.locator('#arena').boundingBox();
+  const field = await boxOf(live, '#arena');
   await live.touchscreen.tap(field.x + field.width / 2, field.y + field.height / 3);
   check(
     (await view(live)) === '' && (await live.locator('#finger-start').isVisible()),
@@ -481,7 +495,7 @@ export default async function () {
   );
   // The chat: a swipe down shows the turn before, a swipe up the turn after, as a page moves under a finger.
   // The other player writes on turn 16, so the chat has two turns to show: the battle's start and turn 16.
-  const selectBox = async () => JSON.stringify(await live.locator('#finger-select').boundingBox());
+  const selectBox = async () => JSON.stringify(await boxOf(live, '#finger-select'));
   const selectBefore = await selectBox();
   await live.evaluate(() =>
     window.testSocket.onmessage({data: '>battle-gen9randombattle-12345\n|c|☆Offline preview|gl hf'}),
@@ -580,10 +594,38 @@ export default async function () {
       (await doubles.locator('#finger-start').isVisible()),
     `In a VGC battle Select and Start stand right of the Turn badge and clear of both of their Pokémon's names: ${JSON.stringify(vgcTop)}`,
   );
+  // The battle view is drawn again while a finger is down, as it is at every step of the field's animation. A VGC
+  // battle writes its move row anew each time, so the button that was touched is gone when the finger leaves. The tap
+  // still counts, for the button that took its place (v1.62.1).
+  const redrawUnderFinger = async selector => {
+    const at = await fingerOn(doubles, selector);
+    await doubles
+      .locator(selector)
+      .dispatchEvent('touchstart', {touches: [at], changedTouches: [at], targetTouches: [at]});
+    const replaced = await doubles.evaluate(wanted => {
+      const before = document.querySelector(wanted);
+      window.testSocket.onmessage({data: '>battle-gen9championsvgc2026regmc-12345\n|c|+Spectator|hello'});
+      return before !== document.querySelector(wanted);
+    }, selector);
+    await doubles.locator('body').dispatchEvent('touchend', {touches: [], changedTouches: [at], targetTouches: []});
+    return replaced;
+  };
+  const replacedOnce = await redrawUnderFinger('#move-2');
+  const cursorAfterOne = await cursor(doubles),
+    stepAfterOne = await doubles.evaluate(() => document.querySelector('#choices .moves').dataset.step);
+  const replacedTwice = await redrawUnderFinger('#move-2');
+  await stepIs('target');
+  check(
+    replacedOnce && replacedTwice && cursorAfterOne === 'move-2' && stepAfterOne === 'move',
+    'A tap still counts when the battle view is drawn again under the finger: the first puts the cursor on the move and the second picks it',
+  );
+  const backFrom = await boxOf(doubles, '#target-user');
+  await doubles.touchscreen.tap(backFrom.x + backFrom.width / 2, backFrom.y + backFrom.height / 2);
+  await stepIs('move');
   await press(doubles, '#move-1');
   await stepIs('target');
   const lineBefore = (await commands()).at(-1);
-  const using = await doubles.locator('#target-user').boundingBox();
+  const using = await boxOf(doubles, '#target-user');
   await doubles.touchscreen.tap(using.x + using.width / 2, using.y + using.height / 2);
   await stepIs('move');
   check(
