@@ -3,6 +3,7 @@
 import {CHAT_MESSAGE_LIMIT} from '../session.mjs';
 import {app} from '../app-state.js';
 import {$, escape, btn, modal, showModal} from '../ui.js';
+import {chatLeavesOut} from '../chat-lines.mjs';
 
 // Chat: a modal that shows one turn of Showdown's battle log at a time. Showdown writes the whole
 // log into #hidden-log; each turn starts with an <h2 class="battle-history">Turn N</h2> heading.
@@ -125,6 +126,25 @@ export function updateChatUnread() {
   }
   mark.hidden = false;
 }
+// One piece of Showdown's log as the chat view shows it (v1.63.0): without the lines that say how effective a hit was
+// or that a stat went up or down (chat-lines.mjs). A piece can hold several lines with a line break after each, such
+// as an ability's name and then the stat it changed. The lines that stay keep their places, and a piece with no line
+// left is not shown at all.
+let leavesOut = null;
+function shownLines(node) {
+  if (!node.matches?.('.battle-history') || node.matches('.spacer')) return node.outerHTML;
+  // Showdown's text is on the page once the battlefield has loaded, which is before any log exists.
+  leavesOut ||= window.BattleText?.en ? chatLeavesOut(window.BattleText.en) : null;
+  if (!leavesOut) return node.outerHTML;
+  const words = html => Object.assign(document.createElement('div'), {innerHTML: html}).textContent;
+  const all = node.innerHTML.split(/<br\s*\/?>/i).filter(line => line.trim());
+  const kept = all.filter(line => !leavesOut(words(line)));
+  if (kept.length === all.length) return node.outerHTML;
+  if (!kept.length) return '';
+  const copy = node.cloneNode(false);
+  copy.innerHTML = kept.map(line => `${line}<br>`).join('');
+  return copy.outerHTML;
+}
 export function showChat(step = 0) {
   // Your own message has come back from the server: the chat goes to the newest turn, where the message sits.
   if (chatOwnBefore !== null && ownChatCount() > chatOwnBefore) {
@@ -146,7 +166,7 @@ export function showChat(step = 0) {
   const lines =
     turn
       .filter(node => node.tagName !== 'H2')
-      .map(node => node.outerHTML)
+      .map(shownLines)
       .join('') +
     (messages[index] || [])
       .map(message =>

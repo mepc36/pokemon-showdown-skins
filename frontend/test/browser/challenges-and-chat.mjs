@@ -854,9 +854,14 @@ export default async function () {
     [
       '|',
       '|move|p1a: Grumpig|Psyshock|p2a: Landorus',
+      '|-supereffective|p2a: Landorus',
+      '|-crit|p2a: Landorus',
       '|-damage|p2a: Landorus|20/100',
+      '|-unboost|p2a: Landorus|spd|1',
+      '|-boost|p1a: Grumpig|spa|2|[from] ability: Competitive',
       '|',
       '|move|p2a: Landorus|Earth Power|p1a: Grumpig',
+      '|-resisted|p1a: Grumpig',
       '|-damage|p1a: Grumpig|200/297',
       '|',
       '|upkeep',
@@ -874,9 +879,36 @@ export default async function () {
     () =>
       [...document.querySelectorAll('#chat-turn .battle-history')].some(line =>
         line.textContent.includes('Earth Power'),
-      ) && document.querySelector('#chat-turn .chat-message[data-left="true"]'),
+      ) &&
+      document.querySelector('#chat-turn .chat-message[data-left="true"]') &&
+      // The log has the line after Earth Power too, so everything the server sent has been written.
+      document.querySelector('#hidden-log').textContent.includes('not very effective'),
     null,
     {timeout: 30000},
+  );
+  // The lines that say how effective a hit was, and the ones that say a stat went up or down, are in Showdown's log
+  // and not in the chat view (v1.63.0; Martin, 2026-12-07: "get rid of the its supereffective or not effective lines in
+  // chat", "Also get rid of chat msgs about stats increasing or decreasing"). Every other line stays, and so does the
+  // name of the ability that raised the stat, which Showdown writes into one piece of its log with the stat's line.
+  await settled(left, () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const leftOut = await left.evaluate(() => {
+    const log = document.querySelector('#hidden-log').textContent,
+      shown = document.querySelector('#chat-turn').textContent;
+    const has = (text, words) => words.map(word => text.includes(word));
+    const gone = ["It's super effective!", "It's not very effective...", 'Sp. Def fell!', 'Sp. Atk rose sharply!'];
+    return {
+      log: has(log, gone),
+      chat: has(shown, gone),
+      kept: has(shown, ['Psyshock', 'A critical hit!', "[Grumpig's Competitive]", 'Earth Power']),
+      // No piece of the log is left in the chat as an empty box.
+      empty: [...document.querySelectorAll('#chat-turn .battle-history:not(.spacer)')].filter(
+        line => !line.textContent.trim(),
+      ).length,
+    };
+  });
+  check(
+    leftOut.log.every(Boolean) && !leftOut.chat.some(Boolean) && leftOut.kept.every(Boolean) && leftOut.empty === 0,
+    `The chat view leaves out "It's super effective!", "It's not very effective..." and the lines for a stat that rose or fell, which the battle's log has, and keeps the moves, "A critical hit!" and the ability's name: ${JSON.stringify(leftOut)}`,
   );
   const chat = await left.evaluate(() => {
     const turn = document.querySelector('#chat-turn'),
