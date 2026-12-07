@@ -598,7 +598,6 @@ export function createDoublesView(ctx) {
       ctx.showInfo({
         kind: 'move',
         id: move.id,
-        moves: rowMoves.filter(shown => shown.id).map(shown => shown.id),
         ...(rowOwner ? {owner: rowOwner} : {}),
       });
       return;
@@ -607,7 +606,7 @@ export function createDoublesView(ctx) {
       const cells = document.activeElement.dataset.cells.split(' '),
         who = rowTargets.who[cells[0]];
       if (cells.length === 1 && who?.index) ctx.showInfo({kind: 'pokemon', side: who.side, index: who.index});
-      else ctx.showInfo({kind: 'move', id: rowTargets.move.id, moves: [rowTargets.move.id]});
+      else ctx.showInfo({kind: 'move', id: rowTargets.move.id});
       return;
     }
   }

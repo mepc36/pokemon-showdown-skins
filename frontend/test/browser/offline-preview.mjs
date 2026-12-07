@@ -733,26 +733,14 @@ export default async function () {
         (await page.locator('#modal-title').innerText()).startsWith(foeFirstMove.replace(/ ✅$/, '')),
         `R3 on the foe's first move opens that move, not an own move: ${await page.locator('#modal-title').innerText()}`,
       );
-      const foeTitles = [await page.locator('#modal-title').innerText()];
-      for (let press = 0; press < 12; press++) {
-        await pad(page, 15);
-        const shown = await page.locator('#modal-title').innerText();
-        if (shown === foeTitles[0]) break;
-        foeTitles.push(shown);
-      }
-      const foeListed = await page.evaluate(
-        () =>
-          [...document.querySelectorAll('#choices .move-preview strong')]
-            .map(el => el.textContent)
-            .filter(text => text && text !== '—' && !text.startsWith('+')).length,
-      );
+      // Left and Right do nothing on a move's page (v1.61.0; Martin, 2026-12-07). Before, they ran through that Pokémon's listed moves.
+      const foeMoveTitle = await page.locator('#modal-title').innerText();
+      await pad(page, 15);
+      const foeMoveAfterRight = await page.locator('#modal-title').innerText();
       await pad(page, 14);
       check(
-        new Set(foeTitles).size === foeTitles.length &&
-          foeTitles.length >= foeListed &&
-          foeTitles.length <= 12 &&
-          (await page.locator('#modal-title').innerText()) === foeTitles.at(-1),
-        `Left and right on a foe move page run through that Pokémon's listed moves and wrap around: ${foeTitles.join('|')} (${foeListed} in the move row)`,
+        foeMoveAfterRight === foeMoveTitle && (await page.locator('#modal-title').innerText()) === foeMoveTitle,
+        `Left and right on a foe move page do nothing: ${foeMoveTitle}`,
       );
       await pad(page, 2);
       check((await page.locator('dialog[open]').count()) === 0, 'Y closes the move page it opened');
@@ -1663,10 +1651,19 @@ export default async function () {
           (await page.locator('.inspection-footer').innerText()).includes('Page 1 / 2'),
         'Up on the main page goes nowhere',
       );
+      // Left and Right do nothing on a Pokémon's page (v1.61.0; Martin, 2026-12-07). Before, they went to the next Pokémon of
+      // the same team, and the page's footer had "← Pokémon →" buttons that did the same.
       await pad(page, 15);
+      const ownAfterRight = await page.locator('#modal-title').innerText();
+      await pad(page, 14);
+      await pad(page, 14);
       check(
-        (await page.locator('#modal-title').innerText()).includes('Palossand'),
-        'D-pad right moves to the next Pokémon, matching the roster',
+        ownAfterRight.includes('Grumpig') &&
+          (await page.locator('#modal-title').innerText()).includes('Grumpig') &&
+          (await page.locator('.overview-layout').count()) === 1 &&
+          (await page.locator('#prev-info-mon, #next-info-mon').count()) === 0 &&
+          !(await page.locator('.inspection-footer').innerText()).includes('Pokémon'),
+        "Left and right on a Pokémon's page do nothing, and the page has no ← Pokémon → buttons",
       );
       await pad(page, 4);
       await pad(page, 5);
@@ -1674,34 +1671,9 @@ export default async function () {
       await pad(page, 3);
       await pad(page, 11);
       check(
-        (await page.locator('#modal-title').innerText()).includes('Palossand') &&
-          (await page.locator('#roster').isVisible()),
-        'The bumpers, the side keys, X and R3 inside a page do nothing',
-      );
-      await pad(page, 14);
-      check(
-        (await page.locator('#modal-title').innerText()).includes('Grumpig'),
-        'D-pad left moves to the previous Pokémon',
-      );
-      await pad(page, 14);
-      check(
-        (await page.locator('#modal-title').innerText()).includes('Iron Hands') &&
-          (await page.locator('#roster').isVisible()) &&
-          !(await page.locator('#opponent-roster').isVisible()),
-        'D-pad left from your first Pokémon wraps to your sixth, and the roster behind stays on your side',
-      );
-      await pad(page, 15);
-      check(
         (await page.locator('#modal-title').innerText()).includes('Grumpig') &&
           (await page.locator('#roster').isVisible()),
-        'D-pad right from your sixth wraps to your first',
-      );
-      for (let press = 0; press < 5; press++) await pad(page, 15);
-      check(
-        (await page.locator('#modal-title').innerText()).includes('Iron Hands') &&
-          /0(\/\d+)? \(0%\)/.test(await page.locator('.identity-hp').innerText()) &&
-          !(await page.locator('.identity-hp').innerText()).includes('fnt'),
-        `D-pad right reaches the sixth, fainted Pokémon, whose banner reads zero HP and 0%, not fnt: ${await page.locator('.identity-hp').innerText()}`,
+        'The bumpers, the side keys, X and R3 inside a page do nothing',
       );
       await pad(page, 2);
       check(
@@ -1709,15 +1681,20 @@ export default async function () {
           (await page.evaluate(() => document.activeElement.id)) === 'switch-1',
         'One Y closes the whole panel and restores the original roster focus',
       );
-      await page.locator('#switch-2').focus();
+      await page.locator('#switch-6').focus();
       await pad(page, 2);
-      await pad(page, 14);
+      check(
+        (await page.locator('#modal-title').innerText()).includes('Iron Hands') &&
+          /0(\/\d+)? \(0%\)/.test(await page.locator('.identity-hp').innerText()) &&
+          !(await page.locator('.identity-hp').innerText()).includes('fnt'),
+        `The page of the sixth, fainted Pokémon has a banner that reads zero HP and 0%, not fnt: ${await page.locator('.identity-hp').innerText()}`,
+      );
       await pad(page, 14);
       await pad(page, 2);
       check(
         (await page.locator('#roster').isVisible()) &&
-          (await page.evaluate(() => document.activeElement.id)) === 'switch-2',
-        'Paging past your first Pokémon inside a page keeps your row, and closing lands on the opening button',
+          (await page.evaluate(() => document.activeElement.id)) === 'switch-6',
+        'Left inside a page keeps your row, and closing lands on the opening button',
       );
       check(
         !(await page.locator('#arena .leftbar').isVisible()) && !(await page.locator('#arena .rightbar').isVisible()),
@@ -1756,11 +1733,15 @@ export default async function () {
         moveTitles.push(await page.locator('#modal-title').innerText());
       }
       check(
-        moveTitles.join('|') === 'Dazzling Gleam|Psyshock|Nasty Plot|Psyshock',
-        `Left and right on a move page run through that Pokémon's four moves and wrap around: ${moveTitles.join('|')}`,
+        moveTitles.join('|') === 'Shadow Ball|Shadow Ball|Shadow Ball|Shadow Ball',
+        `Left and right on a move page do nothing: ${moveTitles.join('|')}`,
       );
       await pad(page, 13);
-      check((await page.locator('#modal-title').innerText()) === 'Psyshock', 'Up and down do nothing on a move page');
+      await pad(page, 12);
+      check(
+        (await page.locator('#modal-title').innerText()) === 'Shadow Ball',
+        'Up and down do nothing on a move page',
+      );
       await pad(page, 0);
       check(
         (await page.evaluate(() => document.activeElement.id)) === 'move-2',
@@ -1855,8 +1836,25 @@ export default async function () {
       await page.screenshot({
         path: `test-results/${engineName}-possible-role-${viewport.width}-${viewport.height}.png`,
       });
+      // Left and Right do nothing on their Pokémon's page either (v1.61.0), so another opponent's page is opened from
+      // its own roster button.
       await pad(page, 15);
-      await pad(page, 15);
+      const foeAfterRight = await page.locator('#modal-title').innerText();
+      await pad(page, 14);
+      await pad(page, 14);
+      check(
+        foeAfterRight === roleTitle && (await page.locator('#modal-title').innerText()) === roleTitle,
+        "Left and right on an opponent's page do nothing",
+      );
+      await pad(page, 2);
+      const lastKnownId = await page.evaluate(
+        () =>
+          [...document.querySelectorAll('#opponent-roster button')]
+            .filter(button => !button.querySelector('.unknown-pokemon'))
+            .at(-1).id,
+      );
+      await page.locator(`#${lastKnownId}`).focus();
+      await pad(page, 2);
       check(
         (await page.locator('.info-facts > div[data-list="true"]').count()) >= 1 &&
           (await page.locator('.overview-layout > h3').allInnerTexts()).join('|') === 'Stats (before modifiers)' &&
@@ -1864,7 +1862,7 @@ export default async function () {
           (await page.locator('.stats-layout dt').allInnerTexts()).join(',') ===
             'Attack,Defense,Sp. Atk,Sp. Def,Speed' &&
           (await page.locator('.stats-layout dd').allInnerTexts()).every(text => text.startsWith('~')),
-        'Right moves to the next opponent; the page uses the own layout: Ability/Item/Tera cards, five ~estimated stat boxes, one move row per role',
+        `The page of their last known Pokémon (${lastKnownId}) uses the own layout: Ability/Item/Tera cards, five ~estimated stat boxes, one move row per role`,
       );
       check(
         await page.evaluate(() =>
@@ -1878,19 +1876,6 @@ export default async function () {
         ),
         'Role names are centered above their moves',
       );
-      const lastKnownFoe = await page.locator('#modal-title').innerText();
-      await pad(page, 15);
-      check(
-        (await page.locator('#modal-title').innerText()).includes('Landorus') &&
-          (await page.locator('#opponent-roster').isVisible()),
-        `Right from the opponent's last known Pokémon wraps to their first, skipping unknown slots: ${lastKnownFoe}`,
-      );
-      await pad(page, 14);
-      check(
-        (await page.locator('#modal-title').innerText()) === lastKnownFoe &&
-          (await page.locator('#opponent-roster').isVisible()),
-        "Left from the opponent's first Pokémon wraps to their last known one",
-      );
       await pad(page, 2);
       await page.locator('#opponent-5').focus();
       await pad(page, 2);
@@ -1902,8 +1887,8 @@ export default async function () {
       );
       await pad(page, 15);
       check(
-        (await page.locator('#modal-title').innerText()).includes('Landorus'),
-        "Right from an unknown slot goes to the opponent's first Pokémon",
+        (await page.locator('#modal-title').innerText()).includes('Unknown'),
+        "Right on an unknown slot's page does nothing",
       );
       await pad(page, 2);
       await flip(page);

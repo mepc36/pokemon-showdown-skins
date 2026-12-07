@@ -1334,13 +1334,21 @@ export default async function () {
   await cancel.keyboard.press('i');
   await cancel.waitForFunction(() => document.querySelector('dialog[open] #modal-title')?.textContent === 'Encore');
   const encorePP = await ppShown(cancel);
+  // Right does nothing on a move's page (v1.61.0), so their next move's page is opened from its own button.
   await cancel.keyboard.press('ArrowRight');
+  const afterRight = await cancel.locator('dialog[open] #modal-title').innerText();
+  await cancel.keyboard.press('i');
+  await cancel.locator('#preview-move-2').focus();
+  await cancel.keyboard.press('i');
   await cancel.waitForFunction(
     () => document.querySelector('dialog[open] #modal-title')?.textContent === 'Aurora Veil',
   );
   const veilPP = await ppShown(cancel);
   check(
-    encorePP === '7/8' && veilPP === '32/32' && !/base PP/.test(await cancel.locator('#info-content').innerText()),
+    afterRight === 'Encore' &&
+      encorePP === '7/8' &&
+      veilPP === '32/32' &&
+      !/base PP/.test(await cancel.locator('#info-content').innerText()),
     `Their move's page counts its PP down from full: Encore, used once, reads ${encorePP}; Aurora Veil, not used yet, reads ${veilPP}`,
   );
   await cancel.keyboard.press('i');
