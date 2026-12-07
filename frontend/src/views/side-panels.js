@@ -7,7 +7,7 @@ import {panelRows, factorLabel, hitsEachTarget} from '../immunity.mjs';
 import {moveInformation, effectName, speciesInformation} from '../information.mjs';
 import {app} from '../app-state.js';
 import {$, escape, nameTag} from '../ui.js';
-import {doublesMode, sets, inferSets, teraSpent, ownTeam, knownMoves} from '../battle-state.js';
+import {doublesMode, sets, inferSets, teraSpent, ownTeam, knownMoves, foeLockedMove} from '../battle-state.js';
 
 // The parts both kinds of battle build their side panels from. They only turn values into markup.
 const box = (label, value, estimate = false, cue = '') =>
@@ -60,8 +60,8 @@ const groups = (entries, ally = false) =>
   `<div class="matchup-moves">${panelRows(entries)
     .map(row =>
       row.kind === 'type'
-        ? `<p class="move-line type-row"${ally ? ' data-ally="true"' : ''} data-factor="${row.label}" data-uncertain="${row.uncertain}" data-type="${escape(row.type)}"><b class="factor">${row.label}${row.uncertain ? '?' : ''}</b>${typeLabel(row.type)}<span class="row-cues">${row.cues.join('')}</span></p>`
-        : `<p class="move-line status-row"${ally ? ' data-ally="true"' : ''} data-blocked="${row.blocked}"${row.blocked ? ' data-factor="0x"' : ''} data-move="${escape(row.id)}"><b class="factor">${row.blocked ? '0x' : '<span class="status-icon" aria-hidden="true">🌀</span>'}</b><span class="status-name">${escape(row.name)}</span>${row.cue ? `<span class="row-cues">${row.cue}</span>` : ''}</p>`,
+        ? `<p class="move-line type-row"${ally ? ' data-ally="true"' : ''} data-factor="${row.label}" data-uncertain="${row.uncertain}" data-type="${escape(row.type)}" data-out="${row.out}"><b class="factor">${row.label}${row.uncertain ? '?' : ''}</b>${typeLabel(row.type)}<span class="row-cues">${row.cues.join('')}</span></p>`
+        : `<p class="move-line status-row"${ally ? ' data-ally="true"' : ''} data-blocked="${row.blocked}"${row.blocked ? ' data-factor="0x"' : ''} data-move="${escape(row.id)}" data-out="${row.out}"><b class="factor">${row.blocked ? '0x' : '<span class="status-icon" aria-hidden="true">🌀</span>'}</b><span class="status-name">${escape(row.name)}</span>${row.cue ? `<span class="row-cues">${row.cue}</span>` : ''}</p>`,
     )
     .join('')}</div>`;
 // The Tera row, for the panel's attacker. It sits under the item row and above the move rows (v1.50.1), so it is at the same
@@ -233,6 +233,9 @@ export function renderMatchup() {
         .map(move => moveInformation(move))
         .filter(move => !foeMovesFull || certainFoeMoves.has(move.id))
     : [];
+  // Locked into one move by its Choice item: every other move is `out`, and a row of only such moves is grayed out
+  // until their Pokémon leaves the field (v1.59.0; Martin, 2026-12-07).
+  const foeLock = foeLockedMove(foeSlot);
   const foeMoves = foeSlot
     ? [
         ...(foeSlot.moves || []).map(move => ({id: move.id, name: move.name, cue: '✅'})),
@@ -243,7 +246,7 @@ export function renderMatchup() {
               .map(move => [move.id, {id: move.id, name: move.name, cue: certainFoeMoves.has(move.id) ? '✅' : '❓'}]),
           ).values(),
         ],
-      ]
+      ].map(move => ({...move, out: !!foeLock && moveInformation(move.id).id !== foeLock}))
     : [];
   // While their ability is not revealed, every ability their remaining sets allow is tried; with no sets data, every ability of the species.
   // A known ability is passed too: during a replay the roster knows it from the end of the battle before the field does.

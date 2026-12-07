@@ -412,6 +412,29 @@ export function leftWithAbilityOff(lines) {
   return off;
 }
 
+// The move the Pokémon at a field position ("p2a") last chose since it came in, as a move id, or '' when it has chosen
+// none. A Choice item locks its holder into that move until it leaves the field. `lines` are the battle's lines played
+// so far. A move the Pokémon did not choose does not count: one called by another move (Sleep Talk) or by an ability
+// (Magic Bounce, Dancer) carries "[from]". "[from]lockedmove" is the Pokémon's own move going on (Outrage, Fly).
+export function lastChosenMove(lines, position) {
+  for (let at = lines.length - 1; at >= 0; at--) {
+    const line = String(lines[at]);
+    const [, type, who = '', name = ''] = line.split('|');
+    if (!who.startsWith(`${position}: `)) continue;
+    if (type === 'switch' || type === 'drag') return '';
+    if (type !== 'move') continue;
+    const from = line
+      .match(/\|\[from\] ?([^|]*)/)?.[1]
+      .trim()
+      .toLowerCase();
+    if (from && from !== 'lockedmove') continue;
+    return Dex.moves.get(name).id;
+  }
+  return '';
+}
+// True for Choice Band, Choice Scarf and Choice Specs, by name or id.
+export const isChoiceItem = item => !!item && !!Dex.items.get(item).isChoice;
+
 // Left-to-right order of both team rows: the Pokémon on the field (also one that just fainted there, until its
 // replacement comes in), then revealed and alive, then revealed and fainted, then not revealed. Inside a group the
 // Foe row keeps reveal order and your row keeps the order first seen. Each slot keeps its `index`, so a button's id

@@ -3651,3 +3651,21 @@ dialog[data-view='typechart'] #modal-body {
     display: none;
   }
 }
+
+/* v1.59.0 (Martin, 2026-12-07): their Pokémon is locked into one move by its Choice item. In their move row its other
+   moves take the darker gray of a locked row (the colors of a sent choice above), and in their side panel the rows of
+   only such moves fade like a button that is off. Colors and opacity only: no size or place changes. The cursor still
+   reaches the grayed buttons. */
+.move-preview[data-out='true'] {
+  background: #d3d8dd;
+  border-color: #b3bbc3;
+  color: #6b737c;
+}
+.move-preview[data-out='true'] strong,
+.move-preview[data-out='true'] small,
+.move-preview[data-out='true'] .move-type {
+  color: #6b737c;
+}
+.move-line[data-out='true'] {
+  opacity: 0.45;
+}

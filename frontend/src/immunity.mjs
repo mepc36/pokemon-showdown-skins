@@ -220,7 +220,9 @@ export function factorLabel(factor) {
   return {4: '4x', 2: '2x', 1: '1x', 0.5: '.5x', 0.25: '.25x', 0: '0x'}[factor] || `${Math.round(factor * 100) / 100}x`;
 }
 
-// The rows of a side panel, top to bottom. entries: one per move, {id, name, cue, type, category, factor, blocked, uncertain}.
+// The rows of a side panel, top to bottom. entries: one per move, {id, name, cue, type, category, factor, blocked, uncertain, out}.
+// `out` marks a move their Pokémon cannot use now (it is locked into another move by its Choice item). A row is `out`
+// when every move of it is, and the panel grays it out.
 // Damaging moves come first, one row per multiplier and type, from the highest multiplier down: two Fire moves that
 // are both 2x share the row "2x Fire". A row carries one cue: ✅ when we know they have a move of the row, and ❓ only
 // when every move of the row is a possible one. A row with both kinds shows the ✅ alone (v1.59.0; Martin,
@@ -240,6 +242,7 @@ export function panelRows(entries) {
         cue: entry.cue || '',
         blocked: !!entry.blocked,
         uncertain: !!entry.uncertain,
+        out: !!entry.out,
       });
       continue;
     }
@@ -251,11 +254,13 @@ export function panelRows(entries) {
         label: factorLabel(entry.factor),
         type: entry.type,
         uncertain: !!entry.uncertain,
+        out: true,
         cues: [],
         moves: [],
       });
     const row = damaging.get(key);
     row.moves.push(entry.id);
+    if (!entry.out) row.out = false;
     if (entry.cue && !row.cues.includes(entry.cue)) row.cues.push(entry.cue);
   }
   const order = ['✅', '❓'];

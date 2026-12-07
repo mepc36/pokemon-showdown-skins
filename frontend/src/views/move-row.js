@@ -13,6 +13,7 @@ import {
   teraSpent,
   ownTeam,
   knownMoves,
+  foeLockedMove,
 } from '../battle-state.js';
 import {redraw} from './battle-screen.js';
 
@@ -168,6 +169,10 @@ export function renderMovePreview() {
     const slot = app.arena?.opponents()[app.foeMoveIndex - 1];
     const foe = foeMoveSlots(slot, app.foeMoveOffset);
     app.foeMoveOffset = foe.before;
+    // Locked into one move by its Choice item: its other moves take the darker gray of a locked row (data-out) until
+    // it leaves the field. The cursor still reaches them and Y still opens their pages (Martin, 2026-12-07).
+    const lock = foeLockedMove(slot);
+    const out = move => (lock && move && moveInformation(move.id).id !== lock ? ' data-out="true"' : '');
     tera = {
       html: teraMarkup(foe.teraType || 'Unknown'),
       type: foe.teraType || 'Unknown',
@@ -179,7 +184,7 @@ export function renderMovePreview() {
         foe.moves[i],
         i,
         foe.moves[i]?.candidate ? 'Not selectable: possible move, not certain' : "Not selectable: opponent's move",
-        foe.moves[i]?.candidate ? 'data-candidate="true"' : foe.moves[i] ? 'data-seen="true"' : '',
+        `${foe.moves[i]?.candidate ? 'data-candidate="true"' : foe.moves[i] ? 'data-seen="true"' : ''}${out(foe.moves[i])}`,
         '',
         {before: i === 0 ? foe.before : 0, after: i === 3 ? foe.after : 0},
       ),
