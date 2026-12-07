@@ -115,7 +115,7 @@ export function navigate(direction) {
     // A random battle's move row names the roster button of the Pokémon whose moves it shows (data-owner, set in views/move-row.js).
     // From any roster button the cursor goes to that Pokémon's first move, wherever the button sits in its row. For
     // the active Pokémon that is the move the row marks with data-home: the first one that can be chosen, so the one
-    // move a Choice item locks it into. From the move row it goes back to that Pokémon's roster button, whichever
+    // move a Choice item locks it into. Their move row marks the move their Pokémon is locked into the same way. From the move row it goes back to that Pokémon's roster button, whichever
     // move it was on.
     // A doubles battle has its own move row (data-doubles) and keeps the nearest-button rule.
     const owner = scope.querySelector('.moves[data-owner]:not([data-doubles])')?.dataset.owner;

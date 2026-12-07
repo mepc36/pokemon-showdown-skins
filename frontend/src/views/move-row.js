@@ -172,7 +172,10 @@ export function renderMovePreview() {
     // Locked into one move by its Choice item: its other moves take the darker gray of a locked row (data-out) until
     // it leaves the field. The cursor still reaches them and Y still opens their pages (Martin, 2026-12-07).
     const lock = foeLockedMove(slot);
-    const out = move => (lock && move && moveInformation(move.id).id !== lock ? ' data-out="true"' : '');
+    // The locked move itself is where the cursor lands coming up from their roster button (data-home, read by
+    // navigate in controller.mjs), like the one move of yours that can be chosen on your side.
+    const out = move =>
+      !lock || !move ? '' : moveInformation(move.id).id === lock ? ' data-home="true"' : ' data-out="true"';
     tera = {
       html: teraMarkup(foe.teraType || 'Unknown'),
       type: foe.teraType || 'Unknown',

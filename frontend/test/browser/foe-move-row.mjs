@@ -185,7 +185,7 @@ export default async function () {
   );
   await late.close();
   // Their Pokémon locked into one move by its Choice item (v1.59.0; Martin, 2026-12-07). The battle shows their Landorus
-  // holding a Choice Scarf. Until it moves nothing is grayed. Once it has used Earth Power, its other moves are grayed
+  // holding a Choice Scarf. Until it moves nothing is grayed. Once it has used Sludge Wave, its other moves are grayed
   // in their move row and in their side panel, the cursor still reaches them, and Y still opens their pages. When it
   // leaves the field nothing is grayed any more. Nothing changes its size or its place.
   const choice = await openPage({viewport: {width: 1000, height: 622}});
@@ -219,19 +219,23 @@ export default async function () {
         places: [...buttons, ...lines].map(box).join(' '),
       };
     });
-  await serverSays('|-item|p2a: Landorus|Choice Scarf');
+  // Their Landorus has shown two moves, Earth Power first: Sludge Wave, the move it gets locked into, is the second button.
+  await serverSays(
+    '|move|p2a: Landorus|Sludge Wave|p1a: Grumpig\n|switch|p2a: Rotom|Rotom-Wash, L80|34/100 par\n|switch|p2a: Landorus|Landorus, L76, M|31/100\n|-item|p2a: Landorus|Choice Scarf',
+  );
   await flip(choice);
   await choice.waitForFunction(
     () => document.querySelectorAll('#choices .moves .move-preview:not(.unknown-move)').length === 4,
   );
   await choice.waitForSelector('#matchup-foe .matchup-item[aria-label="Item: Choice Scarf"]');
   const free = await lockLook();
-  await serverSays('|move|p2a: Landorus|Earth Power|p1a: Grumpig\n|turn|17');
+  await serverSays('|move|p2a: Landorus|Sludge Wave|p1a: Grumpig\n|turn|17');
   await choice.waitForFunction(() => document.querySelector('#matchup-foe .move-line[data-out="true"]'));
   const lockedIn = await lockLook();
-  // The cursor is on their Landorus. Up goes to its first move, right to a grayed one, and I opens that move's page.
+  // The cursor is on their Landorus. Up goes to the move it is locked into, the second button, not to its first
+  // move. Right goes to a grayed one, and I opens that move's page.
   await choice.keyboard.press('ArrowUp');
-  const onFirst = await choice.evaluate(() => document.activeElement.id);
+  const onLocked = await choice.evaluate(() => document.activeElement.id);
   await choice.keyboard.press('ArrowRight');
   const onGrayed = await choice.evaluate(() => ({
     id: document.activeElement.id,
@@ -251,22 +255,22 @@ export default async function () {
   const benched = await lockLook();
   check(
     free.row.length === 4 &&
-      free.row[0] === 'Earth Power' &&
+      free.row.slice(0, 2).join() === 'Earth Power,Sludge Wave' &&
       !free.row.join().includes(':out') &&
       !free.panel.join().includes(':out') &&
-      lockedIn.row.join() === free.row.map((name, at) => (at ? `${name}:out` : name)).join() &&
-      lockedIn.panel.join() === free.panel.map(name => (name === 'Ground' ? name : `${name}:out`)).join() &&
+      lockedIn.row.join() === free.row.map((name, at) => (at === 1 ? name : `${name}:out`)).join() &&
+      lockedIn.panel.join() === free.panel.map(name => (name === 'Poison' ? name : `${name}:out`)).join() &&
       lockedIn.places === free.places &&
       lockedIn.grays.includes('rgb(211, 216, 221)') &&
-      lockedIn.fades.join() === ['1', '0.45'].join() &&
+      [...lockedIn.fades].sort().join() === '0.45,1' &&
       free.fades.join() === '1' &&
-      onFirst === 'preview-move-1' &&
-      onGrayed.id === 'preview-move-2' &&
+      onLocked === 'preview-move-2' &&
+      onGrayed.id === 'preview-move-3' &&
       onGrayed.out === 'true' &&
       grayedPage === onGrayed.name &&
       !benched.row.join().includes(':out') &&
       !benched.panel.join().includes(':out'),
-    `Their Pokémon locked into Earth Power by a Choice Scarf has its other moves grayed in their move row and their side panel, in the same places; the cursor reaches a grayed move and opens its page; nothing is grayed before it moves or after it leaves: ${JSON.stringify({free, lockedIn, onFirst, onGrayed, grayedPage, benched})}`,
+    `Their Pokémon locked into Sludge Wave by a Choice Scarf has its other moves grayed in their move row and their side panel, in the same places; up from their roster button lands on the locked move, and the cursor reaches a grayed move and opens its page; nothing is grayed before it moves or after it leaves: ${JSON.stringify({free, lockedIn, onLocked, onGrayed, grayedPage, benched})}`,
   );
   await choice.close();
 }
