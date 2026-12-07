@@ -16,13 +16,11 @@ import standIns from './sprite-stand-ins.json';
 // the bucket has too. Showdown's renderer reads a picture from sprites/ani when the table BattlePokemonSprites has
 // the Pokémon's id with the picture's size, so that table is set here with those eleven and nothing else. Every other
 // Pokémon is not in it and keeps its still picture from sprites/gen5.
-// Only the front picture exists. Showdown has no back picture of these eleven in any folder; src/renderer.js gives
-// your own side the front picture in its place.
-// src/sprite-stand-ins.json holds the pictures' names and sizes (`frontInAni`), read from Showdown's server on the day
-// it names. When Showdown adds a picture to sprites/gen5, take the Pokémon out of that file after the next sync of
-// the bucket. The table's keys are Pokémon ids, which are the pictures' names without the dash.
+// Only the front picture (their side) exists. Showdown has no back picture of these eleven in any folder.
+// src/sprite-stand-ins.json holds the ids and sizes, read from Showdown's server on the day it names. When Showdown
+// adds a picture to sprites/gen5, take the Pokémon out of that file after the next sync of the bucket.
 const BattlePokemonSprites = Object.fromEntries(
-  Object.entries(standIns.frontInAni).map(([name, size]) => [name.replaceAll('-', ''), {front: size}]),
+  Object.entries(standIns.front).map(([id, size]) => [id, {front: size}]),
 );
 
 // The upstream replay engine expects these data tables before module evaluation.

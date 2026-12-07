@@ -1,17 +1,16 @@
 {
   "checked": "2026-12-07",
-  "frontInAni": {
-    "barbaracle-mega": {"w": 90, "h": 89},
-    "dragalge-mega": {"w": 89, "h": 90},
-    "eelektross-mega": {"w": 90, "h": 70},
-    "falinks-mega": {"w": 90, "h": 80},
-    "malamar-mega": {"w": 90, "h": 90},
-    "pyroar-mega": {"w": 90, "h": 90},
-    "raichu-megax": {"w": 90, "h": 89},
-    "raichu-megay": {"w": 89, "h": 90},
-    "scolipede-mega": {"w": 80, "h": 90},
-    "scrafty-mega": {"w": 86, "h": 90},
-    "staraptor-mega": {"w": 90, "h": 87}
-  },
-  "noBack": ["absol-megaz", "baxcalibur-mega", "garchomp-megaz", "golisopod-mega", "lucario-megaz"]
+  "front": {
+    "barbaraclemega": {"w": 90, "h": 89},
+    "dragalgemega": {"w": 89, "h": 90},
+    "eelektrossmega": {"w": 90, "h": 70},
+    "falinksmega": {"w": 90, "h": 80},
+    "malamarmega": {"w": 90, "h": 90},
+    "pyroarmega": {"w": 90, "h": 90},
+    "raichumegax": {"w": 90, "h": 89},
+    "raichumegay": {"w": 89, "h": 90},
+    "scolipedemega": {"w": 80, "h": 90},
+    "scraftymega": {"w": 86, "h": 90},
+    "staraptormega": {"w": 90, "h": 87}
+  }
 }

@@ -176,23 +176,17 @@ test("the sync workflow's AWS sign-in lasts as long as the job may run", async (
   );
 });
 
-test('the stand-in pictures are named as their files are, each with the size of its picture', async () => {
-  // src/battle-data.ts hands `frontInAni` to Showdown's renderer, which then reads sprites/ani/NAME.gif for the front
-  // picture of each. The folder is in the sync workflow's list (the test above). src/renderer.js gives your own side
-  // the front picture for these and for the Megas of `noBack`.
+test('the stand-in pictures are named by Pokémon id, each with the size of its picture', async () => {
+  // src/battle-data.ts hands this list to Showdown's renderer, which then reads sprites/ani/NAME.gif for the front
+  // picture of each. The folder is in the sync workflow's list (the test above).
   const standIns = JSON.parse(await read('src/sprite-stand-ins.json'));
   assert.match(standIns.checked, /^\d{4}-\d{2}-\d{2}$/);
-  const entries = Object.entries(standIns.frontInAni);
+  const entries = Object.entries(standIns.front);
   assert.ok(entries.length > 0);
-  for (const [name, size] of entries) {
-    assert.match(name, /^[a-z0-9]+-[a-z0-9]+$/, `${name} is a picture's name: lower case, one dash before the form`);
-    assert.deepEqual(Object.keys(size), ['w', 'h'], name);
-    assert.ok(Number.isInteger(size.w) && Number.isInteger(size.h) && size.w > 0 && size.h > 0, name);
+  for (const [id, size] of entries) {
+    assert.match(id, /^[a-z0-9]+$/, `${id} is a Pokémon id: lower case, no dash`);
+    assert.deepEqual(Object.keys(size), ['w', 'h'], id);
+    assert.ok(Number.isInteger(size.w) && Number.isInteger(size.h) && size.w > 0 && size.h > 0, id);
   }
-  assert.deepEqual(standIns.frontInAni['staraptor-mega'], {w: 90, h: 87});
-  assert.ok(standIns.noBack.length > 0);
-  for (const name of standIns.noBack) {
-    assert.match(name, /^[a-z0-9]+-[a-z0-9]+$/, name);
-    assert.ok(!(name in standIns.frontInAni), `${name} is in one list only`);
-  }
+  assert.deepEqual(standIns.front.staraptormega, {w: 90, h: 87});
 });
