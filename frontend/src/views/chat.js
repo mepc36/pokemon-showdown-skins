@@ -47,14 +47,17 @@ const turnNumber = turn => (turn[0]?.tagName === 'H2' ? Number(turn[0].textConte
 // writer and text, and which one it is among messages with the same three.
 function shownChat() {
   const seen = new Map();
-  return ((!app.fixture && app.state.chat) || [])
-    .map(message => {
-      const same = JSON.stringify([message.turn, message.name, message.text]),
-        nth = (seen.get(same) || 0) + 1;
-      seen.set(same, nth);
-      return {...message, key: `${same}#${nth}`};
-    })
-    .filter(message => message.own || !app.options.hideFoeChat);
+  return (
+    ((!app.fixture && app.state.chat) || [])
+      .map(message => {
+        const same = JSON.stringify([message.turn, message.name, message.text]),
+          nth = (seen.get(same) || 0) + 1;
+        seen.set(same, nth);
+        return {...message, key: `${same}#${nth}`};
+      })
+      // The line that says the other player left the room is not something they wrote, so it shows either way.
+      .filter(message => message.own || message.left || !app.options.hideFoeChat)
+  );
 }
 function chatMessages(turns) {
   const numbers = turns.map(turnNumber),
@@ -145,9 +148,10 @@ export function showChat(step = 0) {
       .map(node => node.outerHTML)
       .join('') +
     (messages[index] || [])
-      .map(
-        message =>
-          `<div class="chat chat-message" data-own="${message.own}"><strong>${escape(message.name)}:</strong> ${escape(message.text)}</div>`,
+      .map(message =>
+        message.left
+          ? `<div class="chat chat-message" data-left="true"><strong>${escape(message.name)}</strong> ${escape(message.text)}</div>`
+          : `<div class="chat chat-message" data-own="${message.own}"><strong>${escape(message.name)}:</strong> ${escape(message.text)}</div>`,
       )
       .join('');
   // The turn's lines are drawn again whenever they change; the row with the text box is drawn once per opening.

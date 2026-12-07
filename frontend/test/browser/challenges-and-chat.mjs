@@ -835,4 +835,105 @@ export default async function () {
     "Forfeit in the Forfeit battle? dialog sends /forfeit to the battle's room and closes the dialog",
   );
   await lobby2.close();
+  // v1.60.0 (Martin, 2026-12-07). Two things in the chat view.
+  // The other player leaves the room: the chat gets the line "Name left the room." in the turn it happened in, and the
+  // unread mark shows, also while their chat is hidden in Options. A spectator who leaves adds nothing.
+  // The empty line that Showdown's log puts between two Pokémon's actions is 8px tall, not a line of text, and the one
+  // that opens a turn is gone, so a turn's last lines stay inside the view.
+  const left = await openPage({viewport: {width: 1080, height: 810}});
+  await left.goto(`${base}/test/cancel.html`);
+  await left.waitForSelector('#switch-1');
+  await left.keyboard.press('Space');
+  await left.locator('#primary').click();
+  await left.waitForFunction(() => document.querySelector('#arena-wrap').dataset.room.includes('12345'));
+  await left.waitForFunction(() => document.querySelector('#test-commands').textContent.includes('/timer on'));
+  const says = data =>
+    left.evaluate(packet => window.testSocket.onmessage({data: `>battle-gen9randombattle-12345\n${packet}`}), data);
+  await says(
+    [
+      '|',
+      '|move|p1a: Grumpig|Psyshock|p2a: Landorus',
+      '|-damage|p2a: Landorus|20/100',
+      '|',
+      '|move|p2a: Landorus|Earth Power|p1a: Grumpig',
+      '|-damage|p1a: Grumpig|200/297',
+      '|',
+      '|upkeep',
+    ].join('\n'),
+  );
+  await says('|l|+Spectator');
+  const quiet = await left.locator('#chat-unread').isHidden();
+  await says('|l|☆Offline preview');
+  await left.waitForFunction(() => !document.querySelector('#chat-unread').hidden);
+  const mark = await left.evaluate(() => document.querySelector('#chat-unread').textContent);
+  await left.keyboard.press('c');
+  await left.waitForFunction(
+    () =>
+      [...document.querySelectorAll('#chat-turn .battle-history')].some(line =>
+        line.textContent.includes('Earth Power'),
+      ) && document.querySelector('#chat-turn .chat-message[data-left="true"]'),
+    null,
+    {timeout: 30000},
+  );
+  const chat = await left.evaluate(() => {
+    const turn = document.querySelector('#chat-turn'),
+      box = turn.getBoundingClientRect();
+    const nodes = [...turn.children];
+    const spacers = nodes.filter(node => node.matches('.spacer'));
+    const shown = nodes.filter(node => getComputedStyle(node).display !== 'none');
+    // The room between one Pokémon's last line and the next Pokémon's first line, over each empty line that shows.
+    const gaps = spacers
+      .filter(node => getComputedStyle(node).display !== 'none')
+      .map(node => {
+        const at = shown.indexOf(node);
+        return Math.round(shown[at + 1].getBoundingClientRect().top - shown[at - 1].getBoundingClientRect().bottom);
+      });
+    return {
+      title: document.querySelector('#modal-title').textContent,
+      leaveLine: turn.querySelector('.chat-message[data-left="true"]').textContent,
+      messages: turn.querySelectorAll('.chat-message').length,
+      firstIsSpacer: nodes[0].matches('.spacer'),
+      firstShown: getComputedStyle(nodes[0]).display,
+      spacerHeights: [...new Set(spacers.map(node => Math.round(node.getBoundingClientRect().height)))],
+      gaps,
+      inside: shown.every(node => node.getBoundingClientRect().bottom <= box.bottom + 0.5),
+      noScroll: turn.scrollHeight <= turn.clientHeight,
+      markHidden: document.querySelector('#chat-unread').hidden,
+    };
+  });
+  check(
+    quiet &&
+      mark === '💬16' &&
+      chat.title === 'Turn 16' &&
+      chat.leaveLine === 'Offline preview left the room.' &&
+      chat.messages === 1 &&
+      chat.markHidden,
+    `When the other player leaves the room the unread mark shows and the chat says so in that turn; a spectator who leaves adds nothing: ${JSON.stringify({quiet, mark, chat})}`,
+  );
+  check(
+    chat.firstIsSpacer &&
+      chat.firstShown === 'none' &&
+      chat.spacerHeights.every(height => height === 0 || height === 8) &&
+      chat.gaps.length >= 1 &&
+      chat.gaps.every(gap => gap <= 20) &&
+      chat.inside &&
+      chat.noScroll,
+    `In the chat view the empty line between two Pokémon's actions is 8px tall, the one that opens a turn is gone, and every line of the turn is inside the view: ${JSON.stringify(chat)}`,
+  );
+  // Their chat hidden in Options hides what they wrote, and the line that they left still shows.
+  await says('|c|☆Offline preview|hello');
+  await left.waitForFunction(() => document.querySelectorAll('#chat-turn .chat-message').length === 2);
+  await settled(left, async () => {
+    const {app} = await import('/src/app-state.js');
+    app.options = {...app.options, hideFoeChat: true};
+  });
+  await left.keyboard.press('c');
+  await left.keyboard.press('c');
+  await left.waitForSelector('#chat-turn');
+  const whileHidden = (await left.locator('#chat-turn .chat-message').allInnerTexts()).join(' / ');
+  check(
+    whileHidden === 'Offline preview left the room.',
+    `With the other player's chat hidden in Options, the line that they left the room still shows: ${whileHidden}`,
+  );
+  await left.close();
 }

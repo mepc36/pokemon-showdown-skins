@@ -669,6 +669,24 @@ test("the two players' chat is kept as plain text with its turn; everything else
   f.battle('\n|c|☆Opponent|glhf');
   assert.deepEqual(f.session.state.chat, [{turn: 0, name: 'Opponent', text: 'glhf', own: false}]);
 });
+test('the chat gets a line when the other player leaves the room, and for nobody else', () => {
+  const f = fixture();
+  f.authenticate();
+  f.battle();
+  const players = f.session.players;
+  assert.ok(players.includes('opponent'), `the fixture's battle names the other player Opponent: ${players}`);
+  // A spectator leaves, you leave in another tab, and the other player joins: none of these is a line.
+  f.socket.receive(`>${room}\n|turn|4\n|l|+Spectator\n|l|☆mepc36363636\n|j|☆Opponent`);
+  assert.deepEqual(f.session.state.chat, []);
+  // The other player leaves, written in each of the three ways the server has, with a status after the name once.
+  f.socket.receive(`>${room}\n|l|☆opponent@!`);
+  assert.deepEqual(f.session.state.chat, [{turn: 4, name: 'Opponent', text: 'left the room.', own: false, left: true}]);
+  f.socket.receive(`>${room}\n|turn|5\n|L|☆Opponent\n|leave|☆Opponent`);
+  assert.deepEqual(
+    f.session.state.chat.map(message => `${message.turn} ${message.name} ${message.text}`),
+    ['4 Opponent left the room.', '5 Opponent left the room.', '5 Opponent left the room.'],
+  );
+});
 test("a chat message goes to the battle's room as typed, and never as a command", () => {
   const f = fixture();
   f.authenticate();
