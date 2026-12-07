@@ -42,7 +42,17 @@ export function controllerUsed() {
   touches?.forget();
 }
 // A button of the battle view that the cursor can land on: a move, a Pokémon, Tera or Mega, a target, a replay button.
-const battleButton = target => (modal.open ? null : target?.closest?.('#choices button[data-nav]') || null);
+// A move that hits several Pokémon has a button for each of them and the cursor stands on the first (doubles-view.js);
+// a touch on any of the others counts for that first one.
+const battleButton = target => {
+  if (modal.open) return null;
+  const linked = target?.closest?.('#targets .target-linked');
+  return (
+    (linked
+      ? linked.parentElement.querySelector('.target-cell[data-nav]')
+      : target?.closest?.('#choices button[data-nav]')) || null
+  );
+};
 const inside = (element, point) => {
   const box = element?.getBoundingClientRect();
   return !!box && point.x >= box.left && point.x <= box.right && point.y >= box.top && point.y <= box.bottom;

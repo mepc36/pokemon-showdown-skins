@@ -451,6 +451,43 @@ export default async function () {
       (await doubles.evaluate(() => !!document.querySelector('#target-user'))),
     `A move that hits everyone next to the user lists each Pokémon it hits in the left panel, with your partner's row colored the other way round, your own stats as numbers, theirs as dashes, and nothing in the right panel: ${JSON.stringify(said)}`,
   );
+  // v1.64.0 (Martin, 2026-12-07): every Pokémon has a target button of its own with its icon, also for a move that
+  // hits several ("still render 4 separate buttons. Just select more of them with the cursor"). The cursor stands on
+  // the first Pokémon the move hits, and its ring goes round every other one the move hits too.
+  const cellsOf = () =>
+    doubles.evaluate(() =>
+      [...document.querySelectorAll('#targets .target-cell')].map(cell => {
+        const look = getComputedStyle(cell),
+          box = cell.getBoundingClientRect();
+        return {
+          id: cell.id,
+          name: cell.querySelector('strong').textContent.trim(),
+          word: cell.querySelector('small span').textContent,
+          icon: /url\(/.test(cell.querySelector(':scope > .picon')?.getAttribute('style') || ''),
+          ring: look.outlineStyle === 'solid' && parseFloat(look.outlineWidth) === 4,
+          cursor: cell === document.activeElement,
+          size: `${Math.round(box.width)}x${Math.round(box.height)}`,
+          place: `${Math.round(box.left)},${Math.round(box.top)}`,
+        };
+      }),
+    );
+  const cellLine = cells =>
+    cells
+      .map(
+        cell => `${cell.id}:${cell.name}:${cell.word}:${cell.ring ? 'ring' : 'plain'}${cell.cursor ? ':cursor' : ''}`,
+      )
+      .join(' ');
+  const fourApart = cells =>
+    cells.every(cell => cell.icon) &&
+    new Set(cells.map(cell => cell.size)).size === 1 &&
+    new Set(cells.map(cell => cell.place)).size === cells.length;
+  let cells = await cellsOf();
+  check(
+    cellLine(cells) ===
+      'target-1:Sandaconda:Foe:ring:cursor target-linked-2:Inteleon:Foe:ring target-linked-4:Starmie:Partner:ring target-user:Rillaboom:Using:plain' &&
+      fourApart(cells),
+    `A move that hits everyone next to the user shows four buttons of one size, each with its Pokémon's icon, and the cursor's ring round the three others: ${JSON.stringify(cells)}`,
+  );
   await press('Escape', 'ArrowRight', 'Enter');
   await stepIs('target');
   await doubles.waitForFunction(() => document.querySelectorAll('#matchup-own .move-line').length === 2);
@@ -462,7 +499,28 @@ export default async function () {
       said.foe.rows === '',
     `A move that hits both of theirs lists those two and not your partner: ${JSON.stringify(said.own)}`,
   );
+  cells = await cellsOf();
+  check(
+    cellLine(cells) ===
+      'target-1:Sandaconda:Foe:ring:cursor target-linked-2:Inteleon:Foe:ring target-user:Rillaboom:Using:plain' &&
+      fourApart(cells),
+    `A move that hits both of theirs rings their two buttons and has none for your partner: ${JSON.stringify(cells)}`,
+  );
+  // Y on a move that hits several Pokémon opens the move's page, as before.
+  await press('i');
+  const spreadPage = await doubles.evaluate(() => document.querySelector('#modal-title')?.textContent || '');
   await press('Escape');
+  check(spreadPage.includes('Icy Wind'), `Y on a move that hits several Pokémon opens the move's page: ${spreadPage}`);
+  // A press on the second Pokémon's button sends the move like a press on the first: the right Pokémon is asked next.
+  await doubles.locator('#target-linked-2').click();
+  await stepIs('move');
+  const afterSpread = await doubles.evaluate(() => document.querySelector('#notice')?.textContent || '');
+  await press('Escape');
+  await stepIs('move');
+  check(
+    await doubles.evaluate(() => document.querySelector('#move-1 strong')?.textContent === 'Discharge'),
+    `A press on the second button of a move that hits several Pokémon picks the move, and B takes it back: ${afterSpread}`,
+  );
   await doubles.evaluate(() =>
     window.testSocket.onmessage({data: `>battle-gen9championsvgc2026regmc-12345\n|request|${window.keptRequest}`}),
   );

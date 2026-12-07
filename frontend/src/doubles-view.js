@@ -256,61 +256,50 @@ export function createDoublesView(ctx) {
   // each under or over the Pokémon it faces on the screen. Only a Pokémon the move can land on gets a button; the
   // other places stay empty, so a button never changes its place. They are drawn over the move row and the team
   // row, which keep their room underneath (drawRow).
+  // v1.64.0 (Martin, 2026-12-07): each button shows its Pokémon's icon, and every Pokémon has a button of its own, also
+  // for a move that hits several ("even if a move will hit more than 1 target, still render 4 separate buttons. Just
+  // select more of them with the cursor"). Surf rings the three others, Perish Song all four, Hyper Voice their two.
+  // Before, such a move had one wide button that named its Pokémon with a "+" between them.
   function targetButtons(now) {
     const who = field(now.slot),
       occupied = {foeLeft: !!who.foeLeft, foeRight: !!who.foeRight, partner: !!who.partner};
     const targets = targetCells(builder, occupied),
       move = slotMoves(builder, now.slot)[now.move - 1];
     rowTargets = {targets, who, occupied, move};
-    const label = cells =>
-      `<strong>${cells.map(cell => (who[cell] ? nameTag(who[cell].name) : '<span class="mon-name">—</span>')).join('<span class="target-plus" aria-hidden="true"> + </span>')}</strong>`;
-    const words = cells =>
-      cells.length === 1
-        ? CELL_WORDS[cells[0]]
-        : cells.length === 4
-          ? 'Everyone'
-          : cells.includes('self')
-            ? 'Your side'
-            : cells.includes('partner')
-              ? 'All others'
-              : 'Both foes';
-    // `places` are positions 0 to 3 (top left, top right, bottom left, bottom right) that one button covers; they are
-    // side by side in one row, or all four. `linked` is the second part of a button whose Pokémon stand in both rows
-    // but not in all four places: the cursor never lands on it, and it shows the cursor's ring with the first part.
-    const button = (places, all, linked = false) => {
-      const cells = places.map(place => targets.cells[place].cell),
-        rows = places.length === 4 ? '1 / span 2' : places[0] < 2 ? '1' : '2';
-      const columns = places.length === 1 ? String((places[0] % 2) + 1) : '1 / span 2';
-      return `<button id="target-${linked ? 'linked-' : ''}${places[0] + 1}" class="target-cell${linked ? ' target-linked' : ''}" ${linked ? 'tabindex="-1" aria-hidden="true"' : `data-nav data-row="targets-${places[0] < 2 ? 'top' : 'bottom'}"`} data-foe="${all.some(cell => cell.startsWith('foe'))}" data-user="${all.length === 1 && all[0] === 'self'}" data-cells="${cells.join(' ')}" style="grid-row:${rows};grid-column:${columns}" aria-label="${escape(move.move)} on ${escape(all.map(cell => who[cell]?.name || 'nobody').join(' and '))}">${label(cells)}<small><span>${escape(words(all))}</span><span>${escape(move.move)}</span></small></button>`;
+    const picture = cell =>
+      who[cell]
+        ? `<span class="picon" aria-hidden="true" style="${escape(arena.icon(who[cell].name))}"></span>`
+        : '<span class="picon" aria-hidden="true"></span>';
+    const label = cell =>
+      `${picture(cell)}<strong>${who[cell] ? nameTag(who[cell].name) : '<span class="mon-name">—</span>'}</strong>`;
+    // One button for the Pokémon in `place`, a position 0 to 3 (top left, top right, bottom left, bottom right).
+    // `all` names every Pokémon a press on it sends the move at. `linked` marks a button of a move that hits several
+    // Pokémon other than the first one: the cursor stands on the first and never lands on a linked one, which shows
+    // the cursor's ring together with the first (styles.css). A press on any of them sends the move.
+    const button = (place, all, linked = false) => {
+      const cell = targets.cells[place].cell;
+      return `<button id="target-${linked ? 'linked-' : ''}${place + 1}" class="target-cell${linked ? ' target-linked' : ''}" ${linked ? 'tabindex="-1" aria-hidden="true"' : `data-nav data-row="targets-${place < 2 ? 'top' : 'bottom'}"`} data-foe="${all.some(hit => hit.startsWith('foe'))}" data-user="${cell === 'self'}" data-cells="${cell}" style="grid-row:${place < 2 ? '1' : '2'};grid-column:${(place % 2) + 1}" aria-label="${escape(move.move)} on ${escape(all.map(hit => who[hit]?.name || 'nobody').join(' and '))}">${label(cell)}<small><span>${escape(CELL_WORDS[cell])}</span><span>${escape(move.move)}</span></small></button>`;
     };
-    // A move that hits several Pokémon is one button over their places.
+    // A move that hits several Pokémon: a button for each of them, and the cursor's ring round them all.
     if (targets.group) {
       const hit = targets.cells.flatMap((entry, place) => (entry.hit ? [place] : [])),
         all = hit.map(place => targets.cells[place].cell);
-      if (hit.length === 4) return button(hit, all);
-      const top = hit.filter(place => place < 2),
-        bottom = hit.filter(place => place >= 2);
-      return (
-        [top, bottom]
-          .filter(places => places.length)
-          .map((places, at) => button(places, all, at > 0))
-          .join('') + userCell(hit)
-      );
+      return hit.map((place, at) => button(place, all, at > 0)).join('') + userCell(hit);
     }
     // One target: a plain button for each Pokémon the move can land on. How well the move hits is in the side panels.
     const enabled = targets.cells.flatMap((entry, place) => (entry.enabled ? [place] : []));
-    return enabled.map(place => button([place], [targets.cells[place].cell])).join('') + userCell(enabled);
+    return enabled.map(place => button(place, [targets.cells[place].cell])).join('') + userCell(enabled);
     // The Pokémon that is choosing has its place in the grid, under itself on the field. When no button covers that
     // place, a cell with the pressed look stands there: its name and the picked move. It cannot be selected, and the
     // cursor never lands on it. When the move can be used on the Pokémon itself, its own button has the pressed look.
     function userCell(covered) {
       const place = targets.cells.findIndex(entry => entry.cell === 'self');
       if (place < 0 || covered.includes(place) || !who.self) return '';
-      return `<button id="target-user" class="target-cell target-user" disabled tabindex="-1" data-user="true" aria-label="${escape(who.self.name)} is using ${escape(move.move)}" style="grid-row:${place < 2 ? '1' : '2'};grid-column:${(place % 2) + 1}"><strong>${nameTag(who.self.name)}</strong><small><span>Using</span><span>${escape(move.move)}</span></small></button>`;
+      return `<button id="target-user" class="target-cell target-user" disabled tabindex="-1" data-user="true" aria-label="${escape(who.self.name)} is using ${escape(move.move)}" style="grid-row:${place < 2 ? '1' : '2'};grid-column:${(place % 2) + 1}">${label('self')}<small><span>Using</span><span>${escape(move.move)}</span></small></button>`;
     }
   }
   // What the side panels compare while a target is picked: the Pokémon that is choosing, the picked move, and the
-  // Pokémon under the cursor's target button (one, or several for a button that covers several). null at any other time.
+  // Pokémon under the cursor's ring (one, or every Pokémon a move that hits several lands on). null at any other time.
   function matchup() {
     const now = step(),
       user = now.kind === 'target' ? ownAt(now.slot) : null;
@@ -319,7 +308,7 @@ export function createDoublesView(ctx) {
       ? document.activeElement
       : $(aimedId) || firstTarget();
     if (!focused) return null;
-    // A button for several Pokémon stands for every Pokémon the move hits, also the ones in its second part in the other row.
+    // The cursor on a move that hits several Pokémon stands for every Pokémon the move hits.
     const named = rowTargets.targets.group
       ? rowTargets.targets.cells.filter(entry => entry.hit).map(entry => entry.cell)
       : focused.dataset.cells.split(' ');
@@ -454,7 +443,7 @@ export function createDoublesView(ctx) {
       for (const cell of document.querySelectorAll('#targets .target-cell[data-cells]'))
         cell.onclick = () =>
           act(() => {
-            builder = pickTarget(builder, cell.dataset.cells.split(' ')[0], rowTargets.occupied);
+            builder = pickTarget(builder, cell.dataset.cells, rowTargets.occupied);
           }, 'row');
     }
     if (inRow && !modal.open)
@@ -603,9 +592,9 @@ export function createDoublesView(ctx) {
       return;
     }
     if (/^target-\d$/.test(id) && rowTargets) {
-      const cells = document.activeElement.dataset.cells.split(' '),
-        who = rowTargets.who[cells[0]];
-      if (cells.length === 1 && who?.index) ctx.showInfo({kind: 'pokemon', side: who.side, index: who.index});
+      // Y on one Pokémon's button opens that Pokémon's page; on a move that hits several, the move's page.
+      const who = rowTargets.who[document.activeElement.dataset.cells];
+      if (!rowTargets.targets.group && who?.index) ctx.showInfo({kind: 'pokemon', side: who.side, index: who.index});
       else ctx.showInfo({kind: 'move', id: rowTargets.move.id});
       return;
     }
