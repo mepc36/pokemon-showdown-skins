@@ -4,7 +4,17 @@ import {certainMoves, knowsFourMoves} from '../possible-sets.mjs';
 import {moveInformation} from '../information.mjs';
 import {app} from '../app-state.js';
 import {$, escape, setHtml} from '../ui.js';
-import {lastMovesByPokemon, doublesMode, sets, inferSets, teraSpent, ownTeam, knownMoves} from '../battle-state.js';
+import {
+  lastMovesByPokemon,
+  moveRequests,
+  doublesMode,
+  sets,
+  inferSets,
+  teraSpent,
+  ownTeam,
+  knownMoves,
+  foeLockedMove,
+} from '../battle-state.js';
 import {redraw} from './battle-screen.js';
 
 // The locked move row belongs to the Pokémon that is active now. The last request with moves can belong to the one
@@ -20,6 +30,19 @@ export function lockedMoves(request) {
         (active.moves || []).map(id => ({id, move: window.BattleMovedex[id]?.name || id}));
   return availableChoices({active: [{moves}]}).moves;
 }
+// During a replay the move row shows your Pokémon on the field at the turn on screen, with the move list you chose
+// from at that turn (v1.59.0; Martin, 2026-12-07). Before, the row showed the battle's last move list for the whole
+// replay: his Zekrom ended the battle locked into Outrage, so the replay showed Outrage alone from Zekrom's first
+// turn, when it had only used Bolt Strike. Now the row shows its four moves until the turn after it uses Outrage.
+// A Pokémon the battle kept no list for at that turn shows its moves with PP unknown, like one that switched in
+// mid-turn (lockedMoves). Returns null when there is nothing to show; the row then keeps the battle's last list.
+export function replayMoves() {
+  const pokemon = ownTeam().find(own => app.arena.ownActive(own));
+  const moves =
+    moveRequests.at(app.arena.turn, pokemon?.ident) ||
+    (pokemon?.moves || []).map(id => ({id, move: window.BattleMovedex[id]?.name || id}));
+  return moves.length ? availableChoices({active: [{moves}]}).moves : null;
+}
 export function focusFirstMove() {
   if (doublesMode()) {
     app.doublesView.focusHome();
@@ -27,7 +50,9 @@ export function focusFirstMove() {
   }
   setPreview(null);
   setFoeMovePreview(null);
+  // The move row marks the move to land on (data-home, set in battle-screen.js): the first one that can be chosen.
   (
+    document.querySelector('#choices .moves > button[id^="move-"][data-home="true"]:not([hidden])') ||
     document.querySelector('#choices .moves > button[id^="move-"]:not([hidden])') ||
     document.querySelector('#choices .moves > button:not([hidden])')
   )?.focus({preventScroll: true});
@@ -144,6 +169,13 @@ export function renderMovePreview() {
     const slot = app.arena?.opponents()[app.foeMoveIndex - 1];
     const foe = foeMoveSlots(slot, app.foeMoveOffset);
     app.foeMoveOffset = foe.before;
+    // Locked into one move by its Choice item: its other moves take the darker gray of a locked row (data-out) until
+    // it leaves the field. The cursor still reaches them and Y still opens their pages (Martin, 2026-12-07).
+    const lock = foeLockedMove(slot);
+    // The locked move itself is where the cursor lands coming up from their roster button (data-home, read by
+    // navigate in controller.mjs), like the one move of yours that can be chosen on your side.
+    const out = move =>
+      !lock || !move ? '' : moveInformation(move.id).id === lock ? ' data-home="true"' : ' data-out="true"';
     tera = {
       html: teraMarkup(foe.teraType || 'Unknown'),
       type: foe.teraType || 'Unknown',
@@ -155,7 +187,7 @@ export function renderMovePreview() {
         foe.moves[i],
         i,
         foe.moves[i]?.candidate ? 'Not selectable: possible move, not certain' : "Not selectable: opponent's move",
-        foe.moves[i]?.candidate ? 'data-candidate="true"' : foe.moves[i] ? 'data-seen="true"' : '',
+        `${foe.moves[i]?.candidate ? 'data-candidate="true"' : foe.moves[i] ? 'data-seen="true"' : ''}${out(foe.moves[i])}`,
         '',
         {before: i === 0 ? foe.before : 0, after: i === 3 ? foe.after : 0},
       ),

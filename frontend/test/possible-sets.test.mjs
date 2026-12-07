@@ -275,7 +275,7 @@ test('every sampled Pokémon gets one page with every candidate move listed once
     assert.equal(pages.length, 1);
     // v1.52.0: no heading per role any more. v1.54.0: both headings are on every Pokémon's page, on one page.
     const headings = [...pages[0].content.matchAll(/<h3 class="role-heading">([^<]*)/g)].map(match => match[1]);
-    assert.equal(headings.join('|'), '✅ Always has|❓ Could have', name);
+    assert.equal(headings.join('|'), '✅ Definitely has|❓ Could have', name);
     for (const move of possibleMoves(possibleSets(snapshot, name, pokemon.level))) {
       assert.equal(
         pages[0].content.split(`data-move="${move.id}"`).length - 1,
@@ -287,7 +287,7 @@ test('every sampled Pokémon gets one page with every candidate move listed once
 });
 
 // v1.52.0 (Martin, 2026-12-03): one move list in two sections instead of one list per role, and no fifth possible move.
-test('the role page sorts moves into "Always has" and "Could have", and drops possible moves once four are known', () => {
+test('the role page sorts moves into "Definitely has" and "Could have", and drops possible moves once four are known', () => {
   // The moves of each section that has any; a section that reads "None" has no list and is left out.
   const sections = content =>
     Object.fromEntries(
@@ -354,11 +354,11 @@ test('the role page sorts moves into "Always has" and "Could have", and drops po
       !emptySection(dragonite.content, 'could') &&
       !emptySection(dragonite.content, 'always'),
   );
-  // Mew's three roles share no move, so nothing is known before it moves: "Always has" reads None over all 20 possible moves.
+  // Mew's three roles share no move, so nothing is known before it moves: "Definitely has" reads None over all 20 possible moves.
   const mew = page('Mew', []);
   assert.ok(
     emptySection(mew.content, 'always') && sections(mew.content).could.length === 20,
-    'Mew: "Always has" reads None',
+    'Mew: "Definitely has" reads None',
   );
   // Before the fourth move is known, both of Vileplume's last-slot moves are still possible.
   assert.deepEqual(sections(page('Vileplume', [{id: 'sludgebomb'}]).content), {

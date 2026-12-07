@@ -740,3 +740,40 @@ test('during a replay their roster keeps what the whole battle showed and follow
   const disguised = replaySlots([slot(1, 'Zoroark', {active: true})], [slot(1, 'Landorus', {item: 'Life Orb'})]);
   assert.deepEqual([disguised[0].name, disguised[0].item], ['Zoroark', '']);
 });
+
+test('the move a Pokémon last chose since it came in, which a Choice item locks it into', async () => {
+  const {lastChosenMove, isChoiceItem} = await import('../src/information.mjs');
+  const start = ['|switch|p1a: Perrserker|Perrserker, L89, F|100/100', '|switch|p2a: Tauros|Tauros, L81, M|100/100'];
+  const combat = '|move|p2a: Tauros|Close Combat|p1a: Perrserker';
+  assert.equal(lastChosenMove(start, 'p2a'), '', 'it has chosen nothing since it came in');
+  assert.equal(lastChosenMove([...start, combat, '|turn|2'], 'p2a'), 'closecombat');
+  assert.equal(lastChosenMove([...start, combat], 'p1a'), '', 'the other side has not moved');
+  assert.equal(
+    lastChosenMove([...start, combat, '|move|p1a: Perrserker|Iron Head|p2a: Tauros'], 'p2a'),
+    'closecombat',
+    'the other side’s move changes nothing',
+  );
+  // Leaving the field ends the lock, by a switch or by being dragged out.
+  const back = '|switch|p2a: Tauros|Tauros, L81, M|60/100';
+  assert.equal(lastChosenMove([...start, combat, '|switch|p2a: Cetitan|Cetitan, L82, F|100/100'], 'p2a'), '');
+  assert.equal(lastChosenMove([...start, combat, '|drag|p2a: Cetitan|Cetitan, L82, F|100/100', back], 'p2a'), '');
+  // A move it did not choose does not count; its own move going on does.
+  const talk = '|move|p2a: Tauros|Sleep Talk|p2a: Tauros';
+  assert.equal(
+    lastChosenMove([...start, talk, '|move|p2a: Tauros|Body Slam|p1a: Perrserker|[from] move: Sleep Talk'], 'p2a'),
+    'sleeptalk',
+  );
+  assert.equal(
+    lastChosenMove(
+      [...start, combat, '|move|p2a: Tauros|Stealth Rock|p1a: Perrserker|[from] ability: Magic Bounce'],
+      'p2a',
+    ),
+    'closecombat',
+  );
+  assert.equal(
+    lastChosenMove([...start, '|move|p2a: Tauros|Outrage|p1a: Perrserker|[from]lockedmove'], 'p2a'),
+    'outrage',
+  );
+  for (const item of ['Choice Band', 'choicescarf', 'Choice Specs']) assert.equal(isChoiceItem(item), true, item);
+  for (const item of ['Life Orb', 'Leftovers', '', undefined]) assert.equal(isChoiceItem(item), false, String(item));
+});

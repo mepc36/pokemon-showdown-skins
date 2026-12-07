@@ -17,6 +17,7 @@ import {app} from './app-state.js';
 import {$, modal, closeModal} from './ui.js';
 import {
   lastMovesByPokemon,
+  moveRequests,
   doublesMode,
   music,
   sets,
@@ -125,6 +126,7 @@ async function init() {
         app.lastRequest = null;
         app.lastMovesRequest = null;
         lastMovesByPokemon.clear();
+        moveRequests.clear();
         app.ownOrder = [];
       }
       if (next.room && next.room !== musicRoom) {
@@ -158,6 +160,7 @@ async function init() {
           app.lastRequest = null;
           app.lastMovesRequest = null;
           lastMovesByPokemon.clear();
+          moveRequests.clear();
           app.ownOrder = [];
           if (modal.open && app.infoPage) closeModal();
         }

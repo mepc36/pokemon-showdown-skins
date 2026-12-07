@@ -184,4 +184,93 @@ export default async function () {
     `Their move row fills in once the sets data has loaded, with the cursor still on their Pokémon: ${lateBefore} / ${await lateRow()}`,
   );
   await late.close();
+  // Their Pokémon locked into one move by its Choice item (v1.59.0; Martin, 2026-12-07). The battle shows their Landorus
+  // holding a Choice Scarf. Until it moves nothing is grayed. Once it has used Sludge Wave, its other moves are grayed
+  // in their move row and in their side panel, the cursor still reaches them, and Y still opens their pages. When it
+  // leaves the field nothing is grayed any more. Nothing changes its size or its place.
+  const choice = await openPage({viewport: {width: 1000, height: 622}});
+  await choice.goto(`${base}/test/cancel.html`);
+  await choice.waitForSelector('#switch-1');
+  await choice.keyboard.press('Space');
+  await choice.locator('#primary').click();
+  await choice.waitForFunction(() => document.querySelector('#arena-wrap').dataset.room.includes('12345'));
+  await choice.waitForFunction(() => document.querySelector('#test-commands').textContent.includes('/timer on'));
+  const serverSays = text =>
+    choice.evaluate(data => window.testSocket.onmessage({data: `>battle-gen9randombattle-12345\n${data}`}), text);
+  const lockLook = () =>
+    choice.evaluate(() => {
+      const box = el => {
+        const rect = el.getBoundingClientRect();
+        return [rect.left, rect.top, rect.width, rect.height].map(Math.round).join(',');
+      };
+      const buttons = [...document.querySelectorAll('#choices .moves .move-preview:not(.unknown-move)')],
+        lines = [...document.querySelectorAll('#matchup-foe .move-line')];
+      return {
+        owner: document.querySelector('#choices .moves').dataset.owner,
+        row: buttons.map(
+          button => `${button.querySelector('strong').textContent}${button.dataset.out === 'true' ? ':out' : ''}`,
+        ),
+        panel: lines.map(
+          line =>
+            `${line.dataset.type || line.querySelector('.status-name').textContent}${line.dataset.out === 'true' ? ':out' : ''}`,
+        ),
+        grays: [...new Set(buttons.map(button => getComputedStyle(button).backgroundColor))],
+        fades: [...new Set(lines.map(line => getComputedStyle(line).opacity))],
+        places: [...buttons, ...lines].map(box).join(' '),
+      };
+    });
+  // Their Landorus has shown two moves, Earth Power first: Sludge Wave, the move it gets locked into, is the second button.
+  await serverSays(
+    '|move|p2a: Landorus|Sludge Wave|p1a: Grumpig\n|switch|p2a: Rotom|Rotom-Wash, L80|34/100 par\n|switch|p2a: Landorus|Landorus, L76, M|31/100\n|-item|p2a: Landorus|Choice Scarf',
+  );
+  await flip(choice);
+  await choice.waitForFunction(
+    () => document.querySelectorAll('#choices .moves .move-preview:not(.unknown-move)').length === 4,
+  );
+  await choice.waitForSelector('#matchup-foe .matchup-item[aria-label="Item: Choice Scarf"]');
+  const free = await lockLook();
+  await serverSays('|move|p2a: Landorus|Sludge Wave|p1a: Grumpig\n|turn|17');
+  await choice.waitForFunction(() => document.querySelector('#matchup-foe .move-line[data-out="true"]'));
+  const lockedIn = await lockLook();
+  // The cursor is on their Landorus. Up goes to the move it is locked into, the second button, not to its first
+  // move. Right goes to a grayed one, and I opens that move's page.
+  await choice.keyboard.press('ArrowUp');
+  const onLocked = await choice.evaluate(() => document.activeElement.id);
+  await choice.keyboard.press('ArrowRight');
+  const onGrayed = await choice.evaluate(() => ({
+    id: document.activeElement.id,
+    out: document.activeElement.dataset.out,
+    name: document.activeElement.querySelector('strong')?.textContent,
+  }));
+  await choice.keyboard.press('i');
+  const grayedPage = await choice.locator('#modal-title').innerText();
+  await choice.keyboard.press('i');
+  await serverSays('|switch|p2a: Rotom|Rotom-Wash, L80|34/100 par\n|turn|18');
+  await choice.waitForFunction(() => !document.querySelector('[data-out="true"]'));
+  await choice.locator(`#${lockedIn.owner}`).focus();
+  await choice.waitForFunction(
+    owner => document.querySelector('#choices .moves').dataset.owner === owner,
+    lockedIn.owner,
+  );
+  const benched = await lockLook();
+  check(
+    free.row.length === 4 &&
+      free.row.slice(0, 2).join() === 'Earth Power,Sludge Wave' &&
+      !free.row.join().includes(':out') &&
+      !free.panel.join().includes(':out') &&
+      lockedIn.row.join() === free.row.map((name, at) => (at === 1 ? name : `${name}:out`)).join() &&
+      lockedIn.panel.join() === free.panel.map(name => (name === 'Poison' ? name : `${name}:out`)).join() &&
+      lockedIn.places === free.places &&
+      lockedIn.grays.includes('rgb(211, 216, 221)') &&
+      [...lockedIn.fades].sort().join() === '0.45,1' &&
+      free.fades.join() === '1' &&
+      onLocked === 'preview-move-2' &&
+      onGrayed.id === 'preview-move-3' &&
+      onGrayed.out === 'true' &&
+      grayedPage === onGrayed.name &&
+      !benched.row.join().includes(':out') &&
+      !benched.panel.join().includes(':out'),
+    `Their Pokémon locked into Sludge Wave by a Choice Scarf has its other moves grayed in their move row and their side panel, in the same places; up from their roster button lands on the locked move, and the cursor reaches a grayed move and opens its page; nothing is grayed before it moves or after it leaves: ${JSON.stringify({free, lockedIn, onLocked, onGrayed, grayedPage, benched})}`,
+  );
+  await choice.close();
 }

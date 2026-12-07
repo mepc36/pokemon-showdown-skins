@@ -10,6 +10,7 @@ import {
   replaySlots,
   regeneratorEstimate,
   leftWithAbilityOff,
+  lastChosenMove,
   pokemonSpeed,
   ownPokemonStats,
   ownDisplayedHealth,
@@ -292,6 +293,20 @@ export class Arena {
       };
     }
     return this.leavers.idents;
+  }
+  // The move their Pokémon on the field last chose since it came in, as a move id, or '' (lastChosenMove). Read from
+  // the lines the renderer has played so far, so it follows the animation and a replay. A random battle only.
+  foeLastChosenMove() {
+    const battle = this.battle;
+    if (!battle?.farSide) return '';
+    if (this.foeChose?.battle !== battle || this.foeChose.step !== battle.currentStep) {
+      this.foeChose = {
+        battle,
+        step: battle.currentStep,
+        id: lastChosenMove(battle.stepQueue.slice(0, battle.currentStep), `${battle.farSide.sideid}a`),
+      };
+    }
+    return this.foeChose.id;
   }
   // Replaying = the battle ended and the renderer is behind its queue end. The renderer's own `ended`
   // flag is cleared whenever a replay seeks backwards, so the result seen in the log decides.

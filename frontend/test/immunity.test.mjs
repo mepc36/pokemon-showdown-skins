@@ -320,7 +320,25 @@ test('moves with the same multiplier and type share one row, and status moves ke
         ? `${row.label}${row.uncertain ? '?' : ''} ${row.type} ${row.cues.join('')}`.trim()
         : `${row.blocked ? '0x' : '🌀'} ${row.name} ${row.cue}`.trim(),
     ),
-    ['4x Ground', '2x Fire ✅❓', '1x? Water', '.5x Water ❓', '🌀 Recover ✅', '0x Toxic ❓'],
+    ['4x Ground', '2x Fire ✅', '1x? Water', '.5x Water ❓', '🌀 Recover ✅', '0x Toxic ❓'],
+  );
+  // The Fire row holds two moves we know they have and one they may have: it shows the ✅ alone (v1.59.0).
+  assert.deepEqual(rows[1].cues, ['✅']);
+  // A move their Pokémon cannot use now is `out` (locked into another move by its Choice item). A row is out only when
+  // every move of it is: Flamethrower is the locked move, so the Fire row stays, and Surf's and Recover's rows are out.
+  const locked = panelRows([
+    {id: 'fireblast', name: 'Fire Blast', cue: '✅', type: 'Fire', category: 'Special', factor: 2, out: true},
+    {id: 'flamethrower', name: 'Flamethrower', cue: '✅', type: 'Fire', category: 'Special', factor: 2, out: false},
+    {id: 'surf', name: 'Surf', cue: '❓', type: 'Water', category: 'Special', factor: 0.5, out: true},
+    {id: 'recover', name: 'Recover', cue: '✅', type: 'Normal', category: 'Status', factor: 1, out: true},
+  ]);
+  assert.deepEqual(
+    locked.map(row => `${row.type || row.name}:${row.out}`),
+    ['Fire:false', 'Water:true', 'Recover:true'],
+  );
+  assert.ok(
+    rows.every(row => row.out === false),
+    'no row is out when no move is',
   );
   assert.deepEqual(rows[1].moves, ['fireblast', 'eruption', 'flamethrower']);
   // A status row carries its own move's mark. The status moves we know they have (✅) stand above the ones they may

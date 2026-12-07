@@ -1777,7 +1777,7 @@ footer {
   background: linear-gradient(#fff, #e2e1dc);
   border-color: #b7b3a7;
 }
-.moves button[data-locked='true']:not(:disabled) {
+.moves button[data-locked='true']:not(:disabled):not([data-off='true']) {
   opacity: 0.6;
 }
 .form-tag {
@@ -2015,15 +2015,15 @@ footer {
 }
 
 /* Choice sent: the move row, Tera and the active Pokémon go a clearly darker gray until the turn resolves. */
-.moves button[data-locked='true']:not(:disabled) {
+.moves button[data-locked='true']:not(:disabled):not([data-off='true']) {
   opacity: 1;
   background: #d3d8dd;
   border-color: #b3bbc3;
   color: #6b737c;
 }
-.moves button[data-locked='true']:not(:disabled) strong,
-.moves button[data-locked='true']:not(:disabled) small,
-.moves button[data-locked='true']:not(:disabled) .move-type {
+.moves button[data-locked='true']:not(:disabled):not([data-off='true']) strong,
+.moves button[data-locked='true']:not(:disabled):not([data-off='true']) small,
+.moves button[data-locked='true']:not(:disabled):not([data-off='true']) .move-type {
   color: #6b737c;
 }
 #choices[data-pending='true'] .moves > button,
@@ -3440,7 +3440,7 @@ dialog[data-view='typechart'] #modal-body {
 #modal-title .title-role.identified {
   color: #208044;
 }
-/* v1.52.0: an opponent's page lists its moves in two sections, "Always has" and "Could have". The first keeps the height of one
+/* v1.52.0: an opponent's page lists its moves in two sections, "Definitely has" and "Could have". The first keeps the height of one
    row of moves while it is empty, so the second starts at the same height on every Pokémon's page. */
 .overview-layout .role-group[data-section='always'] .compact-moves {
   min-height: 44px;
@@ -3543,7 +3543,7 @@ dialog[data-view='typechart'] #modal-body {
    the middle, one box tall.
    That version made every page as small as Mew's page needs, whose roles allow 20 moves. v1.58.0 (Martin, 2026-12-05:
    "we just compeltely sacrificied everything else in the service of like 1 or 2 asspects of 1 or 3 pokemon"; the text
-   was too small, the boxes above "Always has" squeezed together, and that heading touched the rows above and below
+   was too small, the boxes above "Definitely has" squeezed together, and that heading touched the rows above and below
    it): every size on the page now runs between a roomy value and that small value. --tight says where: 0 is roomy,
    1 is the small page of v1.54.0. fitFoePage (info-components.mjs) sets it to the roomiest step at which the page
    still fits its one screen, so a page with few moves has the roomy boxes and the large text it had before v1.54.0,
@@ -3650,4 +3650,29 @@ dialog[data-view='typechart'] #modal-body {
   #modal[data-foe-page='true'][data-foe-compact='true'] #modal-body .overview-layout h3:not(.role-heading) {
     display: none;
   }
+}
+
+/* v1.59.0 (Martin, 2026-12-07): their Pokémon is locked into one move by its Choice item. In their move row its other
+   moves take the darker gray of a locked row (the colors of a sent choice above), and in their side panel the rows of
+   only such moves fade like a button that is off. Colors and opacity only: no size or place changes. The cursor still
+   reaches the grayed buttons. */
+.move-preview[data-out='true'] {
+  background: #d3d8dd;
+  border-color: #b3bbc3;
+  color: #6b737c;
+}
+.move-preview[data-out='true'] strong,
+.move-preview[data-out='true'] small,
+.move-preview[data-out='true'] .move-type {
+  color: #6b737c;
+}
+.move-line[data-out='true'] {
+  opacity: 0.45;
+}
+
+/* v1.59.0 (Martin, 2026-12-07): one of your moves that cannot be chosen now is no longer a disabled button, so the
+   cursor reaches it and Y opens its page. It keeps the look a disabled button has (button:disabled above). */
+.moves button[data-off='true'] {
+  opacity: 0.45;
+  cursor: default;
 }

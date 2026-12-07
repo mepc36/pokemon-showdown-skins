@@ -56,10 +56,12 @@ export function moveList(moves, placeholders = 0) {
 // shows the revealed fact, otherwise the remaining roles' possibilities.
 // The moves sit in two sections, each move once (Martin, 2026-12-03; before v1.52.0 every role had its own list, so a
 // move that three roles share was printed three times):
-//   ✅ Always has   the moves we know it has: seen in battle (revealed), or in every remaining set (certain)
+//   ✅ Definitely has   the moves we know it has: seen in battle (revealed), or in every remaining set (certain).
+//                       The heading read "Always has" until v1.59.0 (Martin, 2026-12-07): that was wrong for a seen
+//                       move that only some sets carry.
 //   ❓ Could have   every other move the remaining roles allow; the moves that the most roles share come first
 // His example: a Dragonite that always has Roost, Dragon Dance and Outrage, and either Iron Head or Dragon Pulse as its
-// fourth move, shows the first three under "Always has" and the last two under "Could have".
+// fourth move, shows the first three under "Definitely has" and the last two under "Could have".
 // A Pokémon has four moves, so once four are known nothing is left for the second section (knowsFourMoves).
 // Both headings are on every Pokémon's page (Martin, 2026-12-04): a section with no move prints "None" under its
 // heading, so neither section moves from one Pokémon's page to the next.
@@ -151,7 +153,7 @@ export function rolePages(
   const groups = [
     section(
       'always',
-      '✅ Always has',
+      '✅ Definitely has',
       always,
       mismatch ? `<small>snapshot level ${escape(mismatch.level)}</small>` : '',
     ),

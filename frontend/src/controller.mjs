@@ -113,13 +113,15 @@ export function navigate(direction) {
     const above = buttons.filter(el => el.dataset.row === nextRow);
     const moves = focused.dataset.row.startsWith('team-') ? above.filter(el => el.id !== 'tera') : above;
     // A random battle's move row names the roster button of the Pokémon whose moves it shows (data-owner, set in views/move-row.js).
-    // From any roster button the cursor goes to that Pokémon's first move, wherever the button sits in its row. From
-    // the move row it goes back to that Pokémon's roster button, whichever move it was on.
+    // From any roster button the cursor goes to that Pokémon's first move, wherever the button sits in its row. For
+    // the active Pokémon that is the move the row marks with data-home: the first one that can be chosen, so the one
+    // move a Choice item locks it into. Their move row marks the move their Pokémon is locked into the same way. From the move row it goes back to that Pokémon's roster button, whichever
+    // move it was on.
     // A doubles battle has its own move row (data-doubles) and keeps the nearest-button rule.
     const owner = scope.querySelector('.moves[data-owner]:not([data-doubles])')?.dataset.owner;
     const firstMove =
       owner && focused.dataset.row.startsWith('team-') && nextRow === 'moves'
-        ? moves.find(el => /^(preview-)?move-\d+$/.test(el.id))
+        ? moves.find(el => el.dataset.home === 'true') || moves.find(el => /^(preview-)?move-\d+$/.test(el.id))
         : null;
     const ownerButton =
       owner && focused.dataset.row === 'moves' && nextRow.startsWith('team-')

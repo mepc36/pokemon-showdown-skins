@@ -404,12 +404,12 @@ export default async function () {
   );
   // v1.52.0 (Martin, 2026-12-03): one move list in two sections instead of one list per role, so no move is listed twice.
   check(
-    sectionNames.join('|') === '✅ Always has|❓ Could have' &&
+    sectionNames.join('|') === '✅ Definitely has|❓ Could have' &&
       roleRows.length === 2 &&
       roleRows[0].length >= 1 &&
       roleRows[1].length >= 2 &&
       new Set(roleRows.flat()).size === roleRows.flat().length,
-    `An opponent's page lists its moves once each, under "Always has" and "Could have", with no heading per role: ${sectionNames.join(' | ')}: ${roleRows.map(row => row.join(',')).join(' / ')}`,
+    `An opponent's page lists its moves once each, under "Definitely has" and "Could have", with no heading per role: ${sectionNames.join(' | ')}: ${roleRows.map(row => row.join(',')).join(' / ')}`,
   );
   check(
     await cancel.evaluate(
@@ -448,7 +448,7 @@ export default async function () {
     title: document.querySelector('#modal-title').textContent,
   }));
   check(
-    '✅ Always has|❓ Could have'.startsWith(identifiedPage.headings) &&
+    '✅ Definitely has|❓ Could have'.startsWith(identifiedPage.headings) &&
       identifiedPage.headings !== '' &&
       identifiedPage.layouts === 1 &&
       identifiedPage.title.includes('✅ Tera Blast user') &&
@@ -473,7 +473,7 @@ export default async function () {
             ['none', 'normal', '""'].includes(getComputedStyle(name, '::after').content),
           ) &&
           [...document.querySelectorAll('.role-heading')].map(heading => heading.firstChild.textContent).join('|') ===
-            '✅ Always has|❓ Could have',
+            '✅ Definitely has|❓ Could have',
       )),
     "No move box on an opponent's page carries a mark, seen moves included; the two headings carry ✅ and ❓",
   );
@@ -507,7 +507,7 @@ export default async function () {
           .every(li => li.dataset.candidate === 'false' && under(li) === 'always')
       );
     }),
-    'On an opponent\'s page a seen move and an unseen move that every remaining set has stand under "Always has", and every other unseen move under "Could have"',
+    'On an opponent\'s page a seen move and an unseen move that every remaining set has stand under "Definitely has", and every other unseen move under "Could have"',
   );
   check(
     await cancel.evaluate(() => {
@@ -606,7 +606,7 @@ export default async function () {
     }),
   );
   check(
-    marked.filter(row => row.typed && /^[✅❓]+$/u.test(row.marks)).length >= 1 &&
+    marked.filter(row => row.typed && /^[✅❓]$/u.test(row.marks)).length >= 1 &&
       marked.some(row => !row.typed && /^[✅❓]$/u.test(row.marks)) &&
       marked.every(row => row.placed) &&
       (await cancel.evaluate(
@@ -1254,7 +1254,7 @@ export default async function () {
     beforeFourth.always === 'auroraveil,blizzard,moonblast' &&
       beforeFourth.could === 'encore?,freezedry?,nastyplot?' &&
       (await cancel.locator('#modal-title').innerText()).includes('❓ 2 possible roles'),
-    `With three moves known, their Ninetales lists them under "Always has" and its three possible fourth moves under "Could have": ${JSON.stringify(beforeFourth)}`,
+    `With three moves known, their Ninetales lists them under "Definitely has" and its three possible fourth moves under "Could have": ${JSON.stringify(beforeFourth)}`,
   );
   await cancel.keyboard.press('i');
   await cancel.waitForFunction(
@@ -1990,4 +1990,130 @@ export default async function () {
     );
   }
   await cancel.close();
+  // A Pokémon locked into one move (v1.59.0; Martin, 2026-12-07: his Perrserker was locked into Close Combat by its
+  // Choice item, and coming back from their side left no cursor at all). The server marks the other three moves as
+  // disabled. Wherever the cursor comes to the move row from, it lands on the one move that can be chosen.
+  const locked = await openPage();
+  await gamepad(locked);
+  await locked.goto(`${base}/test/cancel.html`);
+  await locked.waitForSelector('#switch-1');
+  await locked.keyboard.press('Space');
+  await locked.locator('#primary').click();
+  await locked.waitForFunction(() => document.querySelector('#arena-wrap').dataset.room.includes('12345'));
+  await locked.waitForFunction(() => document.querySelector('#test-commands').textContent.includes('/timer on'));
+  await settled(locked, async () => {
+    const {demoRequest} = await import('/src/demo.mjs');
+    const moves = demoRequest.active[0].moves.map((move, at) => ({...move, disabled: at !== 2}));
+    const request = {...demoRequest, rqid: 2, active: [{moves}]};
+    window.testSocket.onmessage({data: `>battle-gen9randombattle-12345\n|request|${JSON.stringify(request)}`});
+  });
+  await locked.waitForFunction(() => document.querySelector('#move-1').dataset.off === 'true');
+  const cursor = () => locked.evaluate(() => document.activeElement.id);
+  const landings = {};
+  await pad(locked, 5);
+  landings.theirSide = await cursor();
+  await pad(locked, 4);
+  landings.topLeftBumper = await cursor();
+  await pad(locked, 13);
+  landings.down = await cursor();
+  await pad(locked, 12);
+  landings.upFromRoster = await cursor();
+  // The three moves that cannot be chosen keep the look of a button that is off, but the cursor reaches them: left
+  // from the third move is the second. Y opens that move's page, B closes it, and A on it sends nothing.
+  await pad(locked, 14);
+  const offMove = await locked.evaluate(() => {
+    const button = document.activeElement;
+    return {
+      id: button.id,
+      off: button.dataset.off,
+      disabled: button.disabled,
+      opacity: getComputedStyle(button).opacity,
+      usable: getComputedStyle(document.querySelector('#move-3')).opacity,
+    };
+  });
+  await pad(locked, 2);
+  offMove.page = await locked.locator('#modal-title').innerText();
+  await pad(locked, 0);
+  await pad(locked, 1);
+  offMove.sent = (await locked.locator('#test-commands').innerText()).includes('/choose move 2');
+  offMove.after = await cursor();
+  await pad(locked, 5);
+  await pad(locked, 0);
+  landings.bFromTheirSide = await cursor();
+  await pad(locked, 1);
+  await locked.waitForFunction(() => document.querySelector('#choices').dataset.pending === 'true');
+  await pad(locked, 5);
+  await pad(locked, 4);
+  landings.whileWaiting = await cursor();
+  check(
+    /^opponent-\d$/.test(landings.theirSide) &&
+      landings.topLeftBumper === 'move-3' &&
+      landings.down === 'switch-1' &&
+      landings.upFromRoster === 'move-3' &&
+      landings.bFromTheirSide === 'move-3' &&
+      landings.whileWaiting === 'move-3' &&
+      (await locked.locator('#test-commands').innerText()).includes('/choose move 3|2'),
+    `With three of four moves disabled, the cursor lands on the one that can be chosen: from their side with the top left bumper and with B, up from the roster, and while the choice waits: ${JSON.stringify(landings)}`,
+  );
+  check(
+    offMove.id === 'move-2' &&
+      offMove.off === 'true' &&
+      offMove.disabled === false &&
+      offMove.opacity === '0.45' &&
+      offMove.usable === '1' &&
+      offMove.page === 'Shadow Ball' &&
+      offMove.sent === false &&
+      offMove.after === 'move-2',
+    `A move of yours that cannot be chosen looks off, the cursor reaches it, Y opens its page, and A on it sends nothing: ${JSON.stringify(offMove)}`,
+  );
+  await locked.close();
+  // The replay's move row (v1.59.0; Martin, 2026-12-07: the replay showed his Zekrom's row as Outrage alone from its
+  // first turn, because the battle's last request listed Outrage alone). Here Grumpig has four moves on turn 16, uses
+  // Psyshock, and the request for turn 17 lists Psyshock alone, as the server does for a move a Pokémon is locked
+  // into. At the battle's end the row shows that last list. In the replay it shows the list of the turn on screen.
+  const replayed = await openPage();
+  await replayed.goto(`${base}/test/cancel.html`);
+  await replayed.waitForSelector('#switch-1');
+  await replayed.keyboard.press('Space');
+  await replayed.locator('#primary').click();
+  await replayed.waitForFunction(() => document.querySelector('#arena-wrap').dataset.room.includes('12345'));
+  await replayed.waitForFunction(() => document.querySelector('#test-commands').textContent.includes('/timer on'));
+  const serverSays = text =>
+    replayed.evaluate(data => window.testSocket.onmessage({data: `>battle-gen9randombattle-12345\n${data}`}), text);
+  await settled(replayed, async () => {
+    const {demoRequest} = await import('/src/demo.mjs');
+    const moves = demoRequest.active[0].moves.filter(move => move.id === 'psyshock');
+    const request = {...demoRequest, rqid: 2, active: [{moves}]};
+    window.testSocket.onmessage({data: `>battle-gen9randombattle-12345\n|request|${JSON.stringify(request)}`});
+  });
+  await serverSays('|move|p1a: Grumpig|Psyshock|p2a: Landorus\n|turn|17');
+  await serverSays('|win|mepc36363636');
+  await replayed.waitForSelector('.replay-row #replay');
+  const rowAt = async () =>
+    replayed.evaluate(() => ({
+      turn: document.querySelector('#arena .turn')?.innerText,
+      moves: [...document.querySelectorAll('#choices .moves > button[id^="move-"]')]
+        .map(button => button.querySelector('strong').textContent)
+        .join(','),
+    }));
+  // The buttons below each jump to a turn and hold there, so no reading depends on how far the field's animation is.
+  const rows = {};
+  await replayed.locator('#first-turn').click();
+  rows.firstTurn = await rowAt();
+  await replayed.locator('#next-turn').click();
+  rows.nextTurn = await rowAt();
+  await replayed.locator('#prev-turn').click();
+  rows.prevTurn = await rowAt();
+  await replayed.locator('#end-turn').click();
+  rows.lastTurn = await rowAt();
+  check(
+    rows.firstTurn.turn === 'Turn 16' &&
+      rows.firstTurn.moves === 'Nasty Plot,Shadow Ball,Dazzling Gleam,Psyshock' &&
+      rows.nextTurn.turn === 'Turn 17' &&
+      rows.nextTurn.moves === 'Psyshock' &&
+      rows.prevTurn.moves === rows.firstTurn.moves &&
+      rows.lastTurn.moves === 'Psyshock',
+    `In a replay the move row shows the moves as they were at the turn on screen: four on the turn the Pokémon used the move it is then locked into, that move alone from the next turn: ${JSON.stringify(rows)}`,
+  );
+  await replayed.close();
 }

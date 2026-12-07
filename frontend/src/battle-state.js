@@ -5,7 +5,8 @@ import {RANDOM} from './formats.mjs';
 import {Music, musicActive, replayMusicOver} from './music.js';
 import {PossibleSets, narrowSets} from './possible-sets.mjs';
 import {demoRequest} from './demo.mjs';
-import {knownOwnMoves, stableOwnOrder} from './information.mjs';
+import {knownOwnMoves, stableOwnOrder, isChoiceItem} from './information.mjs';
+import {createRequestHistory} from './request-history.mjs';
 import {assetPath, missingAssetWarning} from './assets.mjs';
 import {app} from './app-state.js';
 import {$} from './ui.js';
@@ -13,6 +14,8 @@ import {reportWarning} from './views/errors.js';
 
 // The last move list the server sent for each own Pokémon, by ident, with PP as of that request.
 export const lastMovesByPokemon = new Map();
+// Every move list this battle asked you to choose from, with its turn. The replay's move row reads it (replayMoves in views/move-row.js).
+export const moveRequests = createRequestHistory();
 export const doublesMode = () => !app.fixture && !!app.doublesView && isDoublesRoom(app.state.room);
 // The opponent's roster: a random battle fills gaps from its sets data, a doubles battle reads the renderer alone.
 export const foes = () => (doublesMode() ? app.arena.opponentsPlain() : app.arena.opponents());
@@ -74,6 +77,29 @@ export function teamSlots(side) {
         };
       });
 }
+// The move their Pokémon is locked into by a Choice item, as a move id, or '' (v1.59.0; Martin, 2026-12-07). Their
+// move row and their side panel gray out its other moves until it leaves the field. `slot` is one of foes().
+// It is locked when all of this holds:
+//   it is on the field and has chosen a move since it came in (not Struggle, which means the locked move is empty);
+//   its item is known for sure, by the rule of the item row: seen, or the only item its remaining sets allow;
+//   that item is a Choice item, and it did not get it from another Pokémon in this battle (Trick, Thief, Bestow): a
+//   Pokémon handed a Choice item after it moved is free until it moves again, and the lines cannot tell which it is.
+// A doubles battle is left alone: its panels and move row are drawn by doubles-view.js.
+const HANDED_OVER = new Set(['tricked', 'stolen', 'bestowed']);
+export function foeLockedMove(slot) {
+  if (doublesMode() || !slot?.active || slot.fainted) return '';
+  const possible = () => [
+    ...new Set(
+      ((sets.snapshot && inferSets(slot)?.sets) || []).flatMap(set =>
+        set.roles.flatMap(role => Object.keys(role.items || {})),
+      ),
+    ),
+  ];
+  const item = slot.item || (slot.previousItem ? '' : (found => (found.length === 1 ? found[0] : ''))(possible()));
+  if (!isChoiceItem(item) || HANDED_OVER.has(slot.itemEffect)) return '';
+  const chosen = app.arena.foeLastChosenMove();
+  return chosen === 'struggle' ? '' : chosen;
+}
 export function knownMoves(side, index) {
   if (side === 'opponent') return foes()[index - 1]?.moves || [];
   // Doubles: each active Pokémon has its own entry in the request, and no single target to read a cue against.
@@ -111,6 +137,7 @@ export function startLive() {
   app.lastRequest = null;
   app.lastMovesRequest = null;
   lastMovesByPokemon.clear();
+  moveRequests.clear();
   app.ownOrder = [];
   app.selectedMoveId = '';
   app.arena.reset(DEMO_ROOM);

@@ -5,7 +5,15 @@ import {timerToneDue} from '../music.js';
 import {demoRequest} from '../demo.mjs';
 import {app} from '../app-state.js';
 import {$, escape, btn, modal, closeModal, holds, setHtml} from '../ui.js';
-import {lastMovesByPokemon, doublesMode, music, teraSpent, refreshMoveHints, updateMusic} from '../battle-state.js';
+import {
+  lastMovesByPokemon,
+  moveRequests,
+  doublesMode,
+  music,
+  teraSpent,
+  refreshMoveHints,
+  updateMusic,
+} from '../battle-state.js';
 import {safe} from './errors.js';
 import {chatStamp, updateChatUnread, showChat} from './chat.js';
 import {showMenu} from './select-menu.js';
@@ -19,7 +27,7 @@ import {
 } from './start-menu.js';
 import {showTeams, showTeamDetail} from './vgc-teams.js';
 import {showInfo} from './pages.js';
-import {lockedMoves, focusFirstMove, teraMarkup, renderMovePreview} from './move-row.js';
+import {lockedMoves, replayMoves, focusFirstMove, teraMarkup, renderMovePreview} from './move-row.js';
 import {renderMatchup} from './side-panels.js';
 import {choicesDisabled, renderRoster, showTeam} from './roster.js';
 
@@ -210,6 +218,8 @@ export function redraw() {
     const ident = request.side?.pokemon?.find(p => p.active)?.ident;
     if (ident) lastMovesByPokemon.set(ident, request.active[0].moves);
   }
+  // Every move list is kept with its turn, for the replay's move row.
+  if (!app.fixture) moveRequests.note(request, app.session.turn);
   if (request !== selectedRequest) {
     selectedRequest = request;
     app.tera = false;
@@ -218,6 +228,8 @@ export function redraw() {
   // While the opponent picks a replacement, and after the battle, keep showing the active Pokémon's four moves, locked.
   if (!app.fixture && (request?.wait || request?.forceSwitch || app.state.ended) && app.lastMovesRequest)
     choices.moves = lockedMoves(request);
+  // While a replay is behind the battle's end, the row shows the moves as they were at the turn on screen.
+  if (!app.fixture && app.state.ended && app.arena?.replaying) choices.moves = replayMoves() || choices.moves;
   app.shownMoves = choices.moves;
   const disabled = choicesDisabled(request);
   // While a choice is pending or the opponent is moving, moves stay focusable for review but cannot be chosen.
@@ -285,15 +297,23 @@ export function redraw() {
   const endControls = !app.fixture && app.state.ended ? replayRowHtml() : '';
   // After the battle the own moves stay as locked slots: the cursor can land on them, nothing can be chosen.
   const reviewOnly = !app.fixture && app.state.ended;
+  // The move the cursor lands on when it comes to the move row (focusFirstMove in move-row.js, navigate in
+  // controller.mjs): the first move that can be chosen. A Pokémon locked into one move by a Choice item or Encore has
+  // only that move, so the cursor lands there. With no move to choose it is the first move, as before.
+  const homeMove = choices.moves.find(move => move.enabled) || choices.moves[0];
   const shell = `${endControls}<div class="moves" role="group" aria-label="Moves">${choices.moves
     .map(move => {
       const type = window.BattleMovedex[move.id]?.type || '';
+      // A move that cannot be chosen while you choose (the three a Choice item locks out, a disabled move, one with no
+      // PP) is off: it looks like a button that is off and a press does nothing, but the cursor reaches it and Y
+      // opens its page (v1.59.0; Martin, 2026-12-07). Before, it was a disabled button, which the cursor skips.
+      const off = !reviewOnly && !disabled && !waiting && !move.enabled;
       return btn(
         `move-${move.index}`,
         `<strong>${escape(move.move)}</strong><small><span class="move-type">${escape(type)}</span><span>${escape(move.pp ?? '—')} / ${escape(move.maxpp ?? '—')} PP</span></small>`,
         'moves',
-        !reviewOnly && (disabled || (!waiting && !move.enabled)),
-        `data-type="${escape(type)}" data-locked="${reviewOnly || waiting || !move.enabled}" data-chosen="${!!chosenMove && (move.index === chosenMove.index || move.id === chosenMove.id)}" aria-description="Y or I for move information"`,
+        !reviewOnly && disabled,
+        `${off ? 'aria-disabled="true" ' : ''}data-off="${off}" data-type="${escape(type)}" data-locked="${reviewOnly || waiting || !move.enabled}" data-chosen="${!!chosenMove && (move.index === chosenMove.index || move.id === chosenMove.id)}" data-home="${move === homeMove}" aria-description="Y or I for move information"`,
       );
     })
     .join('')}</div>

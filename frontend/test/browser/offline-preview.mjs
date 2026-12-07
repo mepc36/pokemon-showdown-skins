@@ -177,7 +177,7 @@ export default async function () {
         panels.foe.groups[0] === '1x Ground ✅' &&
           panels.foe.groups.includes('🌀 Stealth Rock ❓') &&
           panels.foe.groups.every(row =>
-            /^((4x|2x|1x|\.5x|\.25x|0x)\??) [A-Z][a-z]+( [✅❓]+)?$|^(🌀|0x) [A-Z][A-Za-z' -]+( [✅❓])?$/u.test(row),
+            /^((4x|2x|1x|\.5x|\.25x|0x)\??) [A-Z][a-z]+( [✅❓])?$|^(🌀|0x) [A-Z][A-Za-z' -]+( [✅❓])?$/u.test(row),
           ) &&
           panels.foe.groups.filter(row => row.startsWith('🌀')).every(row => /[✅❓]$/u.test(row)) &&
           !/✅|❓/u.test(panels.own.html) &&
@@ -1787,9 +1787,9 @@ export default async function () {
         'The opponent page uses the own-Pokémon layout, with revealed moves marked and no duplicate role tags',
       );
       // v1.57.0 and v1.58.0 (Martin, 2026-12-05: "make the font a lot bigger these are laughably hard to read", and later that the
-      // boxes above "Always has" were squeezed together and the heading touched the rows above and below it). Their page takes the
+      // boxes above "Definitely has" were squeezed together and the heading touched the rows above and below it). Their page takes the
       // roomiest sizes at which it fits: Landorus lists seven moves, so on a screen of 600px or taller its page is in the roomy half, a
-      // move's name is at least 17px, a fact's box has at least 5px of room above its text, and "Always has" stands at least 8px from
+      // move's name is at least 17px, a fact's box has at least 5px of room above its text, and "Definitely has" stands at least 8px from
       // the stat boxes above it and 5px from the moves below it. Room that is left enlarges the page, banner and all, never past 1.5
       // times. Nothing runs off the page and no name is cut.
       const fittedPage = await page.evaluate(() => {
@@ -1827,7 +1827,7 @@ export default async function () {
               fittedPage.boxRoom >= 5 &&
               fittedPage.aboveHeading >= 8 &&
               fittedPage.belowHeading >= 5)),
-        `Their Pokémon's page takes the roomiest sizes at which it fits, with room round the text in its boxes and above and below "Always has", and is enlarged at most 1.5 times, banner and all, with nothing off the page and no move's name cut at ${viewport.width}×${viewport.height}: ${JSON.stringify(fittedPage)}`,
+        `Their Pokémon's page takes the roomiest sizes at which it fits, with room round the text in its boxes and above and below "Definitely has", and is enlarged at most 1.5 times, banner and all, with nothing off the page and no move's name cut at ${viewport.width}×${viewport.height}: ${JSON.stringify(fittedPage)}`,
       );
       const roleTitle = await page.locator('#modal-title').innerText();
       await page.locator('.compact-move').first().click();
