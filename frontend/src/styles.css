@@ -3702,18 +3702,15 @@ dialog[data-view='typechart'] #modal-body {
   min-width: 9em;
 }
 
-/* v1.61.0 (Martin, 2026-12-07): the row over the field's bottom right corner. From left to right: Select, Start, the ⚠️
-   warning mark, the 💬 unread-chat mark. Each has a place and a width of its own that never change, and all four are
-   one height, so none moves another: not when a warning arrives, not when the turn number in 💬 grows, not when
-   Select and Start show. The place of a mark that is not showing stays empty.
-   The widths fit the longest thing each holds ("💬Start", "⚠️50") with room to spare for the iPad's wider emoji.
-   Select and Start are the finger's way to the two menus (finger.js). They show from the first touch of the screen
-   until the controller or a key is used again (body.finger). With the controller they are not there. */
+/* v1.61.0 and v1.62.0 (Martin, 2026-12-07): the two marks over the field's bottom right corner. The ⚠️ warning mark
+   stands at the left of the 💬 unread-chat mark, in one row. Each has a place and a width of its own that never
+   change, and both are one height, so neither moves the other: not when a warning arrives, not when the turn number
+   in 💬 grows. The place of a mark that is not showing stays empty.
+   The widths fit the longest thing each holds ("💬Start", "⚠️50") with room to spare for the iPad's wider emoji. */
 #chat-unread,
 #warning-mark,
 .finger-button {
   box-sizing: border-box;
-  height: 36px;
   align-items: center;
   justify-content: center;
   white-space: nowrap;
@@ -3721,6 +3718,7 @@ dialog[data-view='typechart'] #modal-body {
 #chat-unread,
 #warning-mark {
   display: flex;
+  height: 36px;
 }
 #chat-unread {
   width: 104px;
@@ -3728,50 +3726,93 @@ dialog[data-view='typechart'] #modal-body {
 #warning-mark {
   width: 84px;
 }
-.finger-button {
-  display: none;
-  position: absolute;
-  bottom: 8px;
-  z-index: 3;
-  width: 84px;
-  min-height: 0;
-  padding: 0;
-  border: 2px solid #1d4e89;
-  border-radius: 14px;
-  background: #eef2f5e6;
-  color: #1d4e89;
-  font-size: 18px;
-  font-weight: 700;
-  line-height: 1;
-  box-shadow: none;
-}
-#finger-start {
-  right: calc(16% + 218px);
-}
-#finger-select {
-  right: calc(16% + 312px);
-}
-body.finger .finger-button {
-  display: flex;
-}
-/* While a finger is in use the 💬 mark is the chat's button, so it stays up with no unread message too. The turn
-   number of the last unread message is not shown then. */
+/* The finger's buttons (finger.js). They show while body.finger is set: from the start on a device with a touch
+   screen, and from any touch, until the controller or a key is used. With the controller they are not there.
+   Chat is the 💬 mark's own place. While nothing is unread it reads "Chat" in words, because 💬 means an unread
+   message (v1.62.0; Martin, 2026-12-07, on v1.61.0, where 💬 stayed up: "its saying there are chats but i dont see
+   any"). With an unread message it shows 💬 and the turn, as it always did, and a tap on it opens the chat too. */
 body.finger #chat-unread {
   cursor: pointer;
   touch-action: manipulation;
 }
 body.finger #chat-unread[hidden] {
   display: flex !important;
+  font-size: 0;
 }
 body.finger #chat-unread[hidden] strong {
   display: none;
+}
+body.finger #chat-unread[hidden]::before {
+  content: 'Chat';
+  color: #1d4e89;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1;
+}
+/* Select and Start stand at the top of the field, right of the Turn badge and left of their Pokémon's name (v1.62.0;
+   Martin, 2026-12-07: "Maybe Select and start should be at top between turn 7 and venusaur instead?"). In v1.61.0
+   they stood in the bottom right corner, where they lay over the field's message bar ("they also overlay weirdly").
+   Their places and sizes are in the field's own units, like the Turn badge's (--field-left and the two scales are
+   set by the renderer's resize), so they keep their place between the badge and the name on every screen size. They
+   are as tall as the Turn badge and start at its top: the badge is 29 units tall, from 10 units down, and ends 191
+   units across at "Turn 16".
+   A VGC battle has less room there: their left Pokémon's name starts about 265 units across, where a random battle's
+   one name starts about 340. So the two are narrower in a VGC battle. */
+.finger-button {
+  display: none;
+  position: absolute;
+  top: calc(var(--field-scale-y, 1) * 10px);
+  height: calc(var(--field-scale-y, 1) * 29px);
+  z-index: 3;
+  min-height: 0;
+  padding: 0;
+  border: 2px solid #1d4e89;
+  border-radius: 10px;
+  background: #eef2f5e6;
+  color: #1d4e89;
+  font-size: calc(var(--field-scale-x, 1) * 10.5px);
+  font-weight: 700;
+  line-height: 1;
+  box-shadow: none;
+}
+body.finger .finger-button {
+  display: flex;
+}
+#finger-select {
+  left: calc(var(--field-left, 0px) + var(--field-scale-x, 1) * 196px);
+  width: calc(var(--field-scale-x, 1) * 46px);
+}
+#finger-start {
+  left: calc(var(--field-left, 0px) + var(--field-scale-x, 1) * 246px);
+  width: calc(var(--field-scale-x, 1) * 38px);
+}
+#app:has(.moves[data-doubles]) .finger-button {
+  font-size: calc(var(--field-scale-x, 1) * 9px);
+}
+#app:has(.moves[data-doubles]) #finger-select {
+  left: calc(var(--field-left, 0px) + var(--field-scale-x, 1) * 194px);
+  width: calc(var(--field-scale-x, 1) * 37px);
+}
+#app:has(.moves[data-doubles]) #finger-start {
+  left: calc(var(--field-left, 0px) + var(--field-scale-x, 1) * 234px);
+  width: calc(var(--field-scale-x, 1) * 31px);
 }
 /* A finger is wider than these three look, so each takes a tap a little way outside its border. */
 .finger-button::after,
 body.finger #chat-unread::after {
   content: '';
   position: absolute;
-  inset: -7px -5px;
+  inset: -7px -2px;
+}
+
+/* v1.62.0: the page itself never follows a finger. The app has nothing to scroll and nothing to zoom, and every
+   gesture is read by touch.mjs. On the iPad in v1.61.0 a swipe could move the page under Chrome's toolbar, which left
+   an empty band over the app, and a pinch could zoom it so that its right edge was cut off. */
+html,
+body,
+#app,
+dialog {
+  touch-action: none;
 }
 
 /* v1.61.0: a long press is the finger's Y (finger.js). It must not select a button's words or bring up the iPad's own

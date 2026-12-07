@@ -11,14 +11,22 @@
 //   B, to take a picked move back       in a VGC battle, a tap on the pressed "Using" cell among the targets
 //   B, to close a view                  the × every view has
 //   Y                                   a long press on a move, a Pokémon, or a team in the VGC team list
-//   top bumpers                         a swipe left on the move row or the team row shows their side, a swipe right yours
-//   Left and Right past their 4th move  a swipe left or right on their move row, when it has more than four moves
+//   top bumpers                         a swipe left or right anywhere in the battle view shows the other team's row
+//   Left and Right past their 4th move  a swipe on their move row, while it has moves hidden on the side the swipe uncovers
 //   Up and Down in a view               a swipe up or down on a Pokémon's page, the chat or the VGC team list
-//   X, Start, Select                    the 💬 mark and the Start and Select buttons over the field
+//   Start, Select                       the Start and Select buttons at the top of the field, right of the Turn badge
+//   X                                   the Chat button in the field's bottom right corner, where 💬 shows
 //
 // A swipe up shows what comes next, as a page moves under a finger: it is the d-pad's Down.
-// The Start and Select buttons show, and 💬 stays up, from the first touch until the controller or a key is used
-// again (`body.finger`, styles.css). They take the cursor from nothing and the cursor never lands on them.
+//
+// The battle view's buttons are pressed here, with the button's own click, and not by the browser (v1.62.0): the
+// browser is told to do nothing more for a tap on one of them (touch.mjs says why). So the cursor stays on the button
+// that was tapped, on the iPad too.
+//
+// Start, Select and Chat show while `body.finger` is set (styles.css). It is set when the page loads on a device whose
+// browser reports a touch screen, and by every touch. It is taken off when the controller or a key is used (v1.62.0;
+// Martin, 2026-12-07: "the select and start buttons only come up after i press the screen", then yes to "show as soon
+// as the page loads on the iPad, and go away at the first controller press"). The cursor never lands on the three.
 import {$, modal} from './ui.js';
 import {app} from './app-state.js';
 import {startTouch} from './touch.mjs';
@@ -41,8 +49,10 @@ const inside = (element, point) => {
 };
 
 export function startFinger(act) {
-  // The button the finger came down on, and whether the cursor was on it then. The browser itself moves the cursor
-  // to a tapped button in some browsers and not in others, so this is read before it can.
+  // A device with a touch screen shows the finger's buttons from the start. This is what the browser reports about
+  // the device's own hardware, not a guess from its name.
+  if (window.matchMedia?.('(any-pointer: coarse)').matches) document.body.classList.add('finger');
+  // The button the finger came down on, and whether the cursor was on it then.
   let landed = {id: '', hadCursor: false};
   touches = startTouch({
     start(target) {
@@ -57,20 +67,16 @@ export function startFinger(act) {
         return false;
       }
       const button = battleButton(target);
-      // A view's buttons, the Start and Select buttons, 💬 and the answers to a challenge are pressed by one tap.
+      // A view's buttons, the Start, Select and Chat buttons and the answers to a challenge are pressed by one tap,
+      // which the browser makes into a click as it always did.
       if (!button) return true;
       // An incoming challenge takes every button until it is answered, as it does for the controller.
       if (incomingChallenger() || button.disabled) return false;
-      if (!landed.hadCursor || landed.id !== button.id) {
-        button.focus({preventScroll: true});
-        return false;
-      }
+      if (!landed.hadCursor || landed.id !== button.id) button.focus({preventScroll: true});
       // The choice that was sent looks pressed. A tap on it takes it back, as B does.
-      if (button.dataset.chosen === 'true' && button.closest('#choices[data-pending="true"]')) {
-        $('undo').click();
-        return false;
-      }
-      return true;
+      else if (button.dataset.chosen === 'true' && button.closest('#choices[data-pending="true"]')) $('undo').click();
+      else button.click();
+      return false;
     },
     longPress(target) {
       const button =
@@ -89,9 +95,15 @@ export function startFinger(act) {
         else if (modal.dataset.view === 'chat' || app.infoPage) act(direction === 'up' ? 'down' : 'up');
         return;
       }
-      if (!sideways || !target?.closest?.('.command-panel')) return;
-      if (target.closest('#choices .moves') && slideFoeMovesBy(direction === 'left' ? 1 : -1)) return;
-      act(direction === 'left' ? 'foe' : 'home');
+      if (!sideways) return;
+      // On their move row a swipe first uncovers the moves hidden on that side. With none there, it is a swipe like
+      // any other.
+      if (target?.closest?.('#choices .moves') && slideFoeMovesBy(direction === 'left' ? 1 : -1)) return;
+      // Anywhere in the battle view a sideways swipe shows the other team's row, whichever way it goes (Martin,
+      // 2026-12-07: "whenever i swipe anywhere i should go to opponents roster buttons, not just when i swipe on
+      // roster btn row").
+      const shown = document.querySelector('#choices .team-row:not([hidden])')?.dataset.side;
+      act(shown === 'opponent' ? 'home' : 'foe');
     },
   });
   // One tap on each opens its view. None of them takes the cursor: a press with the mouse or a finger that would move
