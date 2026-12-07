@@ -79,7 +79,7 @@
 ## Rules of the game, with no screen in them
 
 - These files read no page and no socket, so the unit tests run them in Node.
-- `src/information.mjs` turns Showdown's data into what the pages and panels show: moves, abilities, stats, the order of a team.
+- `src/information.mjs` turns Showdown's data into what the pages and panels show: moves, abilities, stats, the order of a team. `foeSixState` says which of five looks one of their six Pokémon has in their side panel in a VGC battle; `battle-screen.js` draws the six into `#foe-six`.
 - `src/info-components.mjs` turns those values into markup, and fits a page to its room: a move page's description, and the size of an opponent's page.
 - `src/immunity.mjs` works out what a move does to one Pokémon beyond the type chart.
 - `src/move-groups.mjs` groups moves by how effective they are.

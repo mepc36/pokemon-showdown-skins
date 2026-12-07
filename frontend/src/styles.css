@@ -3631,6 +3631,86 @@ dialog[data-view='typechart'] #modal-body {
 #foe-name[hidden] {
   display: none;
 }
+/* VGC (v1.64.0; Martin, 2026-12-07): their six Pokémon in their side panel, in two rows of three, right above the
+   names. Each cell is one Pokémon's icon, and its look says where the Pokémon is (foeSixState in information.mjs):
+   on the field (in color, green, blue edge), seen and not on the field (in color, yellow), fainted (gray picture,
+   red), not seen yet (gray picture, gray; all six at the start), not brought (faint picture, dashed edge, ✕). The
+   colors are the ones the team rows already use. The six have a fixed place, and their side panel ends its rows
+   above them for the whole VGC battle, so nothing moves when they change or when a target is picked. */
+#foe-six {
+  position: absolute;
+  left: calc(100% - max(16%, 120px) + 8px);
+  right: 8px;
+  bottom: 66px;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  pointer-events: none;
+}
+#foe-six[hidden] {
+  display: none;
+}
+#foe-six .six-cell {
+  box-sizing: border-box;
+  height: 44px;
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 2px solid #c4cdd5;
+  border-radius: 9px;
+  background: #e7ebef;
+}
+#foe-six .six-cell .picon {
+  filter: grayscale(1);
+  opacity: 0.45;
+}
+#foe-six .six-cell[data-state='active'] {
+  border: 3px solid #1d4e89;
+  background: #c9edd6;
+}
+#foe-six .six-cell[data-state='inactive'] {
+  border-color: #e0c96a;
+  background: #fbeeb5;
+}
+#foe-six .six-cell:is([data-state='active'], [data-state='inactive']) .picon {
+  filter: none;
+  opacity: 1;
+}
+#foe-six .six-cell[data-state='fainted'] {
+  border-color: #dc9a9a;
+  background: #f3c4c4;
+}
+#foe-six .six-cell[data-state='out'] {
+  border-style: dashed;
+  background: transparent;
+}
+#foe-six .six-cell[data-state='out'] .picon {
+  opacity: 0.2;
+}
+#foe-six .six-cell[data-state='out']::after {
+  content: '✕';
+  position: absolute;
+  color: #7b838d;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1;
+}
+#arena-wrap:has(#foe-six:not([hidden])) #matchup-foe {
+  padding-bottom: 165px;
+}
+@media (max-height: 600px) {
+  #foe-six {
+    bottom: 24px;
+  }
+  #foe-six .six-cell {
+    height: 30px;
+  }
+  #arena-wrap:has(#foe-six:not([hidden])) #matchup-foe {
+    padding-bottom: 95px;
+  }
+}
 /* An opponent's Pokémon page.
    v1.54.0 (Martin, 2026-12-04 and 2026-12-05): both move sections are on its first screen for every Pokémon in the
    snapshot, with the ability on the second screen. The moves: four columns of boxes that sit in the middle of the page

@@ -232,6 +232,48 @@ export default async function () {
   await doubles.locator('#primary').click();
   await stepIs('team');
   let shown = await row();
+  // v1.64.0 (Martin, 2026-12-07): their six Pokémon from the team preview stand in their side panel in two rows of
+  // three, right above the names. All six start gray; a Pokémon gets its color when it comes onto the field.
+  const sixOf = () =>
+    doubles.evaluate(() => {
+      const six = document.querySelector('#foe-six'),
+        box = element => {
+          const found = element.getBoundingClientRect();
+          return [found.left, found.top, found.right, found.bottom].map(value => Math.round(value * 10) / 10);
+        };
+      const cells = [...six.querySelectorAll('.six-cell')];
+      return {
+        hidden: six.hidden,
+        states: cells.map(cell => `${cell.getAttribute('aria-label')}`).join(' | '),
+        icons: cells.every(cell => /url\(/.test(cell.querySelector('.picon').getAttribute('style') || '')),
+        rows: [...new Set(cells.map(cell => Math.round(cell.getBoundingClientRect().top)))].length,
+        columns: [...new Set(cells.map(cell => Math.round(cell.getBoundingClientRect().left)))].length,
+        box: box(six),
+        panel: box(document.querySelector('#matchup-foe')),
+        names: box(document.querySelector('#foe-name')),
+        rowsEnd: Math.max(
+          0,
+          ...[...document.querySelector('#matchup-foe').children].map(child => child.getBoundingClientRect().bottom),
+        ),
+      };
+    });
+  const sixInPlace = six =>
+    six.rows === 2 &&
+    six.columns === 3 &&
+    six.icons &&
+    six.box[0] >= six.panel[0] + 7 &&
+    six.box[2] <= six.panel[2] - 7 &&
+    six.box[3] <= six.names[1] &&
+    six.box[1] >= six.rowsEnd;
+  let six = await sixOf();
+  check(
+    !six.hidden &&
+      six.states ===
+        'Inteleon, not seen yet | Sandaconda, not seen yet | Farfetch’d, not seen yet | Rampardos, not seen yet | Malamar, not seen yet | Wyrdeer, not seen yet' &&
+      sixInPlace(six),
+    `At team preview their six Pokémon stand in their side panel in two rows of three above the names, all of them not seen yet: ${JSON.stringify(six)}`,
+  );
+  const sixAtPreview = JSON.stringify(six.box);
   // What team preview looks like: no move row, Start as the last cell of your team row, and team buttons with no color.
   const YELLOW = 'rgb(251, 238, 181)';
   const previewLook = () =>
@@ -326,6 +368,43 @@ export default async function () {
   await stepIs('move');
   shown = await row();
   commands = await sent();
+  // Their two Pokémon on the field have their color; the other four are still gray. The six have not moved.
+  await doubles.waitForFunction(
+    () => document.querySelectorAll('#foe-six .six-cell[data-state="active"]').length === 2,
+  );
+  six = await sixOf();
+  const sixLooks = await doubles.evaluate(() => {
+    const cell = document.querySelector('#foe-six .six-cell'),
+      kept = cell.dataset.state;
+    const looks = ['active', 'inactive', 'fainted', 'possible', 'out'].map(state => {
+      cell.dataset.state = state;
+      const look = getComputedStyle(cell),
+        picture = getComputedStyle(cell.querySelector('.picon'));
+      return [
+        look.backgroundColor,
+        look.borderTopColor,
+        look.borderTopStyle,
+        picture.filter,
+        picture.opacity,
+        getComputedStyle(cell, '::after').content,
+      ].join(' ');
+    });
+    cell.dataset.state = kept;
+    return looks;
+  });
+  check(
+    six.states ===
+      'Inteleon, on the field | Sandaconda, on the field | Farfetch’d, not seen yet | Rampardos, not seen yet | Malamar, not seen yet | Wyrdeer, not seen yet' &&
+      sixInPlace(six) &&
+      JSON.stringify(six.box) === sixAtPreview &&
+      new Set(sixLooks).size === 5 &&
+      sixLooks[0].startsWith('rgb(201, 237, 214) rgb(29, 78, 137) solid none 1') &&
+      sixLooks[1].startsWith('rgb(251, 238, 181) rgb(224, 201, 106) solid none 1') &&
+      sixLooks[2].startsWith('rgb(243, 196, 196) rgb(220, 154, 154) solid grayscale(1) 0.45') &&
+      sixLooks[3].startsWith('rgb(231, 235, 239) rgb(196, 205, 213) solid grayscale(1) 0.45') &&
+      sixLooks[4].includes('dashed grayscale(1) 0.2 "✕"'),
+    `In the battle their two Pokémon on the field are in color and the other four gray, the six keep their place, and each of the five states has a look of its own: ${JSON.stringify({six, sixLooks})}`,
+  );
   // v1.54.0: their name shows in a VGC battle too. v1.58.0: your name, "vs." and their name, on three lines in their side panel.
   check(
     await doubles.evaluate(() => {
@@ -485,8 +564,10 @@ export default async function () {
   check(
     cellLine(cells) ===
       'target-1:Sandaconda:Foe:ring:cursor target-linked-2:Inteleon:Foe:ring target-linked-4:Starmie:Partner:ring target-user:Rillaboom:Using:plain' &&
-      fourApart(cells),
-    `A move that hits everyone next to the user shows four buttons of one size, each with its Pokémon's icon, and the cursor's ring round the three others: ${JSON.stringify(cells)}`,
+      fourApart(cells) &&
+      JSON.stringify((await sixOf()).box) === sixAtPreview &&
+      sixInPlace(await sixOf()),
+    `A move that hits everyone next to the user shows four buttons of one size, each with its Pokémon's icon, and the cursor's ring round the three others; their six stay in their place under the panel's rows while a target is picked: ${JSON.stringify(cells)}`,
   );
   await press('Escape', 'ArrowRight', 'Enter');
   await stepIs('target');

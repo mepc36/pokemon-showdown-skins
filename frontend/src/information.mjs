@@ -309,6 +309,28 @@ export function opponentSlots(side) {
   });
 }
 
+// VGC (v1.64.0; Martin, 2026-12-07): the look of one of their six Pokémon in their side panel. `slot` is an entry of
+// the renderer's opponentsPlain(): team preview has named all six, `seen` says the Pokémon has been on the field, and
+// `home` says they did not bring it, which is known once as many have been seen as they brought.
+//   active    revealed and on the field        in color, green, with a blue edge
+//   inactive  revealed and not on the field    in color, yellow
+//   fainted   fainted                          gray picture, red
+//   possible  possibly brought, not seen yet   gray picture, gray (all six at the start of the battle)
+//   out       not brought                      faint picture, dashed edge, ✕
+export const FOE_SIX_WORDS = {
+  active: 'on the field',
+  inactive: 'seen, not on the field',
+  fainted: 'fainted',
+  possible: 'not seen yet',
+  out: 'not brought',
+};
+export function foeSixState(slot) {
+  if (slot.fainted) return 'fainted';
+  if (slot.home) return 'out';
+  if (!slot.seen) return 'possible';
+  return slot.active ? 'active' : 'inactive';
+}
+
 // Their roster during a replay (Martin, 2026-11-30): everything the whole battle showed about their Pokémon is on screen
 // from the first turn, and only what changes during a battle follows the replay.
 //   current  their slots at the replay's current point (opponentSlots)

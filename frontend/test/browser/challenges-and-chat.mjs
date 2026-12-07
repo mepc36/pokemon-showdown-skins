@@ -949,6 +949,8 @@ export default async function () {
       log: ['The opposing Landorus used', 'A critical hit!', 'avoided the attack'].every(text =>
         document.querySelector('#hidden-log').textContent.includes(text),
       ),
+      // Their six Pokémon in their side panel belong to a VGC battle; a random battle has none.
+      six: document.querySelector('#foe-six').hidden,
     };
   });
   check(
@@ -967,7 +969,8 @@ export default async function () {
       short.icons &&
       !short.opposing &&
       !short.wordy.length &&
-      short.log,
+      short.log &&
+      short.six,
     `The chat view numbers a turn's moves and puts each Pokémon a move changed under it with the health lost or gained in a box, his Pokémon in green and theirs in red, without "the opposing"; Showdown's log keeps its own words: ${JSON.stringify(short)}`,
   );
   const chat = await left.evaluate(() => {

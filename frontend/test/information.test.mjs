@@ -1,6 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {moveInformation, fullPP, opponentSlots, rosterOrder, pokemonSpeed, replaySlots} from '../src/information.mjs';
+import {
+  moveInformation,
+  fullPP,
+  opponentSlots,
+  rosterOrder,
+  pokemonSpeed,
+  replaySlots,
+  foeSixState,
+  FOE_SIX_WORDS,
+} from '../src/information.mjs';
 import {Dex} from '@pkmn/dex';
 
 test('unrevealed opponent slots stay unknown without inferred sets', () => {
@@ -776,4 +785,17 @@ test('the move a Pokémon last chose since it came in, which a Choice item locks
   );
   for (const item of ['Choice Band', 'choicescarf', 'Choice Specs']) assert.equal(isChoiceItem(item), true, item);
   for (const item of ['Life Orb', 'Leftovers', '', undefined]) assert.equal(isChoiceItem(item), false, String(item));
+});
+
+// v1.64.0: their six Pokémon in their side panel in a VGC battle.
+test('each of their six Pokémon has one of five looks in their side panel', () => {
+  // The start of the battle: team preview has named it and it has not been on the field.
+  assert.equal(foeSixState({revealed: true, seen: false, home: false, active: false, fainted: false}), 'possible');
+  assert.equal(foeSixState({revealed: true, seen: true, home: false, active: true, fainted: false}), 'active');
+  assert.equal(foeSixState({revealed: true, seen: true, home: false, active: false, fainted: false}), 'inactive');
+  // A fainted Pokémon is fainted wherever it lies, also while it is still on the field.
+  assert.equal(foeSixState({revealed: true, seen: true, home: false, active: true, fainted: true}), 'fainted');
+  // Once all four they brought have been seen, the other two stayed home.
+  assert.equal(foeSixState({revealed: true, seen: false, home: true, active: false, fainted: false}), 'out');
+  assert.deepEqual(Object.keys(FOE_SIX_WORDS).sort(), ['active', 'fainted', 'inactive', 'out', 'possible']);
 });
