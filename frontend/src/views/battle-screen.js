@@ -5,7 +5,15 @@ import {timerToneDue} from '../music.js';
 import {demoRequest} from '../demo.mjs';
 import {app} from '../app-state.js';
 import {$, escape, btn, modal, closeModal, holds, setHtml} from '../ui.js';
-import {lastMovesByPokemon, doublesMode, music, teraSpent, refreshMoveHints, updateMusic} from '../battle-state.js';
+import {
+  lastMovesByPokemon,
+  moveRequests,
+  doublesMode,
+  music,
+  teraSpent,
+  refreshMoveHints,
+  updateMusic,
+} from '../battle-state.js';
 import {safe} from './errors.js';
 import {chatStamp, updateChatUnread, showChat} from './chat.js';
 import {showMenu} from './select-menu.js';
@@ -19,7 +27,7 @@ import {
 } from './start-menu.js';
 import {showTeams, showTeamDetail} from './vgc-teams.js';
 import {showInfo} from './pages.js';
-import {lockedMoves, focusFirstMove, teraMarkup, renderMovePreview} from './move-row.js';
+import {lockedMoves, replayMoves, focusFirstMove, teraMarkup, renderMovePreview} from './move-row.js';
 import {renderMatchup} from './side-panels.js';
 import {choicesDisabled, renderRoster, showTeam} from './roster.js';
 
@@ -210,6 +218,8 @@ export function redraw() {
     const ident = request.side?.pokemon?.find(p => p.active)?.ident;
     if (ident) lastMovesByPokemon.set(ident, request.active[0].moves);
   }
+  // Every move list is kept with its turn, for the replay's move row.
+  if (!app.fixture) moveRequests.note(request, app.session.turn);
   if (request !== selectedRequest) {
     selectedRequest = request;
     app.tera = false;
@@ -218,6 +228,8 @@ export function redraw() {
   // While the opponent picks a replacement, and after the battle, keep showing the active Pokémon's four moves, locked.
   if (!app.fixture && (request?.wait || request?.forceSwitch || app.state.ended) && app.lastMovesRequest)
     choices.moves = lockedMoves(request);
+  // While a replay is behind the battle's end, the row shows the moves as they were at the turn on screen.
+  if (!app.fixture && app.state.ended && app.arena?.replaying) choices.moves = replayMoves() || choices.moves;
   app.shownMoves = choices.moves;
   const disabled = choicesDisabled(request);
   // While a choice is pending or the opponent is moving, moves stay focusable for review but cannot be chosen.

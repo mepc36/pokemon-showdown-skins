@@ -6,6 +6,7 @@ import {Music, musicActive, replayMusicOver} from './music.js';
 import {PossibleSets, narrowSets} from './possible-sets.mjs';
 import {demoRequest} from './demo.mjs';
 import {knownOwnMoves, stableOwnOrder} from './information.mjs';
+import {createRequestHistory} from './request-history.mjs';
 import {assetPath, missingAssetWarning} from './assets.mjs';
 import {app} from './app-state.js';
 import {$} from './ui.js';
@@ -13,6 +14,8 @@ import {reportWarning} from './views/errors.js';
 
 // The last move list the server sent for each own Pokémon, by ident, with PP as of that request.
 export const lastMovesByPokemon = new Map();
+// Every move list this battle asked you to choose from, with its turn. The replay's move row reads it (replayMoves in views/move-row.js).
+export const moveRequests = createRequestHistory();
 export const doublesMode = () => !app.fixture && !!app.doublesView && isDoublesRoom(app.state.room);
 // The opponent's roster: a random battle fills gaps from its sets data, a doubles battle reads the renderer alone.
 export const foes = () => (doublesMode() ? app.arena.opponentsPlain() : app.arena.opponents());
@@ -111,6 +114,7 @@ export function startLive() {
   app.lastRequest = null;
   app.lastMovesRequest = null;
   lastMovesByPokemon.clear();
+  moveRequests.clear();
   app.ownOrder = [];
   app.selectedMoveId = '';
   app.arena.reset(DEMO_ROOM);

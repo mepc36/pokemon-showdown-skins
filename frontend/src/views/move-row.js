@@ -4,7 +4,16 @@ import {certainMoves, knowsFourMoves} from '../possible-sets.mjs';
 import {moveInformation} from '../information.mjs';
 import {app} from '../app-state.js';
 import {$, escape, setHtml} from '../ui.js';
-import {lastMovesByPokemon, doublesMode, sets, inferSets, teraSpent, ownTeam, knownMoves} from '../battle-state.js';
+import {
+  lastMovesByPokemon,
+  moveRequests,
+  doublesMode,
+  sets,
+  inferSets,
+  teraSpent,
+  ownTeam,
+  knownMoves,
+} from '../battle-state.js';
 import {redraw} from './battle-screen.js';
 
 // The locked move row belongs to the Pokémon that is active now. The last request with moves can belong to the one
@@ -19,6 +28,19 @@ export function lockedMoves(request) {
       : lastMovesByPokemon.get(active.ident) ||
         (active.moves || []).map(id => ({id, move: window.BattleMovedex[id]?.name || id}));
   return availableChoices({active: [{moves}]}).moves;
+}
+// During a replay the move row shows your Pokémon on the field at the turn on screen, with the move list you chose
+// from at that turn (v1.59.0; Martin, 2026-12-07). Before, the row showed the battle's last move list for the whole
+// replay: his Zekrom ended the battle locked into Outrage, so the replay showed Outrage alone from Zekrom's first
+// turn, when it had only used Bolt Strike. Now the row shows its four moves until the turn after it uses Outrage.
+// A Pokémon the battle kept no list for at that turn shows its moves with PP unknown, like one that switched in
+// mid-turn (lockedMoves). Returns null when there is nothing to show; the row then keeps the battle's last list.
+export function replayMoves() {
+  const pokemon = ownTeam().find(own => app.arena.ownActive(own));
+  const moves =
+    moveRequests.at(app.arena.turn, pokemon?.ident) ||
+    (pokemon?.moves || []).map(id => ({id, move: window.BattleMovedex[id]?.name || id}));
+  return moves.length ? availableChoices({active: [{moves}]}).moves : null;
 }
 export function focusFirstMove() {
   if (doublesMode()) {

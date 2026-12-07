@@ -2037,4 +2037,53 @@ export default async function () {
     `With three of four moves disabled, the cursor lands on the one that can be chosen: from their side with the top left bumper and with B, up from the roster, and while the choice waits: ${JSON.stringify(landings)}`,
   );
   await locked.close();
+  // The replay's move row (v1.59.0; Martin, 2026-12-07: the replay showed his Zekrom's row as Outrage alone from its
+  // first turn, because the battle's last request listed Outrage alone). Here Grumpig has four moves on turn 16, uses
+  // Psyshock, and the request for turn 17 lists Psyshock alone, as the server does for a move a Pokémon is locked
+  // into. At the battle's end the row shows that last list. In the replay it shows the list of the turn on screen.
+  const replayed = await openPage();
+  await replayed.goto(`${base}/test/cancel.html`);
+  await replayed.waitForSelector('#switch-1');
+  await replayed.keyboard.press('Space');
+  await replayed.locator('#primary').click();
+  await replayed.waitForFunction(() => document.querySelector('#arena-wrap').dataset.room.includes('12345'));
+  await replayed.waitForFunction(() => document.querySelector('#test-commands').textContent.includes('/timer on'));
+  const serverSays = text =>
+    replayed.evaluate(data => window.testSocket.onmessage({data: `>battle-gen9randombattle-12345\n${data}`}), text);
+  await settled(replayed, async () => {
+    const {demoRequest} = await import('/src/demo.mjs');
+    const moves = demoRequest.active[0].moves.filter(move => move.id === 'psyshock');
+    const request = {...demoRequest, rqid: 2, active: [{moves}]};
+    window.testSocket.onmessage({data: `>battle-gen9randombattle-12345\n|request|${JSON.stringify(request)}`});
+  });
+  await serverSays('|move|p1a: Grumpig|Psyshock|p2a: Landorus\n|turn|17');
+  await serverSays('|win|mepc36363636');
+  await replayed.waitForSelector('.replay-row #replay');
+  const rowAt = async () =>
+    replayed.evaluate(() => ({
+      turn: document.querySelector('#arena .turn')?.innerText,
+      moves: [...document.querySelectorAll('#choices .moves > button[id^="move-"]')]
+        .map(button => button.querySelector('strong').textContent)
+        .join(','),
+    }));
+  // The buttons below each jump to a turn and hold there, so no reading depends on how far the field's animation is.
+  const rows = {};
+  await replayed.locator('#first-turn').click();
+  rows.firstTurn = await rowAt();
+  await replayed.locator('#next-turn').click();
+  rows.nextTurn = await rowAt();
+  await replayed.locator('#prev-turn').click();
+  rows.prevTurn = await rowAt();
+  await replayed.locator('#end-turn').click();
+  rows.lastTurn = await rowAt();
+  check(
+    rows.firstTurn.turn === 'Turn 16' &&
+      rows.firstTurn.moves === 'Nasty Plot,Shadow Ball,Dazzling Gleam,Psyshock' &&
+      rows.nextTurn.turn === 'Turn 17' &&
+      rows.nextTurn.moves === 'Psyshock' &&
+      rows.prevTurn.moves === rows.firstTurn.moves &&
+      rows.lastTurn.moves === 'Psyshock',
+    `In a replay the move row shows the moves as they were at the turn on screen: four on the turn the Pokémon used the move it is then locked into, that move alone from the next turn: ${JSON.stringify(rows)}`,
+  );
+  await replayed.close();
 }

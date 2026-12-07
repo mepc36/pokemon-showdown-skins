@@ -86,6 +86,7 @@
 - `src/possible-sets.mjs` narrows a random battle Pokémon's possible roles and moves from the sets data.
 - `src/sets-update.mjs` downloads newer sets data and saves it in the browser.
 - `src/doubles.mjs` builds a doubles choice one step at a time.
+- `src/request-history.mjs` keeps every move list a battle asked you to choose from, with its turn. The replay's move row reads it.
 - `src/music.js` picks and loops the battle themes and plays cries. It loads each sound from the assets bucket when it is first needed.
 - `src/controller.mjs` turns controller buttons and keys into actions and moves the cursor.
 - `src/demo.mjs` is the test battle the offline preview shows.
