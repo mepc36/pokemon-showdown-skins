@@ -168,7 +168,7 @@ export function showInfo(page) {
                   ? 'Reveals do not match this snapshot; showing all candidates.'
                   : 'Unrevealed information stays unknown.',
       }));
-      // An opponent's page: revealed facts on top, then its moves in two sections, "Always has" and "Could have" (rolePages),
+      // An opponent's page: revealed facts on top, then its moves in two sections, "Definitely has" and "Could have" (rolePages),
       // all on one page. The dialog is marked as such a page (data-foe-page), which sizes its rows so that every Pokémon's moves fit.
       if (!own && !plain) {
         foePage = true;

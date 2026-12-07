@@ -404,12 +404,12 @@ export default async function () {
   );
   // v1.52.0 (Martin, 2026-12-03): one move list in two sections instead of one list per role, so no move is listed twice.
   check(
-    sectionNames.join('|') === '✅ Always has|❓ Could have' &&
+    sectionNames.join('|') === '✅ Definitely has|❓ Could have' &&
       roleRows.length === 2 &&
       roleRows[0].length >= 1 &&
       roleRows[1].length >= 2 &&
       new Set(roleRows.flat()).size === roleRows.flat().length,
-    `An opponent's page lists its moves once each, under "Always has" and "Could have", with no heading per role: ${sectionNames.join(' | ')}: ${roleRows.map(row => row.join(',')).join(' / ')}`,
+    `An opponent's page lists its moves once each, under "Definitely has" and "Could have", with no heading per role: ${sectionNames.join(' | ')}: ${roleRows.map(row => row.join(',')).join(' / ')}`,
   );
   check(
     await cancel.evaluate(
@@ -448,7 +448,7 @@ export default async function () {
     title: document.querySelector('#modal-title').textContent,
   }));
   check(
-    '✅ Always has|❓ Could have'.startsWith(identifiedPage.headings) &&
+    '✅ Definitely has|❓ Could have'.startsWith(identifiedPage.headings) &&
       identifiedPage.headings !== '' &&
       identifiedPage.layouts === 1 &&
       identifiedPage.title.includes('✅ Tera Blast user') &&
@@ -473,7 +473,7 @@ export default async function () {
             ['none', 'normal', '""'].includes(getComputedStyle(name, '::after').content),
           ) &&
           [...document.querySelectorAll('.role-heading')].map(heading => heading.firstChild.textContent).join('|') ===
-            '✅ Always has|❓ Could have',
+            '✅ Definitely has|❓ Could have',
       )),
     "No move box on an opponent's page carries a mark, seen moves included; the two headings carry ✅ and ❓",
   );
@@ -507,7 +507,7 @@ export default async function () {
           .every(li => li.dataset.candidate === 'false' && under(li) === 'always')
       );
     }),
-    'On an opponent\'s page a seen move and an unseen move that every remaining set has stand under "Always has", and every other unseen move under "Could have"',
+    'On an opponent\'s page a seen move and an unseen move that every remaining set has stand under "Definitely has", and every other unseen move under "Could have"',
   );
   check(
     await cancel.evaluate(() => {
@@ -1254,7 +1254,7 @@ export default async function () {
     beforeFourth.always === 'auroraveil,blizzard,moonblast' &&
       beforeFourth.could === 'encore?,freezedry?,nastyplot?' &&
       (await cancel.locator('#modal-title').innerText()).includes('❓ 2 possible roles'),
-    `With three moves known, their Ninetales lists them under "Always has" and its three possible fourth moves under "Could have": ${JSON.stringify(beforeFourth)}`,
+    `With three moves known, their Ninetales lists them under "Definitely has" and its three possible fourth moves under "Could have": ${JSON.stringify(beforeFourth)}`,
   );
   await cancel.keyboard.press('i');
   await cancel.waitForFunction(
