@@ -54,6 +54,11 @@ export function startFinger(act) {
   if (window.matchMedia?.('(any-pointer: coarse)').matches) document.body.classList.add('finger');
   // The button the finger came down on, and whether the cursor was on it then.
   let landed = {id: '', hadCursor: false};
+  // The button the finger is on, as it stands on the page now (v1.62.1). The battle view is drawn again at every step
+  // of the field's animation, and a VGC battle's move row and target cells are written anew each time. So the button
+  // that was touched can have been replaced by the time the finger leaves, and what was touched is then no longer on
+  // the page. The button of the same name that took its place is the one the finger is on.
+  const touched = target => battleButton(target) || (landed.id ? battleButton($(landed.id)) : null);
   touches = startTouch({
     start(target) {
       document.body.classList.add('finger');
@@ -66,7 +71,7 @@ export function startFinger(act) {
         act('cancel');
         return false;
       }
-      const button = battleButton(target);
+      const button = touched(target);
       // A view's buttons, the Start, Select and Chat buttons and the answers to a challenge are pressed by one tap,
       // which the browser makes into a click as it always did.
       if (!button) return true;
@@ -80,7 +85,7 @@ export function startFinger(act) {
     },
     longPress(target) {
       const button =
-        battleButton(target) ||
+        touched(target) ||
         (modal.open && modal.dataset.view === 'teams' ? target?.closest?.('button[id^="team-"][data-nav]') : null);
       if (!button || button.disabled || incomingChallenger()) return;
       button.focus({preventScroll: true});
