@@ -19,12 +19,13 @@
 ## Where the app starts
 
 - `index.html` is the page. It loads `src/main.js`.
-- `src/main.js` starts the app. `init` builds the session, the battlefield and the controller. The file also wires buttons, keys and events to the views.
+- `src/main.js` starts the app. `init` builds the session, the battlefield and the controller. The file also wires buttons, keys and events to the views. `act` in `init` is what a controller button or a key does; the finger's gestures go through it too.
 - `src/styles.css` is the app's own stylesheet.
 - `public/config.json` holds the application ID, the account name and the battle server's address.
 
 ## What the views share
 
+- `src/finger.js` says what each tap, long press and swipe does in the app. Its top comment lists every gesture beside the controller button it stands for. It sends the same actions the controller sends, through the one function `act` in `main.js`.
 - `src/app-state.js` holds the values that more than one file reads or changes, as fields of `app`. Search for `app.NAME` to find every use of one.
 - `src/ui.js` holds `$`, `escape`, `btn`, `nameTag`, `setHtml`, and the one dialog every view opens in (`showModal`, `closeModal`).
 - `src/battle-state.js` holds what the views ask about the battle: `doublesMode`, `ownTeam`, `foes`, `knownMoves`, the sets data, the music, and `startLive`.
@@ -89,6 +90,7 @@
 - `src/request-history.mjs` keeps every move list a battle asked you to choose from, with its turn. The replay's move row reads it.
 - `src/music.js` picks and loops the battle themes and plays cries. It loads each sound from the assets bucket when it is first needed.
 - `src/controller.mjs` turns controller buttons and keys into actions and moves the cursor.
+- `src/touch.mjs` reads a finger on the screen and says what it did: a tap, a long press or a swipe. It knows nothing of the app.
 - `src/demo.mjs` is the test battle the offline preview shows.
 
 ## Data
@@ -102,7 +104,8 @@
 ## Unit tests
 
 - `test/NAME.test.mjs` tests `src/NAME.mjs` or `src/NAME.js`.
-- `main.js`, the views, `ui.js`, `battle-state.js`, `renderer.js` and `doubles-view.js` draw on the page and have no unit test. The browser tests cover them.
+- `main.js`, the views, `ui.js`, `battle-state.js`, `renderer.js`, `doubles-view.js` and `finger.js` draw on the page and have no unit test. The browser tests cover them.
+- `test/touch.test.mjs` also fails when `controller.mjs` imports a file or names a touch: the controller's code stays apart from the finger's.
 
 ## Browser tests
 
@@ -122,6 +125,7 @@
 - `live-battle` checks a whole battle: sounds, choices, Tera, waiting, Ladder stats, the replay.
 - `doubles` checks a VGC battle.
 - `sign-in` checks signing in, Setup and the Controller check.
+- `touch` checks the finger: taps, long presses and swipes in the offline preview, a live battle and a VGC battle, and the Select and Start buttons over the field.
 - `audio` checks the music loop and reads the 19 real tunes from the assets bucket. It runs in Chromium only.
 - `test/cancel.html`, `test/doubles.html` and `test/sign-in.html` are test pages that stand in for Showdown's server.
 

@@ -28,8 +28,9 @@ function showError(entry) {
 }
 // Warnings (v1.53.0; Martin, 2026-12-03). A warning is one line in the Errors view. It opens nothing and stops nothing.
 // So that it is seen, a small ⚠️ mark sits over the field with the number of warnings not looked at yet, like "⚠️2". It
-// has the size and the look of the 💬 unread-chat mark and sits right above that mark's place, so neither moves the
-// other. Opening the Errors view takes the mark away. Each `cause` is written once per page load.
+// has the look of the 💬 unread-chat mark and stands at that mark's left, in the same row (v1.61.0; right above it
+// before). Each has a place and a width of its own, so neither moves the other. Opening the Errors view takes the mark
+// away. Each `cause` is written once per page load.
 const warned = new Set();
 let unseenWarnings = 0;
 export function reportWarning(cause, message) {

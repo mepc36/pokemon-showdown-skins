@@ -111,6 +111,18 @@ export function turnTeamsPage(direction) {
   ($(`team-${column * 5 + (direction === 'down' ? 1 : 5)}`) || $('team-1'))?.focus({preventScroll: true});
   return true;
 }
+// A finger's swipe on the team list turns its page (v1.61.0; Martin, 2026-12-07): `step` is 1 for the next ten teams
+// and -1 for the ten before. The cursor goes to the same cell of the new page, or to its first team when that cell is
+// empty. It answers false when there is no page that way.
+export function turnTeamsPageBy(step) {
+  const pages = Math.ceil(vgcTeams().length / TEAM_CELLS);
+  if (teamsPage + step < 0 || teamsPage + step >= pages) return false;
+  const cursorId = document.activeElement?.id || '';
+  teamsPage += step;
+  showTeams(false);
+  if (/^team-\d+$/.test(cursorId) && !$(cursorId)) $('team-1')?.focus({preventScroll: true});
+  return true;
+}
 // Y on a team in the list shows its six Pokémon: item, ability, nature, spread and the four moves. The team is
 // read from the account when the view opens. B or Y goes back to the list, with the cursor on the same team.
 export function openTeamDetail() {

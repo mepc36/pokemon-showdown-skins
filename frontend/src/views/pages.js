@@ -11,7 +11,7 @@ import {
   fitMoveDescription,
   fitFoePage,
 } from '../info-components.mjs';
-import {moveInformation, abilityInformation, effectName, speciesInformation, rosterOrder} from '../information.mjs';
+import {moveInformation, abilityInformation, effectName, speciesInformation} from '../information.mjs';
 import {app} from '../app-state.js';
 import {$, escape, modal, showModal} from '../ui.js';
 import {
@@ -200,10 +200,9 @@ export function showInfo(page) {
     tab = Math.max(0, Math.min(page.tab || 0, pages.length - 1));
     const current = pages[tab];
     const single = pages.length < 2;
-    // No tab strip: the footer's page arrows and "Page 1 / 2" already show the pages. Left/right moves between Pokémon like the roster.
+    // No tab strip: the footer's page arrows and "Page 1 / 2" already show the pages.
     const pagingArrows = page.kind === 'pokemon' ? ['↑', '↓'] : ['←', '→'];
-    const nav = `<div class="inspection-footer">${single ? '' : `<div class="inspection-paging"><button id="prev-info-page" aria-label="Previous page">${pagingArrows[0]}</button><span>Page ${tab + 1} / ${pages.length}</span><button id="next-info-page" aria-label="Next page">${pagingArrows[1]}</button></div>`}
-      ${page.kind === 'pokemon' ? '<div class="inspection-paging"><button id="prev-info-mon" aria-label="Previous Pokémon">←</button><span>Pokémon</span><button id="next-info-mon" aria-label="Next Pokémon">→</button></div>' : ''}<span><kbd>B</kbd> Close</span></div>`;
+    const nav = `<div class="inspection-footer">${single ? '' : `<div class="inspection-paging"><button id="prev-info-page" aria-label="Previous page">${pagingArrows[0]}</button><span>Page ${tab + 1} / ${pages.length}</span><button id="next-info-page" aria-label="Next page">${pagingArrows[1]}</button></div>`}<span><kbd>B</kbd> Close</span></div>`;
     showModal(
       current.title || title,
       `${banner}<div id="info-content">${current.content}</div>${current.note ? `<p class="inspection-note">${escape(current.note)}</p>` : ''}${nav}`,
@@ -236,10 +235,6 @@ export function showInfo(page) {
   if ($('prev-info-page')) {
     $('prev-info-page').onclick = () => turnPage(-1);
     $('next-info-page').onclick = () => turnPage(1);
-  }
-  if ($('prev-info-mon')) {
-    $('prev-info-mon').onclick = () => navigateInfo('left');
-    $('next-info-mon').onclick = () => navigateInfo('right');
   }
   if ($('retry-sets')) {
     $('retry-sets').onclick = () => {
@@ -297,31 +292,14 @@ const turnPage = step => {
   const tab = app.infoPage.tab + step;
   if (tab >= 0 && tab < app.infoPage.total) showInfo({...app.infoPage, tab});
 };
-// Pokémon pages: left/right is the next Pokémon on the same team, up/down the next page.
-// Move pages: left/right is the next move of the same Pokémon.
-// Both wrap around at the ends and never leave the team or the Pokémon the page was opened on.
+// The d-pad inside an open page. Up and Down turn a Pokémon's page: its moves, then its ability. Left and Right do
+// nothing on any page (v1.61.0; Martin, 2026-12-07). Before, they went to the next Pokémon of the same team from a
+// Pokémon's page and to the same Pokémon's next move from a move's page, and a Pokémon's page had "← Pokémon →"
+// buttons that did the same.
 export function navigateInfo(direction) {
-  const step = direction === 'left' || direction === 'up' ? -1 : 1;
-  const wrap = (list, current) => {
-    const at = list.indexOf(current);
-    return at < 0 ? list[step > 0 ? 0 : list.length - 1] : list[(at + step + list.length) % list.length];
-  };
-  if (app.infoPage.kind === 'move') {
-    const moves = app.infoPage.moves || [];
-    if ((direction === 'left' || direction === 'right') && moves.length > 1)
-      showInfo({...app.infoPage, id: wrap(moves, app.infoPage.id), tab: 0});
-    return;
-  }
-  if (direction === 'up' || direction === 'down') {
-    turnPage(step);
-    return;
-  }
-  // Only revealed Pokémon: the opponent's unknown slots are skipped, so the page after their last known Pokémon is their first.
-  // The pages follow the team row's left-to-right order on both sides.
-  const slots = rosterOrder(teamSlots(app.infoPage.side));
-  const revealed = slots.flatMap(slot => (slot.revealed ? [slot.index] : []));
-  const index = revealed.length ? wrap(revealed, app.infoPage.index) : app.infoPage.index;
-  if (index !== app.infoPage.index) showInfo({...app.infoPage, index, tab: 0});
+  if (app.infoPage.kind !== 'pokemon') return;
+  if (direction === 'up') turnPage(-1);
+  else if (direction === 'down') turnPage(1);
 }
 export function info(index) {
   if (doublesMode()) {
@@ -340,13 +318,11 @@ export function info(index) {
   }
   const moveIndex = Number(focusedId.match(/^move-(\d+)$/)?.[1]);
   const move = app.shownMoves.find(shown => shown.index === moveIndex);
-  // `moves` lists the ids of the same Pokémon's moves, for left/right on the move page.
   // `owner` is the Pokémon the move belongs to, for the PP on the move page: here the one of yours on the field.
   if (move) {
     showInfo({
       kind: 'move',
       id: move.id,
-      moves: app.shownMoves.map(shown => shown.id),
       owner: {
         side: 'own',
         index: ownTeam().findIndex(pokemon => (app.arena ? app.arena.ownActive(pokemon) : pokemon.active)) + 1,
@@ -362,7 +338,6 @@ export function info(index) {
     showInfo({
       kind: 'move',
       id: foeMove.id,
-      moves: foe.all.map(known => known.id),
       owner: {side: 'opponent', index: app.foeMoveIndex},
     });
     return;
@@ -373,7 +348,6 @@ export function info(index) {
     showInfo({
       kind: 'move',
       id: previewMove.id,
-      moves: previewMoves.map(known => known.id),
       owner: {side: 'own', index: app.previewIndex},
     });
 }

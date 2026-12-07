@@ -7,6 +7,7 @@ import {ShowdownSession} from './session.mjs';
 import {ShowdownAuth} from './auth.mjs';
 import {createDoublesView} from './doubles-view.js';
 import {startController, navigate} from './controller.mjs';
+import {startFinger, controllerUsed} from './finger.js';
 import {PlayerRating} from './rating.mjs';
 import {cryFile} from './music.js';
 import {readSavedSets} from './sets-update.mjs';
@@ -195,129 +196,136 @@ async function init() {
     redraw();
     if (shipped) void lookForNewerSets();
   });
+  // What a button of the controller or a key does. A finger's gestures go through this same function (finger.js).
+  const act = action => {
+    // An incoming challenge takes every button until it is answered: A and B answer it and the rest do nothing.
+    // Only the error view, which stays open over it, keeps its own B.
+    if (!modal.open && incomingChallenger()) {
+      const onSecond = document.activeElement === $('challenge-b');
+      if (action === 'left' || action === 'right')
+        $(onSecond ? 'challenge-a' : 'challenge-b').focus({preventScroll: true});
+      else if (action === 'confirm') pressChallenge(onSecond ? 'b' : 'a');
+      else if (action === 'cancel' && app.challengeStep.choice) pressChallenge('b');
+      return;
+    }
+    if (['up', 'down', 'left', 'right'].includes(action)) {
+      if (modal.open && app.infoPage) {
+        navigateInfo(action);
+        return;
+      }
+      if (modal.open && modal.dataset.view === 'chat') {
+        if (action === 'up') showChat(-1);
+        else if (action === 'down') showChat(1);
+        // Left and Right move the cursor between the × and Send. The text box is typed in by tapping it; the cursor never goes there.
+        else if (!$('send-chat').disabled)
+          (document.activeElement === $('send-chat') ? $('modal-close') : $('send-chat')).focus({
+            preventScroll: true,
+          });
+        return;
+      }
+      if (modal.open && modal.dataset.view === 'teams' && turnTeamsPage(action)) return;
+      if (!modal.open && slideFoeMoves(action)) return;
+      navigate(action);
+      return;
+    }
+    if (action === 'cancel') {
+      // B on the battle screen undoes: a pending choice (and its Tera), or a Tera that is switched on with no
+      // choice sent yet. From either team row it then returns to the own row with the cursor on the active
+      // Pokémon's first move. With a menu, view or page open, B only closes it and leaves the team row as it is.
+      // On the controller check it only shows its number.
+      // B closes a move or Pokémon page and the chat too; Y (or I) and X (or C) also close the one they opened.
+      if (modal.open && modal.dataset.view === 'diagnostics') return;
+      // A view opened from the Select menu goes back to that menu; a second B closes the menu.
+      else if (
+        modal.open &&
+        ['stats', 'controls', 'errors', 'setup', 'typechart', 'options'].includes(modal.dataset.view)
+      )
+        showMenu();
+      // The challenge view goes back to the Start menu the same way.
+      else if (modal.open && ['challenge', 'teams'].includes(modal.dataset.view)) showBattleMenu();
+      // The format list goes back to the view it was opened from, which now shows the picked format.
+      // A team's Pokémon go back to the team list, with the cursor on that team.
+      else if (modal.open && modal.dataset.view === 'teamdetail') showTeams(false, app.teamDetail.id);
+      else if (modal.open && modal.dataset.view === 'formats') {
+        if (app.formatsFor === 'stats') showStats();
+        else showBattleMenu();
+      } else if (modal.open) closeModal();
+      // A doubles battle has its own B: take back the sent choice, or one step of the choice being made.
+      else if (doublesMode()) app.doublesView.cancel();
+      else {
+        if (app.tera && !app.state.pending) {
+          app.tera = false;
+          redraw();
+        } else $('undo')?.click();
+        showTeam('own');
+        focusFirstMove();
+      }
+      return;
+    }
+    if (action === 'confirm') {
+      if (document.activeElement?.matches('[data-nav], [data-info-tab], .inspection-footer button'))
+        document.activeElement.click();
+      else navigate('right');
+      return;
+    }
+    // Select closes the Select menu and Start closes the Start menu; either still opens its own menu from the battle screen.
+    if (action === 'tools' && modal.open && modal.dataset.view === 'menu') {
+      closeModal();
+      return;
+    }
+    if (action === 'battle' && modal.open && modal.dataset.view === 'battle') {
+      closeModal();
+      return;
+    }
+    // X opens the chat from the battle screen and closes it again; with anything else open it does nothing.
+    if (action === 'chat' && modal.open && modal.dataset.view === 'chat') {
+      closeModal();
+      return;
+    }
+    // Y and the keyboard key I close the Pokémon or move page they opened, from any of its pages.
+    if (action === 'infoToggle') action = 'info';
+    if (action === 'info' && modal.open && app.infoPage) {
+      closeModal();
+      return;
+    }
+    // In the team list Y shows the team under the cursor, and Y again goes back to the list.
+    if (action === 'info' && modal.open && modal.dataset.view === 'teams') {
+      openTeamDetail();
+      return;
+    }
+    if (action === 'info' && modal.open && modal.dataset.view === 'teamdetail') {
+      showTeams(false, app.teamDetail.id);
+      return;
+    }
+    if (modal.open) return;
+    // The top left bumper shows the own row and puts the cursor on the own active Pokémon's first move.
+    // The top right bumper shows the opponent row and puts the cursor on their active Pokémon's roster button.
+    // Each also does that while its row is already showing. Y opens the page of whatever is under the cursor.
+    ({
+      home: () => {
+        showTeam('own');
+        focusFirstMove();
+      },
+      foe: () => showTeam('opponent'),
+      info,
+      tools: showMenu,
+      battle: showBattleMenu,
+      chat: openChat,
+    })[action]?.();
+  };
   startController({
     ignored: () => app.ignoreButtons,
     diagnostic(line) {
       app.diagnosticLines = [...app.diagnosticLines.slice(-2), line];
       if ($('input-log')) $('input-log').textContent = app.diagnosticLines.join('\n');
     },
+    // A press on the controller or a key also puts the finger's buttons away again.
     action(action) {
-      // An incoming challenge takes every button until it is answered: A and B answer it and the rest do nothing.
-      // Only the error view, which stays open over it, keeps its own B.
-      if (!modal.open && incomingChallenger()) {
-        const onSecond = document.activeElement === $('challenge-b');
-        if (action === 'left' || action === 'right')
-          $(onSecond ? 'challenge-a' : 'challenge-b').focus({preventScroll: true});
-        else if (action === 'confirm') pressChallenge(onSecond ? 'b' : 'a');
-        else if (action === 'cancel' && app.challengeStep.choice) pressChallenge('b');
-        return;
-      }
-      if (['up', 'down', 'left', 'right'].includes(action)) {
-        if (modal.open && app.infoPage) {
-          navigateInfo(action);
-          return;
-        }
-        if (modal.open && modal.dataset.view === 'chat') {
-          if (action === 'up') showChat(-1);
-          else if (action === 'down') showChat(1);
-          // Left and Right move the cursor between the × and Send. The text box is typed in by tapping it; the cursor never goes there.
-          else if (!$('send-chat').disabled)
-            (document.activeElement === $('send-chat') ? $('modal-close') : $('send-chat')).focus({
-              preventScroll: true,
-            });
-          return;
-        }
-        if (modal.open && modal.dataset.view === 'teams' && turnTeamsPage(action)) return;
-        if (!modal.open && slideFoeMoves(action)) return;
-        navigate(action);
-        return;
-      }
-      if (action === 'cancel') {
-        // B on the battle screen undoes: a pending choice (and its Tera), or a Tera that is switched on with no
-        // choice sent yet. From either team row it then returns to the own row with the cursor on the active
-        // Pokémon's first move. With a menu, view or page open, B only closes it and leaves the team row as it is.
-        // On the controller check it only shows its number.
-        // B closes a move or Pokémon page and the chat too; Y (or I) and X (or C) also close the one they opened.
-        if (modal.open && modal.dataset.view === 'diagnostics') return;
-        // A view opened from the Select menu goes back to that menu; a second B closes the menu.
-        else if (
-          modal.open &&
-          ['stats', 'controls', 'errors', 'setup', 'typechart', 'options'].includes(modal.dataset.view)
-        )
-          showMenu();
-        // The challenge view goes back to the Start menu the same way.
-        else if (modal.open && ['challenge', 'teams'].includes(modal.dataset.view)) showBattleMenu();
-        // The format list goes back to the view it was opened from, which now shows the picked format.
-        // A team's Pokémon go back to the team list, with the cursor on that team.
-        else if (modal.open && modal.dataset.view === 'teamdetail') showTeams(false, app.teamDetail.id);
-        else if (modal.open && modal.dataset.view === 'formats') {
-          if (app.formatsFor === 'stats') showStats();
-          else showBattleMenu();
-        } else if (modal.open) closeModal();
-        // A doubles battle has its own B: take back the sent choice, or one step of the choice being made.
-        else if (doublesMode()) app.doublesView.cancel();
-        else {
-          if (app.tera && !app.state.pending) {
-            app.tera = false;
-            redraw();
-          } else $('undo')?.click();
-          showTeam('own');
-          focusFirstMove();
-        }
-        return;
-      }
-      if (action === 'confirm') {
-        if (document.activeElement?.matches('[data-nav], [data-info-tab], .inspection-footer button'))
-          document.activeElement.click();
-        else navigate('right');
-        return;
-      }
-      // Select closes the Select menu and Start closes the Start menu; either still opens its own menu from the battle screen.
-      if (action === 'tools' && modal.open && modal.dataset.view === 'menu') {
-        closeModal();
-        return;
-      }
-      if (action === 'battle' && modal.open && modal.dataset.view === 'battle') {
-        closeModal();
-        return;
-      }
-      // X opens the chat from the battle screen and closes it again; with anything else open it does nothing.
-      if (action === 'chat' && modal.open && modal.dataset.view === 'chat') {
-        closeModal();
-        return;
-      }
-      // Y and the keyboard key I close the Pokémon or move page they opened, from any of its pages.
-      if (action === 'infoToggle') action = 'info';
-      if (action === 'info' && modal.open && app.infoPage) {
-        closeModal();
-        return;
-      }
-      // In the team list Y shows the team under the cursor, and Y again goes back to the list.
-      if (action === 'info' && modal.open && modal.dataset.view === 'teams') {
-        openTeamDetail();
-        return;
-      }
-      if (action === 'info' && modal.open && modal.dataset.view === 'teamdetail') {
-        showTeams(false, app.teamDetail.id);
-        return;
-      }
-      if (modal.open) return;
-      // The top left bumper shows the own row and puts the cursor on the own active Pokémon's first move.
-      // The top right bumper shows the opponent row and puts the cursor on their active Pokémon's roster button.
-      // Each also does that while its row is already showing. Y opens the page of whatever is under the cursor.
-      ({
-        home: () => {
-          showTeam('own');
-          focusFirstMove();
-        },
-        foe: () => showTeam('opponent'),
-        info,
-        tools: showMenu,
-        battle: showBattleMenu,
-        chat: openChat,
-      })[action]?.();
+      controllerUsed();
+      act(action);
     },
   });
+  startFinger(act);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       music.update(false);

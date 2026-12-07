@@ -117,6 +117,21 @@ export function slideFoeMoves(direction) {
   $(`preview-move-${at}`)?.focus({preventScroll: true});
   return true;
 }
+// A finger's swipe on their move row (v1.61.0; Martin, 2026-12-07). `step` is 1 for the moves hidden to the right and -1
+// for the ones hidden to the left. The row slides up to four moves that way and stops at its last or its first move,
+// as it does for the d-pad. The cursor stays where it is. Answers false when the row has nothing to slide: it is not
+// their row, or their Pokémon has four moves or fewer.
+export function slideFoeMovesBy(step) {
+  if (doublesMode() || !app.foeMoveIndex) return false;
+  const foe = foeMoveSlots(app.arena?.opponents()[app.foeMoveIndex - 1], app.foeMoveOffset);
+  if (foe.all.length <= 4) return false;
+  const offset = Math.max(0, Math.min(foe.before + 4 * step, foe.all.length - 4));
+  if (offset !== foe.before) {
+    app.foeMoveOffset = offset;
+    redraw();
+  }
+  return true;
+}
 export function setFoePreview(index) {
   const slot = index ? app.arena?.opponents()[index - 1] : null;
   const next = slot?.revealed && !slot.active ? index : null;
