@@ -41,8 +41,19 @@ test('controller.mjs imports nothing and knows nothing of the finger', async () 
   assert.equal(/touch|finger|pointer/i.test(source), false);
 });
 
-test('touch.mjs listens for touch events and for no pointer, mouse or key event', async () => {
+// Only a finger makes a touch event. The click, the mousedown and the contextmenu are listened for only to stop what the
+// browser makes by itself right after a touch.
+test('touch.mjs reads touch events alone, and no pointer or key event', async () => {
   const source = await readFile(new URL('../src/touch.mjs', import.meta.url), 'utf8');
   const heard = [...source.matchAll(/addEventListener\(\s*'([a-z]+)'/g)].map(match => match[1]).sort();
-  assert.deepEqual(heard, ['click', 'contextmenu', 'touchcancel', 'touchend', 'touchmove', 'touchstart']);
+  assert.deepEqual(heard, ['click', 'contextmenu', 'mousedown', 'touchcancel', 'touchend', 'touchmove', 'touchstart']);
+});
+
+// The iPad takes the cursor off a button at the mousedown it makes after a tap (v1.62.0). A touch the app has dealt
+// with must be cancelled at its touchend, which is what keeps the browser from making that mousedown.
+test('touch.mjs cancels the touchend of a touch it has dealt with', async () => {
+  const source = await readFile(new URL('../src/touch.mjs', import.meta.url), 'utf8');
+  const touchend = source.slice(source.indexOf("'touchend'"), source.indexOf("'touchcancel'"));
+  assert.match(touchend, /if \(stopClick && event\.cancelable\) event\.preventDefault\(\);/);
+  assert.match(touchend, /passive: false/);
 });

@@ -1,8 +1,17 @@
 // Reads a finger on the screen and says what it did: a tap, a long press or a swipe (v1.61.0; Martin, 2026-12-07).
 // This file knows nothing of the app. finger.js turns what it reports into the app's actions.
-// It listens for the browser's touch events alone. Only a finger on a touch screen makes one: a controller, a key, a
-// mouse and a trackpad never do. So nothing here runs while the app is played with the controller, and the app never
-// has to guess which device it runs on.
+// It listens for the browser's touch events. Only a finger on a touch screen makes one: a controller, a key, a mouse
+// and a trackpad never do. So nothing here runs while the app is played with the controller, and the app never has to
+// guess which device it runs on. The click, mousedown and contextmenu listeners below only ever stop what the browser
+// itself makes right after a touch.
+//
+// What the browser does after a tap, and why this file stops it (v1.62.0). After the finger leaves, a browser makes a
+// mousedown, a mouseup and a click by itself. On the iPad that mousedown takes the cursor off whichever button has it,
+// since a tap never gives a button the cursor there. v1.61.0 put the cursor on the tapped button and then let the
+// browser go on, so on the iPad the cursor was gone again at once, the next tap was a first tap again, and no move
+// could be chosen. Playwright's WebKit does not behave like the iPad in this, so CI passed. Now a touch that the app
+// has dealt with is cancelled at its touchend, which tells the browser to make no mousedown and no click for it. Should
+// a browser make them all the same, the mousedown and the click are stopped here as well.
 
 // A finger that stays down this long without moving has made a long press. The iPad's own long press takes about half
 // a second, and this one is a little shorter so that it comes first.
@@ -35,8 +44,9 @@ export function gestureOf(from, to) {
 //   longPress(target)         it stayed down for LONG_PRESS_MS without moving
 //   swipe(direction, target)  it left after a swipe
 //   tap(target, point)        it left after a tap; `point` is where it came down. Answer true to let the browser press
-//                             what was tapped, as it does by itself, and false to stop that press.
-// After a long press, a swipe or any other drag, the browser's press is always stopped.
+//                             what was tapped, as it does by itself. Answer false when the tap has been dealt with:
+//                             the browser then does nothing more for it, and moves no cursor.
+// After a long press, a swipe or any other drag, the browser does nothing more either.
 // Returns `forget`, which drops what is known of the last touch: the controller calls it, so a press of A is never
 // taken for the click that follows a tap.
 export function startTouch({start, longPress, swipe, tap}) {
@@ -51,6 +61,8 @@ export function startTouch({start, longPress, swipe, tap}) {
     if (touch) clearTimeout(touch.timer);
     touch = null;
   };
+  // Whether the browser's own mousedown or click belongs to the touch that just ended and was dealt with here.
+  const afterDealtTouch = () => stopClick && performance.now() - endedAt <= CLICK_WINDOW_MS;
   document.addEventListener(
     'touchstart',
     event => {
@@ -97,16 +109,18 @@ export function startTouch({start, longPress, swipe, tap}) {
       const done = touch;
       drop();
       endedAt = performance.now();
-      // A long press has already done its work.
-      if (done.held) return;
       const gesture = gestureOf(done.from, pointOf(event) || done.to);
-      if (gesture.kind === 'swipe') {
+      // A long press has already done its work.
+      if (done.held) stopClick = true;
+      else if (gesture.kind === 'swipe') {
         stopClick = true;
         swipe(gesture.direction, done.target);
       } else if (gesture.kind === 'tap') stopClick = !tap(done.target, done.from);
       else stopClick = true;
+      // The touch was dealt with here: the browser makes no mousedown and no click for it.
+      if (stopClick && event.cancelable) event.preventDefault();
     },
-    {capture: true, passive: true},
+    {capture: true, passive: false},
   );
   document.addEventListener(
     'touchcancel',
@@ -117,14 +131,22 @@ export function startTouch({start, longPress, swipe, tap}) {
     },
     {capture: true, passive: true},
   );
-  // The browser turns a tap into a click by itself. This is where that click is stopped when the touch was not a
-  // press: it runs before any button's own handler.
+  // A browser that makes its mousedown and click all the same. The mousedown is cancelled, which keeps it from moving
+  // the cursor, and the click is stopped before any button's own handler runs.
+  document.addEventListener(
+    'mousedown',
+    event => {
+      if (afterDealtTouch()) event.preventDefault();
+    },
+    true,
+  );
   document.addEventListener(
     'click',
     event => {
       if (!stopClick) return;
+      const dealt = afterDealtTouch();
       stopClick = false;
-      if (performance.now() - endedAt > CLICK_WINDOW_MS) return;
+      if (!dealt) return;
       event.preventDefault();
       event.stopImmediatePropagation();
     },
@@ -134,7 +156,7 @@ export function startTouch({start, longPress, swipe, tap}) {
   document.addEventListener(
     'contextmenu',
     event => {
-      if (touch || (stopClick && performance.now() - endedAt <= CLICK_WINDOW_MS)) event.preventDefault();
+      if (touch || afterDealtTouch()) event.preventDefault();
     },
     true,
   );
