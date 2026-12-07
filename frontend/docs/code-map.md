@@ -96,7 +96,7 @@
 - `public/data/gen9randombattle.json` and `src/set-rules.json` are the random battle sets and their rules. `npm run refresh:sets` refreshes both.
 - `src/champions-moves.json` holds the moves that Pokémon Champions changes. `scripts/refresh-champions.cjs` makes it.
 - `src/showdown-ui-data.json` holds item icon positions and type chart data taken from Showdown's server files at a pinned commit.
-- `src/sprite-stand-ins.json` lists the Pokémon whose only picture on Showdown's server is a still GIF in `sprites/ani`, with its size. `src/battle-data.ts` hands the list to the renderer.
+- `src/sprite-stand-ins.json` lists the Pokémon whose only picture on Showdown's server is a still GIF in `sprites/ani`, with its size, and the Pokémon that have no back picture there. `src/battle-data.ts` hands the first list to the renderer, and `src/renderer.js` gives your own side the front picture for both.
 - `scripts/fetch-vendor.mjs` runs after `npm ci`. It checks every pinned file against its checksum. It downloads no sound: the app loads tunes and cries from the assets bucket while it runs.
 
 ## Unit tests

@@ -20,10 +20,33 @@ import {narrowSets} from './possible-sets.mjs';
 import {moveCue, speedCue} from './battle-hints.mjs';
 import {ignoresTargetAbility, breakable, extraBlock, thousandArrowsFactor, flyingPressFactor} from './immunity.mjs';
 import uiData from './showdown-ui-data.json';
+import standIns from './sprite-stand-ins.json';
 
 // battle-data.ts has to set these two tables empty before the upstream modules load. The real ones come from the
 // pinned upstream data, so a regional or other alternate form (Ninetales-Alola) gets its own icon, not the base species'.
 Object.assign(window, {BattlePokemonIconIndexes, BattlePokemonIconIndexesLeft});
+
+// Mega Evolutions that Showdown's server has no back picture of (v1.60.0; Martin, 2026-12-07). Your own Pokémon is
+// drawn from behind, and for sixteen new Megas Showdown has no such picture in any folder. Its own client asks for the
+// missing file and shows a broken picture. He chose the Mega drawn from the front over the ordinary Pokémon drawn from
+// behind ("yes do that"), until Showdown adds the picture.
+//   the eleven of `frontInAni`   one picture each, the stand-in in sprites/ani, and no shiny one: both sides and a
+//                                shiny one all show that picture (battle-data.ts tells the renderer where it is)
+//   the five of `noBack`         a still front picture and a shiny one in sprites/gen5, no back picture: your own
+//                                side shows the front picture, shiny when the Pokémon is
+// Every other Pokémon goes through unchanged. The picture's name is read from the address the renderer built, so no
+// second rule about names is kept here. src/sprite-stand-ins.json says how the lists were read.
+const onePicture = new Set(Object.keys(standIns.frontInAni)),
+  noBackPicture = new Set(standIns.noBack);
+const pinnedSpriteData = Dex.getSpriteData.bind(Dex);
+Dex.getSpriteData = (pokemon, isFront, options = {}) => {
+  const data = pinnedSpriteData(pokemon, isFront, options);
+  const name = data.url.match(/\/([a-z0-9-]+)\.(?:png|gif)$/)?.[1] || '';
+  if (onePicture.has(name) && (!isFront || options.shiny))
+    return {...pinnedSpriteData(pokemon, true, {...options, shiny: false}), isFrontSprite: isFront};
+  if (noBackPicture.has(name) && !isFront) return {...pinnedSpriteData(pokemon, true, options), isFrontSprite: false};
+  return data;
+};
 
 // @pkmn/dex omits non-damage type immunities. Supply the pinned upstream
 // fields so Showdown's own tooltip calculation handles Toxic, powders, etc.

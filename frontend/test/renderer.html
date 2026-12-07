@@ -275,8 +275,15 @@ document.querySelector('#run').onclick = async () => {
     };
     check(picture('Staraptor-Mega', true) === 'sprites/ani/staraptor-mega.gif 90x87', `Mega Staraptor's front picture is Showdown's stand-in: ${picture('Staraptor-Mega', true)}`);
     check(picture('Raichu-Mega-X', true) === 'sprites/ani/raichu-megax.gif 90x89', `So is Mega Raichu X's: ${picture('Raichu-Mega-X', true)}`);
-    check(picture('Staraptor-Mega', false) === 'sprites/gen5-back/staraptor-mega.png 96x96', `Its back picture is still asked for in sprites/gen5-back: ${picture('Staraptor-Mega', false)}`);
+    // Showdown has no back picture of sixteen new Megas. Your own side shows the Mega drawn from the front (Martin, 2026-12-07).
+    const shiny = (name, front) => battleDex.getSpriteData(name, front, {gen: 9, shiny: true}).url.replace(/^.*\/sprites\//, 'sprites/');
+    check(picture('Staraptor-Mega', false) === 'sprites/ani/staraptor-mega.gif 90x87', `Your own Mega Staraptor shows the picture drawn from the front: ${picture('Staraptor-Mega', false)}`);
+    check(shiny('Staraptor-Mega', true) === 'sprites/ani/staraptor-mega.gif' && shiny('Staraptor-Mega', false) === 'sprites/ani/staraptor-mega.gif', `A shiny Mega Staraptor shows the same picture, because Showdown has no shiny one: ${shiny('Staraptor-Mega', true)}, ${shiny('Staraptor-Mega', false)}`);
+    check(picture('Absol-Mega-Z', true) === 'sprites/gen5/absol-megaz.png 96x96' && picture('Absol-Mega-Z', false) === 'sprites/gen5/absol-megaz.png 96x96', `A Mega with a still front picture and no back picture shows the front picture on your side: ${picture('Absol-Mega-Z', true)}, ${picture('Absol-Mega-Z', false)}`);
+    check(shiny('Absol-Mega-Z', false) === 'sprites/gen5-shiny/absol-megaz.png', `Its shiny one shows the shiny front picture: ${shiny('Absol-Mega-Z', false)}`);
+    check(battleDex.getSpriteData('Staraptor-Mega', false, {gen: 9}).isFrontSprite === false, 'The picture still says it is drawn on your side');
     check(picture('Staraptor', true) === 'sprites/gen5/staraptor.png 96x96' && picture('Gengar-Mega', true) === 'sprites/gen5/gengar-mega.png 96x96', `Every other Pokémon keeps its still picture: ${picture('Staraptor', true)}, ${picture('Gengar-Mega', true)}`);
+    check(picture('Staraptor', false) === 'sprites/gen5-back/staraptor.png 96x96' && picture('Gengar-Mega', false) === 'sprites/gen5-back/gengar-mega.png 96x96' && shiny('Gengar-Mega', false) === 'sprites/gen5-back-shiny/gengar-mega.png', `And its picture drawn from behind: ${picture('Staraptor', false)}, ${picture('Gengar-Mega', false)}, ${shiny('Gengar-Mega', false)}`);
     results.textContent += 'All checks passed.';
   } catch (error) { results.textContent += `FAIL: ${error.message}`; }
 };
