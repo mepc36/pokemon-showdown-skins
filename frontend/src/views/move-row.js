@@ -27,7 +27,9 @@ export function focusFirstMove() {
   }
   setPreview(null);
   setFoeMovePreview(null);
+  // The move row marks the move to land on (data-home, set in battle-screen.js): the first one that can be chosen.
   (
+    document.querySelector('#choices .moves > button[id^="move-"][data-home="true"]:not([hidden])') ||
     document.querySelector('#choices .moves > button[id^="move-"]:not([hidden])') ||
     document.querySelector('#choices .moves > button:not([hidden])')
   )?.focus({preventScroll: true});

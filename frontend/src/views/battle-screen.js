@@ -285,6 +285,10 @@ export function redraw() {
   const endControls = !app.fixture && app.state.ended ? replayRowHtml() : '';
   // After the battle the own moves stay as locked slots: the cursor can land on them, nothing can be chosen.
   const reviewOnly = !app.fixture && app.state.ended;
+  // The move the cursor lands on when it comes to the move row (focusFirstMove in move-row.js, navigate in
+  // controller.mjs): the first move that can be chosen. A Pokémon locked into one move by a Choice item or Encore has
+  // only that move, so the cursor lands there. With no move to choose it is the first move, as before.
+  const homeMove = choices.moves.find(move => move.enabled) || choices.moves[0];
   const shell = `${endControls}<div class="moves" role="group" aria-label="Moves">${choices.moves
     .map(move => {
       const type = window.BattleMovedex[move.id]?.type || '';
@@ -293,7 +297,7 @@ export function redraw() {
         `<strong>${escape(move.move)}</strong><small><span class="move-type">${escape(type)}</span><span>${escape(move.pp ?? '—')} / ${escape(move.maxpp ?? '—')} PP</span></small>`,
         'moves',
         !reviewOnly && (disabled || (!waiting && !move.enabled)),
-        `data-type="${escape(type)}" data-locked="${reviewOnly || waiting || !move.enabled}" data-chosen="${!!chosenMove && (move.index === chosenMove.index || move.id === chosenMove.id)}" aria-description="Y or I for move information"`,
+        `data-type="${escape(type)}" data-locked="${reviewOnly || waiting || !move.enabled}" data-chosen="${!!chosenMove && (move.index === chosenMove.index || move.id === chosenMove.id)}" data-home="${move === homeMove}" aria-description="Y or I for move information"`,
       );
     })
     .join('')}</div>

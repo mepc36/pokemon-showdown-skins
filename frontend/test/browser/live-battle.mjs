@@ -606,7 +606,7 @@ export default async function () {
     }),
   );
   check(
-    marked.filter(row => row.typed && /^[✅❓]+$/u.test(row.marks)).length >= 1 &&
+    marked.filter(row => row.typed && /^[✅❓]$/u.test(row.marks)).length >= 1 &&
       marked.some(row => !row.typed && /^[✅❓]$/u.test(row.marks)) &&
       marked.every(row => row.placed) &&
       (await cancel.evaluate(
@@ -1990,4 +1990,51 @@ export default async function () {
     );
   }
   await cancel.close();
+  // A Pokémon locked into one move (v1.59.0; Martin, 2026-12-07: his Perrserker was locked into Close Combat by its
+  // Choice item, and coming back from their side left no cursor at all). The server marks the other three moves as
+  // disabled. Wherever the cursor comes to the move row from, it lands on the one move that can be chosen.
+  const locked = await openPage();
+  await gamepad(locked);
+  await locked.goto(`${base}/test/cancel.html`);
+  await locked.waitForSelector('#switch-1');
+  await locked.keyboard.press('Space');
+  await locked.locator('#primary').click();
+  await locked.waitForFunction(() => document.querySelector('#arena-wrap').dataset.room.includes('12345'));
+  await locked.waitForFunction(() => document.querySelector('#test-commands').textContent.includes('/timer on'));
+  await settled(locked, async () => {
+    const {demoRequest} = await import('/src/demo.mjs');
+    const moves = demoRequest.active[0].moves.map((move, at) => ({...move, disabled: at !== 2}));
+    const request = {...demoRequest, rqid: 2, active: [{moves}]};
+    window.testSocket.onmessage({data: `>battle-gen9randombattle-12345\n|request|${JSON.stringify(request)}`});
+  });
+  await locked.waitForFunction(() => document.querySelector('#move-1').disabled);
+  const cursor = () => locked.evaluate(() => document.activeElement.id);
+  const landings = {};
+  await pad(locked, 5);
+  landings.theirSide = await cursor();
+  await pad(locked, 4);
+  landings.topLeftBumper = await cursor();
+  await pad(locked, 13);
+  landings.down = await cursor();
+  await pad(locked, 12);
+  landings.upFromRoster = await cursor();
+  await pad(locked, 5);
+  await pad(locked, 0);
+  landings.bFromTheirSide = await cursor();
+  await pad(locked, 1);
+  await locked.waitForFunction(() => document.querySelector('#choices').dataset.pending === 'true');
+  await pad(locked, 5);
+  await pad(locked, 4);
+  landings.whileWaiting = await cursor();
+  check(
+    /^opponent-\d$/.test(landings.theirSide) &&
+      landings.topLeftBumper === 'move-3' &&
+      landings.down === 'switch-1' &&
+      landings.upFromRoster === 'move-3' &&
+      landings.bFromTheirSide === 'move-3' &&
+      landings.whileWaiting === 'move-3' &&
+      (await locked.locator('#test-commands').innerText()).includes('/choose move 3|2'),
+    `With three of four moves disabled, the cursor lands on the one that can be chosen: from their side with the top left bumper and with B, up from the roster, and while the choice waits: ${JSON.stringify(landings)}`,
+  );
+  await locked.close();
 }
