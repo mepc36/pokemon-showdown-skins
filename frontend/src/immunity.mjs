@@ -222,8 +222,11 @@ export function factorLabel(factor) {
 
 // The rows of a side panel, top to bottom. entries: one per move, {id, name, cue, type, category, factor, blocked, uncertain}.
 // Damaging moves come first, one row per multiplier and type, from the highest multiplier down: two Fire moves that
-// are both 2x share the row "2x Fire". A row's cues are the cues of its moves, each once, ✅ before ❓. A row is
-// uncertain when its moves are. Status moves follow, one row each, with their names and their own cue; `blocked` marks a
+// are both 2x share the row "2x Fire". A row carries one cue: ✅ when we know they have a move of the row, and ❓ only
+// when every move of the row is a possible one. A row with both kinds shows the ✅ alone (v1.59.0; Martin,
+// 2026-12-07: Cetitan's ".5x Ice" row showed ✅❓, for Ice Shard, which every set has, and Ice Spinner or Icicle
+// Crash). The ✅ already says the threat is certain; their Pokémon's page lists the moves. A row is uncertain when
+// its moves are. Status moves follow, one row each, with their names and their own cue; `blocked` marks a
 // status move the target is immune to or that fails against it.
 export function panelRows(entries) {
   const damaging = new Map(),
@@ -257,7 +260,7 @@ export function panelRows(entries) {
   }
   const order = ['✅', '❓'];
   const rows = [...damaging.values()].sort((first, second) => second.factor - first.factor);
-  for (const row of rows) row.cues.sort((first, second) => order.indexOf(first) - order.indexOf(second));
+  for (const row of rows) if (row.cues.includes('✅')) row.cues = ['✅'];
   // Their status moves: the ones we know they have (✅) stand above the ones they may have (❓) (Martin, 2026-12-04).
   // The sort keeps the order inside each mark, and your own status rows carry no mark, so they stay as they came.
   status.sort((first, second) => order.indexOf(first.cue) - order.indexOf(second.cue));

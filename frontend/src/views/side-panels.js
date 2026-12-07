@@ -23,7 +23,8 @@ const role = (present, inference, marked = false) =>
 // Your moves against their Pokémon; every move their remaining sets allow against your Pokémon.
 // A damaging move is a row of three parts: the multiplier (green or red), the move's type as Showdown's type label
 // from public/types, drawn one and a half times its size, then the marks: ✅ for a type they are known to have a move of (seen, or in every remaining set), ❓
-// for a type of a move they may have. Moves with the same multiplier and type share one row. A "?" after
+// for a type of a move they may have. Moves with the same multiplier and type share one row, and a row with both kinds
+// of move shows the ✅ alone (panelRows in immunity.mjs). A "?" after
 // the multiplier means their ability is not revealed and the abilities they can still have disagree.
 // A status move keeps its name, which starts where the type labels start. The status moves' icon 🌀 stands where the
 // multiplier would be. When the target is immune to the move, or the move fails against it, "0x" stands there instead,

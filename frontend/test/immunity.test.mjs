@@ -320,8 +320,10 @@ test('moves with the same multiplier and type share one row, and status moves ke
         ? `${row.label}${row.uncertain ? '?' : ''} ${row.type} ${row.cues.join('')}`.trim()
         : `${row.blocked ? '0x' : '🌀'} ${row.name} ${row.cue}`.trim(),
     ),
-    ['4x Ground', '2x Fire ✅❓', '1x? Water', '.5x Water ❓', '🌀 Recover ✅', '0x Toxic ❓'],
+    ['4x Ground', '2x Fire ✅', '1x? Water', '.5x Water ❓', '🌀 Recover ✅', '0x Toxic ❓'],
   );
+  // The Fire row holds two moves we know they have and one they may have: it shows the ✅ alone (v1.59.0).
+  assert.deepEqual(rows[1].cues, ['✅']);
   assert.deepEqual(rows[1].moves, ['fireblast', 'eruption', 'flamethrower']);
   // A status row carries its own move's mark. The status moves we know they have (✅) stand above the ones they may
   // have (❓), whatever order they came in (Martin, 2026-12-04).

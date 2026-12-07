@@ -177,7 +177,7 @@ export default async function () {
         panels.foe.groups[0] === '1x Ground ✅' &&
           panels.foe.groups.includes('🌀 Stealth Rock ❓') &&
           panels.foe.groups.every(row =>
-            /^((4x|2x|1x|\.5x|\.25x|0x)\??) [A-Z][a-z]+( [✅❓]+)?$|^(🌀|0x) [A-Z][A-Za-z' -]+( [✅❓])?$/u.test(row),
+            /^((4x|2x|1x|\.5x|\.25x|0x)\??) [A-Z][a-z]+( [✅❓])?$|^(🌀|0x) [A-Z][A-Za-z' -]+( [✅❓])?$/u.test(row),
           ) &&
           panels.foe.groups.filter(row => row.startsWith('🌀')).every(row => /[✅❓]$/u.test(row)) &&
           !/✅|❓/u.test(panels.own.html) &&
