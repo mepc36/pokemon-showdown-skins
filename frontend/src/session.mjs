@@ -74,7 +74,8 @@ export class ShowdownSession {
       // challengeTo: the user this account is challenging; challengeSent turns true once the server confirms it.
       // challengers: users whose Gen 9 Random Battle challenge is waiting for an answer, oldest first.
       // challengeNotice: the server's last answer about a challenge (user not found, challenge rejected).
-      // chat: what the two players wrote in this battle's room, as {turn, name, text, own}.
+      // chat: what the two players wrote in this battle's room, as {turn, name, text, own}. The line that says the other
+      // player left the room is kept here too, as {turn, name, text: 'left the room.', own: false, left: true}.
       // chatNotice: the server's reason for not posting the last chat message this app sent, or ''.
       challengeTo: '',
       challengeSent: false,
@@ -101,6 +102,7 @@ export class ShowdownSession {
     // A VGC search, a VGC challenge and the answer to one all send the team as it is saved right now.
     this.pendingSearch = null;
     this.players = []; // ids of the two players of the current battle, from its |player| lines
+    this.playerNames = new Map(); // each player's name as the |player| line wrote it, by id
     this.rated = false; // whether the current battle is a rated (ladder) battle, from its |rated| line
     const room = storage.getItem('ps-mve-room');
     if (isBattleRoom(room)) this.state.room = room;
@@ -300,6 +302,7 @@ export class ShowdownSession {
       this.turn = 0;
       // The snapshot repeats the room's whole log, so the players, the rated line and the chat are read again from it.
       this.players = [];
+      this.playerNames = new Map();
       this.rated = false;
       this.awaitingChallengeReply = false;
       this.awaitingChatReply = false;
@@ -440,6 +443,7 @@ export class ShowdownSession {
           // |player|p1|Name|avatar|rating; a player who leaves is sent again with an empty name, which changes nothing.
           const [, name] = value.split('|');
           if (toID(name) && !this.players.includes(toID(name))) this.players.push(toID(name));
+          if (toID(name)) this.playerNames.set(toID(name), name);
         } else if (type === 'rated') {
           this.rated = true;
         } else if (type === 'c' || type === 'c:') {
@@ -462,6 +466,22 @@ export class ShowdownSession {
               this.awaitingChatReply = false;
               this.state.chatNotice = '';
             }
+          }
+        } else if (type === 'l' || type === 'L' || type === 'leave') {
+          // |l|☆Name: a user left the battle's room. When it is the other player, the chat gets a line that says so,
+          // with the turn it happened in (v1.60.0; Martin, 2026-12-07: "we need to print a msg when the other user
+          // leaves the room"). Spectators and your own leaving (another tab of yours closing) add no line. The unread
+          // mark over the field does not show for this line (views/chat.js).
+          const id = toID(userName(value));
+          if (this.players.includes(id) && id !== toID(this.expectedUser)) {
+            const message = {
+              turn: this.turn,
+              name: this.playerNames.get(id) || userName(value),
+              text: 'left the room.',
+              own: false,
+              left: true,
+            };
+            this.state.chat = [...this.state.chat, message].slice(-CHAT_LIMIT);
           }
         } else if (type === 'turn') {
           this.turn = Number(value) || 0;

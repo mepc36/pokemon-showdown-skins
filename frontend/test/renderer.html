@@ -266,6 +266,17 @@ document.querySelector('#run').onclick = async () => {
     await flush();
     check(arena.opponents().every(p => !p.revealed), 'New room clears previous opponents');
     check(arena.speed('opponent', 1).kind === 'unknown' && arena.speed('own', 1).kind === 'unknown', 'New room clears previous Speed data');
+    // v1.60.0: a Pokémon whose only picture on Showdown's server is a stand-in in sprites/ani gets that picture for its
+    // front, at the picture's own size. Its back, and every other Pokémon, keep the still pictures of sprites/gen5.
+    const {Dex: battleDex} = await import('/vendor/pokemon-showdown/battle-dex.ts');
+    const picture = (name, front) => {
+      const data = battleDex.getSpriteData(name, front, {gen: 9});
+      return `${data.url.replace(/^.*\/sprites\//, 'sprites/')} ${data.w}x${data.h}`;
+    };
+    check(picture('Staraptor-Mega', true) === 'sprites/ani/staraptor-mega.gif 90x87', `Mega Staraptor's front picture is Showdown's stand-in: ${picture('Staraptor-Mega', true)}`);
+    check(picture('Raichu-Mega-X', true) === 'sprites/ani/raichu-megax.gif 90x89', `So is Mega Raichu X's: ${picture('Raichu-Mega-X', true)}`);
+    check(picture('Staraptor-Mega', false) === 'sprites/gen5-back/staraptor-mega.png 96x96', `Its back picture is still asked for in sprites/gen5-back: ${picture('Staraptor-Mega', false)}`);
+    check(picture('Staraptor', true) === 'sprites/gen5/staraptor.png 96x96' && picture('Gengar-Mega', true) === 'sprites/gen5/gengar-mega.png 96x96', `Every other Pokémon keeps its still picture: ${picture('Staraptor', true)}, ${picture('Gengar-Mega', true)}`);
     results.textContent += 'All checks passed.';
   } catch (error) { results.textContent += `FAIL: ${error.message}`; }
 };

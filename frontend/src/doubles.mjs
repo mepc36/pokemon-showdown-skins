@@ -203,11 +203,18 @@ export function pickTeam(builder, index) {
   if (builder.team.length >= teamSize(builder.request) || !builder.request.side.pokemon[index - 1]) return builder;
   return {...builder, team: [...builder.team, index]};
 }
-// One step back: the picked move, else the last finished slot, else the last Pokémon picked at team preview.
-// Returns the same builder when there is nothing to take back.
+// One step back: the picked move, else Mega Evolution that is switched on, else the last finished slot, else the last
+// Pokémon picked at team preview. Returns the same builder when there is nothing to take back.
+// B takes Mega Evolution back the way it takes Tera back in a random battle (v1.60.0; Martin, 2026-12-07: "pressing b
+// in vgc doubles should undo not just move selection but mega too, similar to what we do with tera now"):
+//   a move is picked and its target is being chosen   the move and Mega are both taken back
+//   Mega is switched on and no move is picked          Mega is switched off, and nothing else is taken back
+//   a finished slot is taken back                      its Mega goes with it, as before
+// Before, B on a target went back to the moves with Mega still on.
 export function stepBack(builder) {
   if (builder.kind === 'team') return builder.team.length ? {...builder, team: builder.team.slice(0, -1)} : builder;
-  if (builder.move) return {...builder, move: 0};
+  if (builder.move) return {...builder, move: 0, mega: false};
+  if (builder.mega) return {...builder, mega: false};
   const parts = [...builder.parts];
   while (parts.at(-1) === 'pass') parts.pop();
   if (!parts.length) return builder;

@@ -175,3 +175,18 @@ test("the sync workflow's AWS sign-in lasts as long as the job may run", async (
     `the job may run ${minutes} minutes and the sign-in lasts ${seconds} seconds`,
   );
 });
+
+test('the stand-in pictures are named by Pokémon id, each with the size of its picture', async () => {
+  // src/battle-data.ts hands this list to Showdown's renderer, which then reads sprites/ani/NAME.gif for the front
+  // picture of each. The folder is in the sync workflow's list (the test above).
+  const standIns = JSON.parse(await read('src/sprite-stand-ins.json'));
+  assert.match(standIns.checked, /^\d{4}-\d{2}-\d{2}$/);
+  const entries = Object.entries(standIns.front);
+  assert.ok(entries.length > 0);
+  for (const [id, size] of entries) {
+    assert.match(id, /^[a-z0-9]+$/, `${id} is a Pokémon id: lower case, no dash`);
+    assert.deepEqual(Object.keys(size), ['w', 'h'], id);
+    assert.ok(Number.isInteger(size.w) && Number.isInteger(size.h) && size.w > 0 && size.h > 0, id);
+  }
+  assert.deepEqual(standIns.front.staraptormega, {w: 90, h: 87});
+});

@@ -2056,6 +2056,22 @@ footer {
   color: inherit;
   background: none;
 }
+/* v1.60.0 (Martin, 2026-12-07: "there is also too much vertical text between the different msgs in each turn"). Showdown's
+   log puts an empty line between one Pokémon's action and the next. In the chat view that line was a whole line of text
+   tall, about 39px, and pushed a turn's last lines and the chat messages off the view. It is 8px now, and the one that
+   opens a turn is gone. */
+.chat-turn .spacer {
+  height: 8px;
+  margin: 0;
+  line-height: 0;
+  overflow: hidden;
+}
+.chat-turn .spacer br {
+  display: none;
+}
+.chat-turn .spacer:first-child {
+  display: none;
+}
 
 /* Opponent R3 page: same layout as the own page; the speed estimate sits on one line so the move rows fit. */
 .stats-layout .identity-speed {
@@ -3675,4 +3691,10 @@ dialog[data-view='typechart'] #modal-body {
 .moves button[data-off='true'] {
   opacity: 0.45;
   cursor: default;
+}
+
+/* v1.60.0 (Martin, 2026-12-07): Refresh under the VGC team list reads "Refreshing…" while the teams are read again. The
+   button is wide enough for the longer word, so it keeps its size and nothing moves. */
+#team-refresh {
+  min-width: 9em;
 }

@@ -265,6 +265,25 @@ test('B takes back one step at a time', () => {
   );
   assert.equal(stepBack(leftDown), leftDown, 'a slot that was passed over is not a step');
 });
+test('B takes Mega Evolution back too', () => {
+  const both = moveRequest();
+  both.active[0].canMegaEvo = true;
+  both.active[1].canMegaEvo = true;
+  // A move is picked with Mega on: B takes back the move and Mega together.
+  let choice = stepBack(pickMove(toggleMega(startChoice(both)), 1));
+  assert.deepEqual(currentStep(choice), {kind: 'move', slot: 0, mega: false, canMega: true});
+  // Mega is on and no move is picked: B switches Mega off and takes nothing else back.
+  choice = pickTarget(pickMove(startChoice(both), 1), 'foeRight', everyone);
+  choice = stepBack(toggleMega(choice));
+  assert.deepEqual(currentStep(choice), {kind: 'move', slot: 1, mega: false, canMega: true});
+  assert.deepEqual(choice.parts, ['move 1 1'], 'the left Pokémon keeps its choice');
+  // The next B takes back the left Pokémon's choice, as before.
+  assert.deepEqual(currentStep(stepBack(choice)), {kind: 'move', slot: 0, mega: false, canMega: true});
+  // A finished slot that was to Mega Evolve loses its Mega when it is taken back.
+  choice = pickTarget(pickMove(toggleMega(startChoice(both)), 1), 'foeRight', everyone);
+  assert.equal(choice.parts[0], 'move 1 1 mega');
+  assert.deepEqual(currentStep(stepBack(choice)), {kind: 'move', slot: 0, mega: false, canMega: true});
+});
 test('a disabled move cannot be picked', () => {
   const request = moveRequest();
   request.active[0].moves[1].disabled = true;

@@ -191,18 +191,18 @@ export default async function () {
   check(
     (await doubles.locator('#modal-title').innerText()) === 'VGC team' &&
       (await doubles.locator('#team-list button:not(.recent-empty) .team-title').allInnerTexts()).join('|') ===
-        "Rilla & Starmie's team|old reg team" &&
+        "old reg team|Rilla & Starmie's team" &&
       (await doubles.locator('#team-list button').count()) === 10 &&
       (await doubles.evaluate(() => document.activeElement.id)) === 'team-1' &&
       (await sent()).includes('|/join view-teams-all-mepc36363636-200') &&
       !(await fit(doubles)).length,
-    "Pick a team lists the account's uploaded VGC teams, newest first, in ten fixed cells, with the cursor on the first",
+    "Pick a team lists the account's uploaded VGC teams in alphabetical order, whatever the case of the first letter, in ten fixed cells, with the cursor on the first",
   );
-  await press('Enter');
+  await press('ArrowDown', 'Enter');
   check(
     (await doubles.locator('#modal-title').innerText()) === 'VGC team' &&
       (await doubles.evaluate(
-        () => document.activeElement.id === 'team-1' && document.querySelector('#team-1').dataset.chosen === 'true',
+        () => document.activeElement.id === 'team-2' && document.querySelector('#team-2').dataset.chosen === 'true',
       )),
     'A marks a team and stays in the list',
   );
@@ -633,6 +633,26 @@ export default async function () {
     )) && JSON.stringify(await places()) === battlePlaces,
     'A on Mega switches it on and keeps the cursor there',
   );
+  // v1.60.0 (Martin, 2026-12-07): B takes Mega back, as it takes Tera back in a random battle. With Mega on and no move
+  // picked, B switches Mega off and nothing else: the right Pokémon is still choosing, and the left one keeps its choice.
+  await press('Escape');
+  shown = await row();
+  check(
+    shown.step === 'move' &&
+      shown.cells[0] === 'move-1:Zen Headbutt' &&
+      shown.focus === 'move-1' &&
+      (await doubles.locator('#tera').getAttribute('aria-pressed')) === 'false' &&
+      JSON.stringify(await places()) === battlePlaces,
+    `B with Mega on and no move picked switches Mega off and takes nothing else back: ${JSON.stringify(shown.cells)}`,
+  );
+  await press('ArrowLeft', 'Enter');
+  check(
+    await doubles.evaluate(
+      () =>
+        document.activeElement.id === 'tera' && document.querySelector('#tera').getAttribute('aria-pressed') === 'true',
+    ),
+    'A on Mega switches it on again',
+  );
   await press('ArrowRight', 'ArrowRight', 'Enter');
   await doubles.waitForFunction(() => document.querySelector('#matchup-own .move-line .type-label')?.alt === 'Ice');
   shown = await row();
@@ -714,8 +734,8 @@ export default async function () {
     shown.step === 'move' &&
       shown.focus === 'move-1' &&
       shown.own[1] === 'Starmie:AT' &&
-      (await doubles.locator('#tera').getAttribute('aria-pressed')) === 'true',
-    "B on a target goes back to that Pokémon's moves and keeps Mega on",
+      (await doubles.locator('#tera').getAttribute('aria-pressed')) === 'false',
+    "B on a target goes back to that Pokémon's moves and takes Mega back with the move",
   );
   await press('Escape');
   shown = await row();
@@ -1048,17 +1068,29 @@ export default async function () {
     }));
   let listed = await teamList();
   const listBox = listed.box;
+  // The cursor opens on the marked team, Rilla & Starmie's team, which is second in the alphabet here.
   check(
-    listed.focus === 'team-1' &&
+    listed.focus === 'team-2' &&
       listed.names ===
-        "Rilla & Starmie's team,old reg team,Team 03,Team 04,Team 05,Team 06,Team 07,Team 08,Team 09,Team 10" &&
+        "old reg team,Rilla & Starmie's team,Team 03,Team 04,Team 05,Team 06,Team 07,Team 08,Team 09,Team 10" &&
       (await sent()).includes('|/join view-teams-all-mepc36363636-200') &&
       !(await fit(doubles)).length,
     `With more than ten teams the list shows the first ten and says "Page 1 of 3": ${JSON.stringify(listed)}`,
   );
-  await press('ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown');
+  await press('ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown');
   listed = await teamList();
   check(listed.focus === 'team-5' && listed.status === 'Page 1 of 3', 'The d-pad moves inside a page as before');
+  const columns = await doubles.evaluate(() =>
+    Array.from({length: 10}, (_, at) => {
+      const box = document.querySelector(`#team-${at + 1}`).getBoundingClientRect();
+      return {x: Math.round(box.left), y: Math.round(box.top)};
+    }),
+  );
+  check(
+    columns.slice(0, 5).every((cell, at) => cell.x === columns[0].x && (!at || cell.y > columns[at - 1].y)) &&
+      columns.slice(5).every((cell, at) => cell.x > columns[0].x && cell.y === columns[at].y),
+    `The alphabetical order runs down the left column from the top, then down the right column: ${JSON.stringify(columns)}`,
+  );
   await press('ArrowDown');
   listed = await teamList();
   check(
@@ -1082,6 +1114,56 @@ export default async function () {
   );
   await press('ArrowDown', 'ArrowDown', 'ArrowDown');
   check((await teamList()).status === 'Page 3 of 3', 'Down on the last page turns no page');
+  // v1.60.0 (Martin, 2026-12-07). The order runs down the left column and then down the right one: on a full page the
+  // first five cells stand under each other, and the sixth stands at the top of the right column. Refresh stands
+  // under the list, in the middle. Down from the last team goes to it. A reads the teams from the account again:
+  // the list shows a team that was uploaded since, and the cursor stays on Refresh.
+  const refresh = () =>
+    doubles.evaluate(() => {
+      const box = selector => document.querySelector(selector).getBoundingClientRect();
+      const modal = box('#modal'),
+        list = box('#team-list'),
+        button = box('#team-refresh');
+      return {
+        focus: document.activeElement?.id,
+        label: document.querySelector('#team-refresh').textContent,
+        box: [button.left, button.top, button.width, button.height].map(Math.round).join(),
+        centered: Math.abs(button.left + button.width / 2 - (list.left + list.width / 2)) <= 1,
+        under: button.top >= list.bottom && button.bottom <= modal.bottom,
+        reads: document.querySelector('#test-commands').textContent.split('|/join view-teams-all-').length - 1,
+      };
+    });
+  const beforeRefresh = await refresh();
+  await doubles.evaluate(() => {
+    window.testTeams = 24;
+    window.holdTeams = true;
+  });
+  await press('Enter');
+  await doubles.waitForFunction(() => document.querySelector('#team-refresh').textContent === 'Refreshing…');
+  const whileRefreshing = await refresh();
+  await doubles.evaluate(() => window.releaseTeams());
+  await doubles.waitForFunction(() => document.querySelector('#team-4 .team-title')?.textContent === 'Team 24');
+  const afterRefresh = await refresh();
+  listed = await teamList();
+  check(
+    beforeRefresh.focus === 'team-refresh' &&
+      beforeRefresh.label === 'Refresh' &&
+      beforeRefresh.centered &&
+      beforeRefresh.under &&
+      whileRefreshing.focus === 'team-refresh' &&
+      whileRefreshing.box === beforeRefresh.box &&
+      afterRefresh.label === 'Refresh' &&
+      afterRefresh.box === beforeRefresh.box &&
+      afterRefresh.focus === 'team-refresh' &&
+      afterRefresh.reads === beforeRefresh.reads + 1 &&
+      listed.names === 'Team 21,Team 22,Team 23,Team 24' &&
+      listed.status === 'Page 3 of 3' &&
+      listed.box === listBox &&
+      !(await fit(doubles)).length,
+    `Refresh stands under the team list in the middle, down from the last team reaches it, and A reads the teams again: the button reads "Refreshing…" at the same size until they arrive, then the list shows a new team with the cursor still on Refresh: ${JSON.stringify({beforeRefresh, whileRefreshing, afterRefresh, listed})}`,
+  );
+  await press('ArrowUp');
+  check((await teamList()).focus === 'team-4', 'Up from Refresh goes back to the last row that holds a team');
   await doubles.locator('#team-1').focus();
   await press('ArrowUp');
   listed = await teamList();
