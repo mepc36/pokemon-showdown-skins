@@ -81,24 +81,27 @@ export default async function () {
   await page.waitForFunction(() => document.querySelectorAll('#matchup-foe .move-line').length > 1);
   const notice = () => page.locator('#notice').innerText();
   const shownRow = () => page.evaluate(() => document.querySelector('.team-row:not([hidden])').dataset.side);
-  // Select and Start show from the start on a device whose browser reports a touch screen, and go away at the first
-  // press on the controller (Martin, 2026-12-07). Whether the test browser reports one is read from it, so the test
-  // says the same in every browser.
+  // Select, Start and Chat show from the start on a device whose browser reports a touch screen, and go away at the
+  // first press on the controller (Martin, 2026-12-07). Whether the test browser reports one is read from it, so the
+  // test says the same in every browser.
   const touchScreen = await page.evaluate(() => window.matchMedia('(any-pointer: coarse)').matches);
+  const threeShow = async target =>
+    (await target.locator('#finger-select').isVisible()) &&
+    (await target.locator('#finger-start').isVisible()) &&
+    (await target.locator('#finger-chat').isVisible());
+  const threeHidden = async target =>
+    (await target.locator('#finger-select').isHidden()) &&
+    (await target.locator('#finger-start').isHidden()) &&
+    (await target.locator('#finger-chat').isHidden());
   check(
-    (await fingerMode(page)) === touchScreen &&
-      (await page.locator('#finger-select').isVisible()) === touchScreen &&
-      (await page.locator('#finger-start').isVisible()) === touchScreen,
-    `When the page loads, Select and Start show on a device with a touch screen and on no other: the browser reports ${touchScreen ? 'one' : 'none'}`,
+    (await fingerMode(page)) === touchScreen && (touchScreen ? await threeShow(page) : await threeHidden(page)),
+    `When the page loads, Select, Start and Chat show on a device with a touch screen and on no other: the browser reports ${touchScreen ? 'one' : 'none'}`,
   );
   await pad(page, 13);
   const padCursor = await cursor(page);
   check(
-    !(await fingerMode(page)) &&
-      (await page.locator('#finger-select').isHidden()) &&
-      (await page.locator('#finger-start').isHidden()) &&
-      (await page.locator('#chat-unread').isHidden()),
-    'After a press on the controller, Select and Start are not there and 💬 shows only for an unread message',
+    !(await fingerMode(page)) && (await threeHidden(page)) && (await page.locator('#chat-unread').isHidden()),
+    'After a press on the controller, Select, Start and Chat are not there and 💬 shows only for an unread message',
   );
   await page.locator('#move-3').tap();
   check(
@@ -108,24 +111,9 @@ export default async function () {
       !(await notice()).includes('selected'),
     `A tap on a move the cursor is not on puts the cursor on it and chooses nothing: the cursor was on ${padCursor}`,
   );
-  const chatSays = () =>
-    page.evaluate(() => {
-      const mark = document.querySelector('#chat-unread');
-      return {
-        shown: mark.getBoundingClientRect().width > 0,
-        word: getComputedStyle(mark, '::before').content,
-        bubble: getComputedStyle(mark).fontSize,
-      };
-    });
-  let chat = await chatSays();
   check(
-    (await fingerMode(page)) &&
-      (await page.locator('#finger-select').isVisible()) &&
-      (await page.locator('#finger-start').isVisible()) &&
-      chat.shown &&
-      chat.word === '"Chat"' &&
-      chat.bubble === '0px',
-    `A touch brings Select and Start back, and the chat's place in the bottom right corner reads "Chat" in words, with no 💬, while nothing is unread: ${JSON.stringify(chat)}`,
+    (await fingerMode(page)) && (await threeShow(page)) && (await page.locator('#chat-unread').isHidden()),
+    'A touch brings Select, Start and Chat back, and 💬 still shows only for an unread message',
   );
   // The two marks in the field's bottom right corner: ⚠️ at the left of 💬. Each keeps its place and width whatever it
   // holds, and both are one height (Martin, 2026-12-07: "they arent moved when the turn numbers change in chat bubble,
@@ -147,9 +135,10 @@ export default async function () {
       };
       warning.hidden = false;
       warning.innerHTML = '⚠️<strong>1</strong>';
+      chatMark.hidden = false;
+      chatMark.innerHTML = '💬<strong>1</strong>';
       const first = boxes();
       warning.innerHTML = '⚠️<strong>50</strong>';
-      chatMark.hidden = false;
       chatMark.innerHTML = '💬<strong>Start</strong>';
       const full = boxes();
       // What a mark holds must lie inside its border.
@@ -162,10 +151,6 @@ export default async function () {
       });
       chatMark.innerHTML = '💬<strong>7</strong>';
       const turn = boxes();
-      const unreadLook = {
-        word: getComputedStyle(chatMark, '::before').content,
-        bubble: getComputedStyle(chatMark).fontSize,
-      };
       warning.hidden = true;
       const chatAlone = boxes()[1];
       warning.hidden = kept.hidden;
@@ -179,7 +164,6 @@ export default async function () {
         turn,
         chatAlone,
         spill,
-        unreadLook,
         field: [field.left, field.top, field.right, field.bottom],
       };
     });
@@ -198,40 +182,51 @@ export default async function () {
       marks.first[0][2] === 84 &&
       marks.first[1][2] === 104 &&
       marks.first[1][0] + marks.first[1][2] <= marks.field[2] &&
-      marks.first[0][1] + 36 <= marks.field[3] &&
-      marks.unreadLook.word === 'none' &&
-      marks.unreadLook.bubble === '22px',
-    `⚠️ stands at the left of 💬 in one row inside the field, both 36px tall and 10px apart, and an unread message shows 💬 with its turn where "Chat" stood: ${JSON.stringify(marks.first)}`,
+      marks.first[0][1] + 36 <= marks.field[3],
+    `⚠️ stands at the left of 💬 in one row inside the field, both 36px tall and 10px apart: ${JSON.stringify(marks.first)}`,
   );
-  // Select and Start stand at the top of the field: right of the Turn badge, left of their Pokémon's name, as tall as
-  // the badge and level with it (Martin, 2026-12-07: "at top between turn 7 and venusaur").
-  const topRow = target =>
+  // Select, Start and Chat stand in one row at the bottom of his own side panel, right above the version line, off the
+  // field (v1.64.0; Martin, 2026-12-07: "I dont like the location of the select start and chat btns for ipad. Find a
+  // new one"). The row covers none of the panel's own rows.
+  const fingerRow = target =>
     target.evaluate(() => {
-      const box = selector => {
-        const found = document.querySelector(selector)?.getBoundingClientRect();
-        return found
-          ? [found.left, found.top, found.right, found.bottom].map(value => Math.round(value * 10) / 10)
-          : null;
-      };
-      // Their names: the bars of the far side. The words of a name sit in the middle of its bar.
-      const names = [...document.querySelectorAll('#arena .statbar.lstatbar')].map(bar => {
-        const found = bar.getBoundingClientRect();
+      const box = element => {
+        const found = element.getBoundingClientRect();
         return [found.left, found.top, found.right, found.bottom].map(value => Math.round(value * 10) / 10);
-      });
-      return {turn: box('#arena .turn'), select: box('#finger-select'), start: box('#finger-start'), names};
+      };
+      const panel = document.querySelector('#matchup-own');
+      return {
+        buttons: ['#finger-select', '#finger-start', '#finger-chat'].map(selector =>
+          box(document.querySelector(selector)),
+        ),
+        words: ['#finger-select', '#finger-start', '#finger-chat'].map(selector => {
+          const button = document.querySelector(selector),
+            words = document.createRange();
+          words.selectNodeContents(button);
+          const inner = words.getBoundingClientRect(),
+            outer = button.getBoundingClientRect();
+          return inner.left >= outer.left + 2 && inner.right <= outer.right - 2;
+        }),
+        panel: box(panel),
+        version: box(document.querySelector('#app-version')),
+        rowsEnd: Math.max(0, ...[...panel.children].map(child => child.getBoundingClientRect().bottom)),
+      };
     });
-  const apart = (one, other) => one[2] <= other[0] || other[2] <= one[0] || one[3] <= other[1] || other[3] <= one[1];
-  const top = await topRow(page);
+  const inPanel = row =>
+    row.buttons[0][0] >= row.panel[0] + 7 &&
+    row.buttons[0][2] < row.buttons[1][0] &&
+    row.buttons[1][2] < row.buttons[2][0] &&
+    row.buttons[2][2] <= row.panel[2] - 7 &&
+    row.buttons.every(
+      box =>
+        box[1] === row.buttons[0][1] && box[3] - box[1] === 38 && box[2] - box[0] >= 44 && box[3] <= row.version[1],
+    ) &&
+    row.buttons[0][1] >= row.rowsEnd &&
+    row.words.every(Boolean);
+  const row = await fingerRow(page);
   check(
-    !!top.turn &&
-      top.names.length === 1 &&
-      top.turn[2] < top.select[0] &&
-      top.select[2] < top.start[0] &&
-      top.start[2] < top.names[0][0] &&
-      [top.select, top.start].every(
-        box => Math.abs(box[1] - top.turn[1]) <= 1.5 && Math.abs(box[3] - top.turn[3]) <= 1.5,
-      ),
-    `Select and Start stand at the top of the field between the Turn badge and their Pokémon's name, level with the badge and as tall: ${JSON.stringify(top)}`,
+    inPanel(row),
+    `Select, Start and Chat stand in one row inside his side panel, above the version line and under the panel's rows, each 38px tall with its word inside it: ${JSON.stringify(row)}`,
   );
   await page.locator('#move-3').tap();
   check(
@@ -410,18 +405,15 @@ export default async function () {
   );
   check(!(await fit(page)).length, `Nothing is off the screen with Select and Start showing: ${await fit(page)}`);
   await page.locator('#modal-close').tap();
-  await page.locator('#chat-unread').tap();
+  await page.locator('#finger-chat').tap();
   check((await view(page)) === 'chat', 'One tap on Chat opens the chat');
   await page.locator('#modal-close').tap();
   // The controller after the finger: Select and Start go away, and A is never taken for a tap.
   await page.locator('#move-1').tap();
   await pad(page, 1);
   check(
-    (await notice()).startsWith('Nasty Plot selected') &&
-      !(await fingerMode(page)) &&
-      (await page.locator('#finger-start').isHidden()) &&
-      (await page.locator('#finger-select').isHidden()),
-    `A on the controller right after a tap presses the move under the cursor, and Select and Start go away: ${await notice()}`,
+    (await notice()).startsWith('Nasty Plot selected') && !(await fingerMode(page)) && (await threeHidden(page)),
+    `A on the controller right after a tap presses the move under the cursor, and Select, Start and Chat go away: ${await notice()}`,
   );
   // The mouse is not the finger: a click presses at once, as it always did.
   await page.locator('#move-4').click();
@@ -584,15 +576,10 @@ export default async function () {
   // A VGC battle has two of their Pokémon's names at the top, so Select and Start are narrower there and still stand
   // clear of the Turn badge and of both names.
   await doubles.waitForFunction(() => document.querySelectorAll('#arena .statbar.lstatbar').length === 2);
-  const vgcTop = await topRow(doubles);
+  const vgcRow = await fingerRow(doubles);
   check(
-    vgcTop.select[2] < vgcTop.start[0] &&
-      vgcTop.names.length === 2 &&
-      vgcTop.names.every(name => apart(name, vgcTop.select) && apart(name, vgcTop.start)) &&
-      (!vgcTop.turn || (vgcTop.turn[2] < vgcTop.select[0] && Math.abs(vgcTop.select[1] - vgcTop.turn[1]) <= 1.5)) &&
-      (await doubles.locator('#finger-select').isVisible()) &&
-      (await doubles.locator('#finger-start').isVisible()),
-    `In a VGC battle Select and Start stand right of the Turn badge and clear of both of their Pokémon's names: ${JSON.stringify(vgcTop)}`,
+    inPanel(vgcRow) && (await threeShow(doubles)),
+    `In a VGC battle Select, Start and Chat stand in the same row of his side panel: ${JSON.stringify(vgcRow)}`,
   );
   // The battle view is drawn again while a finger is down, as it is at every step of the field's animation. A VGC
   // battle writes its move row anew each time, so the button that was touched is gone when the finger leaves. The tap

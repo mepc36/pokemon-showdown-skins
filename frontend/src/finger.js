@@ -14,8 +14,8 @@
 //   top bumpers                         a swipe left or right anywhere in the battle view shows the other team's row
 //   Left and Right past their 4th move  a swipe on their move row, while it has moves hidden on the side the swipe uncovers
 //   Up and Down in a view               a swipe up or down on a Pokémon's page, the chat or the VGC team list
-//   Start, Select                       the Start and Select buttons at the top of the field, right of the Turn badge
-//   X                                   the Chat button in the field's bottom right corner, where 💬 shows
+//   Start, Select, X                    the Select, Start and Chat buttons, in one row at the bottom of his own side
+//                                       panel; a tap on the 💬 mark of an unread message opens the chat too
 //
 // A swipe up shows what comes next, as a page moves under a finger: it is the d-pad's Down.
 //
@@ -113,7 +113,7 @@ export function startFinger(act) {
   });
   // One tap on each opens its view. None of them takes the cursor: a press with the mouse or a finger that would move
   // the cursor to the button is stopped before it does.
-  const opens = {'finger-select': 'tools', 'finger-start': 'battle', 'chat-unread': 'chat'};
+  const opens = {'finger-select': 'tools', 'finger-start': 'battle', 'finger-chat': 'chat', 'chat-unread': 'chat'};
   for (const [id, action] of Object.entries(opens)) {
     $(id).addEventListener('mousedown', event => event.preventDefault());
     $(id).addEventListener('click', () => {

@@ -864,6 +864,10 @@ export default async function () {
       '|-resisted|p1a: Grumpig',
       '|-damage|p1a: Grumpig|200/297',
       '|',
+      '|move|p2a: Landorus|Focus Blast|p1a: Grumpig|[miss]',
+      '|-miss|p2a: Landorus|p1a: Grumpig',
+      '|',
+      '|-heal|p1a: Grumpig|218/297|[from] item: Leftovers',
       '|upkeep',
     ].join('\n'),
   );
@@ -882,7 +886,9 @@ export default async function () {
       ) &&
       document.querySelector('#chat-turn .chat-message[data-left="true"]') &&
       // The log has the line after Earth Power too, so everything the server sent has been written.
-      document.querySelector('#hidden-log').textContent.includes('not very effective'),
+      document.querySelector('#hidden-log').textContent.includes('not very effective') &&
+      // The turn's last line has been written too, and the chat view has drawn it.
+      document.querySelector('#chat-turn .chat-chip[data-kind="gain"]'),
     null,
     {timeout: 30000},
   );
@@ -899,7 +905,7 @@ export default async function () {
     return {
       log: has(log, gone),
       chat: has(shown, gone),
-      kept: has(shown, ['Psyshock', 'A critical hit!', "[Grumpig's Competitive]", 'Earth Power']),
+      kept: has(shown, ['Psyshock', "Grumpig's Competitive triggered", 'Earth Power']),
       // No piece of the log is left in the chat as an empty box.
       empty: [...document.querySelectorAll('#chat-turn .battle-history:not(.spacer)')].filter(
         line => !line.textContent.trim(),
@@ -908,7 +914,61 @@ export default async function () {
   });
   check(
     leftOut.log.every(Boolean) && !leftOut.chat.some(Boolean) && leftOut.kept.every(Boolean) && leftOut.empty === 0,
-    `The chat view leaves out "It's super effective!", "It's not very effective..." and the lines for a stat that rose or fell, which the battle's log has, and keeps the moves, "A critical hit!" and the ability's name: ${JSON.stringify(leftOut)}`,
+    `The chat view leaves out "It's super effective!", "It's not very effective..." and the lines for a stat that rose or fell, which the battle's log has, and keeps the moves and the ability's name: ${JSON.stringify(leftOut)}`,
+  );
+  // v1.64.0 (Martin, 2026-12-07: "its just way too long to read right now"). A move is numbered in the order the
+  // Pokémon acted and reads "Grumpig used Psyshock". Each Pokémon the move changed stands under it with the health it
+  // lost in a red box; a miss reads 0% and "missed"; health gained is in a green box with its cause. His own Pokémon's
+  // names are green and theirs are red, each behind its icon, and no line says "the opposing".
+  const short = await left.evaluate(() => {
+    const turn = document.querySelector('#chat-turn');
+    const words = element => element.textContent.replace(/\s+/g, ' ').trim();
+    return {
+      moves: [...turn.querySelectorAll('.chat-move')].map(words),
+      rows: [...turn.querySelectorAll('.chat-row')].map(row => ({
+        who: words(row.querySelector('.chat-mon')),
+        own: row.querySelector('.chat-mon').dataset.own,
+        box: row.querySelector('.chat-chip')?.textContent || '',
+        kind: row.querySelector('.chat-chip')?.dataset.kind || '',
+        note: words(row.querySelector('.chat-note')),
+        under: row.dataset.under,
+      })),
+      boxLefts: [
+        ...new Set([...turn.querySelectorAll('.chat-chip')].map(box => Math.round(box.getBoundingClientRect().left))),
+      ].length,
+      colors: [
+        ...new Set(
+          [...turn.querySelectorAll('.chat-mon')].map(mon => `${mon.dataset.own} ${getComputedStyle(mon).color}`),
+        ),
+      ].sort(),
+      icons: turn.querySelectorAll('.chat-mon').length === turn.querySelectorAll('.chat-mon > .picon').length,
+      opposing: /opposing/i.test(turn.textContent),
+      wordy: ['A critical hit!', 'of its health', 'avoided the attack', 'restored a little HP'].filter(text =>
+        turn.textContent.includes(text),
+      ),
+      log: ['The opposing Landorus used', 'A critical hit!', 'avoided the attack'].every(text =>
+        document.querySelector('#hidden-log').textContent.includes(text),
+      ),
+    };
+  });
+  check(
+    JSON.stringify(short.moves) ===
+      JSON.stringify(['1.Grumpig used Psyshock', '2.Landorus used Earth Power', '3.Landorus used Focus Blast']) &&
+      JSON.stringify(short.rows) ===
+        JSON.stringify([
+          {who: 'Landorus', own: 'false', box: '−11%', kind: 'loss', note: 'crit', under: 'true'},
+          {who: 'Grumpig', own: 'true', box: '−33%', kind: 'loss', note: '', under: 'true'},
+          {who: 'Grumpig', own: 'true', box: '0%', kind: 'none', note: 'missed', under: 'true'},
+          // The end-of-turn effects follow the last move with no empty line, and still stand apart from it.
+          {who: 'Grumpig', own: 'true', box: '+6%', kind: 'gain', note: 'Leftovers', under: 'false'},
+        ]) &&
+      short.boxLefts === 1 &&
+      JSON.stringify(short.colors) === JSON.stringify(['false rgb(197, 30, 38)', 'true rgb(20, 107, 54)']) &&
+      short.icons &&
+      !short.opposing &&
+      !short.wordy.length &&
+      short.log,
+    `The chat view numbers a turn's moves and puts each Pokémon a move changed under it with the health lost or gained in a box, his Pokémon in green and theirs in red, without "the opposing"; Showdown's log keeps its own words: ${JSON.stringify(short)}`,
   );
   const chat = await left.evaluate(() => {
     const turn = document.querySelector('#chat-turn'),

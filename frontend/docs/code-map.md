@@ -87,7 +87,7 @@
 - `src/possible-sets.mjs` narrows a random battle Pokémon's possible roles and moves from the sets data.
 - `src/sets-update.mjs` downloads newer sets data and saves it in the browser.
 - `src/doubles.mjs` builds a doubles choice one step at a time.
-- `src/chat-lines.mjs` says which lines of Showdown's battle log the chat view leaves out: the ones that say how effective a hit was.
+- `src/chat-lines.mjs` says which lines of Showdown's battle log the chat view leaves out (how effective a hit was, a stat that rose or fell) and how it words a turn in short lines: a numbered move, and under it each Pokémon with the health it lost or gained. `tagLog` in `src/renderer.js` writes onto each piece of the log the battle line it came from (`data-line`), and `turnLines` in `src/views/chat.js` draws the lines from that.
 - `src/request-history.mjs` keeps every move list a battle asked you to choose from, with its turn. The replay's move row reads it.
 - `src/music.js` picks and loops the battle themes and plays cries. It loads each sound from the assets bucket when it is first needed.
 - `src/controller.mjs` turns controller buttons and keys into actions and moves the cursor.
