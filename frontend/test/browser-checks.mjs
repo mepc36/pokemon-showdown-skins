@@ -22,6 +22,7 @@ const parts = [
   ['live-battle', false],
   ['doubles', false],
   ['sign-in', false],
+  ['touch', false],
   ['audio', true],
 ];
 const wanted = process.argv.slice(2);

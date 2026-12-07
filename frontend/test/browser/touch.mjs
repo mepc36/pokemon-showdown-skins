@@ -1,0 +1,512 @@
+// The finger on the iPad's screen (v1.61.0; src/touch.mjs and src/finger.js): taps, long presses and swipes in the
+// offline preview, in a live battle, and in a VGC battle and its team list.
+// A tap is a real one (Playwright's tap), so the browser makes its own click after it, as on the iPad. A long press and
+// a swipe are sent as the touch events a finger makes, which is the one way to hold or move a finger in both browsers.
+import {base, openPage, check, fit, pad, gamepad} from './support.mjs';
+
+// The middle of an element, as one finger of a touch event.
+const fingerOn = async (page, selector, across = 0, down = 0) => {
+  const box = await page.locator(selector).boundingBox();
+  return {identifier: 1, clientX: box.x + box.width / 2 + across, clientY: box.y + box.height / 2 + down};
+};
+// A finger comes down on an element, moves `across` and `down` pixels, and leaves.
+async function swipe(page, selector, across, down) {
+  const from = await fingerOn(page, selector),
+    to = await fingerOn(page, selector, across, down);
+  const target = page.locator(selector);
+  await target.dispatchEvent('touchstart', {touches: [from], changedTouches: [from], targetTouches: [from]});
+  await target.dispatchEvent('touchmove', {touches: [to], changedTouches: [to], targetTouches: [to]});
+  await target.dispatchEvent('touchend', {touches: [], changedTouches: [to], targetTouches: []});
+}
+// A finger comes down on an element and stays. `lift` takes it off again; by then a view may lie over the element.
+async function hold(page, selector) {
+  const at = await fingerOn(page, selector);
+  await page.locator(selector).dispatchEvent('touchstart', {touches: [at], changedTouches: [at], targetTouches: [at]});
+  return () => page.locator('body').dispatchEvent('touchend', {touches: [], changedTouches: [at], targetTouches: []});
+}
+const cursor = page => page.evaluate(() => document.activeElement?.id || '');
+const view = page => page.evaluate(() => document.querySelector('dialog[open]')?.dataset.view || '');
+const title = page => page.locator('#modal-title').innerText();
+const fingerMode = page => page.evaluate(() => document.body.classList.contains('finger'));
+// Presses a button of the battle view with the finger: one tap to put the cursor on it, unless it is there, and one to press.
+async function press(page, selector) {
+  if ((await cursor(page)) !== selector.slice(1)) await page.locator(selector).tap();
+  await page.locator(selector).tap();
+}
+
+export default async function () {
+  // The offline preview: the app's own page with its test battle.
+  const page = await openPage({viewport: {width: 1180, height: 700}, hasTouch: true, isMobile: true});
+  await gamepad(page);
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto(base);
+  await page.waitForSelector('#move-1');
+  await page.waitForFunction(() => document.querySelectorAll('#matchup-foe .move-line').length > 1);
+  const notice = () => page.locator('#notice').innerText();
+  const shownRow = () => page.evaluate(() => document.querySelector('.team-row:not([hidden])').dataset.side);
+  check(
+    !(await fingerMode(page)) &&
+      (await page.locator('#finger-select').isHidden()) &&
+      (await page.locator('#finger-start').isHidden()) &&
+      (await page.locator('#chat-unread').isHidden()),
+    'Before a finger touches the screen, Select and Start are not there and 💬 shows only for an unread message',
+  );
+  await pad(page, 13);
+  const padCursor = await cursor(page);
+  await page.locator('#move-3').tap();
+  check(
+    /^move-\d$/.test(padCursor) &&
+      padCursor !== 'move-3' &&
+      (await cursor(page)) === 'move-3' &&
+      !(await notice()).includes('selected'),
+    `A tap on a move the cursor is not on puts the cursor on it and chooses nothing: the cursor was on ${padCursor}`,
+  );
+  check(
+    (await fingerMode(page)) &&
+      (await page.locator('#finger-select').isVisible()) &&
+      (await page.locator('#finger-start').isVisible()) &&
+      (await page.locator('#chat-unread').isVisible()) &&
+      (await page.locator('#chat-unread').innerText()) === '💬',
+    'From the first touch, Select and Start show over the field and 💬 stays up, with no turn number while nothing is unread',
+  );
+  // The row over the field's bottom right corner: Select, Start, ⚠️, 💬. Each keeps its place and width whatever it
+  // holds, and all four are one height (Martin, 2026-12-07: "they arent moved when the turn numbers change in chat
+  // bubble, their row has same vertical height").
+  const rowOf = () =>
+    page.evaluate(() => {
+      const warning = document.querySelector('#warning-mark'),
+        chat = document.querySelector('#chat-unread');
+      const boxes = () =>
+        ['#finger-select', '#finger-start', '#warning-mark', '#chat-unread'].map(selector => {
+          const box = document.querySelector(selector).getBoundingClientRect();
+          return [box.left, box.top, box.width, box.height].map(value => Math.round(value * 10) / 10);
+        });
+      const kept = {hidden: warning.hidden, warning: warning.innerHTML, chat: chat.innerHTML, chatHidden: chat.hidden};
+      warning.hidden = false;
+      warning.innerHTML = '⚠️<strong>1</strong>';
+      const first = boxes();
+      warning.innerHTML = '⚠️<strong>50</strong>';
+      chat.hidden = false;
+      chat.innerHTML = '💬<strong>Start</strong>';
+      const full = boxes();
+      // What a mark holds must lie inside its border.
+      const spill = [warning, chat].some(mark => {
+        const words = document.createRange();
+        words.selectNodeContents(mark);
+        const inner = words.getBoundingClientRect(),
+          outer = mark.getBoundingClientRect();
+        return inner.left < outer.left + 2 || inner.right > outer.right - 2;
+      });
+      chat.innerHTML = '💬<strong>7</strong>';
+      const turn = boxes();
+      warning.hidden = true;
+      const noWarning = boxes().filter((box, at) => at !== 2);
+      warning.hidden = kept.hidden;
+      warning.innerHTML = kept.warning;
+      chat.innerHTML = kept.chat;
+      chat.hidden = kept.chatHidden;
+      const field = document.querySelector('#arena-wrap').getBoundingClientRect();
+      return {first, full, turn, noWarning, spill, field: [field.left, field.top, field.right, field.bottom]};
+    });
+  const marks = await rowOf();
+  const same = (one, other) => JSON.stringify(one) === JSON.stringify(other);
+  check(
+    same(marks.first, marks.full) &&
+      same(marks.first, marks.turn) &&
+      same(
+        marks.noWarning,
+        marks.first.filter((box, at) => at !== 2),
+      ) &&
+      !marks.spill,
+    `Select, Start, ⚠️ and 💬 each keep their place and width when a warning arrives, when the count grows and when 💬 names a turn: ${JSON.stringify(marks)}`,
+  );
+  check(
+    marks.first.every(box => box[1] === marks.first[0][1] && box[3] === 36) &&
+      marks.first.every(
+        (box, at) => !at || Math.abs(box[0] - (marks.first[at - 1][0] + marks.first[at - 1][2]) - 10) < 0.2,
+      ) &&
+      marks.first[0][0] >= marks.field[0] &&
+      marks.first[3][0] + marks.first[3][2] <= marks.field[2] &&
+      marks.first[0][1] >= marks.field[1] &&
+      marks.first[0][1] + 36 <= marks.field[3],
+    `The four stand in one row inside the field, in the order Select, Start, ⚠️, 💬, all 36px tall and 10px apart: ${JSON.stringify(marks.first)}`,
+  );
+  await page.locator('#move-3').tap();
+  check(
+    (await notice()).startsWith('Dazzling Gleam selected') && (await cursor(page)) === 'move-3',
+    `A second tap on the move, which now has the cursor, chooses it: ${await notice()}`,
+  );
+  await page.locator('#move-1').tap();
+  check(
+    (await cursor(page)) === 'move-1' && (await notice()).startsWith('Dazzling Gleam selected'),
+    'A tap on another move only moves the cursor there',
+  );
+  // A bench Pokémon: the first tap is the cursor, which shows its moves in the move row, as the d-pad does.
+  await page.locator('#switch-3').tap();
+  const benchName = await page.locator('#switch-3 .mon-name').innerText();
+  check(
+    (await cursor(page)) === 'switch-3' &&
+      (await page.locator('#choices .move-preview').count()) === 4 &&
+      (await notice()).startsWith('Dazzling Gleam selected'),
+    `A tap on a bench Pokémon puts the cursor on it and shows its moves, and switches nothing: ${benchName}`,
+  );
+  await page.locator('#switch-3').tap();
+  check(
+    (await notice()).startsWith(`${benchName} selected`),
+    `A second tap on the bench Pokémon switches to it: ${await notice()}`,
+  );
+  // The move row holds the bench Pokémon's moves now. A tap on your Pokémon on the field brings your own moves back.
+  await page.locator('#switch-1').tap();
+  check(
+    (await cursor(page)) === 'switch-1' && (await page.locator('#move-2').isVisible()),
+    'A tap on your Pokémon on the field brings its own moves back into the move row',
+  );
+  await page.locator('#move-2').tap();
+  const teraPressed = () => page.locator('#tera').getAttribute('aria-pressed');
+  await page.locator('#tera').tap();
+  const teraAfterOne = await teraPressed();
+  await page.locator('#tera').tap();
+  const teraAfterTwo = await teraPressed();
+  await page.locator('#tera').tap();
+  check(
+    teraAfterOne === 'false' && teraAfterTwo === 'true' && (await teraPressed()) === 'false',
+    'Tera takes the cursor on the first tap, switches on with the second and off again with the third',
+  );
+  // A long press is Y: the page of the move or Pokémon under the finger.
+  const before = await notice();
+  let lift = await hold(page, '#move-2');
+  await page.waitForSelector('dialog[open][data-view="move"]');
+  const heldTitle = await title(page);
+  await lift();
+  check(
+    heldTitle === 'Shadow Ball' && (await view(page)) === 'move' && (await notice()) === before,
+    'A long press on a move opens its page, and lifting the finger chooses nothing and leaves the page open',
+  );
+  await page.locator('#modal-close').tap();
+  check(
+    (await view(page)) === '' && (await cursor(page)) === 'move-2',
+    'One tap on × closes the page, and the cursor is on the move that was pressed',
+  );
+  lift = await hold(page, '#switch-2');
+  await page.waitForSelector('dialog[open][data-view="pokemon"]');
+  await lift();
+  const pageOf = () => page.locator('.inspection-footer').innerText();
+  const ownTitle = await title(page);
+  await swipe(page, '#info-content', 0, -90);
+  const afterUp = await pageOf();
+  await swipe(page, '#info-content', 0, -90);
+  const afterUpAgain = await pageOf();
+  await swipe(page, '#info-content', 0, 90);
+  check(
+    ownTitle.includes('Palossand') &&
+      afterUp.includes('Page 2 / 2') &&
+      (await page.locator('.ability-entry').count()) === 0 &&
+      afterUpAgain.includes('Page 2 / 2') &&
+      (await pageOf()).includes('Page 1 / 2'),
+    'A long press on a Pokémon opens its page; a swipe up turns it to the ability, a second one goes nowhere, and a swipe down turns it back',
+  );
+  await swipe(page, '#info-content', -120, 0);
+  await swipe(page, '#info-content', 120, 0);
+  check(
+    (await title(page)) === ownTitle && (await pageOf()).includes('Page 1 / 2'),
+    "A swipe left or right on a Pokémon's page does nothing",
+  );
+  await page.locator('#next-info-page').tap();
+  check((await pageOf()).includes('Page 2 / 2'), 'One tap on ↓ at the bottom of the page turns it too');
+  await page.locator('#modal-close').tap();
+  // A swipe on the team row or the move row is the top bumpers: left shows their side, right yours.
+  await swipe(page, '#roster', -120, 0);
+  const theirActive = await page.evaluate(() => document.querySelector('#opponent-roster [data-active="true"]')?.id);
+  check(
+    (await shownRow()) === 'opponent' &&
+      (await cursor(page)) === theirActive &&
+      (await page.locator('#choices .move-preview').count()) === 4,
+    `A swipe left on your team row shows their row, with the cursor on their Pokémon on the field and its moves in the move row: ${theirActive}`,
+  );
+  const hiddenMoves = () =>
+    page.evaluate(() => [...document.querySelectorAll('#choices .more-mark')].map(mark => mark.textContent).join(' '));
+  const moveNames = () => page.locator('#choices .move-preview strong').allInnerTexts();
+  const startMarks = await hiddenMoves(),
+    firstFour = await moveNames();
+  await swipe(page, '#preview-move-2', -120, 0);
+  const slidMarks = await hiddenMoves(),
+    lastFour = await moveNames();
+  await swipe(page, '#preview-move-2', -120, 0);
+  const stoppedMarks = await hiddenMoves();
+  check(
+    startMarks === '+3▶' &&
+      slidMarks === '◀3' &&
+      stoppedMarks === '◀3' &&
+      lastFour.every(name => !firstFour.slice(0, 3).includes(name)) &&
+      (await shownRow()) === 'opponent' &&
+      (await cursor(page)) === theirActive,
+    `A swipe left on their move row shows their hidden moves, and a second one stops at their last move; their row stays and the cursor does not move: ${firstFour.join()} then ${lastFour.join()}`,
+  );
+  // Their moves are marked as not selectable, so Playwright is told to tap one all the same, as a finger would.
+  await page.locator('#preview-move-4').tap({force: true});
+  check(
+    (await cursor(page)) === 'preview-move-4' && (await hiddenMoves()) === '◀3',
+    'A tap on one of their moves puts the cursor on it, and the row stays where it was slid to',
+  );
+  lift = await hold(page, '#preview-move-4');
+  await page.waitForSelector('dialog[open][data-view="move"]');
+  const theirMoveTitle = await title(page);
+  await lift();
+  await page.locator('#modal-close').tap();
+  check(
+    theirMoveTitle.startsWith(lastFour[3].replace(/ [✅❓]$/u, '')),
+    `A long press on one of their moves opens that move's page: ${theirMoveTitle}`,
+  );
+  await swipe(page, '#preview-move-2', 120, 0);
+  const backMarks = await hiddenMoves();
+  await swipe(page, '#preview-move-2', 120, 0);
+  check(
+    backMarks === '+3▶' && (await hiddenMoves()) === '+3▶' && (await shownRow()) === 'opponent',
+    'A swipe right on their move row slides it back and stops at their first move, without leaving their side',
+  );
+  lift = await hold(page, `#${theirActive}`);
+  await page.waitForSelector('dialog[open][data-view="pokemon"]');
+  const theirTitle = await title(page);
+  await lift();
+  await page.locator('#modal-close').tap();
+  check(theirTitle.startsWith('Landorus'), `A long press on their Pokémon opens its page: ${theirTitle}`);
+  await swipe(page, '#opponent-roster', 120, 0);
+  check(
+    (await shownRow()) === 'own' && /^move-\d$/.test(await cursor(page)),
+    `A swipe right on their team row shows your row, with the cursor on one of your moves: ${await cursor(page)}`,
+  );
+  const quiet = await cursor(page);
+  await swipe(page, '#roster', 0, -120);
+  await swipe(page, '#roster', 0, 120);
+  await swipe(page, '#arena', -160, 0);
+  await swipe(page, '#matchup-foe', 160, 0);
+  check(
+    (await shownRow()) === 'own' && (await view(page)) === '' && (await cursor(page)) === quiet,
+    'A swipe up or down in the battle view, and a swipe on the field or on a side panel, do nothing',
+  );
+  // The two menus and the chat: one tap each.
+  await page.locator('#finger-start').tap();
+  const startView = await view(page),
+    startCursor = await cursor(page);
+  await page.locator('#modal-close').tap();
+  check(
+    startView === 'battle' && startCursor === 'primary' && (await view(page)) === '' && (await cursor(page)) === quiet,
+    'One tap on Start opens the Start menu; the cursor goes into the menu, and × puts it back where it was',
+  );
+  await page.locator('#finger-select').tap();
+  const selectView = await view(page);
+  await page.locator('#controls').tap();
+  check(
+    selectView === 'menu' && (await view(page)) === 'controls',
+    'One tap on Select opens the Select menu, and one tap on a button of a view presses it',
+  );
+  check(!(await fit(page)).length, `Nothing is off the screen with Select and Start showing: ${await fit(page)}`);
+  await page.locator('#modal-close').tap();
+  await page.locator('#chat-unread').tap();
+  check((await view(page)) === 'chat', 'One tap on 💬 opens the chat');
+  await page.locator('#modal-close').tap();
+  // The controller after the finger: Select and Start go away, and A is never taken for a tap.
+  await page.locator('#move-1').tap();
+  await pad(page, 1);
+  check(
+    (await notice()).startsWith('Nasty Plot selected') &&
+      !(await fingerMode(page)) &&
+      (await page.locator('#finger-start').isHidden()) &&
+      (await page.locator('#finger-select').isHidden()),
+    `A on the controller right after a tap presses the move under the cursor, and Select and Start go away: ${await notice()}`,
+  );
+  // The mouse is not the finger: a click presses at once, as it always did.
+  await page.locator('#move-4').click();
+  check(
+    (await notice()).startsWith('Psyshock selected') && !(await fingerMode(page)),
+    'A mouse click on a move the cursor is not on still chooses it at once, and brings up no Select or Start',
+  );
+  check(errors.length === 0, `The finger raises no error in the offline preview: ${errors.join(' | ')}`);
+  await page.close();
+
+  // A live battle on the simulated server: the sent choice, taking it back, and the chat's turns.
+  const live = await openPage({viewport: {width: 1180, height: 700}, hasTouch: true});
+  const liveErrors = [];
+  live.on('pageerror', error => liveErrors.push(error.message));
+  await live.goto(`${base}/test/cancel.html`);
+  await live.waitForSelector('#switch-1');
+  const sent = async () => (await live.locator('#test-commands').innerText()).split('\n').filter(Boolean);
+  const field = await live.locator('#arena').boundingBox();
+  await live.touchscreen.tap(field.x + field.width / 2, field.y + field.height / 3);
+  check(
+    (await view(live)) === '' && (await live.locator('#finger-start').isVisible()),
+    'A tap on the field does nothing but bring up Select and Start',
+  );
+  await live.locator('#finger-start').tap();
+  await live.locator('#primary').tap();
+  await live.waitForFunction(() => document.querySelector('#arena-wrap').dataset.room.includes('12345'));
+  await live.waitForFunction(() => document.querySelector('#test-commands').textContent.includes('/timer on'));
+  check((await view(live)) === '', 'Start and then one tap on Find Battle start a battle with the finger alone');
+  await live.waitForFunction(() => /^move-\d$/.test(document.activeElement?.id || ''));
+  const landedOn = await cursor(live);
+  const other = landedOn === 'move-2' ? 'move-3' : 'move-2',
+    otherNumber = other.slice(-1);
+  await live.locator(`#${other}`).tap();
+  check(
+    (await cursor(live)) === other && !(await sent()).some(line => line.includes('/choose')),
+    `In a live battle the first tap on a move sends nothing: the cursor went from ${landedOn} to ${other}`,
+  );
+  await live.locator(`#${other}`).tap();
+  await live.waitForFunction(() => document.querySelector('#choices').dataset.pending === 'true');
+  check(
+    (await sent()).at(-1).endsWith(`/choose move ${otherNumber}|1`) &&
+      (await live.locator(`#${other}`).getAttribute('data-chosen')) === 'true',
+    `The second tap sends the move, which then looks pressed: ${(await sent()).at(-1)}`,
+  );
+  const third = ['move-1', 'move-4'].find(id => id !== landedOn && id !== other) || 'move-4';
+  await live.locator(`#${third}`).tap();
+  await live.locator(`#${third}`).tap();
+  check(
+    (await cursor(live)) === third && (await sent()).at(-1).endsWith(`/choose move ${otherNumber}|1`),
+    'While the sent move waits, taps on another move move the cursor and send nothing',
+  );
+  await live.locator(`#${other}`).tap();
+  const afterCursorTap = (await sent()).at(-1);
+  await live.locator(`#${other}`).tap();
+  await live.waitForFunction(() => document.querySelector('#choices').dataset.pending === 'false');
+  check(
+    afterCursorTap.endsWith(`/choose move ${otherNumber}|1`) &&
+      (await sent()).at(-1).endsWith('/undo |1') &&
+      (await live.locator('#choices [data-chosen="true"]').count()) === 0,
+    `A tap on the pressed move, once the cursor is on it, takes the move back as B does: ${(await sent()).at(-1)}`,
+  );
+  await press(live, '#switch-2');
+  await live.waitForFunction(() => document.querySelector('#choices').dataset.pending === 'true');
+  const switchLine = (await sent()).at(-1);
+  await live.locator('#switch-2').tap();
+  await live.waitForFunction(() => document.querySelector('#choices').dataset.pending === 'false');
+  check(
+    /\/choose switch \d\|1$/.test(switchLine) && (await sent()).at(-1).endsWith('/undo |1'),
+    `Two taps on a bench Pokémon send the switch, and a tap on the pressed Pokémon takes it back: ${switchLine}`,
+  );
+  // The chat: a swipe down shows the turn before, a swipe up the turn after, as a page moves under a finger.
+  // The other player writes on turn 16, so the chat has two turns to show: the battle's start and turn 16.
+  const selectBox = async () => JSON.stringify(await live.locator('#finger-select').boundingBox());
+  const selectBefore = await selectBox();
+  await live.evaluate(() =>
+    window.testSocket.onmessage({data: '>battle-gen9randombattle-12345\n|c|☆Offline preview|gl hf'}),
+  );
+  await live.waitForFunction(() => document.querySelector('#chat-unread').textContent === '💬16');
+  check(
+    (await selectBox()) === selectBefore,
+    'An unread message puts its turn number into 💬, and Select does not move',
+  );
+  await live.locator('#chat-unread').tap();
+  const chatTitle = await title(live);
+  await swipe(live, '#chat-turn', 0, 120);
+  const turnBefore = await title(live);
+  await swipe(live, '#chat-turn', 0, -120);
+  const turnAfter = await title(live);
+  await swipe(live, '#chat-text', 0, 120);
+  await swipe(live, '#chat-turn', -120, 0);
+  check(
+    (await view(live)) === 'chat' &&
+      chatTitle === 'Turn 16' &&
+      turnBefore === 'Battle start' &&
+      turnAfter === chatTitle &&
+      (await title(live)) === chatTitle,
+    `In the chat a swipe down shows the turn before and a swipe up the turn after; a swipe on the text box or to the side does nothing: ${chatTitle}, ${turnBefore}, ${turnAfter}`,
+  );
+  await live.locator('#modal-close').tap();
+  check(liveErrors.length === 0, `The finger raises no error in a live battle: ${liveErrors.join(' | ')}`);
+  await live.close();
+
+  // A VGC battle: the team list, team preview, targets, and taking a picked move and a sent choice back.
+  const doubles = await openPage({viewport: {width: 1180, height: 820}, hasTouch: true});
+  const doublesErrors = [];
+  doubles.on('pageerror', error => doublesErrors.push(error.message));
+  await doubles.goto(`${base}/test/doubles.html?teams=23`);
+  await doubles.waitForSelector('#switch-1');
+  const commands = () =>
+    doubles.evaluate(() => document.querySelector('#test-commands').textContent.trim().split('\n'));
+  const stepIs = name =>
+    doubles.waitForFunction(wanted => document.querySelector('#choices .moves')?.dataset.step === wanted, name);
+  await doubles.keyboard.press('Space');
+  await doubles.locator('#primary').click();
+  await doubles.waitForFunction(
+    () => document.querySelector('#modal').open && document.querySelector('#primary')?.textContent === 'Find Battle',
+  );
+  await doubles.locator('#format').click();
+  await doubles.locator('#format-2').click();
+  await doubles.keyboard.press('Escape');
+  await doubles.locator('#vgc-team').click();
+  await doubles.waitForFunction(() => document.querySelector('#teams-status')?.textContent === 'Page 1 of 3');
+  const teamsPage = () => doubles.locator('#teams-status').innerText();
+  const pages = [];
+  for (const down of [-120, -120, -120, 120, 120, 120]) {
+    await swipe(doubles, '#team-3', 0, down);
+    pages.push((await teamsPage()).replace('Page ', '').replace(' of 3', ''));
+  }
+  check(
+    pages.join() === '2,3,3,2,1,1' && (await doubles.locator('#team-list button').count()) === 10,
+    `On the VGC team list a swipe up shows the next ten teams and a swipe down the ten before, and each stops at the last and the first page: ${pages.join()}`,
+  );
+  await doubles.locator('#team-2').tap();
+  check(
+    (await doubles.locator('#team-2').getAttribute('data-chosen')) === 'true' && (await view(doubles)) === 'teams',
+    'One tap on a team picks it',
+  );
+  lift = await hold(doubles, '#team-1');
+  await doubles.waitForSelector('dialog[open][data-view="teamdetail"]');
+  const detailTitle = await title(doubles);
+  await lift();
+  check(
+    detailTitle === 'old reg team' && (await view(doubles)) === 'teamdetail',
+    `A long press on a team shows its Pokémon, as Y does: ${detailTitle}`,
+  );
+  await doubles.locator('#modal-close').tap();
+  await doubles.keyboard.press('Space');
+  await doubles.locator('#primary').click();
+  await stepIs('team');
+  for (const id of ['#switch-1', '#switch-6', '#switch-4', '#switch-2']) await press(doubles, id);
+  const picked = await doubles.locator('#roster .pick-badge').allInnerTexts();
+  await press(doubles, '#preview-start');
+  await stepIs('move');
+  check(
+    picked.length === 4 && /\/choose team \d{4}\|/.test((await commands()).at(-1)),
+    `At team preview the finger picks four Pokémon and presses Start, which sends them as the team: ${(await commands()).at(-1)}`,
+  );
+  await press(doubles, '#move-1');
+  await stepIs('target');
+  const lineBefore = (await commands()).at(-1);
+  const using = await doubles.locator('#target-user').boundingBox();
+  await doubles.touchscreen.tap(using.x + using.width / 2, using.y + using.height / 2);
+  await stepIs('move');
+  check(
+    (await commands()).at(-1) === lineBefore && (await doubles.locator('#targets').count()) === 0,
+    'Among the targets, a tap on the pressed cell that names your Pokémon and its move takes the move back, as B does',
+  );
+  await press(doubles, '#move-1');
+  await stepIs('target');
+  await press(doubles, '#target-2');
+  await stepIs('move');
+  await doubles.evaluate(() => {
+    window.holdAnswer = true;
+  });
+  await press(doubles, '#move-1');
+  await stepIs('target');
+  await press(
+    doubles,
+    `#${await doubles.evaluate(() => document.querySelector('#targets .target-cell[data-nav][data-foe="true"]').id)}`,
+  );
+  await doubles.waitForFunction(() => document.querySelector('#choices').dataset.pending === 'true');
+  const doublesLine = (await commands()).at(-1);
+  const pressedId = await doubles.evaluate(
+    () => document.querySelector('#choices .moves > button[data-chosen="true"]')?.id || '',
+  );
+  await press(doubles, `#${pressedId}`);
+  await doubles.waitForFunction(() => document.querySelector('#choices').dataset.pending === 'false');
+  check(
+    /\/choose move 1 \d, move 1 \d\|/.test(doublesLine) && /\/undo \|/.test((await commands()).at(-1)),
+    `In a VGC battle the finger picks a move and a target for both Pokémon, and a tap on the pressed move takes the sent choice back: ${doublesLine}`,
+  );
+  await doubles.evaluate(() => window.releaseAnswer());
+  check(doublesErrors.length === 0, `The finger raises no error in a VGC battle: ${doublesErrors.join(' | ')}`);
+  await doubles.close();
+}

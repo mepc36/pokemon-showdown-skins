@@ -196,7 +196,6 @@ export default async function () {
         css.borderTopColor,
         css.borderTopLeftRadius,
         css.backgroundColor,
-        css.right,
       ].join();
     };
     const mark = document.querySelector('#warning-mark'),
@@ -210,7 +209,10 @@ export default async function () {
       text: mark.hidden ? '' : mark.textContent,
       sameLook: look(mark) === look(chat),
       sameHeight: Math.abs(box.height - chatBox.height) < 1,
-      above: box.bottom <= chatBox.top && box.bottom > chatBox.top - 12,
+      // v1.61.0 (Martin, 2026-12-07): the ⚠️ mark stands in the 💬 mark's row, at its left, 10px away. Each has a width of
+      // its own that does not follow what it holds. Before, the ⚠️ mark stood right above the 💬 mark.
+      row: Math.abs(box.top - chatBox.top) < 1 && Math.abs(chatBox.left - box.right - 10) < 1,
+      widths: `${Math.round(box.width)},${Math.round(chatBox.width)}`,
       inside: box.left >= field.left && box.right <= field.right && box.top >= field.top && box.bottom <= field.bottom,
       dialog: !!document.querySelector('dialog[open]'),
       foe: [...document.querySelectorAll('#opponent-roster .mon-name')].map(el => el.textContent).includes('Newmon'),
@@ -223,8 +225,8 @@ export default async function () {
     `A Pokémon that the sets data does not have comes in: the battle carries on, no view opens, the field keeps its place and size, and a ⚠️ mark with the count 1 shows: ${JSON.stringify(markLook)}`,
   );
   check(
-    markLook.sameLook && markLook.sameHeight && markLook.above && markLook.inside,
-    `The ⚠️ mark has the size and the look of the 💬 chat mark and sits right above that mark's place, inside the field: ${JSON.stringify(markLook)}`,
+    markLook.sameLook && markLook.sameHeight && markLook.row && markLook.widths === '84,104' && markLook.inside,
+    `The ⚠️ mark has the look and the height of the 💬 chat mark and stands at its left in the same row, inside the field, each with its own fixed width: ${JSON.stringify(markLook)}`,
   );
   await teraLines(['|switch|p2a: Othermon|Othermon, L99|100/100']);
   await tera
