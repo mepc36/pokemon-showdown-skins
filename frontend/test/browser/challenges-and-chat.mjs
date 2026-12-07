@@ -836,8 +836,9 @@ export default async function () {
   );
   await lobby2.close();
   // v1.60.0 (Martin, 2026-12-07). Two things in the chat view.
-  // The other player leaves the room: the chat gets the line "Name left the room." in the turn it happened in, and the
-  // unread mark shows, also while their chat is hidden in Options. A spectator who leaves adds nothing.
+  // The other player leaves the room: the chat gets the line "Name left the room." in the turn it happened in, also
+  // while their chat is hidden in Options. The unread mark does not show for it (Martin, 2026-12-07: "no dont show
+  // this"). A spectator who leaves adds nothing.
   // The empty line that Showdown's log puts between two Pokémon's actions is 8px tall, not a line of text, and the one
   // that opens a turn is gone, so a turn's last lines stay inside the view.
   const left = await openPage({viewport: {width: 1080, height: 810}});
@@ -864,8 +865,10 @@ export default async function () {
   await says('|l|+Spectator');
   const quiet = await left.locator('#chat-unread').isHidden();
   await says('|l|☆Offline preview');
-  await left.waitForFunction(() => !document.querySelector('#chat-unread').hidden);
-  const mark = await left.evaluate(() => document.querySelector('#chat-unread').textContent);
+  // The app redraws while it reads the server's message, before `says` returns. Two more frames are waited for all the
+  // same, so the mark is read after anything the redraw put off.
+  await settled(left, () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const mark = await left.evaluate(() => (document.querySelector('#chat-unread').hidden ? '' : 'shown'));
   await left.keyboard.press('c');
   await left.waitForFunction(
     () =>
@@ -903,12 +906,12 @@ export default async function () {
   });
   check(
     quiet &&
-      mark === '💬16' &&
+      mark === '' &&
       chat.title === 'Turn 16' &&
       chat.leaveLine === 'Offline preview left the room.' &&
       chat.messages === 1 &&
       chat.markHidden,
-    `When the other player leaves the room the unread mark shows and the chat says so in that turn; a spectator who leaves adds nothing: ${JSON.stringify({quiet, mark, chat})}`,
+    `When the other player leaves the room the chat says so in that turn and the unread mark stays away; a spectator who leaves adds nothing: ${JSON.stringify({quiet, mark, chat})}`,
   );
   check(
     chat.firstIsSpacer &&

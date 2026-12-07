@@ -470,7 +470,8 @@ export class ShowdownSession {
         } else if (type === 'l' || type === 'L' || type === 'leave') {
           // |l|☆Name: a user left the battle's room. When it is the other player, the chat gets a line that says so,
           // with the turn it happened in (v1.60.0; Martin, 2026-12-07: "we need to print a msg when the other user
-          // leaves the room"). Spectators and your own leaving (another tab of yours closing) add no line.
+          // leaves the room"). Spectators and your own leaving (another tab of yours closing) add no line. The unread
+          // mark over the field does not show for this line (views/chat.js).
           const id = toID(userName(value));
           if (this.players.includes(id) && id !== toID(this.expectedUser)) {
             const message = {

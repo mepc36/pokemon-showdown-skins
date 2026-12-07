@@ -102,7 +102,8 @@ export const chatStamp = () =>
   `${(app.state.chat || []).length}|${app.options.hideFoeChat}|${canChat()}|${chatError || app.state.chatNotice || ''}`;
 export function updateChatUnread() {
   if (chatRead.room !== (app.state.room || '')) chatRead = {room: app.state.room || '', keys: new Set()};
-  const unread = message => !message.own && !chatRead.keys.has(message.key),
+  // The line that says the other player left the room never shows the mark (Martin, 2026-12-07: "no dont show this").
+  const unread = message => !message.own && !message.left && !chatRead.keys.has(message.key),
     mark = $('chat-unread');
   if (!shownChat().some(unread)) {
     mark.hidden = true;
