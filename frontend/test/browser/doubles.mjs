@@ -633,6 +633,26 @@ export default async function () {
     )) && JSON.stringify(await places()) === battlePlaces,
     'A on Mega switches it on and keeps the cursor there',
   );
+  // v1.60.0 (Martin, 2026-12-07): B takes Mega back, as it takes Tera back in a random battle. With Mega on and no move
+  // picked, B switches Mega off and nothing else: the right Pokémon is still choosing, and the left one keeps its choice.
+  await press('Escape');
+  shown = await row();
+  check(
+    shown.step === 'move' &&
+      shown.cells[0] === 'move-1:Zen Headbutt' &&
+      shown.focus === 'move-1' &&
+      (await doubles.locator('#tera').getAttribute('aria-pressed')) === 'false' &&
+      JSON.stringify(await places()) === battlePlaces,
+    `B with Mega on and no move picked switches Mega off and takes nothing else back: ${JSON.stringify(shown.cells)}`,
+  );
+  await press('ArrowLeft', 'Enter');
+  check(
+    await doubles.evaluate(
+      () =>
+        document.activeElement.id === 'tera' && document.querySelector('#tera').getAttribute('aria-pressed') === 'true',
+    ),
+    'A on Mega switches it on again',
+  );
   await press('ArrowRight', 'ArrowRight', 'Enter');
   await doubles.waitForFunction(() => document.querySelector('#matchup-own .move-line .type-label')?.alt === 'Ice');
   shown = await row();
@@ -714,8 +734,8 @@ export default async function () {
     shown.step === 'move' &&
       shown.focus === 'move-1' &&
       shown.own[1] === 'Starmie:AT' &&
-      (await doubles.locator('#tera').getAttribute('aria-pressed')) === 'true',
-    "B on a target goes back to that Pokémon's moves and keeps Mega on",
+      (await doubles.locator('#tera').getAttribute('aria-pressed')) === 'false',
+    "B on a target goes back to that Pokémon's moves and takes Mega back with the move",
   );
   await press('Escape');
   shown = await row();
