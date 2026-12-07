@@ -2007,7 +2007,7 @@ export default async function () {
     const request = {...demoRequest, rqid: 2, active: [{moves}]};
     window.testSocket.onmessage({data: `>battle-gen9randombattle-12345\n|request|${JSON.stringify(request)}`});
   });
-  await locked.waitForFunction(() => document.querySelector('#move-1').disabled);
+  await locked.waitForFunction(() => document.querySelector('#move-1').dataset.off === 'true');
   const cursor = () => locked.evaluate(() => document.activeElement.id);
   const landings = {};
   await pad(locked, 5);
@@ -2018,6 +2018,25 @@ export default async function () {
   landings.down = await cursor();
   await pad(locked, 12);
   landings.upFromRoster = await cursor();
+  // The three moves that cannot be chosen keep the look of a button that is off, but the cursor reaches them: left
+  // from the third move is the second. Y opens that move's page, B closes it, and A on it sends nothing.
+  await pad(locked, 14);
+  const offMove = await locked.evaluate(() => {
+    const button = document.activeElement;
+    return {
+      id: button.id,
+      off: button.dataset.off,
+      disabled: button.disabled,
+      opacity: getComputedStyle(button).opacity,
+      usable: getComputedStyle(document.querySelector('#move-3')).opacity,
+    };
+  });
+  await pad(locked, 2);
+  offMove.page = await locked.locator('#modal-title').innerText();
+  await pad(locked, 0);
+  await pad(locked, 1);
+  offMove.sent = (await locked.locator('#test-commands').innerText()).includes('/choose move 2');
+  offMove.after = await cursor();
   await pad(locked, 5);
   await pad(locked, 0);
   landings.bFromTheirSide = await cursor();
@@ -2035,6 +2054,17 @@ export default async function () {
       landings.whileWaiting === 'move-3' &&
       (await locked.locator('#test-commands').innerText()).includes('/choose move 3|2'),
     `With three of four moves disabled, the cursor lands on the one that can be chosen: from their side with the top left bumper and with B, up from the roster, and while the choice waits: ${JSON.stringify(landings)}`,
+  );
+  check(
+    offMove.id === 'move-2' &&
+      offMove.off === 'true' &&
+      offMove.disabled === false &&
+      offMove.opacity === '0.45' &&
+      offMove.usable === '1' &&
+      offMove.page === 'Shadow Ball' &&
+      offMove.sent === false &&
+      offMove.after === 'move-2',
+    `A move of yours that cannot be chosen looks off, the cursor reaches it, Y opens its page, and A on it sends nothing: ${JSON.stringify(offMove)}`,
   );
   await locked.close();
   // The replay's move row (v1.59.0; Martin, 2026-12-07: the replay showed his Zekrom's row as Outrage alone from its

@@ -304,12 +304,16 @@ export function redraw() {
   const shell = `${endControls}<div class="moves" role="group" aria-label="Moves">${choices.moves
     .map(move => {
       const type = window.BattleMovedex[move.id]?.type || '';
+      // A move that cannot be chosen while you choose (the three a Choice item locks out, a disabled move, one with no
+      // PP) is off: it looks like a button that is off and a press does nothing, but the cursor reaches it and Y
+      // opens its page (v1.59.0; Martin, 2026-12-07). Before, it was a disabled button, which the cursor skips.
+      const off = !reviewOnly && !disabled && !waiting && !move.enabled;
       return btn(
         `move-${move.index}`,
         `<strong>${escape(move.move)}</strong><small><span class="move-type">${escape(type)}</span><span>${escape(move.pp ?? '—')} / ${escape(move.maxpp ?? '—')} PP</span></small>`,
         'moves',
-        !reviewOnly && (disabled || (!waiting && !move.enabled)),
-        `data-type="${escape(type)}" data-locked="${reviewOnly || waiting || !move.enabled}" data-chosen="${!!chosenMove && (move.index === chosenMove.index || move.id === chosenMove.id)}" data-home="${move === homeMove}" aria-description="Y or I for move information"`,
+        !reviewOnly && disabled,
+        `${off ? 'aria-disabled="true" ' : ''}data-off="${off}" data-type="${escape(type)}" data-locked="${reviewOnly || waiting || !move.enabled}" data-chosen="${!!chosenMove && (move.index === chosenMove.index || move.id === chosenMove.id)}" data-home="${move === homeMove}" aria-description="Y or I for move information"`,
       );
     })
     .join('')}</div>

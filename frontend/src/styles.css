@@ -1777,7 +1777,7 @@ footer {
   background: linear-gradient(#fff, #e2e1dc);
   border-color: #b7b3a7;
 }
-.moves button[data-locked='true']:not(:disabled) {
+.moves button[data-locked='true']:not(:disabled):not([data-off='true']) {
   opacity: 0.6;
 }
 .form-tag {
@@ -2015,15 +2015,15 @@ footer {
 }
 
 /* Choice sent: the move row, Tera and the active Pokémon go a clearly darker gray until the turn resolves. */
-.moves button[data-locked='true']:not(:disabled) {
+.moves button[data-locked='true']:not(:disabled):not([data-off='true']) {
   opacity: 1;
   background: #d3d8dd;
   border-color: #b3bbc3;
   color: #6b737c;
 }
-.moves button[data-locked='true']:not(:disabled) strong,
-.moves button[data-locked='true']:not(:disabled) small,
-.moves button[data-locked='true']:not(:disabled) .move-type {
+.moves button[data-locked='true']:not(:disabled):not([data-off='true']) strong,
+.moves button[data-locked='true']:not(:disabled):not([data-off='true']) small,
+.moves button[data-locked='true']:not(:disabled):not([data-off='true']) .move-type {
   color: #6b737c;
 }
 #choices[data-pending='true'] .moves > button,
@@ -3668,4 +3668,11 @@ dialog[data-view='typechart'] #modal-body {
 }
 .move-line[data-out='true'] {
   opacity: 0.45;
+}
+
+/* v1.59.0 (Martin, 2026-12-07): one of your moves that cannot be chosen now is no longer a disabled button, so the
+   cursor reaches it and Y opens its page. It keeps the look a disabled button has (button:disabled above). */
+.moves button[data-off='true'] {
+  opacity: 0.45;
+  cursor: default;
 }
