@@ -32,7 +32,8 @@ document.body.append(messages);
 let step = 0, rejected = !location.search.includes('reject');
 // "?teams=23" gives the account 23 VGC teams instead of two, in the shape the server lists them, to fill three pages.
 const teamCount = Number(new URLSearchParams(location.search).get('teams')) || 0;
-const moreTeams = Array.from({length: Math.max(0, teamCount - 2)}, (_, at) => `<hr /><strong>Team ${String(at + 3).padStart(2, '0')}</strong><br /><small>Format: [Gen 9 Champions] VGC 2026 Reg M-C</small><br /><a class="subtle" href="/view-team-${3000 + at + 3}">team</a>`).join('');
+// A test sets window.testTeams to another count, and the next time the app reads the teams the list has that many.
+const moreTeams = () => Array.from({length: Math.max(0, (window.testTeams ?? teamCount) - 2)}, (_, at) => `<hr /><strong>Team ${String(at + 3).padStart(2, '0')}</strong><br /><small>Format: [Gen 9 Champions] VGC 2026 Reg M-C</small><br /><a class="subtle" href="/view-team-${3000 + at + 3}">team</a>`).join('');
 window.WebSocket = class {
   readyState = 0;
   constructor() {
@@ -47,7 +48,7 @@ window.WebSocket = class {
   send(message) {
     messages.textContent += message + '\n';
     const later = work => queueMicrotask(work);
-    if (message.startsWith('|/join view-teams-all')) later(() => this.onmessage?.({data: `>${message.split(' ')[1]}\n|init|html\n|pagehtml|${fixture.teamList}${moreTeams}`}));
+    if (message.startsWith('|/join view-teams-all')) later(() => this.onmessage?.({data: `>${message.split(' ')[1]}\n|init|html\n|pagehtml|${fixture.teamList}${moreTeams()}`}));
     else if (message.startsWith('|/join view-team-')) later(() => this.onmessage?.({data: `>${message.split(' ')[1]}\n|init|html\n|pagehtml|${fixture.teamPage}`}));
     else if (message === '|/search gen9championsvgc2026regmc') later(() => {
       if (!rejected) { rejected = true; this.onmessage?.({data: '|popup|Your team was rejected for the following reasons:||||- Starmie has more than 32 Stat Points in HP.||- You are limited to 1 of each item by Item Clause.'}); this.onmessage?.({data: '|updatesearch|{"searching":[],"games":null}'}); return; }

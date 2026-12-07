@@ -7,7 +7,9 @@ import {app} from '../app-state.js';
 import {$, escape, btn, modal, showModal} from '../ui.js';
 import {safe} from './errors.js';
 
-// VGC team: the teams uploaded to the Showdown account, newest first, 2 columns of 5 like the recent users. The
+// VGC team: the teams uploaded to the Showdown account, in alphabetical order, 2 columns of 5 like the recent users.
+// The order runs down the left column from the top, then down the right column (v1.60.0; Martin, 2026-12-07: "in
+// alphabetical order, starting in top left, down the column, then resuming top right column"; newest first before). The
 // teambuilder runs in its own tab on Showdown's site; a team built there reaches this app once it is uploaded to the
 // account. A on a team marks it as the team every VGC battle uses, and B goes back to the Start menu, where the
 // team's name now sits. Only its number and name are kept in this browser: each search, challenge and accept reads
@@ -26,7 +28,13 @@ export function readVgcTeam() {
 // the status line says which page is showing. `teamsPage` is the page on screen.
 let teamsCursorPlaced = false;
 let teamsPage = 0; // the cursor goes to the chosen team once, when the list first shows
-const vgcTeams = () => (app.state.teams || []).filter(team => isVgcFormat(team.format));
+// Alphabetical by name, whatever the case of the letters, with numbers in their order ("Team 2" before "Team 10").
+// Two teams of the same name keep the server's order, newest first.
+const byName = new Intl.Collator('en', {sensitivity: 'base', numeric: true});
+const vgcTeams = () =>
+  (app.state.teams || [])
+    .filter(team => isVgcFormat(team.format))
+    .sort((first, second) => byName.compare(first.title, second.title));
 // `focusTeam` is the number of a team to put the cursor on: the one whose Pokémon were just looked at.
 export function showTeams(load = true, focusTeam = null) {
   const reopen = modal.open && modal.dataset.view === 'teams';
@@ -52,7 +60,7 @@ export function showTeams(load = true, focusTeam = null) {
   showModal(
     'VGC team',
     `<p id="teams-status" class="challenge-notice" role="status" data-quiet="${!problem}">${escape(status)}</p>
-    <div id="team-list" class="recent-users" aria-label="Your uploaded VGC teams, newest first">${Array.from(
+    <div id="team-list" class="recent-users" aria-label="Your uploaded VGC teams, in alphabetical order">${Array.from(
       {length: TEAM_CELLS},
       (_, at) =>
         teams[at]
@@ -65,9 +73,14 @@ export function showTeams(load = true, focusTeam = null) {
             )
           : `<button class="recent-empty" disabled aria-hidden="true"></button>`,
     ).join('')}</div>
+    <div class="modal-actions">${btn('team-refresh', 'Refresh', 'team-refresh')}</div>
     <p class="small">Y shows a team's Pokémon. Upload a team in Showdown's teambuilder to see it here.</p>`,
     'teams',
   );
+  // Refresh reads the teams from the account again, so a team uploaded or renamed while the list is open shows up
+  // without signing in again (Martin, 2026-12-07). The list that arrives is drawn into this view, and the cursor
+  // stays on Refresh.
+  $('team-refresh').onclick = () => safe(() => app.session.loadTeams());
   teams.forEach((team, at) => {
     $(`team-${at + 1}`).onclick = () => {
       localStorage.setItem(VGC_TEAM_KEY, JSON.stringify({id: team.id, title: team.title, format: team.format}));
