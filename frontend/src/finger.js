@@ -14,8 +14,8 @@
 //   top bumpers                         a swipe left or right anywhere in the battle view shows the other team's row
 //   Left and Right past their 4th move  a swipe on their move row, while it has moves hidden on the side the swipe uncovers
 //   Up and Down in a view               a swipe up or down on a Pokémon's page, the chat or the VGC team list
-//   Start, Select                       the Start and Select buttons at the top of the field, right of the Turn badge
-//   X                                   the Chat button in the field's bottom right corner, where 💬 shows
+//   Start, Select, X                    the Select, Start and Chat buttons, in one row at the bottom of his own side
+//                                       panel; a tap on the 💬 mark of an unread message opens the chat too
 //
 // A swipe up shows what comes next, as a page moves under a finger: it is the d-pad's Down.
 //
@@ -42,7 +42,17 @@ export function controllerUsed() {
   touches?.forget();
 }
 // A button of the battle view that the cursor can land on: a move, a Pokémon, Tera or Mega, a target, a replay button.
-const battleButton = target => (modal.open ? null : target?.closest?.('#choices button[data-nav]') || null);
+// A move that hits several Pokémon has a button for each of them and the cursor stands on the first (doubles-view.js);
+// a touch on any of the others counts for that first one.
+const battleButton = target => {
+  if (modal.open) return null;
+  const linked = target?.closest?.('#targets .target-linked');
+  return (
+    (linked
+      ? linked.parentElement.querySelector('.target-cell[data-nav]')
+      : target?.closest?.('#choices button[data-nav]')) || null
+  );
+};
 const inside = (element, point) => {
   const box = element?.getBoundingClientRect();
   return !!box && point.x >= box.left && point.x <= box.right && point.y >= box.top && point.y <= box.bottom;
@@ -113,7 +123,7 @@ export function startFinger(act) {
   });
   // One tap on each opens its view. None of them takes the cursor: a press with the mouse or a finger that would move
   // the cursor to the button is stopped before it does.
-  const opens = {'finger-select': 'tools', 'finger-start': 'battle', 'chat-unread': 'chat'};
+  const opens = {'finger-select': 'tools', 'finger-start': 'battle', 'finger-chat': 'chat', 'chat-unread': 'chat'};
   for (const [id, action] of Object.entries(opens)) {
     $(id).addEventListener('mousedown', event => event.preventDefault());
     $(id).addEventListener('click', () => {

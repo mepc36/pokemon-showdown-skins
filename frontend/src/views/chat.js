@@ -3,6 +3,7 @@
 import {CHAT_MESSAGE_LIMIT} from '../session.mjs';
 import {app} from '../app-state.js';
 import {$, escape, btn, modal, showModal} from '../ui.js';
+import {chatLeavesOut, chatBlocks, identOf, lineFact, paintNames, percentText} from '../chat-lines.mjs';
 
 // Chat: a modal that shows one turn of Showdown's battle log at a time. Showdown writes the whole
 // log into #hidden-log; each turn starts with an <h2 class="battle-history">Turn N</h2> heading.
@@ -125,6 +126,62 @@ export function updateChatUnread() {
   }
   mark.hidden = false;
 }
+// The lines of one piece of Showdown's log that the chat view keeps (v1.63.0): every line but the ones that say how
+// effective a hit was or that a stat went up or down (chat-lines.mjs). A piece can hold several lines with a line
+// break after each, such as an ability's name and then the stat it changed.
+let leavesOut = null;
+function keptLines(node) {
+  const all = node.innerHTML.split(/<br\s*\/?>/i).filter(line => line.trim());
+  // Showdown's text is on the page once the battlefield has loaded, which is before any log exists.
+  leavesOut ||= window.BattleText?.en ? chatLeavesOut(window.BattleText.en) : null;
+  if (!leavesOut) return all;
+  const words = html => Object.assign(document.createElement('div'), {innerHTML: html}).textContent;
+  return all.filter(line => !leavesOut(words(line)));
+}
+// One turn's pieces as the chat view's short lines (v1.64.0; chat-lines.mjs says what they look like and why). A
+// move, a health change, a miss, a critical hit and a fainted Pokémon are written from the battle line the renderer
+// noted on the piece (`data-line`). Every other piece keeps Showdown's words, without "the opposing", and with each
+// Pokémon's name in its side's color behind its icon.
+function turnLines(nodes) {
+  const mons = new Map();
+  const mon = who => {
+    const known = mons.get(who?.ident ?? who) || (who?.name ? who : {own: false, name: identOf(who)?.name || ''});
+    const icon = known.icon ? `<span class="picon" aria-hidden="true" style="${escape(known.icon)}"></span>` : '';
+    return `<span class="chat-mon" data-own="${!!known.own}">${icon}${escape(known.name)}</span>`;
+  };
+  // "[Whimsicott's Prankster]" reads "Whimsicott's Prankster triggered".
+  const worded = line => line.replace(/^\[(.+)'s ([^\]]+)\]$/, "$1's <strong>$2</strong> triggered");
+  const items = nodes.map(node => {
+    if (node.matches?.('.spacer')) return {gap: true};
+    if (!node.matches?.('.battle-history')) return {html: node.outerHTML, whole: true};
+    const line = node.dataset.line ? JSON.parse(node.dataset.line) : null;
+    for (const named of line?.mons || []) mons.set(named.ident, named);
+    const html = keptLines(node)
+      .map(kept => paintNames(worded(kept.trim()), line?.mons || [], mon))
+      .join('<br>');
+    return {fact: line ? lineFact(line.args, line.kwArgs, line.change) : null, html, part: line?.part};
+  });
+  const order = number => `<span class="chat-order">${number === null ? '' : `${number}.`}</span>`;
+  return chatBlocks(items)
+    .map(block => {
+      if (block.kind === 'gap') return '<div class="spacer battle-history"><br></div>';
+      if (block.kind === 'move')
+        return `<div class="battle-history chat-move">${order(block.order)}${mon(block.who)} <span class="chat-used">used</span> <strong>${escape(block.move)}</strong></div>`;
+      if (block.kind === 'cant')
+        return `<div class="battle-history chat-move">${order(block.order)}${block.html}</div>`;
+      if (block.kind === 'row') {
+        const kind = block.change === null ? '' : block.change < 0 ? 'loss' : block.change > 0 ? 'gain' : 'none';
+        const chip = kind
+          ? `<b class="chat-chip" data-kind="${kind}">${percentText(block.change)}</b>`
+          : '<span></span>';
+        return `<div class="battle-history chat-row" data-under="${block.under}">${mon(block.who)}${chip}<span class="chat-note">${escape(block.notes.join(', '))}</span></div>`;
+      }
+      return block.whole
+        ? block.html
+        : `<div class="battle-history chat-text" data-under="${block.under}">${block.html}</div>`;
+    })
+    .join('');
+}
 export function showChat(step = 0) {
   // Your own message has come back from the server: the chat goes to the newest turn, where the message sits.
   if (chatOwnBefore !== null && ownChatCount() > chatOwnBefore) {
@@ -144,10 +201,7 @@ export function showChat(step = 0) {
   const title = turn[0]?.tagName === 'H2' ? turn[0].textContent : 'Battle start';
   // Chat is written as plain text: every character of a name or a message is escaped.
   const lines =
-    turn
-      .filter(node => node.tagName !== 'H2')
-      .map(node => node.outerHTML)
-      .join('') +
+    turnLines(turn.filter(node => node.tagName !== 'H2')) +
     (messages[index] || [])
       .map(message =>
         message.left

@@ -3,6 +3,7 @@
 import {availableChoices} from '../protocol.mjs';
 import {timerToneDue} from '../music.js';
 import {demoRequest} from '../demo.mjs';
+import {FOE_SIX_WORDS, foeSixState} from '../information.mjs';
 import {app} from '../app-state.js';
 import {$, escape, btn, modal, closeModal, holds, setHtml} from '../ui.js';
 import {
@@ -99,6 +100,20 @@ function drawOverlays() {
   );
   mark.setAttribute('aria-label', name ? `${own} against ${name}` : '');
   mark.hidden = !name;
+  // VGC (v1.64.0; Martin, 2026-12-07): their six Pokémon from the team preview stand in their side panel, in two rows
+  // of three, right above the names. Each shows by its look whether it is on the field, seen, fainted, not seen yet
+  // or not brought (foeSixState in information.mjs). The place is fixed, so they also show while a target is picked.
+  const six = doublesMode() && app.arena ? app.arena.opponentsPlain().filter(slot => slot.revealed) : [];
+  setHtml(
+    $('foe-six'),
+    six
+      .map(slot => {
+        const state = foeSixState(slot);
+        return `<span class="six-cell" data-state="${state}" role="img" aria-label="${escape(slot.name)}, ${FOE_SIX_WORDS[state]}"><span class="picon" aria-hidden="true" style="${escape(app.arena.icon(slot.name))}"></span></span>`;
+      })
+      .join(''),
+  );
+  $('foe-six').hidden = !six.length;
 }
 // After a battle the replay controls get their own row above the move row, in every format.
 export const replayRowHtml = () =>

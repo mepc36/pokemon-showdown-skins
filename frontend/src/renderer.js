@@ -5,6 +5,7 @@ import {PokemonSprite} from '../vendor/pokemon-showdown/battle-animations';
 import {Dex} from '../vendor/pokemon-showdown/battle-dex';
 import {BattlePokemonIconIndexes, BattlePokemonIconIndexesLeft} from '../vendor/pokemon-showdown/battle-dex-data';
 import {isBattleEvent, toID} from './protocol.mjs';
+import {identOf} from './chat-lines.mjs';
 import {
   opponentSlots,
   replaySlots,
@@ -83,6 +84,7 @@ export class Arena {
     this.ownKnown = null;
     this.ownEnd = null;
     this.endLog = null;
+    this.breaks = [];
     this.battle = new Battle({
       id: room,
       $frame: window.$(this.frame),
@@ -90,6 +92,7 @@ export class Arena {
       paused: false,
       autoresize: false,
     });
+    this.tagLog();
     this.battle.subscribe(() => this.scheduleUpdate());
     // Showdown opens its own tooltip box when a Pokémon on the field is hovered, touched or long-pressed.
     // This app shows that information on the R3 pages, so the field's tooltip listeners are removed.
@@ -136,7 +139,12 @@ export class Arena {
     const events = lines.filter(isBattleEvent);
     // Once the battle has a result, everything the renderer shows is a replay of it.
     if (events.some(line => /^\|(win|tie)(\||$)/.test(line))) this.finished = true;
-    for (const line of events) this.battle.add(line);
+    // The server's empty line ("|") ends a part of the turn, such as the moves before the end-of-turn effects. The
+    // battle is not given it; `breaks` keeps where each one fell among the battle's lines, for `tagLog`.
+    for (const line of lines) {
+      if (line === '|') this.breaks.push(this.battle.stepQueue.length);
+      else if (isBattleEvent(line)) this.battle.add(line);
+    }
     if (snapshot) this.battle.seekTurn(Infinity);
     if (request?.side) {
       this.battle.setViewpoint(request.side.id);
@@ -205,6 +213,52 @@ export class Arena {
     // The whole battle's log, copied before the replay empties it: a replay that goes back writes the log again only
     // up to the turn it stops on. The chat reads this copy during a replay, so every turn has all of its lines.
     this.endLog = [...this.log.querySelectorAll('.inner > *')].map(node => node.cloneNode(true));
+  }
+  // v1.64.0: every piece Showdown writes into its log carries the battle line it came from, as JSON in `data-line`:
+  //   {args, kwArgs, change, mons, part}
+  // `change` is the health a -damage or -heal line changed, in percent of the Pokémon's full health (-34.2), worked
+  // out from the health the Pokémon had after the line before; null for any other line. `mons` names each Pokémon
+  // of the line: {ident, own, name, icon}. `part` counts the server's empty lines before the line, so two lines with
+  // the same number belong to one part of the turn. The chat view writes its short lines from this (chat-lines.mjs). Showdown's
+  // own words in the log stay as they are, and so does the field's message bar.
+  tagLog() {
+    const arena = this,
+      battle = this.battle,
+      log = battle.scene.log,
+      add = log.add;
+    let health = new WeakMap(),
+      step = 0;
+    const percent = pokemon => (pokemon.maxhp ? (pokemon.hp / pokemon.maxhp) * 100 : null);
+    log.add = function (args, kwArgs, ...rest) {
+      // A replay that went back starts the battle again: the health seen so far no longer holds.
+      if (battle.currentStep < step) health = new WeakMap();
+      step = battle.currentStep;
+      const last = this.innerElem.lastChild;
+      const result = add.call(this, args, kwArgs, ...rest);
+      const named = [...new Set([args[1], args[2], kwArgs?.of].filter(identOf))]
+        .map(ident => [ident, battle.getPokemon(ident)])
+        .filter(([, pokemon]) => pokemon);
+      const hurt = ['-damage', '-heal'].includes(args[0]) ? named.find(([ident]) => ident === args[1])?.[1] : null,
+        before = hurt ? health.get(hurt) : null,
+        now = hurt ? percent(hurt) : null;
+      const line = JSON.stringify({
+        args,
+        kwArgs: kwArgs || {},
+        change: typeof before === 'number' && typeof now === 'number' ? now - before : null,
+        part: arena.breaks.filter(at => at <= battle.currentStep).length,
+        mons: named.map(([ident, pokemon]) => ({
+          ident,
+          own: !pokemon.side.isFar,
+          name: pokemon.name,
+          icon: Dex.getPokemonIcon(pokemon.speciesForme),
+        })),
+      });
+      for (let node = last ? last.nextSibling : this.innerElem.firstChild; node; node = node.nextSibling)
+        if (node.classList?.contains('battle-history') && !node.classList.contains('spacer') && node.tagName !== 'H2')
+          node.dataset.line = line;
+      for (const side of battle.sides) for (const pokemon of side.pokemon) health.set(pokemon, percent(pokemon));
+      return result;
+    };
   }
   // The log's lines in order: the whole battle's during a replay, otherwise the lines on the page.
   logNodes() {

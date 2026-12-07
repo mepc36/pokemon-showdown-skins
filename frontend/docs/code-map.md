@@ -79,7 +79,7 @@
 ## Rules of the game, with no screen in them
 
 - These files read no page and no socket, so the unit tests run them in Node.
-- `src/information.mjs` turns Showdown's data into what the pages and panels show: moves, abilities, stats, the order of a team.
+- `src/information.mjs` turns Showdown's data into what the pages and panels show: moves, abilities, stats, the order of a team. `foeSixState` says which of five looks one of their six Pokémon has in their side panel in a VGC battle; `battle-screen.js` draws the six into `#foe-six`.
 - `src/info-components.mjs` turns those values into markup, and fits a page to its room: a move page's description, and the size of an opponent's page.
 - `src/immunity.mjs` works out what a move does to one Pokémon beyond the type chart.
 - `src/move-groups.mjs` groups moves by how effective they are.
@@ -87,6 +87,7 @@
 - `src/possible-sets.mjs` narrows a random battle Pokémon's possible roles and moves from the sets data.
 - `src/sets-update.mjs` downloads newer sets data and saves it in the browser.
 - `src/doubles.mjs` builds a doubles choice one step at a time.
+- `src/chat-lines.mjs` says which lines of Showdown's battle log the chat view leaves out (how effective a hit was, a stat that rose or fell) and how it words a turn in short lines: a numbered move, and under it each Pokémon with the health it lost or gained. `tagLog` in `src/renderer.js` writes onto each piece of the log the battle line it came from (`data-line`), and `turnLines` in `src/views/chat.js` draws the lines from that.
 - `src/request-history.mjs` keeps every move list a battle asked you to choose from, with its turn. The replay's move row reads it.
 - `src/music.js` picks and loops the battle themes and plays cries. It loads each sound from the assets bucket when it is first needed.
 - `src/controller.mjs` turns controller buttons and keys into actions and moves the cursor.

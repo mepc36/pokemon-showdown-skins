@@ -3044,6 +3044,69 @@ dialog[data-view='typechart'] #modal-body {
   opacity: 0.45;
 }
 /* Chat: what a player wrote reads like the rest of the turn; your own lines are blue. */
+/* v1.64.0: the chat view's short lines (chat-lines.mjs). A move is numbered; each Pokémon it changed stands under it,
+   indented, with the health it lost in a red box or gained in a green one. Their Pokémon's names are red and his own
+   are green, each behind the Pokémon's icon. The colors are the app's own: the red of a lost game, the green and the
+   red of the side panels' factors. */
+.chat-turn .chat-order {
+  display: inline-block;
+  width: 28px;
+  color: #7b838d;
+  font-weight: 700;
+}
+.chat-turn .chat-used,
+.chat-turn .chat-note {
+  color: #5b6570;
+}
+.chat-turn .chat-mon {
+  font-weight: 700;
+  color: #c51e26;
+  white-space: nowrap;
+}
+.chat-turn .chat-mon[data-own='true'] {
+  color: #146b36;
+}
+.chat-turn .chat-mon .picon {
+  vertical-align: middle;
+  margin: -8px 2px -4px -4px;
+}
+.chat-turn .chat-move {
+  margin: 4px 0 2px;
+}
+.chat-turn .chat-text,
+.chat-turn .chat-row {
+  margin: 2px 0 2px 28px;
+}
+.chat-turn .chat-text[data-under='true'],
+.chat-turn .chat-row[data-under='true'] {
+  margin-left: 46px;
+}
+.chat-turn .chat-row {
+  display: grid;
+  grid-template-columns: 250px 70px minmax(0, 1fr);
+  align-items: center;
+}
+/* The boxes stand in one column, whether or not their row is indented under a move. */
+.chat-turn .chat-row[data-under='true'] {
+  grid-template-columns: 232px 70px minmax(0, 1fr);
+}
+.chat-turn .chat-chip {
+  border-radius: 7px;
+  text-align: center;
+  background: #e7ebef;
+  color: #27303b;
+}
+.chat-turn .chat-chip[data-kind='loss'] {
+  background: #f3c4c4;
+  color: #9c1e26;
+}
+.chat-turn .chat-chip[data-kind='gain'] {
+  background: #c9edd6;
+  color: #146b36;
+}
+.chat-turn .chat-note {
+  margin-left: 10px;
+}
 .chat-turn .chat-message strong {
   color: #8a3b12;
 }
@@ -3146,14 +3209,25 @@ dialog[data-view='typechart'] #modal-body {
   grid-template-rows: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
+/* v1.64.0: each target button shows its Pokémon's icon at the left, half as large again, with the name and the small
+   line at its right. */
 #targets .target-cell {
   min-width: 0;
   min-height: 0;
   padding: 6px 12px;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 4px;
+  display: grid;
+  grid-template-columns: 60px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  column-gap: 10px;
+  row-gap: 4px;
+  align-items: center;
+  text-align: left;
+}
+#targets .target-cell .picon {
+  grid-row: 1 / span 2;
+  justify-self: center;
+  transform: scale(1.5);
+  image-rendering: pixelated;
 }
 #targets .target-cell strong {
   font-size: clamp(17px, 2vw, 22px);
@@ -3162,6 +3236,7 @@ dialog[data-view='typechart'] #modal-body {
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: 100%;
+  align-self: end;
 }
 #targets .target-cell small {
   display: flex;
@@ -3170,11 +3245,13 @@ dialog[data-view='typechart'] #modal-body {
   width: 100%;
   font-size: 13px;
   color: var(--muted);
+  align-self: start;
 }
 #targets .target-cell .form-tag {
   margin-left: 3px;
 }
-/* The second part of a button whose Pokémon stand in both rows shows the cursor's ring together with the first part. */
+/* A move that hits several Pokémon: the cursor stands on the first one's button, and the others' buttons show the
+   cursor's ring together with it. */
 #targets .target-cell:focus ~ .target-linked {
   outline: 4px solid var(--accent);
   outline-offset: -2px;
@@ -3554,6 +3631,86 @@ dialog[data-view='typechart'] #modal-body {
 #foe-name[hidden] {
   display: none;
 }
+/* VGC (v1.64.0; Martin, 2026-12-07): their six Pokémon in their side panel, in two rows of three, right above the
+   names. Each cell is one Pokémon's icon, and its look says where the Pokémon is (foeSixState in information.mjs):
+   on the field (in color, green, blue edge), seen and not on the field (in color, yellow), fainted (gray picture,
+   red), not seen yet (gray picture, gray; all six at the start), not brought (faint picture, dashed edge, ✕). The
+   colors are the ones the team rows already use. The six have a fixed place, and their side panel ends its rows
+   above them for the whole VGC battle, so nothing moves when they change or when a target is picked. */
+#foe-six {
+  position: absolute;
+  left: calc(100% - max(16%, 120px) + 8px);
+  right: 8px;
+  bottom: 66px;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  pointer-events: none;
+}
+#foe-six[hidden] {
+  display: none;
+}
+#foe-six .six-cell {
+  box-sizing: border-box;
+  height: 44px;
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 2px solid #c4cdd5;
+  border-radius: 9px;
+  background: #e7ebef;
+}
+#foe-six .six-cell .picon {
+  filter: grayscale(1);
+  opacity: 0.45;
+}
+#foe-six .six-cell[data-state='active'] {
+  border: 3px solid #1d4e89;
+  background: #c9edd6;
+}
+#foe-six .six-cell[data-state='inactive'] {
+  border-color: #e0c96a;
+  background: #fbeeb5;
+}
+#foe-six .six-cell:is([data-state='active'], [data-state='inactive']) .picon {
+  filter: none;
+  opacity: 1;
+}
+#foe-six .six-cell[data-state='fainted'] {
+  border-color: #dc9a9a;
+  background: #f3c4c4;
+}
+#foe-six .six-cell[data-state='out'] {
+  border-style: dashed;
+  background: transparent;
+}
+#foe-six .six-cell[data-state='out'] .picon {
+  opacity: 0.2;
+}
+#foe-six .six-cell[data-state='out']::after {
+  content: '✕';
+  position: absolute;
+  color: #7b838d;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1;
+}
+#arena-wrap:has(#foe-six:not([hidden])) #matchup-foe {
+  padding-bottom: 165px;
+}
+@media (max-height: 600px) {
+  #foe-six {
+    bottom: 24px;
+  }
+  #foe-six .six-cell {
+    height: 30px;
+  }
+  #arena-wrap:has(#foe-six:not([hidden])) #matchup-foe {
+    padding-bottom: 95px;
+  }
+}
 /* An opponent's Pokémon page.
    v1.54.0 (Martin, 2026-12-04 and 2026-12-05): both move sections are on its first screen for every Pokémon in the
    snapshot, with the ability on the second screen. The moves: four columns of boxes that sit in the middle of the page
@@ -3726,43 +3883,28 @@ dialog[data-view='typechart'] #modal-body {
 #warning-mark {
   width: 84px;
 }
-/* The finger's buttons (finger.js). They show while body.finger is set: from the start on a device with a touch
-   screen, and from any touch, until the controller or a key is used. With the controller they are not there.
-   Chat is the 💬 mark's own place. While nothing is unread it reads "Chat" in words, because 💬 means an unread
-   message (v1.62.0; Martin, 2026-12-07, on v1.61.0, where 💬 stayed up: "its saying there are chats but i dont see
-   any"). With an unread message it shows 💬 and the turn, as it always did, and a tap on it opens the chat too. */
+/* The finger's buttons (finger.js): Select, Start and Chat. They show while body.finger is set: from the start on a
+   device with a touch screen, and from any touch, until the controller or a key is used. With the controller they
+   are not there.
+   v1.64.0 (Martin, 2026-12-07: "I dont like the location of the select start and chat btns for ipad. Find a new
+   one"): the three stand in one row at the bottom of his own side panel, right above the version line, off the
+   field. Before, Select and Start stood at the top of the field beside the Turn badge, and the chat's place was the
+   💬 mark's corner, which read "Chat" in words. The 💬 mark is again only the mark of an unread message, in its
+   corner at the right of ⚠️; with a finger a tap on it opens the chat too.
+   The side panels are 16% of the battle view wide and the row keeps 8px from the panel's edges, with 5px between two
+   buttons. The row covers nothing: his own side panel ends its rows 88px above the battle view's bottom edge, and at
+   most four moves, an item and a Tera type stand in it. */
 body.finger #chat-unread {
   cursor: pointer;
   touch-action: manipulation;
 }
-body.finger #chat-unread[hidden] {
-  display: flex !important;
-  font-size: 0;
-}
-body.finger #chat-unread[hidden] strong {
-  display: none;
-}
-body.finger #chat-unread[hidden]::before {
-  content: 'Chat';
-  color: #1d4e89;
-  font-size: 18px;
-  font-weight: 700;
-  line-height: 1;
-}
-/* Select and Start stand at the top of the field, right of the Turn badge and left of their Pokémon's name (v1.62.0;
-   Martin, 2026-12-07: "Maybe Select and start should be at top between turn 7 and venusaur instead?"). In v1.61.0
-   they stood in the bottom right corner, where they lay over the field's message bar ("they also overlay weirdly").
-   Their places and sizes are in the field's own units, like the Turn badge's (--field-left and the two scales are
-   set by the renderer's resize), so they keep their place between the badge and the name on every screen size. They
-   are as tall as the Turn badge and start at its top: the badge is 29 units tall, from 10 units down, and ends 191
-   units across at "Turn 16".
-   A VGC battle has less room there: their left Pokémon's name starts about 265 units across, where a random battle's
-   one name starts about 340. So the two are narrower in a VGC battle. */
 .finger-button {
+  --finger-width: calc((16% - 26px) / 3);
   display: none;
   position: absolute;
-  top: calc(var(--field-scale-y, 1) * 10px);
-  height: calc(var(--field-scale-y, 1) * 29px);
+  bottom: 88px;
+  width: var(--finger-width);
+  height: 38px;
   z-index: 3;
   min-height: 0;
   padding: 0;
@@ -3770,7 +3912,7 @@ body.finger #chat-unread[hidden]::before {
   border-radius: 10px;
   background: #eef2f5e6;
   color: #1d4e89;
-  font-size: calc(var(--field-scale-x, 1) * 10.5px);
+  font-size: clamp(11px, 1.1vw, 13px);
   font-weight: 700;
   line-height: 1;
   box-shadow: none;
@@ -3779,23 +3921,13 @@ body.finger .finger-button {
   display: flex;
 }
 #finger-select {
-  left: calc(var(--field-left, 0px) + var(--field-scale-x, 1) * 196px);
-  width: calc(var(--field-scale-x, 1) * 46px);
+  left: 8px;
 }
 #finger-start {
-  left: calc(var(--field-left, 0px) + var(--field-scale-x, 1) * 246px);
-  width: calc(var(--field-scale-x, 1) * 38px);
+  left: calc(13px + var(--finger-width));
 }
-#app:has(.moves[data-doubles]) .finger-button {
-  font-size: calc(var(--field-scale-x, 1) * 9px);
-}
-#app:has(.moves[data-doubles]) #finger-select {
-  left: calc(var(--field-left, 0px) + var(--field-scale-x, 1) * 194px);
-  width: calc(var(--field-scale-x, 1) * 37px);
-}
-#app:has(.moves[data-doubles]) #finger-start {
-  left: calc(var(--field-left, 0px) + var(--field-scale-x, 1) * 234px);
-  width: calc(var(--field-scale-x, 1) * 31px);
+#finger-chat {
+  left: calc(18px + 2 * var(--finger-width));
 }
 /* A finger is wider than these three look, so each takes a tap a little way outside its border. */
 .finger-button::after,
