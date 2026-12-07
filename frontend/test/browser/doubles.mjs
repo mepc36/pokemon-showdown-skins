@@ -1127,14 +1127,21 @@ export default async function () {
       return {
         focus: document.activeElement?.id,
         label: document.querySelector('#team-refresh').textContent,
+        box: [button.left, button.top, button.width, button.height].map(Math.round).join(),
         centered: Math.abs(button.left + button.width / 2 - (list.left + list.width / 2)) <= 1,
         under: button.top >= list.bottom && button.bottom <= modal.bottom,
         reads: document.querySelector('#test-commands').textContent.split('|/join view-teams-all-').length - 1,
       };
     });
   const beforeRefresh = await refresh();
-  await doubles.evaluate(() => (window.testTeams = 24));
+  await doubles.evaluate(() => {
+    window.testTeams = 24;
+    window.holdTeams = true;
+  });
   await press('Enter');
+  await doubles.waitForFunction(() => document.querySelector('#team-refresh').textContent === 'Refreshing…');
+  const whileRefreshing = await refresh();
+  await doubles.evaluate(() => window.releaseTeams());
   await doubles.waitForFunction(() => document.querySelector('#team-4 .team-title')?.textContent === 'Team 24');
   const afterRefresh = await refresh();
   listed = await teamList();
@@ -1143,13 +1150,17 @@ export default async function () {
       beforeRefresh.label === 'Refresh' &&
       beforeRefresh.centered &&
       beforeRefresh.under &&
+      whileRefreshing.focus === 'team-refresh' &&
+      whileRefreshing.box === beforeRefresh.box &&
+      afterRefresh.label === 'Refresh' &&
+      afterRefresh.box === beforeRefresh.box &&
       afterRefresh.focus === 'team-refresh' &&
       afterRefresh.reads === beforeRefresh.reads + 1 &&
       listed.names === 'Team 21,Team 22,Team 23,Team 24' &&
       listed.status === 'Page 3 of 3' &&
       listed.box === listBox &&
       !(await fit(doubles)).length,
-    `Refresh stands under the team list in the middle, down from the last team reaches it, and A reads the teams again and shows a new one with the cursor still on Refresh: ${JSON.stringify({beforeRefresh, afterRefresh, listed})}`,
+    `Refresh stands under the team list in the middle, down from the last team reaches it, and A reads the teams again: the button reads "Refreshing…" at the same size until they arrive, then the list shows a new team with the cursor still on Refresh: ${JSON.stringify({beforeRefresh, whileRefreshing, afterRefresh, listed})}`,
   );
   await press('ArrowUp');
   check((await teamList()).focus === 'team-4', 'Up from Refresh goes back to the last row that holds a team');

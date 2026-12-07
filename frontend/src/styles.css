@@ -3676,3 +3676,9 @@ dialog[data-view='typechart'] #modal-body {
   opacity: 0.45;
   cursor: default;
 }
+
+/* v1.60.0 (Martin, 2026-12-07): Refresh under the VGC team list reads "Refreshing…" while the teams are read again. The
+   button is wide enough for the longer word, so it keeps its size and nothing moves. */
+#team-refresh {
+  min-width: 9em;
+}

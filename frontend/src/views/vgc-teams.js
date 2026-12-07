@@ -73,13 +73,15 @@ export function showTeams(load = true, focusTeam = null) {
             )
           : `<button class="recent-empty" disabled aria-hidden="true"></button>`,
     ).join('')}</div>
-    <div class="modal-actions">${btn('team-refresh', 'Refresh', 'team-refresh')}</div>
+    <div class="modal-actions">${btn('team-refresh', app.state.teamsStatus === 'loading' ? 'Refreshing…' : 'Refresh', 'team-refresh')}</div>
     <p class="small">Y shows a team's Pokémon. Upload a team in Showdown's teambuilder to see it here.</p>`,
     'teams',
   );
   // Refresh reads the teams from the account again, so a team uploaded or renamed while the list is open shows up
   // without signing in again (Martin, 2026-12-07). The list that arrives is drawn into this view, and the cursor
-  // stays on Refresh.
+  // stays on Refresh. The button reads "Refreshing…" from the press until the teams arrive, and also while the view
+  // reads them as it opens (Martin, 2026-12-07: "yes they shiould"). Its width fits the longer word (styles.css), so
+  // it never changes size.
   $('team-refresh').onclick = () => safe(() => app.session.loadTeams());
   teams.forEach((team, at) => {
     $(`team-${at + 1}`).onclick = () => {

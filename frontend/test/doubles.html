@@ -48,7 +48,9 @@ window.WebSocket = class {
   send(message) {
     messages.textContent += message + '\n';
     const later = work => queueMicrotask(work);
-    if (message.startsWith('|/join view-teams-all')) later(() => this.onmessage?.({data: `>${message.split(' ')[1]}\n|init|html\n|pagehtml|${fixture.teamList}${moreTeams()}`}));
+    // window.holdTeams = true keeps the team list back until window.releaseTeams() is called, so a test can look at the view while it waits.
+    if (message.startsWith('|/join view-teams-all') && window.holdTeams) { window.holdTeams = false; const name = message.split(' ')[1]; window.releaseTeams = () => this.onmessage?.({data: `>${name}\n|init|html\n|pagehtml|${fixture.teamList}${moreTeams()}`}); }
+    else if (message.startsWith('|/join view-teams-all')) later(() => this.onmessage?.({data: `>${message.split(' ')[1]}\n|init|html\n|pagehtml|${fixture.teamList}${moreTeams()}`}));
     else if (message.startsWith('|/join view-team-')) later(() => this.onmessage?.({data: `>${message.split(' ')[1]}\n|init|html\n|pagehtml|${fixture.teamPage}`}));
     else if (message === '|/search gen9championsvgc2026regmc') later(() => {
       if (!rejected) { rejected = true; this.onmessage?.({data: '|popup|Your team was rejected for the following reasons:||||- Starmie has more than 32 Stat Points in HP.||- You are limited to 1 of each item by Item Clause.'}); this.onmessage?.({data: '|updatesearch|{"searching":[],"games":null}'}); return; }
