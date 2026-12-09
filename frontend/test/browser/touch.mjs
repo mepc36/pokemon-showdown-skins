@@ -511,7 +511,33 @@ export default async function () {
       turnBefore === 'Battle start' &&
       turnAfter === chatTitle &&
       (await title(live)) === chatTitle,
-    `In the chat a swipe down shows the turn before and a swipe up the turn after; a swipe on the text box or to the side does nothing: ${chatTitle}, ${turnBefore}, ${turnAfter}`,
+    `In the chat a swipe down shows the turn before and a swipe up the turn after; a swipe on the text box does nothing, nor does one to the side on a turn of one page: ${chatTitle}, ${turnBefore}, ${turnAfter}`,
+  );
+  // v1.65.0: a turn with more lines than the chat holds has pages, and a sideways swipe turns them. The pages follow
+  // the finger: a swipe to the left brings the next page in from the right. The view is made low here so that the
+  // battle's first lines need several pages.
+  const lowChat = await live.addStyleTag({
+    content: "dialog[data-view='chat'] .chat-pages{flex:none!important;height:100px}",
+  });
+  const chatPage = () => live.evaluate(() => document.querySelector('#modal-title').dataset.pages || '');
+  await swipe(live, '#chat-turn', 0, 120);
+  const pageAtFirst = await chatPage();
+  await swipe(live, '#chat-turn', -120, 0);
+  const pageAfterLeft = await chatPage();
+  await swipe(live, '#chat-turn', 120, 0);
+  const pageAfterRight = await chatPage();
+  await swipe(live, '#chat-turn', 120, 0);
+  const pageAtTheEnd = await chatPage();
+  await lowChat.evaluate(style => style.remove());
+  await swipe(live, '#chat-turn', 0, -120);
+  check(
+    /^1 \/ ([3-9]|\d\d)$/.test(pageAtFirst) &&
+      pageAfterLeft === pageAtFirst.replace(/^1/, '2') &&
+      pageAfterRight === pageAtFirst &&
+      pageAtTheEnd === pageAtFirst &&
+      (await title(live)) === chatTitle &&
+      (await chatPage()) === '',
+    `In the chat a swipe to the left shows a long turn's next page and a swipe to the right the page before, and the first page is an end: ${JSON.stringify([pageAtFirst, pageAfterLeft, pageAfterRight, pageAtTheEnd])}`,
   );
   await live.locator('#modal-close').tap();
   check(liveErrors.length === 0, `The finger raises no error in a live battle: ${liveErrors.join(' | ')}`);

@@ -454,30 +454,44 @@ export default async function () {
         row.hint === 'Tap to type a message' &&
         row.noticeText === '' &&
         row.noticeHeight === 40 &&
-        row.focus === 'modal-close' &&
+        row.focus === 'send-chat' &&
         !(await fit(lobby)).length,
-      `The chat ends with the text box and, to its right on the same row, the Send button, at the bottom of the view; the cursor starts on the ×: ${JSON.stringify(row)}`,
+      `The chat ends with the text box and, to its right on the same row, the Send button, at the bottom of the view; the cursor starts on Send: ${JSON.stringify(row)}`,
     );
-    // The cursor reaches Send and never the text box: Right and Left go between the × and Send, and Up and Down still turn the turns.
+    // v1.65.0 (Martin, 2026-12-09: "The cursor should not focus by default on the x in top right. It should focus on
+    // send instead", and Right and Left moving the cursor between the × and Send is removed "completely"). The cursor
+    // stays on Send: Right and Left do not move it, and Up and Down still turn the turns.
     await pad(lobby, 15);
-    const onSend = await lobby.evaluate(() => document.activeElement.id);
-    await pad(lobby, 15);
-    const backOnClose = await lobby.evaluate(() => document.activeElement.id);
+    const afterRight = await lobby.evaluate(() => document.activeElement.id);
     await pad(lobby, 14);
-    const leftToSend = await lobby.evaluate(() => document.activeElement.id);
+    const afterLeft = await lobby.evaluate(() => document.activeElement.id);
+    // A on Send with nothing typed sends nothing and gives no reason.
+    const sentWhileEmpty = (await commands()).length;
+    await pad(lobby, 1);
+    const emptySend = await chatRow();
+    await lobby.locator('#chat-text').fill('   ');
+    await lobby.locator('#send-chat').focus();
+    await pad(lobby, 1);
+    const blankSend = await chatRow();
+    await lobby.locator('#chat-text').fill('');
+    await pad(lobby, 14);
     await pad(lobby, 12);
     const turnedTitle = await lobby.locator('#modal-title').innerText(),
       turnedRow = await chatRow();
     check(
-      onSend === 'send-chat' &&
-        backOnClose === 'modal-close' &&
-        leftToSend === 'send-chat' &&
+      afterRight === 'send-chat' &&
+        afterLeft === 'send-chat' &&
+        (await commands()).length === sentWhileEmpty &&
+        emptySend.noticeText === '' &&
+        emptySend.focus === 'send-chat' &&
+        blankSend.noticeText === '' &&
+        (await lobby.evaluate(() => document.querySelector('#modal').dataset.view)) === 'chat' &&
         turnedTitle !== 'Turn 16' &&
         turnedRow.focus === 'send-chat' &&
         turnedRow.box === row.box &&
         turnedRow.send === row.send &&
         turnedRow.notice === row.notice,
-      `Right and Left move the cursor between the × and Send, never to the text box; Up still turns to the turn before (${turnedTitle}), and the row keeps its place: ${onSend}, ${backOnClose}, ${leftToSend}`,
+      `Right and Left leave the cursor on Send; A on Send with nothing typed, or only spaces, sends nothing and shows no reason; Up still turns to the turn before (${turnedTitle}), and the row keeps its place: ${afterRight}, ${afterLeft}`,
     );
     // Tapping the box and typing: the keyboard's Enter sends the message to the battle's room, the box empties and stays the same box with
     // the typing cursor in it (so the iPad keyboard stays up), and the chat goes to the newest turn, where the message sits.
@@ -550,13 +564,12 @@ export default async function () {
       window.refuseChat = '|error|You are muted and cannot talk in this room.';
     });
     await lobby.locator('#chat-text').fill('hello?');
-    await pad(lobby, 15);
     const cursorForSend = await lobby.evaluate(() => document.activeElement.id);
     await pad(lobby, 1);
     await lobby.waitForFunction(() => document.querySelector('#chat-notice').textContent !== '');
     const refused = await chatRow();
     check(
-      cursorForSend === 'send-chat' &&
+      cursorForSend === 'chat-text' &&
         (await commands()).includes('battle-gen9randombattle-12345|hello?') &&
         refused.noticeText === 'You are muted and cannot talk in this room.' &&
         refused.value === '' &&
@@ -565,7 +578,7 @@ export default async function () {
         refused.send === row.send &&
         refused.notice === row.notice &&
         refused.turn === row.turn,
-      `A on Send sends the message, and the server's reason for not posting it shows over the row with nothing moving: ${refused.noticeText}`,
+      `A sends the typed message while the typing cursor is in the text box, and the server's reason for not posting it shows over the row with nothing moving: ${refused.noticeText}`,
     );
     // A long reason from the server takes the line's two lines and no more.
     await lobby.evaluate(() => {
@@ -606,12 +619,13 @@ export default async function () {
       earlier !== 'Turn 16' && (await lobby.locator('#modal-title').innerText()) === 'Turn 16',
       `A message sent from ${earlier} brings the chat to the newest turn, where it sits`,
     );
-    // The controller's cursor goes back to the ×, so the next key is a shortcut again and not text.
+    // The controller's cursor goes back to Send, so the next key is a shortcut again and not text.
     await pad(lobby, 14);
-    await pad(lobby, 14);
+    const outOfTheBox = await lobby.evaluate(() => document.activeElement.id);
+    await pad(lobby, 15);
     check(
-      (await lobby.evaluate(() => document.activeElement.id)) === 'modal-close',
-      'Left and Right take the cursor out of the text box',
+      outOfTheBox === 'send-chat' && (await lobby.evaluate(() => document.activeElement.id)) === 'send-chat',
+      'Left or Right takes the cursor out of the text box and puts it on Send, where it stays',
     );
   }
   await lobby.keyboard.press('c');
@@ -864,9 +878,6 @@ export default async function () {
       '|-resisted|p1a: Grumpig',
       '|-damage|p1a: Grumpig|200/297',
       '|',
-      '|move|p2a: Landorus|Focus Blast|p1a: Grumpig|[miss]',
-      '|-miss|p2a: Landorus|p1a: Grumpig',
-      '|',
       '|-heal|p1a: Grumpig|218/297|[from] item: Leftovers',
       '|upkeep',
     ].join('\n'),
@@ -888,7 +899,7 @@ export default async function () {
       // The log has the line after Earth Power too, so everything the server sent has been written.
       document.querySelector('#hidden-log').textContent.includes('not very effective') &&
       // The turn's last line has been written too, and the chat view has drawn it.
-      document.querySelector('#chat-turn .chat-chip[data-kind="gain"]'),
+      [...document.querySelectorAll('#chat-turn .battle-history')].some(line => line.textContent.includes('Leftovers')),
     null,
     {timeout: 30000},
   );
@@ -905,7 +916,16 @@ export default async function () {
     return {
       log: has(log, gone),
       chat: has(shown, gone),
-      kept: has(shown, ['Psyshock', "Grumpig's Competitive triggered", 'Earth Power']),
+      kept: has(shown, ['Psyshock', 'A critical hit!', "[Grumpig's Competitive]", 'Earth Power']),
+      // v1.65.0 (Martin, 2026-12-09): every line that is left is in Showdown's own words, as plain text. v1.64.0 had
+      // written them anew, numbered, with icons and colored names, from the battle's lines; he took that back
+      // ("what if the shape of their logs changes and we cant parse them anymore?").
+      words: has(shown, ['Grumpig used Psyshock!', 'The opposing Landorus used Earth Power!', 'of its health!)']),
+      plain: !document.querySelector(
+        '#chat-turn .picon, #chat-turn [class*="chat-"]:not(.chat-message), #hidden-log [data-line]',
+      ),
+      // Their six Pokémon in their side panel belong to a VGC battle; a random battle has none.
+      six: document.querySelector('#foe-six').hidden,
       // No piece of the log is left in the chat as an empty box.
       empty: [...document.querySelectorAll('#chat-turn .battle-history:not(.spacer)')].filter(
         line => !line.textContent.trim(),
@@ -913,65 +933,14 @@ export default async function () {
     };
   });
   check(
-    leftOut.log.every(Boolean) && !leftOut.chat.some(Boolean) && leftOut.kept.every(Boolean) && leftOut.empty === 0,
-    `The chat view leaves out "It's super effective!", "It's not very effective..." and the lines for a stat that rose or fell, which the battle's log has, and keeps the moves and the ability's name: ${JSON.stringify(leftOut)}`,
-  );
-  // v1.64.0 (Martin, 2026-12-07: "its just way too long to read right now"). A move is numbered in the order the
-  // Pokémon acted and reads "Grumpig used Psyshock". Each Pokémon the move changed stands under it with the health it
-  // lost in a red box; a miss reads 0% and "missed"; health gained is in a green box with its cause. His own Pokémon's
-  // names are green and theirs are red, each behind its icon, and no line says "the opposing".
-  const short = await left.evaluate(() => {
-    const turn = document.querySelector('#chat-turn');
-    const words = element => element.textContent.replace(/\s+/g, ' ').trim();
-    return {
-      moves: [...turn.querySelectorAll('.chat-move')].map(words),
-      rows: [...turn.querySelectorAll('.chat-row')].map(row => ({
-        who: words(row.querySelector('.chat-mon')),
-        own: row.querySelector('.chat-mon').dataset.own,
-        box: row.querySelector('.chat-chip')?.textContent || '',
-        kind: row.querySelector('.chat-chip')?.dataset.kind || '',
-        note: words(row.querySelector('.chat-note')),
-        under: row.dataset.under,
-      })),
-      boxLefts: [
-        ...new Set([...turn.querySelectorAll('.chat-chip')].map(box => Math.round(box.getBoundingClientRect().left))),
-      ].length,
-      colors: [
-        ...new Set(
-          [...turn.querySelectorAll('.chat-mon')].map(mon => `${mon.dataset.own} ${getComputedStyle(mon).color}`),
-        ),
-      ].sort(),
-      icons: turn.querySelectorAll('.chat-mon').length === turn.querySelectorAll('.chat-mon > .picon').length,
-      opposing: /opposing/i.test(turn.textContent),
-      wordy: ['A critical hit!', 'of its health', 'avoided the attack', 'restored a little HP'].filter(text =>
-        turn.textContent.includes(text),
-      ),
-      log: ['The opposing Landorus used', 'A critical hit!', 'avoided the attack'].every(text =>
-        document.querySelector('#hidden-log').textContent.includes(text),
-      ),
-      // Their six Pokémon in their side panel belong to a VGC battle; a random battle has none.
-      six: document.querySelector('#foe-six').hidden,
-    };
-  });
-  check(
-    JSON.stringify(short.moves) ===
-      JSON.stringify(['1.Grumpig used Psyshock', '2.Landorus used Earth Power', '3.Landorus used Focus Blast']) &&
-      JSON.stringify(short.rows) ===
-        JSON.stringify([
-          {who: 'Landorus', own: 'false', box: '−11%', kind: 'loss', note: 'crit', under: 'true'},
-          {who: 'Grumpig', own: 'true', box: '−33%', kind: 'loss', note: '', under: 'true'},
-          {who: 'Grumpig', own: 'true', box: '0%', kind: 'none', note: 'missed', under: 'true'},
-          // The end-of-turn effects follow the last move with no empty line, and still stand apart from it.
-          {who: 'Grumpig', own: 'true', box: '+6%', kind: 'gain', note: 'Leftovers', under: 'false'},
-        ]) &&
-      short.boxLefts === 1 &&
-      JSON.stringify(short.colors) === JSON.stringify(['false rgb(197, 30, 38)', 'true rgb(20, 107, 54)']) &&
-      short.icons &&
-      !short.opposing &&
-      !short.wordy.length &&
-      short.log &&
-      short.six,
-    `The chat view numbers a turn's moves and puts each Pokémon a move changed under it with the health lost or gained in a box, his Pokémon in green and theirs in red, without "the opposing"; Showdown's log keeps its own words: ${JSON.stringify(short)}`,
+    leftOut.log.every(Boolean) &&
+      !leftOut.chat.some(Boolean) &&
+      leftOut.kept.every(Boolean) &&
+      leftOut.words.every(Boolean) &&
+      leftOut.plain &&
+      leftOut.six &&
+      leftOut.empty === 0,
+    `The chat view leaves out "It's super effective!", "It's not very effective..." and the lines for a stat that rose or fell, which the battle's log has, and shows every other line in Showdown's own words, "A critical hit!" and the ability's name among them: ${JSON.stringify(leftOut)}`,
   );
   const chat = await left.evaluate(() => {
     const turn = document.querySelector('#chat-turn'),
@@ -1017,6 +986,143 @@ export default async function () {
       chat.inside &&
       chat.noScroll,
     `In the chat view the empty line between two Pokémon's actions is 8px tall, the one that opens a turn is gone, and every line of the turn is inside the view: ${JSON.stringify(chat)}`,
+  );
+  // v1.65.0 (Martin, 2026-12-09: "could we bold the pokemon name too", "indent everything that happened because of a
+  // move", "put bulletpoints at the start of each line. use different bulletpoints for top level moves and for results
+  // of thsose moves underneath"). The lines are Showdown's own; the chat only adds the bold, the bullet and the indent.
+  const marked = await left.evaluate(() => {
+    const turn = document.querySelector('#chat-turn');
+    const rows = [...turn.querySelectorAll('.battle-history:not(.spacer)')].map(row => ({
+      text: row.textContent.trim(),
+      level: row.dataset.level,
+      bullet: getComputedStyle(row, '::before').content,
+      left: Math.round(row.getBoundingClientRect().left),
+    }));
+    const row = text => rows.find(found => found.text.includes(text));
+    return {
+      move: row('Grumpig used Psyshock!'),
+      crit: row('A critical hit!'),
+      damage: row('of its health!)'),
+      ability: row("[Grumpig's Competitive]"),
+      theirMove: row('The opposing Landorus used Earth Power!'),
+      // "Couyld we add a made up 'End Of Turn' turn and then idnent under it?" What happens after the turn's moves
+      // stands under a line of the chat's own.
+      end: row('End of turn'),
+      ends: rows.filter(found => found.text === 'End of turn').length,
+      leftovers: row('Leftovers'),
+      order:
+        rows.findIndex(found => found.text === 'End of turn') -
+        rows.findIndex(found => found.text.includes('Leftovers')),
+      everyRow: rows.every(found => found.level === 'top' || found.level === 'result'),
+      bold: [...new Set([...turn.querySelectorAll('.battle-history strong')].map(name => name.textContent))].sort(),
+      message: getComputedStyle(turn.querySelector('.chat-message'), '::before').content,
+      onePage: document.querySelector('#chat-more').hidden && !document.querySelector('#modal-title').dataset.pages,
+    };
+  });
+  check(
+    marked.everyRow &&
+      [marked.move, marked.theirMove].every(row => row?.level === 'top' && row.bullet === '"●"') &&
+      [marked.crit, marked.damage, marked.ability].every(
+        row => row?.level === 'result' && row.bullet === '"○"' && row.left === marked.move.left + 28,
+      ) &&
+      marked.theirMove.left === marked.move.left &&
+      marked.ends === 1 &&
+      marked.end.level === 'top' &&
+      marked.end.bullet === '"●"' &&
+      marked.end.left === marked.move.left &&
+      marked.order === -1 &&
+      marked.leftovers.level === 'result' &&
+      marked.leftovers.bullet === '"○"' &&
+      marked.leftovers.left === marked.move.left + 28 &&
+      marked.bold.includes('End of turn') &&
+      ['Earth Power', 'Grumpig', 'Landorus', 'Psyshock'].every(name => marked.bold.includes(name)) &&
+      marked.message === 'none' &&
+      marked.onePage,
+    `In the chat a Pokémon's name is bold like a move's, a move has a filled bullet, what the move caused stands indented under it with a hollow one, what happens at the end of the turn stands the same way under the chat's own "End of turn" line, a player's message has no bullet, and a turn that fits has one page with no arrow: ${JSON.stringify(marked)}`,
+  );
+  // v1.65.0 ("Like dpad right for the extra info? We'd need a visual indicator to show there more info to the right
+  // too"). A turn with more lines than the view holds goes on to further pages. The view is made low here so that this
+  // turn needs several.
+  const low = await left.addStyleTag({
+    content: "dialog[data-view='chat'] .chat-pages{flex:none!important;height:100px}",
+  });
+  const paged = () =>
+    left.evaluate(() => {
+      const turn = document.querySelector('#chat-turn'),
+        view = turn.getBoundingClientRect(),
+        mark = document.querySelector('#chat-more');
+      const rows = [...turn.querySelectorAll('.battle-history:not(.spacer), .chat-message')];
+      const inView = box =>
+        box.left >= view.left - 1 &&
+        box.right <= view.right + 1 &&
+        box.top >= view.top - 1 &&
+        box.bottom <= view.bottom + 1;
+      return {
+        title: document.querySelector('#modal-title').textContent,
+        count: document.querySelector('#modal-title').dataset.pages || '',
+        countShown: getComputedStyle(document.querySelector('#modal-title'), '::after').content,
+        mark: mark.hidden ? '' : mark.textContent,
+        markRight: Math.round(view.right) < Math.round(mark.getBoundingClientRect().left),
+        shown: rows.flatMap((row, at) => (inView(row.getBoundingClientRect()) ? [at] : [])),
+        rows: rows.length,
+        focus: document.activeElement.id,
+      };
+    });
+  await left.keyboard.press('ArrowUp');
+  await left.keyboard.press('ArrowDown');
+  const pages = [await paged()];
+  for (
+    let turns = 0;
+    turns < 12 && !pages.at(-1).count.startsWith(`${pages.at(-1).count.split(' / ')[1]} /`);
+    turns++
+  ) {
+    await left.keyboard.press('ArrowRight');
+    pages.push(await paged());
+  }
+  const total = Number(pages[0].count.split(' / ')[1]);
+  await left.keyboard.press('ArrowRight');
+  const pastEnd = await paged();
+  await left.keyboard.press('ArrowLeft');
+  const back = await paged();
+  // Right turns the page also while a message is typed, and the cursor stays where it was.
+  await left.locator('#chat-text').fill('gg');
+  await left.locator('#send-chat').focus();
+  await left.keyboard.press('ArrowRight');
+  const typed = await paged();
+  await left.evaluate(() => (document.querySelector('#chat-text').value = ''));
+  // Another turn opens on its first page.
+  await left.keyboard.press('ArrowUp');
+  await left.keyboard.press('ArrowDown');
+  const again = await paged();
+  await low.evaluate(style => style.remove());
+  await left.keyboard.press('ArrowUp');
+  await left.keyboard.press('ArrowDown');
+  const roomy = await paged();
+  check(
+    total >= 3 &&
+      pages.length === total &&
+      pages.every(
+        (page, at) =>
+          page.count === `${at + 1} / ${total}` &&
+          page.countShown === `"${page.count}"` &&
+          page.title === 'Turn 16' &&
+          page.markRight,
+      ) &&
+      pages[0].mark === '▶' &&
+      pages.slice(1, -1).every(page => page.mark === '◀\n▶') &&
+      pages.at(-1).mark === '◀' &&
+      // Every line is on one page and no line is cut by a page's edge.
+      JSON.stringify(pages.flatMap(page => page.shown)) === JSON.stringify([...Array(pages[0].rows).keys()]) &&
+      pastEnd.count === `${total} / ${total}` &&
+      back.count === `${total - 1} / ${total}` &&
+      typed.focus === 'send-chat' &&
+      typed.count === `${total} / ${total}` &&
+      pages.every(page => page.focus === pages[0].focus) &&
+      again.count === `1 / ${total}` &&
+      roomy.count === '' &&
+      roomy.mark === '' &&
+      roomy.shown.length === roomy.rows,
+    `A turn with more lines than the chat holds has pages: "1 / N" beside the turn and an arrow right of the lines, Right and Left turn them and stop at the ends, every line is whole on one page, the cursor does not move, and another turn opens on page 1: ${JSON.stringify({pages, pastEnd, back, typed, again, roomy})}`,
   );
   // Their chat hidden in Options hides what they wrote, and the line that they left still shows.
   await says('|c|☆Offline preview|hello');

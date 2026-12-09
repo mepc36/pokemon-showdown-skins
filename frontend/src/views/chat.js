@@ -3,7 +3,7 @@
 import {CHAT_MESSAGE_LIMIT} from '../session.mjs';
 import {app} from '../app-state.js';
 import {$, escape, btn, modal, showModal} from '../ui.js';
-import {chatLeavesOut, chatBlocks, identOf, lineFact, paintNames, percentText} from '../chat-lines.mjs';
+import {boldNames, chatLeavesOut, chatPageCount, chatPageStart, endOfTurnStart, lineLevels} from '../chat-lines.mjs';
 
 // Chat: a modal that shows one turn of Showdown's battle log at a time. Showdown writes the whole
 // log into #hidden-log; each turn starts with an <h2 class="battle-history">Turn N</h2> heading.
@@ -75,11 +75,16 @@ function chatMessages(turns) {
 // the mark up. `chatRead.keys` holds the read messages of the current battle room.
 let chatRead = {room: '', keys: new Set()};
 // Sending chat (v1.51.0). The chat view ends with one row: a text box and, to its right, the Send button. The box is
-// typed in by tapping it, which brings up the iPad's own keyboard; the cursor never goes to it. The keyboard's Enter key
-// and the Send button both send. Left and Right move the cursor between the view's × and Send; Up and Down still turn
-// the turns. The line over the row holds the reason a message was not sent: the app's own (a message that starts with
-// "/" or "!" would be a command to the server), or the server's (muted, moderated chat, typing too quickly). The line
-// and the row always keep their place and size.
+// typed in by tapping it, which brings up the iPad's own keyboard; the cursor never goes to it. The keyboard's Enter
+// key and the Send button both send, and so does A while the typing cursor is in the box. A message with nothing in
+// it is not sent and shows no reason. Up and Down turn the turns.
+// v1.65.0 (Martin, 2026-12-09: "The cursor should not focus by default on the x in top right. It should focus on send
+// instead"): the chat opens with the cursor on Send, and Left and Right no longer move it; they turn a long turn's
+// pages. Before, the cursor started on the × and Left and Right moved it between the × and Send. The × is for a
+// finger; B and X close the chat. Without a battle Send is switched off and the cursor is on the ×.
+// The line over the row holds the reason a message was not sent: the app's own (a message that starts with "/" or "!"
+// would be a command to the server), or the server's (muted, moderated chat, typing too quickly). The line and the
+// row always keep their place and size.
 // The row is drawn once and then left alone, like the text box of Challenge a user: redrawing it while it is being
 // typed in would close the keyboard.
 let chatError = '';
@@ -126,61 +131,80 @@ export function updateChatUnread() {
   }
   mark.hidden = false;
 }
-// The lines of one piece of Showdown's log that the chat view keeps (v1.63.0): every line but the ones that say how
-// effective a hit was or that a stat went up or down (chat-lines.mjs). A piece can hold several lines with a line
-// break after each, such as an ability's name and then the stat it changed.
+// A turn's pieces of Showdown's log as the chat view shows them: Showdown's own lines, one line a row.
+// v1.63.0: without the lines that say how effective a hit was or that a stat went up or down (chat-lines.mjs). A piece
+// can hold several lines with a line break after each, such as an ability's name and then the stat it changed; a
+// piece with no line left is not shown at all.
+// v1.65.0: each Pokémon's name is bold, every line starts with a bullet, and what a move caused stands indented under
+// the move with a hollow bullet (chat-lines.mjs says how that is told without reading what a line says). What happens
+// at the end of a turn stands the same way under "End of turn", the one line here that Showdown did not write.
 let leavesOut = null;
-function keptLines(node) {
-  const all = node.innerHTML.split(/<br\s*\/?>/i).filter(line => line.trim());
+function turnLines(nodes, numbered) {
   // Showdown's text is on the page once the battlefield has loaded, which is before any log exists.
   leavesOut ||= window.BattleText?.en ? chatLeavesOut(window.BattleText.en) : null;
-  if (!leavesOut) return all;
   const words = html => Object.assign(document.createElement('div'), {innerHTML: html}).textContent;
-  return all.filter(line => !leavesOut(words(line)));
-}
-// One turn's pieces as the chat view's short lines (v1.64.0; chat-lines.mjs says what they look like and why). A
-// move, a health change, a miss, a critical hit and a fainted Pokémon are written from the battle line the renderer
-// noted on the piece (`data-line`). Every other piece keeps Showdown's words, without "the opposing", and with each
-// Pokémon's name in its side's color behind its icon.
-function turnLines(nodes) {
-  const mons = new Map();
-  const mon = who => {
-    const known = mons.get(who?.ident ?? who) || (who?.name ? who : {own: false, name: identOf(who)?.name || ''});
-    const icon = known.icon ? `<span class="picon" aria-hidden="true" style="${escape(known.icon)}"></span>` : '';
-    return `<span class="chat-mon" data-own="${!!known.own}">${icon}${escape(known.name)}</span>`;
-  };
-  // "[Whimsicott's Prankster]" reads "Whimsicott's Prankster triggered".
-  const worded = line => line.replace(/^\[(.+)'s ([^\]]+)\]$/, "$1's <strong>$2</strong> triggered");
-  const items = nodes.map(node => {
-    if (node.matches?.('.spacer')) return {gap: true};
-    if (!node.matches?.('.battle-history')) return {html: node.outerHTML, whole: true};
-    const line = node.dataset.line ? JSON.parse(node.dataset.line) : null;
-    for (const named of line?.mons || []) mons.set(named.ident, named);
-    const html = keptLines(node)
-      .map(kept => paintNames(worded(kept.trim()), line?.mons || [], mon))
-      .join('<br>');
-    return {fact: line ? lineFact(line.args, line.kwArgs, line.change) : null, html, part: line?.part};
-  });
-  const order = number => `<span class="chat-order">${number === null ? '' : `${number}.`}</span>`;
-  return chatBlocks(items)
-    .map(block => {
-      if (block.kind === 'gap') return '<div class="spacer battle-history"><br></div>';
-      if (block.kind === 'move')
-        return `<div class="battle-history chat-move">${order(block.order)}${mon(block.who)} <span class="chat-used">used</span> <strong>${escape(block.move)}</strong></div>`;
-      if (block.kind === 'cant')
-        return `<div class="battle-history chat-move">${order(block.order)}${block.html}</div>`;
-      if (block.kind === 'row') {
-        const kind = block.change === null ? '' : block.change < 0 ? 'loss' : block.change > 0 ? 'gain' : 'none';
-        const chip = kind
-          ? `<b class="chat-chip" data-kind="${kind}">${percentText(block.change)}</b>`
-          : '<span></span>';
-        return `<div class="battle-history chat-row" data-under="${block.under}">${mon(block.who)}${chip}<span class="chat-note">${escape(block.notes.join(', '))}</span></div>`;
-      }
-      return block.whole
-        ? block.html
-        : `<div class="battle-history chat-text" data-under="${block.under}">${block.html}</div>`;
+  const names = app.arena ? app.arena.pokemonNames() : [];
+  const pieces = nodes
+    .map(node => {
+      if (node.matches?.('.spacer')) return {kind: 'gap', html: node.outerHTML};
+      if (!node.matches?.('.battle-history')) return {kind: 'other', html: node.outerHTML};
+      const lines = node.innerHTML
+        .split(/<br\s*\/?>/i)
+        .filter(line => line.trim() && !(leavesOut && leavesOut(words(line))));
+      return {kind: node.querySelector(':scope > small') ? 'small' : 'big', node, lines};
+    })
+    .filter(piece => !piece.node || piece.lines.length);
+  // A numbered turn gets the chat's own "End of turn" line over what happens after the turn's moves; the battle's
+  // first lines, before turn 1, have no end of turn.
+  const kinds = pieces.map(piece => piece.kind),
+    end = numbered ? endOfTurnStart(kinds) : -1,
+    levels = lineLevels(kinds, end);
+  return pieces
+    .map((piece, at) => {
+      if (!piece.node) return piece.html;
+      const row = piece.node.cloneNode(false);
+      row.dataset.level = levels[at];
+      const rows = piece.lines
+        .map(line => {
+          row.innerHTML = boldNames(line, names);
+          return row.outerHTML;
+        })
+        .join('');
+      return at === end
+        ? `<div class="battle-history" data-level="top" data-own-line="true"><strong>End of turn</strong></div>${rows}`
+        : rows;
     })
     .join('');
+}
+// A turn with more lines than the view holds goes on to further pages (v1.65.0; Martin, 2026-12-09: "Like dpad right
+// for the extra info? We'd need a visual indicator to show there more info to the right too"). The lines are laid
+// out in columns as wide as the view, one column a page, and the view shows one of them. "1 / 2" stands beside the
+// turn's name and an arrow at the right edge of the lines says which way more lines are. Right and Left on the
+// controller, and a swipe, turn the page; the first and the last page are ends, with no way round. The page is kept
+// while new lines arrive, and a turn opens on its first page.
+const PAGE_GAP = 40;
+let chatPage = 0;
+function placeChatPage() {
+  const turn = $('chat-turn');
+  const pages = chatPageCount(turn.scrollWidth, turn.clientWidth, PAGE_GAP);
+  chatPage = Math.min(chatPage, pages - 1);
+  turn.scrollLeft = chatPageStart(chatPage, turn.clientWidth, PAGE_GAP);
+  const mark = $('chat-more');
+  mark.textContent = pages < 2 ? '' : chatPage === 0 ? '▶' : chatPage === pages - 1 ? '◀' : '◀\n▶';
+  mark.hidden = pages < 2;
+  // "1 / 2" is drawn after the turn's name by the stylesheet, from this attribute, so the name's own text stays the name.
+  if (pages > 1) $('modal-title').dataset.pages = `${chatPage + 1} / ${pages}`;
+  else delete $('modal-title').dataset.pages;
+  return pages;
+}
+export const chatPages = () => (modal.open && modal.dataset.view === 'chat' && $('chat-turn') ? placeChatPage() : 1);
+export function turnChatPage(step) {
+  const pages = chatPages(),
+    next = Math.max(0, Math.min(pages - 1, chatPage + step));
+  if (next === chatPage) return false;
+  chatPage = next;
+  placeChatPage();
+  return true;
 }
 export function showChat(step = 0) {
   // Your own message has come back from the server: the chat goes to the newest turn, where the message sits.
@@ -196,12 +220,17 @@ export function showChat(step = 0) {
   const opening = chatTurn ?? latest;
   // Down from the newest turn wraps to Battle start, and Up from Battle start wraps back to it.
   const index = opening + step > latest ? 0 : opening + step < 0 ? latest : opening + step;
+  // Another turn, or the chat as it opens, starts on its first page.
+  if (index !== chatTurn || !(modal.open && modal.dataset.view === 'chat')) chatPage = 0;
   chatTurn = index;
   const turn = turns[index] || [];
   const title = turn[0]?.tagName === 'H2' ? turn[0].textContent : 'Battle start';
   // Chat is written as plain text: every character of a name or a message is escaped.
   const lines =
-    turnLines(turn.filter(node => node.tagName !== 'H2')) +
+    turnLines(
+      turn.filter(node => node.tagName !== 'H2'),
+      turn[0]?.tagName === 'H2',
+    ) +
     (messages[index] || [])
       .map(message =>
         message.left
@@ -210,12 +239,13 @@ export function showChat(step = 0) {
       )
       .join('');
   // The turn's lines are drawn again whenever they change; the row with the text box is drawn once per opening.
-  if (!(modal.open && modal.dataset.view === 'chat' && $('chat-form'))) {
+  const opens = !(modal.open && modal.dataset.view === 'chat' && $('chat-form'));
+  if (opens) {
     chatError = '';
     chatOwnBefore = null;
     showModal(
       title,
-      `<div id="chat-turn" class="chat-turn"></div><p id="chat-notice" class="chat-notice" role="status"></p>
+      `<div class="chat-pages"><div id="chat-turn" class="chat-turn"></div><span id="chat-more" class="chat-more" aria-hidden="true" hidden></span></div><p id="chat-notice" class="chat-notice" role="status"></p>
       <form id="chat-form" class="chat-form"><input id="chat-text" type="text" maxlength="${CHAT_MESSAGE_LIMIT}" aria-label="Chat message" placeholder="Tap to type a message" enterkeyhint="send" autocomplete="off">${btn('send-chat', 'Send', 'chat-send')}</form>`,
       'chat',
     );
@@ -225,9 +255,11 @@ export function showChat(step = 0) {
     };
   } else $('modal-title').textContent = title;
   $('chat-turn').innerHTML = lines || '<p class="small">Nothing happened yet.</p>';
+  placeChatPage();
   $('chat-notice').textContent = chatError || app.state.chatNotice || '';
   // Without a battle's room there is nobody to write to: the box and the button keep their places and are switched off.
   $('chat-text').disabled = $('send-chat').disabled = !canChat();
+  if (opens && !$('send-chat').disabled) $('send-chat').focus({preventScroll: true});
   if ($('send-chat').disabled && document.activeElement === document.body)
     $('modal-close').focus({preventScroll: true});
   app.chatShown = chatStamp();
