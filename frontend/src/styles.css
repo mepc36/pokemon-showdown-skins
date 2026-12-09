@@ -2132,10 +2132,85 @@ dialog[data-view='chat'] #modal-body {
   min-height: 0;
   flex: 1;
 }
-dialog[data-view='chat'] .chat-turn {
+/* v1.65.0: a turn with more lines than the view holds goes on to further pages (chat.js). The lines are laid out in
+   columns as wide as the view, one column a page, 40px apart, and the view shows one column at a time; nothing scrolls
+   under a finger. The arrow at the right edge says which way more lines are. It has its own strip at the right of the
+   lines, which is always kept, so the lines never move when the arrow shows or goes. */
+dialog[data-view='chat'] .chat-pages {
   flex: 1;
   min-height: 0;
-  overflow: auto;
+  position: relative;
+  display: flex;
+}
+dialog[data-view='chat'] .chat-turn {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  margin-right: 56px;
+  overflow: hidden;
+  column-count: 1;
+  column-gap: 40px;
+  column-fill: auto;
+}
+.chat-turn > * {
+  break-inside: avoid;
+}
+.chat-more {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 44px;
+  height: 120px;
+  display: grid;
+  place-items: center;
+  border: 2px solid #1d4e89;
+  border-radius: 12px;
+  background: #eef2f5;
+  color: #1d4e89;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.6;
+  white-space: pre-line;
+  text-align: center;
+  pointer-events: none;
+}
+.chat-more[hidden] {
+  display: none;
+}
+dialog[data-view='chat'] #modal-title[data-pages]::after {
+  content: attr(data-pages);
+  margin-left: 14px;
+  padding: 3px 10px;
+  border: 2px solid #1d4e89;
+  border-radius: 10px;
+  color: #1d4e89;
+  font-size: 16px;
+  font-weight: 700;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+/* v1.65.0: every battle line starts with a bullet. A filled one marks a line of its own: a move, a switch, a Pokémon
+   that fainted, an end-of-turn effect. A hollow one marks what a move caused, which stands indented under the move.
+   A line that runs on to a second row starts that row under its own words, not under its bullet. */
+.chat-turn .battle-history[data-level] {
+  padding-left: 20px;
+  text-indent: -20px;
+}
+.chat-turn .battle-history[data-level]::before {
+  content: '●';
+  display: inline-block;
+  width: 20px;
+  color: #5b6570;
+  font-size: 11px;
+  text-indent: 0;
+  vertical-align: 2px;
+}
+.chat-turn .battle-history[data-level='result'] {
+  margin-left: 28px;
+}
+.chat-turn .battle-history[data-level='result']::before {
+  content: '○';
 }
 /* v1.51.0: sending chat. The chat view ends with a row that never moves: the text box and, to its right, the Send button, sized like
    the row of Challenge a user. The line over the row holds the reason a message was not sent, in the red of a lost game; it always
@@ -3044,69 +3119,6 @@ dialog[data-view='typechart'] #modal-body {
   opacity: 0.45;
 }
 /* Chat: what a player wrote reads like the rest of the turn; your own lines are blue. */
-/* v1.64.0: the chat view's short lines (chat-lines.mjs). A move is numbered; each Pokémon it changed stands under it,
-   indented, with the health it lost in a red box or gained in a green one. Their Pokémon's names are red and his own
-   are green, each behind the Pokémon's icon. The colors are the app's own: the red of a lost game, the green and the
-   red of the side panels' factors. */
-.chat-turn .chat-order {
-  display: inline-block;
-  width: 28px;
-  color: #7b838d;
-  font-weight: 700;
-}
-.chat-turn .chat-used,
-.chat-turn .chat-note {
-  color: #5b6570;
-}
-.chat-turn .chat-mon {
-  font-weight: 700;
-  color: #c51e26;
-  white-space: nowrap;
-}
-.chat-turn .chat-mon[data-own='true'] {
-  color: #146b36;
-}
-.chat-turn .chat-mon .picon {
-  vertical-align: middle;
-  margin: -8px 2px -4px -4px;
-}
-.chat-turn .chat-move {
-  margin: 4px 0 2px;
-}
-.chat-turn .chat-text,
-.chat-turn .chat-row {
-  margin: 2px 0 2px 28px;
-}
-.chat-turn .chat-text[data-under='true'],
-.chat-turn .chat-row[data-under='true'] {
-  margin-left: 46px;
-}
-.chat-turn .chat-row {
-  display: grid;
-  grid-template-columns: 250px 70px minmax(0, 1fr);
-  align-items: center;
-}
-/* The boxes stand in one column, whether or not their row is indented under a move. */
-.chat-turn .chat-row[data-under='true'] {
-  grid-template-columns: 232px 70px minmax(0, 1fr);
-}
-.chat-turn .chat-chip {
-  border-radius: 7px;
-  text-align: center;
-  background: #e7ebef;
-  color: #27303b;
-}
-.chat-turn .chat-chip[data-kind='loss'] {
-  background: #f3c4c4;
-  color: #9c1e26;
-}
-.chat-turn .chat-chip[data-kind='gain'] {
-  background: #c9edd6;
-  color: #146b36;
-}
-.chat-turn .chat-note {
-  margin-left: 10px;
-}
 .chat-turn .chat-message strong {
   color: #8a3b12;
 }

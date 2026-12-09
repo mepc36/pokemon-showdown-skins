@@ -30,7 +30,7 @@ import {
 import {reportError, reportWarning, safe} from './views/errors.js';
 import {lookForNewerSets} from './sets-watch.js';
 import {updateTimer, replayRowHtml, wireReplayRow, redraw} from './views/battle-screen.js';
-import {openChat, showChat, refreshChat} from './views/chat.js';
+import {openChat, showChat, refreshChat, chatPages, turnChatPage} from './views/chat.js';
 import {showMenu} from './views/select-menu.js';
 import {incomingChallenger, pressChallenge, showBattleMenu} from './views/start-menu.js';
 import {showTeams, turnTeamsPage, openTeamDetail, showTeamProblems} from './views/vgc-teams.js';
@@ -216,7 +216,10 @@ async function init() {
       if (modal.open && modal.dataset.view === 'chat') {
         if (action === 'up') showChat(-1);
         else if (action === 'down') showChat(1);
+        // v1.65.0: Left and Right turn the pages of a turn that has more lines than the view holds, unless a message
+        // is being typed. With one page, or with a message typed, they do what they did before:
         // Left and Right move the cursor between the × and Send. The text box is typed in by tapping it; the cursor never goes there.
+        else if (chatPages() > 1 && !$('chat-text').value) turnChatPage(action === 'right' ? 1 : -1);
         else if (!$('send-chat').disabled)
           (document.activeElement === $('send-chat') ? $('modal-close') : $('send-chat')).focus({
             preventScroll: true,

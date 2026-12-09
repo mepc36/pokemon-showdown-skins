@@ -14,6 +14,7 @@
 //   top bumpers                         a swipe left or right anywhere in the battle view shows the other team's row
 //   Left and Right past their 4th move  a swipe on their move row, while it has moves hidden on the side the swipe uncovers
 //   Up and Down in a view               a swipe up or down on a Pokémon's page, the chat or the VGC team list
+//   Left and Right in the chat          a swipe left or right turns the pages of a turn with more lines than fit
 //   Start, Select, X                    the Select, Start and Chat buttons, in one row at the bottom of his own side
 //                                       panel; a tap on the 💬 mark of an unread message opens the chat too
 //
@@ -33,6 +34,7 @@ import {startTouch} from './touch.mjs';
 import {incomingChallenger} from './views/start-menu.js';
 import {slideFoeMovesBy} from './views/move-row.js';
 import {turnTeamsPageBy} from './views/vgc-teams.js';
+import {turnChatPage} from './views/chat.js';
 
 let touches = null;
 // The controller or a key was used (main.js): the finger's buttons go away again, and nothing of the last touch is
@@ -105,7 +107,12 @@ export function startFinger(act) {
       if (/^(INPUT|TEXTAREA)$/.test(target?.tagName || '')) return;
       const sideways = direction === 'left' || direction === 'right';
       if (modal.open) {
-        if (sideways || !target?.closest?.('#modal')) return;
+        if (!target?.closest?.('#modal')) return;
+        // The chat's pages follow the finger: a swipe to the left brings the next page in from the right.
+        if (sideways) {
+          if (modal.dataset.view === 'chat') turnChatPage(direction === 'left' ? 1 : -1);
+          return;
+        }
         if (modal.dataset.view === 'teams') turnTeamsPageBy(direction === 'up' ? 1 : -1);
         else if (modal.dataset.view === 'chat' || app.infoPage) act(direction === 'up' ? 'down' : 'up');
         return;
