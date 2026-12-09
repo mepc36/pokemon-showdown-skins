@@ -454,30 +454,44 @@ export default async function () {
         row.hint === 'Tap to type a message' &&
         row.noticeText === '' &&
         row.noticeHeight === 40 &&
-        row.focus === 'modal-close' &&
+        row.focus === 'send-chat' &&
         !(await fit(lobby)).length,
-      `The chat ends with the text box and, to its right on the same row, the Send button, at the bottom of the view; the cursor starts on the ×: ${JSON.stringify(row)}`,
+      `The chat ends with the text box and, to its right on the same row, the Send button, at the bottom of the view; the cursor starts on Send: ${JSON.stringify(row)}`,
     );
-    // The cursor reaches Send and never the text box: Right and Left go between the × and Send, and Up and Down still turn the turns.
+    // v1.65.0 (Martin, 2026-12-09: "The cursor should not focus by default on the x in top right. It should focus on
+    // send instead", and Right and Left moving the cursor between the × and Send is removed "completely"). The cursor
+    // stays on Send: Right and Left do not move it, and Up and Down still turn the turns.
     await pad(lobby, 15);
-    const onSend = await lobby.evaluate(() => document.activeElement.id);
-    await pad(lobby, 15);
-    const backOnClose = await lobby.evaluate(() => document.activeElement.id);
+    const afterRight = await lobby.evaluate(() => document.activeElement.id);
     await pad(lobby, 14);
-    const leftToSend = await lobby.evaluate(() => document.activeElement.id);
+    const afterLeft = await lobby.evaluate(() => document.activeElement.id);
+    // A on Send with nothing typed sends nothing and gives no reason.
+    const sentWhileEmpty = (await commands()).length;
+    await pad(lobby, 1);
+    const emptySend = await chatRow();
+    await lobby.locator('#chat-text').fill('   ');
+    await lobby.locator('#send-chat').focus();
+    await pad(lobby, 1);
+    const blankSend = await chatRow();
+    await lobby.locator('#chat-text').fill('');
+    await pad(lobby, 14);
     await pad(lobby, 12);
     const turnedTitle = await lobby.locator('#modal-title').innerText(),
       turnedRow = await chatRow();
     check(
-      onSend === 'send-chat' &&
-        backOnClose === 'modal-close' &&
-        leftToSend === 'send-chat' &&
+      afterRight === 'send-chat' &&
+        afterLeft === 'send-chat' &&
+        (await commands()).length === sentWhileEmpty &&
+        emptySend.noticeText === '' &&
+        emptySend.focus === 'send-chat' &&
+        blankSend.noticeText === '' &&
+        (await lobby.evaluate(() => document.querySelector('#modal').dataset.view)) === 'chat' &&
         turnedTitle !== 'Turn 16' &&
         turnedRow.focus === 'send-chat' &&
         turnedRow.box === row.box &&
         turnedRow.send === row.send &&
         turnedRow.notice === row.notice,
-      `Right and Left move the cursor between the × and Send, never to the text box; Up still turns to the turn before (${turnedTitle}), and the row keeps its place: ${onSend}, ${backOnClose}, ${leftToSend}`,
+      `Right and Left leave the cursor on Send; A on Send with nothing typed, or only spaces, sends nothing and shows no reason; Up still turns to the turn before (${turnedTitle}), and the row keeps its place: ${afterRight}, ${afterLeft}`,
     );
     // Tapping the box and typing: the keyboard's Enter sends the message to the battle's room, the box empties and stays the same box with
     // the typing cursor in it (so the iPad keyboard stays up), and the chat goes to the newest turn, where the message sits.
@@ -550,13 +564,12 @@ export default async function () {
       window.refuseChat = '|error|You are muted and cannot talk in this room.';
     });
     await lobby.locator('#chat-text').fill('hello?');
-    await pad(lobby, 15);
     const cursorForSend = await lobby.evaluate(() => document.activeElement.id);
     await pad(lobby, 1);
     await lobby.waitForFunction(() => document.querySelector('#chat-notice').textContent !== '');
     const refused = await chatRow();
     check(
-      cursorForSend === 'send-chat' &&
+      cursorForSend === 'chat-text' &&
         (await commands()).includes('battle-gen9randombattle-12345|hello?') &&
         refused.noticeText === 'You are muted and cannot talk in this room.' &&
         refused.value === '' &&
@@ -565,7 +578,7 @@ export default async function () {
         refused.send === row.send &&
         refused.notice === row.notice &&
         refused.turn === row.turn,
-      `A on Send sends the message, and the server's reason for not posting it shows over the row with nothing moving: ${refused.noticeText}`,
+      `A sends the typed message while the typing cursor is in the text box, and the server's reason for not posting it shows over the row with nothing moving: ${refused.noticeText}`,
     );
     // A long reason from the server takes the line's two lines and no more.
     await lobby.evaluate(() => {
@@ -606,12 +619,13 @@ export default async function () {
       earlier !== 'Turn 16' && (await lobby.locator('#modal-title').innerText()) === 'Turn 16',
       `A message sent from ${earlier} brings the chat to the newest turn, where it sits`,
     );
-    // The controller's cursor goes back to the ×, so the next key is a shortcut again and not text.
+    // The controller's cursor goes back to Send, so the next key is a shortcut again and not text.
     await pad(lobby, 14);
-    await pad(lobby, 14);
+    const outOfTheBox = await lobby.evaluate(() => document.activeElement.id);
+    await pad(lobby, 15);
     check(
-      (await lobby.evaluate(() => document.activeElement.id)) === 'modal-close',
-      'Left and Right take the cursor out of the text box',
+      outOfTheBox === 'send-chat' && (await lobby.evaluate(() => document.activeElement.id)) === 'send-chat',
+      'Left or Right takes the cursor out of the text box and puts it on Send, where it stays',
     );
   }
   await lobby.keyboard.press('c');
@@ -864,6 +878,7 @@ export default async function () {
       '|-resisted|p1a: Grumpig',
       '|-damage|p1a: Grumpig|200/297',
       '|',
+      '|-heal|p1a: Grumpig|218/297|[from] item: Leftovers',
       '|upkeep',
     ].join('\n'),
   );
@@ -882,7 +897,9 @@ export default async function () {
       ) &&
       document.querySelector('#chat-turn .chat-message[data-left="true"]') &&
       // The log has the line after Earth Power too, so everything the server sent has been written.
-      document.querySelector('#hidden-log').textContent.includes('not very effective'),
+      document.querySelector('#hidden-log').textContent.includes('not very effective') &&
+      // The turn's last line has been written too, and the chat view has drawn it.
+      [...document.querySelectorAll('#chat-turn .battle-history')].some(line => line.textContent.includes('Leftovers')),
     null,
     {timeout: 30000},
   );
@@ -988,6 +1005,14 @@ export default async function () {
       damage: row('of its health!)'),
       ability: row("[Grumpig's Competitive]"),
       theirMove: row('The opposing Landorus used Earth Power!'),
+      // "Couyld we add a made up 'End Of Turn' turn and then idnent under it?" What happens after the turn's moves
+      // stands under a line of the chat's own.
+      end: row('End of turn'),
+      ends: rows.filter(found => found.text === 'End of turn').length,
+      leftovers: row('Leftovers'),
+      order:
+        rows.findIndex(found => found.text === 'End of turn') -
+        rows.findIndex(found => found.text.includes('Leftovers')),
       everyRow: rows.every(found => found.level === 'top' || found.level === 'result'),
       bold: [...new Set([...turn.querySelectorAll('.battle-history strong')].map(name => name.textContent))].sort(),
       message: getComputedStyle(turn.querySelector('.chat-message'), '::before').content,
@@ -1001,10 +1026,19 @@ export default async function () {
         row => row?.level === 'result' && row.bullet === '"○"' && row.left === marked.move.left + 28,
       ) &&
       marked.theirMove.left === marked.move.left &&
+      marked.ends === 1 &&
+      marked.end.level === 'top' &&
+      marked.end.bullet === '"●"' &&
+      marked.end.left === marked.move.left &&
+      marked.order === -1 &&
+      marked.leftovers.level === 'result' &&
+      marked.leftovers.bullet === '"○"' &&
+      marked.leftovers.left === marked.move.left + 28 &&
+      marked.bold.includes('End of turn') &&
       ['Earth Power', 'Grumpig', 'Landorus', 'Psyshock'].every(name => marked.bold.includes(name)) &&
       marked.message === 'none' &&
       marked.onePage,
-    `In the chat a Pokémon's name is bold like a move's, a move has a filled bullet, what the move caused stands indented under it with a hollow one, a player's message has none, and a turn that fits has one page with no arrow: ${JSON.stringify(marked)}`,
+    `In the chat a Pokémon's name is bold like a move's, a move has a filled bullet, what the move caused stands indented under it with a hollow one, what happens at the end of the turn stands the same way under the chat's own "End of turn" line, a player's message has no bullet, and a turn that fits has one page with no arrow: ${JSON.stringify(marked)}`,
   );
   // v1.65.0 ("Like dpad right for the extra info? We'd need a visual indicator to show there more info to the right
   // too"). A turn with more lines than the view holds goes on to further pages. The view is made low here so that this
@@ -1050,12 +1084,11 @@ export default async function () {
   const pastEnd = await paged();
   await left.keyboard.press('ArrowLeft');
   const back = await paged();
-  // While a message is typed, Right and Left move the cursor between the × and Send, as they always did.
+  // Right turns the page also while a message is typed, and the cursor stays where it was.
   await left.locator('#chat-text').fill('gg');
-  await left.locator('#modal-close').focus();
+  await left.locator('#send-chat').focus();
   await left.keyboard.press('ArrowRight');
   const typed = await paged();
-  await left.keyboard.press('ArrowRight');
   await left.evaluate(() => (document.querySelector('#chat-text').value = ''));
   // Another turn opens on its first page.
   await left.keyboard.press('ArrowUp');
@@ -1083,13 +1116,13 @@ export default async function () {
       pastEnd.count === `${total} / ${total}` &&
       back.count === `${total - 1} / ${total}` &&
       typed.focus === 'send-chat' &&
-      typed.count === back.count &&
+      typed.count === `${total} / ${total}` &&
+      pages.every(page => page.focus === pages[0].focus) &&
       again.count === `1 / ${total}` &&
-      again.focus === 'modal-close' &&
       roomy.count === '' &&
       roomy.mark === '' &&
       roomy.shown.length === roomy.rows,
-    `A turn with more lines than the chat holds has pages: "1 / N" beside the turn and an arrow right of the lines, Right and Left turn them and stop at the ends, every line is whole on one page, a typed message keeps Right for Send, and another turn opens on page 1: ${JSON.stringify({pages, pastEnd, back, typed, again, roomy})}`,
+    `A turn with more lines than the chat holds has pages: "1 / N" beside the turn and an arrow right of the lines, Right and Left turn them and stop at the ends, every line is whole on one page, the cursor does not move, and another turn opens on page 1: ${JSON.stringify({pages, pastEnd, back, typed, again, roomy})}`,
   );
   // Their chat hidden in Options hides what they wrote, and the line that they left still shows.
   await says('|c|☆Offline preview|hello');

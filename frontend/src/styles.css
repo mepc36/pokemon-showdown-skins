@@ -2191,7 +2191,8 @@ dialog[data-view='chat'] #modal-title[data-pages]::after {
   white-space: nowrap;
 }
 /* v1.65.0: every battle line starts with a bullet. A filled one marks a line of its own: a move, a switch, a Pokémon
-   that fainted, an end-of-turn effect. A hollow one marks what a move caused, which stands indented under the move.
+   that fainted after a move, and the chat's own "End of turn" line. A hollow one marks what a move caused, which
+   stands indented under the move, and what happens at the end of the turn, which stands under "End of turn".
    A line that runs on to a second row starts that row under its own words, not under its bullet. */
 .chat-turn .battle-history[data-level] {
   padding-left: 20px;

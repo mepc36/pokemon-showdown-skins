@@ -65,7 +65,8 @@ export function chatLeavesOut(texts) {
 // cannot be worked out, so a change in Showdown's log can cost a line its bold or its indent and nothing else:
 //   - a Pokémon's name is bold, wherever a line holds a name the battle knows ("could we bold the pokemon name too");
 //   - what a move caused stands indented under the move, with a hollow bullet, and every other line has a filled one
-//     ("indent everything that happened because of a move", "put bulletpoints at the start of each line").
+//     ("indent everything that happened because of a move", "put bulletpoints at the start of each line");
+//   - what happens at the end of a turn stands indented under a line of the chat's own, "End of turn".
 // Neither reads what a line says.
 
 // `html` with every name of `names` in bold. Only the text between the tags is read, and text that is already inside
@@ -96,16 +97,39 @@ export function boldNames(html, names) {
 //   'small'  a line the log writes small: what followed from the line before it
 //   'other'  anything that is not a battle line, such as a player's message
 // The answer has 'top' or 'result' for a battle line and null for the rest. A small line is a result when a big line
-// stands before it in its group. The end-of-turn lines are small and start a group of their own, so they are 'top'.
-export function lineLevels(kinds) {
+// stands before it in its group. From `endOfTurn` on (see `endOfTurnStart`; -1 for none) every battle line is a
+// result: it stands under the chat's own "End of turn" line.
+export function lineLevels(kinds, endOfTurn = -1) {
   let under = false;
-  return kinds.map(kind => {
+  return kinds.map((kind, at) => {
     if (kind === 'gap') under = false;
     if (kind !== 'big' && kind !== 'small') return null;
+    if (endOfTurn >= 0 && at >= endOfTurn) return 'result';
     if (kind === 'small' && under) return 'result';
     if (kind === 'big') under = true;
     return 'top';
   });
+}
+
+// Where a turn's end-of-turn part starts: the place of the first group that opens with a small line after a move or
+// another big line has been seen, or -1 when the turn has none. (Martin, 2026-12-09: "Couyld we add a made up 'End Of
+// Turn' turn and then idnent under it?") The server ends the turn's moves with an empty line and then sends the
+// end-of-turn effects, such as poison, a sandstorm or Leftovers; the log writes those small, so their group opens
+// with a small line where a move's group opens with a big one. Everything from there to the turn's end belongs to
+// the end of the turn: the effects, the Pokémon they made faint, and the Pokémon sent in for those.
+// A small line before any big line is something from the turn's start (Quick Claw), not its end.
+export function endOfTurnStart(kinds) {
+  let big = false,
+    opens = true;
+  for (const [at, kind] of kinds.entries()) {
+    if (kind === 'gap') opens = true;
+    else if (kind === 'big' || kind === 'small') {
+      if (kind === 'small' && opens && big) return at;
+      if (kind === 'big') big = true;
+      opens = false;
+    }
+  }
+  return -1;
 }
 
 // How many pages a turn's lines take, and where a page starts. The chat view lays the lines out in columns as wide as

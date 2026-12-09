@@ -3,7 +3,7 @@
 import {CHAT_MESSAGE_LIMIT} from '../session.mjs';
 import {app} from '../app-state.js';
 import {$, escape, btn, modal, showModal} from '../ui.js';
-import {boldNames, chatLeavesOut, chatPageCount, chatPageStart, lineLevels} from '../chat-lines.mjs';
+import {boldNames, chatLeavesOut, chatPageCount, chatPageStart, endOfTurnStart, lineLevels} from '../chat-lines.mjs';
 
 // Chat: a modal that shows one turn of Showdown's battle log at a time. Showdown writes the whole
 // log into #hidden-log; each turn starts with an <h2 class="battle-history">Turn N</h2> heading.
@@ -75,11 +75,16 @@ function chatMessages(turns) {
 // the mark up. `chatRead.keys` holds the read messages of the current battle room.
 let chatRead = {room: '', keys: new Set()};
 // Sending chat (v1.51.0). The chat view ends with one row: a text box and, to its right, the Send button. The box is
-// typed in by tapping it, which brings up the iPad's own keyboard; the cursor never goes to it. The keyboard's Enter key
-// and the Send button both send. Left and Right move the cursor between the view's × and Send; Up and Down still turn
-// the turns. From v1.65.0, on a turn with several pages Left and Right turn the pages instead, unless a message is typed. The line over the row holds the reason a message was not sent: the app's own (a message that starts with
-// "/" or "!" would be a command to the server), or the server's (muted, moderated chat, typing too quickly). The line
-// and the row always keep their place and size.
+// typed in by tapping it, which brings up the iPad's own keyboard; the cursor never goes to it. The keyboard's Enter
+// key and the Send button both send, and so does A while the typing cursor is in the box. A message with nothing in
+// it is not sent and shows no reason. Up and Down turn the turns.
+// v1.65.0 (Martin, 2026-12-09: "The cursor should not focus by default on the x in top right. It should focus on send
+// instead"): the chat opens with the cursor on Send, and Left and Right no longer move it; they turn a long turn's
+// pages. Before, the cursor started on the × and Left and Right moved it between the × and Send. The × is for a
+// finger; B and X close the chat. Without a battle Send is switched off and the cursor is on the ×.
+// The line over the row holds the reason a message was not sent: the app's own (a message that starts with "/" or "!"
+// would be a command to the server), or the server's (muted, moderated chat, typing too quickly). The line and the
+// row always keep their place and size.
 // The row is drawn once and then left alone, like the text box of Challenge a user: redrawing it while it is being
 // typed in would close the keyboard.
 let chatError = '';
@@ -131,9 +136,10 @@ export function updateChatUnread() {
 // can hold several lines with a line break after each, such as an ability's name and then the stat it changed; a
 // piece with no line left is not shown at all.
 // v1.65.0: each Pokémon's name is bold, every line starts with a bullet, and what a move caused stands indented under
-// the move with a hollow bullet (chat-lines.mjs says how that is told without reading what a line says).
+// the move with a hollow bullet (chat-lines.mjs says how that is told without reading what a line says). What happens
+// at the end of a turn stands the same way under "End of turn", the one line here that Showdown did not write.
 let leavesOut = null;
-function turnLines(nodes) {
+function turnLines(nodes, numbered) {
   // Showdown's text is on the page once the battlefield has loaded, which is before any log exists.
   leavesOut ||= window.BattleText?.en ? chatLeavesOut(window.BattleText.en) : null;
   const words = html => Object.assign(document.createElement('div'), {innerHTML: html}).textContent;
@@ -148,18 +154,25 @@ function turnLines(nodes) {
       return {kind: node.querySelector(':scope > small') ? 'small' : 'big', node, lines};
     })
     .filter(piece => !piece.node || piece.lines.length);
-  const levels = lineLevels(pieces.map(piece => piece.kind));
+  // A numbered turn gets the chat's own "End of turn" line over what happens after the turn's moves; the battle's
+  // first lines, before turn 1, have no end of turn.
+  const kinds = pieces.map(piece => piece.kind),
+    end = numbered ? endOfTurnStart(kinds) : -1,
+    levels = lineLevels(kinds, end);
   return pieces
     .map((piece, at) => {
       if (!piece.node) return piece.html;
       const row = piece.node.cloneNode(false);
       row.dataset.level = levels[at];
-      return piece.lines
+      const rows = piece.lines
         .map(line => {
           row.innerHTML = boldNames(line, names);
           return row.outerHTML;
         })
         .join('');
+      return at === end
+        ? `<div class="battle-history" data-level="top" data-own-line="true"><strong>End of turn</strong></div>${rows}`
+        : rows;
     })
     .join('');
 }
@@ -214,7 +227,10 @@ export function showChat(step = 0) {
   const title = turn[0]?.tagName === 'H2' ? turn[0].textContent : 'Battle start';
   // Chat is written as plain text: every character of a name or a message is escaped.
   const lines =
-    turnLines(turn.filter(node => node.tagName !== 'H2')) +
+    turnLines(
+      turn.filter(node => node.tagName !== 'H2'),
+      turn[0]?.tagName === 'H2',
+    ) +
     (messages[index] || [])
       .map(message =>
         message.left
@@ -223,7 +239,8 @@ export function showChat(step = 0) {
       )
       .join('');
   // The turn's lines are drawn again whenever they change; the row with the text box is drawn once per opening.
-  if (!(modal.open && modal.dataset.view === 'chat' && $('chat-form'))) {
+  const opens = !(modal.open && modal.dataset.view === 'chat' && $('chat-form'));
+  if (opens) {
     chatError = '';
     chatOwnBefore = null;
     showModal(
@@ -242,6 +259,7 @@ export function showChat(step = 0) {
   $('chat-notice').textContent = chatError || app.state.chatNotice || '';
   // Without a battle's room there is nobody to write to: the box and the button keep their places and are switched off.
   $('chat-text').disabled = $('send-chat').disabled = !canChat();
+  if (opens && !$('send-chat').disabled) $('send-chat').focus({preventScroll: true});
   if ($('send-chat').disabled && document.activeElement === document.body)
     $('modal-close').focus({preventScroll: true});
   app.chatShown = chatStamp();

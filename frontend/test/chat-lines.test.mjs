@@ -7,6 +7,7 @@ import {
   chatLeavesOut,
   chatPageCount,
   chatPageStart,
+  endOfTurnStart,
   lineLevels,
 } from '../src/chat-lines.mjs';
 
@@ -168,4 +169,54 @@ test("a turn's pages are counted from the width of its columns", () => {
   assert.equal(chatPageStart(0, 966, 40), 0);
   assert.equal(chatPageStart(1, 966, 40), 1006);
   assert.equal(chatPageStart(2, 966, 40), 2012);
+});
+
+test("what happens at the end of a turn stands under the chat's own End of turn line", () => {
+  // Two moves, then the end-of-turn effects, then the Pokémon they made faint, then the Pokémon sent in.
+  const turn = [
+    'gap',
+    'big',
+    'small',
+    'gap',
+    'big',
+    'small',
+    'gap',
+    'small',
+    'small',
+    'gap',
+    'big',
+    'big',
+    'gap',
+    'big',
+    'other',
+  ];
+  assert.equal(endOfTurnStart(turn), 7);
+  assert.deepEqual(lineLevels(turn, 7), [
+    null,
+    'top',
+    'result',
+    null,
+    'top',
+    'result',
+    null,
+    'result',
+    'result',
+    null,
+    'result',
+    'result',
+    null,
+    'result',
+    null,
+  ]);
+  // A turn whose moves are followed by nothing has no end-of-turn part, and neither has a faint after a move.
+  assert.equal(endOfTurnStart(['gap', 'big', 'small', 'gap', 'big', 'small']), -1);
+  assert.equal(endOfTurnStart(['big', 'small', 'gap', 'big', 'gap', 'big', 'small']), -1);
+  // A small line that opens the turn, before any move, is from the turn's start (Quick Claw), not its end.
+  assert.equal(endOfTurnStart(['gap', 'small', 'gap', 'big', 'small']), -1);
+  assert.equal(endOfTurnStart(['small', 'big', 'small', 'gap', 'small']), 4);
+  // A small line inside a move's group never starts the end of the turn.
+  assert.equal(endOfTurnStart(['big', 'small', 'small', 'other', 'small']), -1);
+  assert.equal(endOfTurnStart([]), -1);
+  // Without an end-of-turn part the levels are as before.
+  assert.deepEqual(lineLevels(['big', 'small', 'gap', 'small'], -1), ['top', 'result', null, 'top']);
 });

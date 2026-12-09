@@ -30,7 +30,7 @@ import {
 import {reportError, reportWarning, safe} from './views/errors.js';
 import {lookForNewerSets} from './sets-watch.js';
 import {updateTimer, replayRowHtml, wireReplayRow, redraw} from './views/battle-screen.js';
-import {openChat, showChat, refreshChat, chatPages, turnChatPage} from './views/chat.js';
+import {openChat, showChat, refreshChat, turnChatPage} from './views/chat.js';
 import {showMenu} from './views/select-menu.js';
 import {incomingChallenger, pressChallenge, showBattleMenu} from './views/start-menu.js';
 import {showTeams, turnTeamsPage, openTeamDetail, showTeamProblems} from './views/vgc-teams.js';
@@ -216,14 +216,14 @@ async function init() {
       if (modal.open && modal.dataset.view === 'chat') {
         if (action === 'up') showChat(-1);
         else if (action === 'down') showChat(1);
-        // v1.65.0: Left and Right turn the pages of a turn that has more lines than the view holds, unless a message
-        // is being typed. With one page, or with a message typed, they do what they did before:
-        // Left and Right move the cursor between the × and Send. The text box is typed in by tapping it; the cursor never goes there.
-        else if (chatPages() > 1 && !$('chat-text').value) turnChatPage(action === 'right' ? 1 : -1);
-        else if (!$('send-chat').disabled)
-          (document.activeElement === $('send-chat') ? $('modal-close') : $('send-chat')).focus({
-            preventScroll: true,
-          });
+        // v1.65.0: Left and Right turn the pages of a turn that has more lines than the view holds. The cursor stays
+        // on Send (Martin, 2026-12-09); before, they moved it between the × and Send. One thing is left of that:
+        // while the typing cursor is in the text box after a tap, Left and Right bring the cursor back to Send, so
+        // the controller is never stuck in the box.
+        else {
+          if (document.activeElement === $('chat-text')) $('send-chat').focus({preventScroll: true});
+          turnChatPage(action === 'right' ? 1 : -1);
+        }
         return;
       }
       if (modal.open && modal.dataset.view === 'teams' && turnTeamsPage(action)) return;
@@ -266,7 +266,11 @@ async function init() {
       return;
     }
     if (action === 'confirm') {
-      if (document.activeElement?.matches('[data-nav], [data-info-tab], .inspection-footer button'))
+      // In the chat A sends what is typed, also while the typing cursor is in the text box after a tap on it. The
+      // cursor never goes to the box and nothing moves it from there to Send, so A in the box is A on Send.
+      if (modal.open && modal.dataset.view === 'chat' && document.activeElement === $('chat-text'))
+        $('chat-form').requestSubmit();
+      else if (document.activeElement?.matches('[data-nav], [data-info-tab], .inspection-footer button'))
         document.activeElement.click();
       else navigate('right');
       return;
