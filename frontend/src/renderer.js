@@ -209,11 +209,18 @@ export class Arena {
     // up to the turn it stops on. The chat reads this copy during a replay, so every turn has all of its lines.
     this.endLog = [...this.log.querySelectorAll('.inner > *')].map(node => node.cloneNode(true));
   }
-  // The name of every Pokémon the battle knows, on both sides. The chat view writes these names in bold.
-  pokemonNames() {
-    return [...new Set((this.battle?.sides || []).flatMap(side => side.pokemon.map(pokemon => pokemon.name)))].filter(
-      Boolean,
-    );
+  // The name of every Pokémon the battle knows, by side: `own` for the player's side and `theirs` for the opponent's.
+  // The chat view writes these names in bold, his own in green and theirs in red.
+  namesBySide() {
+    const names = far =>
+      [
+        ...new Set(
+          (this.battle?.sides || [])
+            .filter(side => !!side.isFar === far)
+            .flatMap(side => side.pokemon.map(pokemon => pokemon.name)),
+        ),
+      ].filter(Boolean);
+    return {own: names(false), theirs: names(true)};
   }
   // The log's lines in order: the whole battle's during a replay, otherwise the lines on the page.
   logNodes() {

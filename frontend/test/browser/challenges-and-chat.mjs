@@ -980,12 +980,12 @@ export default async function () {
   check(
     chat.firstIsSpacer &&
       chat.firstShown === 'none' &&
-      chat.spacerHeights.every(height => height === 0 || height === 8) &&
+      chat.spacerHeights.every(height => height === 0 || height === 6) &&
       chat.gaps.length >= 1 &&
       chat.gaps.every(gap => gap <= 20) &&
       chat.inside &&
       chat.noScroll,
-    `In the chat view the empty line between two Pokémon's actions is 8px tall, the one that opens a turn is gone, and every line of the turn is inside the view: ${JSON.stringify(chat)}`,
+    `In the chat view the empty line between two Pokémon's actions is 6px tall (8px before v1.66.0), the one that opens a turn is gone, and every line of the turn is inside the view: ${JSON.stringify(chat)}`,
   );
   // v1.65.0 (Martin, 2026-12-09: "could we bold the pokemon name too", "indent everything that happened because of a
   // move", "put bulletpoints at the start of each line. use different bulletpoints for top level moves and for results
@@ -997,7 +997,12 @@ export default async function () {
       level: row.dataset.level,
       bullet: getComputedStyle(row, '::before').content,
       left: Math.round(row.getBoundingClientRect().left),
+      top: row.getBoundingClientRect().top,
     }));
+    const colorOf = text => {
+      const found = [...turn.querySelectorAll('.battle-history strong')].find(bold => bold.textContent === text);
+      return found ? getComputedStyle(found).color : '';
+    };
     const row = text => rows.find(found => found.text.includes(text));
     return {
       move: row('Grumpig used Psyshock!'),
@@ -1015,6 +1020,15 @@ export default async function () {
         rows.findIndex(found => found.text.includes('Leftovers')),
       everyRow: rows.every(found => found.level === 'top' || found.level === 'result'),
       bold: [...new Set([...turn.querySelectorAll('.battle-history strong')].map(name => name.textContent))].sort(),
+      // v1.66.0 (Martin, 2026-12-09: "make opposing pokemon's name red, and make my pokemon name green. and leave the
+      // moves bold. Also collapse the space between vertical lines more").
+      colors: {
+        mine: colorOf('Grumpig'),
+        theirs: colorOf('Landorus'),
+        move: colorOf('Psyshock'),
+        end: colorOf('End of turn'),
+        text: getComputedStyle(turn).color,
+      },
       message: getComputedStyle(turn.querySelector('.chat-message'), '::before').content,
       onePage: document.querySelector('#chat-more').hidden && !document.querySelector('#modal-title').dataset.pages,
     };
@@ -1035,10 +1049,17 @@ export default async function () {
       marked.leftovers.bullet === '"○"' &&
       marked.leftovers.left === marked.move.left + 28 &&
       marked.bold.includes('End of turn') &&
+      marked.colors.mine === 'rgb(20, 107, 54)' &&
+      marked.colors.theirs === 'rgb(197, 30, 38)' &&
+      marked.colors.move === marked.colors.text &&
+      marked.colors.end === marked.colors.text &&
+      // A line and the line under it start 24.4px apart (18px letters, 1.3 tall, 1px between); it was 33px.
+      Math.abs(marked.crit.top - marked.move.top - 24.4) < 1 &&
+      Math.abs(marked.damage.top - marked.crit.top - 24.4) < 1 &&
       ['Earth Power', 'Grumpig', 'Landorus', 'Psyshock'].every(name => marked.bold.includes(name)) &&
       marked.message === 'none' &&
       marked.onePage,
-    `In the chat a Pokémon's name is bold like a move's, a move has a filled bullet, what the move caused stands indented under it with a hollow one, what happens at the end of the turn stands the same way under the chat's own "End of turn" line, a player's message has no bullet, and a turn that fits has one page with no arrow: ${JSON.stringify(marked)}`,
+    `In the chat a Pokémon's name is bold like a move's, green for his own and red for theirs, a move's name is bold and dark, the lines stand close together, a move has a filled bullet, what the move caused stands indented under it with a hollow one, what happens at the end of the turn stands the same way under the chat's own "End of turn" line, a player's message has no bullet, and a turn that fits has one page with no arrow: ${JSON.stringify(marked)}`,
   );
   // v1.65.0 ("Like dpad right for the extra info? We'd need a visual indicator to show there more info to the right
   // too"). A turn with more lines than the view holds goes on to further pages. The view is made low here so that this

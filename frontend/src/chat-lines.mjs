@@ -63,30 +63,55 @@ export function chatLeavesOut(texts) {
 // battle's lines (numbers, icons, colored names, health in boxes), and he took that back: "what if the shape of their
 // logs changes and we cant parse them anymore?" What the chat still adds is emphasis that falls away by itself when it
 // cannot be worked out, so a change in Showdown's log can cost a line its bold or its indent and nothing else:
-//   - a Pokémon's name is bold, wherever a line holds a name the battle knows ("could we bold the pokemon name too");
+//   - a Pokémon's name is bold, wherever a line holds a name the battle knows ("could we bold the pokemon name too"),
+//     and from v1.66.0 red for one of theirs and green for one of his own;
 //   - what a move caused stands indented under the move, with a hollow bullet, and every other line has a filled one
 //     ("indent everything that happened because of a move", "put bulletpoints at the start of each line");
 //   - what happens at the end of a turn stands indented under a line of the chat's own, "End of turn".
 // Neither reads what a line says.
 
-// `html` with every name of `names` in bold. Only the text between the tags is read, and text that is already inside
-// <strong> is left alone. A longer name wins over a shorter one it starts with.
-export function boldNames(html, names) {
+// `html` with every Pokémon's name in bold and marked with its side: <strong data-side="own"> for one of the reader's
+// own Pokémon and <strong data-side="theirs"> for one of the opponent's; the stylesheet colors the first green and the
+// second red (v1.66.0; Martin, 2026-12-09: "make opposing pokemon's name red, and make my pokemon name green. and leave
+// the moves bold"). `own` and `theirs` are the names the battle knows for each side. Only the text between the tags
+// is read, and a longer name wins over a shorter one it starts with. A name Showdown already wrote in bold is marked
+// inside that bold.
+// A name both sides have, as when both bring a Rillaboom, is the one place where the words around it are read:
+// Showdown writes "the opposing Rillaboom" for theirs and the bare name for the reader's own. Inside Showdown's own
+// bold, where a Pokémon is sent in, nothing tells the two apart, and the name gets no side and no color.
+export function markNames(html, own, theirs) {
   const asText = name =>
     name.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  const known = [...new Set((names || []).filter(name => typeof name === 'string' && name.trim()))]
+  const listed = names => new Set((names || []).filter(name => typeof name === 'string' && name.trim()).map(asText));
+  const mine = listed(own),
+    foes = listed(theirs);
+  const known = [...new Set([...mine, ...foes])]
     .sort((a, b) => b.length - a.length)
-    .map(name => asText(name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    .map(name => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   if (!known.length) return String(html ?? '');
   const name = new RegExp(`(?<![\\w-])(${known.join('|')})(?![\\w-])`, 'g');
   let bold = 0;
   return String(html ?? '')
     .split(/(<[^>]*>)/)
     .map(part => {
-      if (!part.startsWith('<')) return bold ? part : part.replace(name, '<strong>$1</strong>');
-      if (/^<strong\b/i.test(part)) bold++;
-      else if (/^<\/strong\b/i.test(part)) bold = Math.max(0, bold - 1);
-      return part;
+      if (part.startsWith('<')) {
+        if (/^<strong\b/i.test(part)) bold++;
+        else if (/^<\/strong\b/i.test(part)) bold = Math.max(0, bold - 1);
+        return part;
+      }
+      return part.replace(name, (found, _name, at) => {
+        const both = mine.has(found) && foes.has(found);
+        const side = !both
+          ? mine.has(found)
+            ? 'own'
+            : 'theirs'
+          : /opposing $/i.test(part.slice(0, at))
+            ? 'theirs'
+            : bold
+              ? ''
+              : 'own';
+        return side ? `<strong data-side="${side}">${found}</strong>` : bold ? found : `<strong>${found}</strong>`;
+      });
     })
     .join('');
 }

@@ -3,7 +3,7 @@
 import {CHAT_MESSAGE_LIMIT} from '../session.mjs';
 import {app} from '../app-state.js';
 import {$, escape, btn, modal, showModal} from '../ui.js';
-import {boldNames, chatLeavesOut, chatPageCount, chatPageStart, endOfTurnStart, lineLevels} from '../chat-lines.mjs';
+import {markNames, chatLeavesOut, chatPageCount, chatPageStart, endOfTurnStart, lineLevels} from '../chat-lines.mjs';
 
 // Chat: a modal that shows one turn of Showdown's battle log at a time. Showdown writes the whole
 // log into #hidden-log; each turn starts with an <h2 class="battle-history">Turn N</h2> heading.
@@ -135,6 +135,7 @@ export function updateChatUnread() {
 // v1.63.0: without the lines that say how effective a hit was or that a stat went up or down (chat-lines.mjs). A piece
 // can hold several lines with a line break after each, such as an ability's name and then the stat it changed; a
 // piece with no line left is not shown at all.
+// v1.66.0: a name is also red for one of their Pokémon and green for one of his own.
 // v1.65.0: each Pokémon's name is bold, every line starts with a bullet, and what a move caused stands indented under
 // the move with a hollow bullet (chat-lines.mjs says how that is told without reading what a line says). What happens
 // at the end of a turn stands the same way under "End of turn", the one line here that Showdown did not write.
@@ -143,7 +144,7 @@ function turnLines(nodes, numbered) {
   // Showdown's text is on the page once the battlefield has loaded, which is before any log exists.
   leavesOut ||= window.BattleText?.en ? chatLeavesOut(window.BattleText.en) : null;
   const words = html => Object.assign(document.createElement('div'), {innerHTML: html}).textContent;
-  const names = app.arena ? app.arena.pokemonNames() : [];
+  const names = app.arena ? app.arena.namesBySide() : {own: [], theirs: []};
   const pieces = nodes
     .map(node => {
       if (node.matches?.('.spacer')) return {kind: 'gap', html: node.outerHTML};
@@ -166,7 +167,7 @@ function turnLines(nodes, numbered) {
       row.dataset.level = levels[at];
       const rows = piece.lines
         .map(line => {
-          row.innerHTML = boldNames(line, names);
+          row.innerHTML = markNames(line, names.own, names.theirs);
           return row.outerHTML;
         })
         .join('');
