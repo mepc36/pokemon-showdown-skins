@@ -2044,13 +2044,23 @@ footer {
 }
 
 /* Chat modal: one turn of the battle log per page, large enough to read from the couch. */
+/* v1.66.0 (Martin, 2026-12-09: "collapse the space between vertical lines more"): a line is 1.3 times its letters tall
+   (it was 1.5) and two lines are 1px apart (they were 6px), so more of a turn fits on a page. */
 .chat-turn {
   font-size: 18px;
-  line-height: 1.5;
+  line-height: 1.3;
 }
 .chat-turn .battle-history,
 .chat-turn .chat {
-  margin: 6px 0;
+  margin: 1px 0;
+}
+/* v1.66.0 ("make opposing pokemon's name red, and make my pokemon name green. and leave the moves bold"): a Pokémon's
+   name is in its side's color, the red and the green the app already has. A move's name stays bold and dark. */
+.chat-turn .battle-history strong[data-side='own'] {
+  color: #146b36;
+}
+.chat-turn .battle-history strong[data-side='theirs'] {
+  color: #c51e26;
 }
 .chat-turn .spoiler {
   color: inherit;
@@ -2059,9 +2069,9 @@ footer {
 /* v1.60.0 (Martin, 2026-12-07: "there is also too much vertical text between the different msgs in each turn"). Showdown's
    log puts an empty line between one Pokémon's action and the next. In the chat view that line was a whole line of text
    tall, about 39px, and pushed a turn's last lines and the chat messages off the view. It is 8px now, and the one that
-   opens a turn is gone. */
+   opens a turn is gone. v1.66.0: 6px. */
 .chat-turn .spacer {
-  height: 8px;
+  height: 6px;
   margin: 0;
   line-height: 0;
   overflow: hidden;

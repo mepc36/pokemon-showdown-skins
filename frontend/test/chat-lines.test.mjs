@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {
   EFFECTIVENESS_LINES,
-  boldNames,
   chatLeavesOut,
   chatPageCount,
   chatPageStart,
   endOfTurnStart,
   lineLevels,
+  markNames,
 } from '../src/chat-lines.mjs';
 
 // Showdown's own lines, as its text tables have them (vendor/text): the shape of BattleText.en.
@@ -110,29 +110,61 @@ test("Showdown's text table still has every line by the names used here, worded 
 });
 
 // v1.65.0: the chat view shows Showdown's own lines; names are bold, a move's results are indented, long turns have pages.
-test("a Pokémon's name is bold wherever a line holds a name the battle knows", () => {
-  const names = ['Rillaboom', 'Inteleon', 'Iron Hands', 'Iron'];
+test("a Pokémon's name is bold and marked with its side wherever a line holds a name the battle knows", () => {
+  const own = ['Rillaboom', 'Iron Hands'],
+    theirs = ['Inteleon', 'Iron'];
+  const mine = name => `<strong data-side="own">${name}</strong>`,
+    foe = name => `<strong data-side="theirs">${name}</strong>`;
   assert.equal(
-    boldNames('The opposing Inteleon used <strong>Snipe Shot</strong>!', names),
-    'The opposing <strong>Inteleon</strong> used <strong>Snipe Shot</strong>!',
+    markNames('The opposing Inteleon used <strong>Snipe Shot</strong>!', own, theirs),
+    `The opposing ${foe('Inteleon')} used <strong>Snipe Shot</strong>!`,
   );
   assert.equal(
-    boldNames('<small>(Rillaboom lost <abbr title="87/207">42.0%</abbr> of its health!)</small>', names),
-    '<small>(<strong>Rillaboom</strong> lost <abbr title="87/207">42.0%</abbr> of its health!)</small>',
+    markNames('<small>(Rillaboom lost <abbr title="87/207">42.0%</abbr> of its health!)</small>', own, theirs),
+    `<small>(${mine('Rillaboom')} lost <abbr title="87/207">42.0%</abbr> of its health!)</small>`,
   );
-  // A name Showdown already wrote in bold is left as it is, and nothing inside a tag is read.
-  assert.equal(boldNames('Go! <strong>Rillaboom</strong>!', names), 'Go! <strong>Rillaboom</strong>!');
-  assert.equal(boldNames('<abbr title="Rillaboom">hit</abbr>', names), '<abbr title="Rillaboom">hit</abbr>');
+  // A name Showdown already wrote in bold gets its side inside that bold, and nothing inside a tag is read.
+  assert.equal(markNames('Go! <strong>Rillaboom</strong>!', own, theirs), `Go! <strong>${mine('Rillaboom')}</strong>!`);
+  assert.equal(
+    markNames('Opponent sent out <strong>Inteleon</strong>!', own, theirs),
+    `Opponent sent out <strong>${foe('Inteleon')}</strong>!`,
+  );
+  assert.equal(markNames('<abbr title="Rillaboom">hit</abbr>', own, theirs), '<abbr title="Rillaboom">hit</abbr>');
   // The longer of two names that start the same way wins, and a longer word that holds a name is left alone.
-  assert.equal(boldNames('Iron Hands hit Iron!', names), '<strong>Iron Hands</strong> hit <strong>Iron</strong>!');
-  assert.equal(boldNames('Ironclad Rillabooms', names), 'Ironclad Rillabooms');
+  assert.equal(
+    markNames('Iron Hands hit the opposing Iron!', own, theirs),
+    `${mine('Iron Hands')} hit the opposing ${foe('Iron')}!`,
+  );
+  assert.equal(markNames('Ironclad Rillabooms', own, theirs), 'Ironclad Rillabooms');
   // A name is matched as the page's HTML writes it, and a name is never read as a pattern.
-  assert.equal(boldNames('Farfetch&amp;d moved', ['Farfetch&d']), '<strong>Farfetch&amp;d</strong> moved');
-  assert.equal(boldNames('Mr. Mime (x) moved', ['Mr. Mime (x)']), '<strong>Mr. Mime (x)</strong> moved');
+  assert.equal(markNames('Farfetch&amp;d moved', ['Farfetch&d'], []), `${mine('Farfetch&amp;d')} moved`);
+  assert.equal(markNames('Mr. Mime (x) moved', [], ['Mr. Mime (x)']), `${foe('Mr. Mime (x)')} moved`);
   // With no name known, or a line that names nobody, the line stays as Showdown wrote it.
-  assert.equal(boldNames('(The sandstorm is raging.)', names), '(The sandstorm is raging.)');
-  assert.equal(boldNames('Rillaboom fainted!', []), 'Rillaboom fainted!');
-  assert.equal(boldNames('Rillaboom fainted!', undefined), 'Rillaboom fainted!');
+  assert.equal(markNames('(The sandstorm is raging.)', own, theirs), '(The sandstorm is raging.)');
+  assert.equal(markNames('Rillaboom fainted!', [], []), 'Rillaboom fainted!');
+  assert.equal(markNames('Rillaboom fainted!', undefined, undefined), 'Rillaboom fainted!');
+});
+
+test('a name both sides have is theirs after "the opposing" and his own without it', () => {
+  const both = ['Rillaboom'];
+  assert.equal(
+    markNames('Rillaboom used <strong>Wood Hammer</strong>!', both, both),
+    '<strong data-side="own">Rillaboom</strong> used <strong>Wood Hammer</strong>!',
+  );
+  assert.equal(
+    markNames('(The opposing Rillaboom lost 80% of its health!)', both, both),
+    '(The opposing <strong data-side="theirs">Rillaboom</strong> lost 80% of its health!)',
+  );
+  assert.equal(
+    markNames('Rillaboom hit the opposing Rillaboom!', both, both),
+    '<strong data-side="own">Rillaboom</strong> hit the opposing <strong data-side="theirs">Rillaboom</strong>!',
+  );
+  // Where a Pokémon is sent in, Showdown writes the bare name in bold for both sides: it stays bold with no color.
+  assert.equal(
+    markNames('Opponent sent out <strong>Rillaboom</strong>!', both, both),
+    'Opponent sent out <strong>Rillaboom</strong>!',
+  );
+  assert.equal(markNames('Go! <strong>Rillaboom</strong>!', both, both), 'Go! <strong>Rillaboom</strong>!');
 });
 
 test('what a move caused stands under the move, and every other line stands by itself', () => {
