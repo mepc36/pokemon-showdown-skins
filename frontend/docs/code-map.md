@@ -9,6 +9,7 @@
 - `npm run lint` must pass. It fails on an unused name, on a name that is not defined, and on a value that is never read.
 - `npm run format:check` must pass. `npm run format` formats the code.
 - `npm test` runs the unit tests.
+- Raise the app's version with `npm version --no-git-tag-version X.Y.Z`. Never replace the version as text: the lock file holds other packages' versions, and one of them can be the same number (v1.66.0 changed Playwright's that way and CI's `npm ci` refused the lock file). `test/package-lock.test.mjs` checks the lock file, and `npm ci --ignore-scripts --dry-run` says what CI's install will say.
 - `npm run build` builds the app.
 - `npm run test:browser` runs every browser test. It needs the dev server: `TEST_SERVER=1 npm run dev -- --host 127.0.0.1 --port 4173`. `TEST_SERVER=1` stops the dev server from ever loading a test page again by itself.
 - `npm run test:browser -- sign-in doubles` runs only the named parts. The parts are listed under "Browser tests" below.
