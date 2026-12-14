@@ -33,7 +33,7 @@ let step = 0, rejected = !location.search.includes('reject');
 // "?teams=23" gives the account 23 VGC teams instead of two, in the shape the server lists them, to fill three pages.
 const teamCount = Number(new URLSearchParams(location.search).get('teams')) || 0;
 // A test sets window.testTeams to another count, and the next time the app reads the teams the list has that many.
-const moreTeams = () => Array.from({length: Math.max(0, (window.testTeams ?? teamCount) - 2)}, (_, at) => `<hr /><strong>Team ${String(at + 3).padStart(2, '0')}</strong><br /><small>Format: [Gen 9 Champions] VGC 2026 Reg M-C</small><br /><a class="subtle" href="/view-team-${3000 + at + 3}">team</a>`).join('');
+const moreTeams = () => Array.from({length: Math.max(0, (window.testTeams ?? teamCount) - 2)}, (_, at) => `<hr /><strong>Team ${String(at + 3).padStart(2, '0')}</strong><br /><small>Format: [Gen 9 Champions] VGC 2026 Reg M-C</small><br /><a class="subtle" href="/view-team-${3000 + at + 3}"><psicon pokemon="Pikachu" /> <psicon pokemon="Eevee" /> <psicon pokemon="Garchomp" /> <psicon pokemon="Tyranitar" /></a>`).join('');
 window.WebSocket = class {
   readyState = 0;
   constructor() {

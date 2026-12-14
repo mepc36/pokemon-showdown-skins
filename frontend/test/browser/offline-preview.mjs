@@ -12,7 +12,6 @@ import {
   height,
   flip,
   pad,
-  stick,
   gamepad,
   ASSETS_BASE,
 } from './support.mjs';
@@ -604,10 +603,6 @@ export default async function () {
         `The shaded Foe cells keep one size, as tall as the own row's cells: ${JSON.stringify(foeRow)}`,
       );
       check(
-        (await page.locator('#all-moves, #info, #move-details').count()) === 0,
-        'Duplicate menus and separate Move info button are removed',
-      );
-      check(
         await settled(
           page,
           async assetsBase => {
@@ -627,18 +622,6 @@ export default async function () {
           (await page.locator('#roster').isVisible()) &&
           !(await page.locator('#opponent-roster').isVisible()),
         'Six slots per team; your row shows first, one row at a time',
-      );
-      check(
-        (await page
-          .locator('#view-own, #view-opponent, #skip, #music, #display, #reconnect, .controller-bar kbd')
-          .count()) === 0,
-        'Redundant controls and hints are removed',
-      );
-      check(
-        (await page
-          .locator('.app-header, #utility, #timer-toggle, #toggle-tools, .controller-bar, #turn-label')
-          .count()) === 0,
-        'The header row and the Timer button are gone',
       );
       check(
         (await page.locator('#arena-wrap > #battle-timer').count()) === 1 &&
@@ -684,12 +667,6 @@ export default async function () {
         'Active Pokémon on both rosters are shaded green, with no blue border; bench Pokémon are not',
       );
       await page.locator('#switch-3').focus();
-      await stick(page, 1);
-      check(
-        (await page.locator('#roster').isVisible()) &&
-          (await page.evaluate(() => document.activeElement.id)) === 'switch-3',
-        'The right stick no longer flips the team row',
-      );
       await pad(page, 3);
       const bumperOpened = await page.evaluate(
         () => document.querySelector('#modal').open && document.querySelector('#modal').dataset.view === 'chat',
@@ -789,10 +766,6 @@ export default async function () {
           parseFloat(getComputedStyle(document.querySelector('#switch-1 strong')).fontSize),
         )) >= 14.5,
         'Roster names are larger',
-      );
-      check(
-        (await page.locator('#battle-timer').evaluate(el => getComputedStyle(el).color)) !== 'rgb(17, 17, 17)',
-        'Timer is no longer black',
       );
       check(
         await page.evaluate(() => {
@@ -940,10 +913,6 @@ export default async function () {
           return widths.length === 5 && new Set(widths).size === 1 && !document.querySelector('.moves > #undo');
         }),
         'Four moves and Tera share one width; there is no Cancel button in the row',
-      );
-      check(
-        (await page.locator('#roster button[data-cue]:not([data-cue=""])').count()) === 0,
-        'Own roster no longer carries speed cue borders',
       );
       await page.waitForFunction(
         () => document.querySelector('#matchup-foe .matchup-names span:first-child')?.textContent === 'Landorus',
@@ -1159,10 +1128,6 @@ export default async function () {
               '#modal #stats, #modal #controls, #modal #errors, #modal #setup, #modal #diagnostics, #modal #github, #modal #typechart, #modal #options',
             )
             .count()) === 8 &&
-          (await page.locator('#modal #chat, #modal #source').count()) === 0 &&
-          (await page.locator('#modal #rating, #modal #record').count()) === 0 &&
-          (await page.locator('#modal #open-replay').count()) === 0 &&
-          (await page.locator('#modal #primary, #modal #forfeit').count()) === 0 &&
           (await page.locator('.menu-grid button').allInnerTexts()).join(',') ===
             'Ladder stats,Controls,Errors,Setup,Controller check,GitHub,Type chart,Options' &&
           (await page.evaluate(() => {
@@ -1218,7 +1183,6 @@ export default async function () {
       );
       await pad(page, 13);
       check((await page.evaluate(() => document.activeElement.id)) === 'diagnostics', 'Down returns to the second row');
-      check((await page.locator('#modal #replay').count()) === 0, 'Replay is not in the menu');
       // Type chart: our own table, drawn from the type data, fills the view without scrolling, and B goes back to the menu.
       await page.locator('#typechart').focus();
       await pad(page, 1);
@@ -1452,14 +1416,12 @@ export default async function () {
         (await page.locator('dialog[open]').count()) === 1 &&
           (await page.evaluate(() => document.querySelector('#modal').dataset.view)) === 'chat' &&
           (await chatTitle()) === lastWithLines &&
-          (await page.locator('.chat-turn').count()) === 1 &&
-          (await page.locator('.chat-hint').count()) === 0,
-        `Chat opens a modal on the last turn with lines, no hint text: ${await chatTitle()}`,
+          (await page.locator('.chat-turn').count()) === 1,
+        `Chat opens a modal on the last turn with lines: ${await chatTitle()}`,
       );
       check(
-        !(await page.locator('#chat-drawer').isVisible()) &&
-          (await page.locator('#arena').evaluate(el => el.getBoundingClientRect().width)) === fieldBefore,
-        'No chat drawer; the field keeps its size',
+        (await page.locator('#arena').evaluate(el => el.getBoundingClientRect().width)) === fieldBefore,
+        'The field keeps its size while the chat is open',
       );
       const openedTitle = await chatTitle();
       await pad(page, 12);

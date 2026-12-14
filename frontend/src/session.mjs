@@ -84,7 +84,7 @@ export class ShowdownSession {
       chat: [],
       chatNotice: '',
       // vgc: the Champions VGC format the server offers now, as {id, name}; null until the server has listed its formats.
-      // teams: the account's uploaded teams, as [{id, title, format, formatName}]; null until they have been asked for.
+      // teams: the account's uploaded teams, as [{id, title, format, formatName, pokemon}]; null until they have been asked for.
       // teamsStatus: '' | 'loading' | 'ready' | the server's words when the teams could not be read.
       // teamView: one team being looked at, {id, status, title, text}; status is 'loading', 'ready' or the reason it could not be read.
       // teamProblems: the server's reasons for rejecting the team of the last VGC search; null when there are none.

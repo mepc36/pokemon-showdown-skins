@@ -1,21 +1,26 @@
 // The VGC team list, one team's six Pokémon, and the server's reasons for refusing a team.
 import {isVgcFormat} from '../protocol.mjs';
-import {shortFormatName, parseSets} from '../teams.mjs';
+import {shortFormatName, parseSets, teamsByLastUse, lastUsedLabel} from '../teams.mjs';
 import championsData from '../champions-moves.json';
 import {moveInformation} from '../information.mjs';
 import {app} from '../app-state.js';
 import {$, escape, btn, modal, showModal} from '../ui.js';
 import {safe} from './errors.js';
 
-// VGC team: the teams uploaded to the Showdown account, in alphabetical order, 2 columns of 5 like the recent users.
-// The order runs down the left column from the top, then down the right column (v1.60.0; Martin, 2026-12-07: "in
-// alphabetical order, starting in top left, down the column, then resuming top right column"; newest first before). The
-// teambuilder runs in its own tab on Showdown's site; a team built there reaches this app once it is uploaded to the
-// account. A on a team marks it as the team every VGC battle uses, and B goes back to the Start menu, where the
-// team's name now sits. Only its number and name are kept in this browser: each search, challenge and accept reads
-// the team itself from the account again, so an edit made in the teambuilder is never missed.
+// VGC team: the teams uploaded to the Showdown account, in one column of five, the most recently used team at the
+// top (v1.67.0; Martin, 2026-12-14: "Relist it in terms of most recently used. Most recently used at top, least
+// recently used at bottom. Also dont have 2 columns, just haev 1. If it runs off the page, use dpad up and down to page
+// through. No wrapping around to start."). Until v1.66.1 the list was in alphabetical order in two columns of five.
+// A team is used when A marks it; a team that was never marked stands after the used ones, in alphabetical order
+// (teamsByLastUse in teams.mjs). The teambuilder runs in its own tab on Showdown's site; a team built there reaches
+// this app once it is uploaded to the account. A on a team marks it as the team every VGC battle uses, which puts it
+// at the top, and B goes back to the Start menu, where the team's name now sits. Only its number and name are kept
+// in this browser: each search, challenge and accept reads the team itself from the account again, so an edit made
+// in the teambuilder is never missed.
 const VGC_TEAM_KEY = 'ps-mve-vgc-team';
-export const TEAM_CELLS = 10;
+// For each team's number, the time A last marked it.
+const VGC_USED_KEY = 'ps-mve-vgc-teams-used';
+export const TEAM_CELLS = 5;
 export function readVgcTeam() {
   try {
     const team = JSON.parse(localStorage.getItem(VGC_TEAM_KEY));
@@ -24,22 +29,62 @@ export function readVgcTeam() {
     return null;
   }
 }
-// The list holds ten teams a page. Down on the last row shows the next ten and up on the first row the ten before;
-// the status line says which page is showing. `teamsPage` is the page on screen.
+function readUsed() {
+  try {
+    const used = JSON.parse(localStorage.getItem(VGC_USED_KEY));
+    return used && typeof used === 'object' ? used : {};
+  } catch {
+    return {};
+  }
+}
+// A team that was marked before v1.67.0 has no time. It is the team in use, so it gets the time the list first
+// shows it: its button then has a date, and it stands with the used teams.
+function stampChosen() {
+  const chosen = readVgcTeam();
+  if (chosen && !(Number(readUsed()[chosen.id]) > 0)) markUsed(chosen.id);
+}
+// The time is later than every time kept so far, also when two teams are marked within one tick of the clock.
+function markUsed(id) {
+  const used = readUsed(),
+    latest = Math.max(0, ...Object.values(used).filter(time => Number.isFinite(time)));
+  used[id] = Math.max(Date.now(), latest + 1);
+  localStorage.setItem(VGC_USED_KEY, JSON.stringify(used));
+}
+// The list holds five teams a page. Down on the last row shows the next five and up on the first row the five
+// before; the status line says which page is showing. `teamsPage` is the page on screen.
 let teamsCursorPlaced = false;
 let teamsPage = 0; // the cursor goes to the chosen team once, when the list first shows
-// Alphabetical by name, whatever the case of the letters, with numbers in their order ("Team 2" before "Team 10").
-// Two teams of the same name keep the server's order, newest first.
-const byName = new Intl.Collator('en', {sensitivity: 'base', numeric: true});
 const vgcTeams = () =>
-  (app.state.teams || [])
-    .filter(team => isVgcFormat(team.format))
-    .sort((first, second) => byName.compare(first.title, second.title));
+  teamsByLastUse(
+    (app.state.teams || []).filter(team => isVgcFormat(team.format)),
+    readUsed(),
+    readVgcTeam()?.id ?? null,
+  );
+// A team's row has three columns (Martin, 2026-12-14: "There should be 3 columns. Button should not extend across
+// whole row, just column 1, long enough to print names. Use ellipses if necessary. Maybe first column takes up half,
+// other 2 columns take up 1/4 of modal. middle column is the 6 pokemon, 2 rows if necessary. Last one is date last
+// used"). The first holds the button, with the team's name and its regulation after it; a long name is cut with
+// dots. The second holds the icons of the team's Pokémon, as the server's list names them. The third holds the day
+// A last marked the team, or "Never". Only the button can be pressed; the other two are beside it, not in it.
+const teamButton = team =>
+  `<span class="team-title">${escape(team.title)}</span><small>${escape(shortFormatName(team.formatName).replace(/^VGC /, ''))}</small>`;
+const teamSix = team =>
+  `<span class="team-six" role="img" aria-label="${escape((team?.pokemon || []).join(', '))}">${(team?.pokemon || [])
+    .slice(0, 6)
+    .map(
+      name =>
+        `<span class="picon" aria-hidden="true" data-pokemon="${escape(name)}" style="${escape(app.arena?.icon(name) || '')}"></span>`,
+    )
+    .join('')}</span>`;
+const teamUsed = (team, used) =>
+  `<span class="team-used">${team ? escape(lastUsedLabel(Number(used[team.id]))) : ''}</span>`;
 // `focusTeam` is the number of a team to put the cursor on: the one whose Pokémon were just looked at.
 export function showTeams(load = true, focusTeam = null) {
   const reopen = modal.open && modal.dataset.view === 'teams';
   if (!reopen) teamsCursorPlaced = false;
+  stampChosen();
   const all = vgcTeams(),
+    used = readUsed(),
     chosen = readVgcTeam(),
     pages = Math.max(1, Math.ceil(all.length / TEAM_CELLS));
   const wantedAt = all.findIndex(team => team.id === (focusTeam ?? (teamsCursorPlaced ? null : chosen?.id)));
@@ -60,18 +105,20 @@ export function showTeams(load = true, focusTeam = null) {
   showModal(
     'VGC team',
     `<p id="teams-status" class="challenge-notice" role="status" data-quiet="${!problem}">${escape(status)}</p>
-    <div id="team-list" class="recent-users" aria-label="Your uploaded VGC teams, in alphabetical order">${Array.from(
+    <div id="team-list" class="recent-users" aria-label="Your uploaded VGC teams, the most recently used first">${Array.from(
       {length: TEAM_CELLS},
       (_, at) =>
-        teams[at]
+        (teams[at]
           ? btn(
               `team-${at + 1}`,
-              `<span class="team-title">${escape(teams[at].title)}</span><small>${escape(shortFormatName(teams[at].formatName).replace(/^VGC /, ''))}</small>`,
-              `team-${(at % 5) + 1}`,
+              teamButton(teams[at]),
+              `team-${at + 1}`,
               false,
               `data-chosen="${teams[at].id === chosen?.id}"`,
             )
-          : `<button class="recent-empty" disabled aria-hidden="true"></button>`,
+          : `<button class="recent-empty" disabled aria-hidden="true"></button>`) +
+        teamSix(teams[at]) +
+        teamUsed(teams[at], used),
     ).join('')}</div>
     <div class="modal-actions">${btn('team-refresh', app.state.teamsStatus === 'loading' ? 'Refreshing…' : 'Refresh', 'team-refresh')}</div>
     <p class="small">Y shows a team's Pokémon. Upload a team in Showdown's teambuilder to see it here.</p>`,
@@ -84,9 +131,11 @@ export function showTeams(load = true, focusTeam = null) {
   // it never changes size.
   $('team-refresh').onclick = () => safe(() => app.session.loadTeams());
   teams.forEach((team, at) => {
+    // A marks the team. It is now the most recently used one, so it goes to the top, and the cursor goes with it.
     $(`team-${at + 1}`).onclick = () => {
       localStorage.setItem(VGC_TEAM_KEY, JSON.stringify({id: team.id, title: team.title, format: team.format}));
-      showTeams(false);
+      markUsed(team.id);
+      showTeams(false, team.id);
     };
   });
   const listed = wantedAt >= 0 ? $(`team-${(wantedAt % TEAM_CELLS) + 1}`) : teamsCursorPlaced ? null : $('team-1');
@@ -96,23 +145,26 @@ export function showTeams(load = true, focusTeam = null) {
   // Asked for after the view is up, so the list that arrives is drawn into this view.
   if (load) safe(() => app.session.loadTeams());
 }
-// Up on the first row or down on the last row of the team list turns its page, and the cursor stays in its column.
-// It answers false when there is no page that way, and the d-pad then moves as in any other view.
+// Up on the first row or down on the last row of the team list turns its page. It answers false when there is no
+// page that way, and the d-pad then moves as in any other view: down from the last team goes to Refresh.
+// Nothing wraps round (Martin, 2026-12-14: "No wrapping around to start"): the last page is an end, Down on Refresh,
+// the view's last button, goes nowhere, and so does Up on the ×, its first. In other views the cursor goes round.
 export function turnTeamsPage(direction) {
-  const cell = Number(document.activeElement?.id.match(/^team-(\d+)$/)?.[1]);
+  const cursor = document.activeElement?.id || '';
+  if ((direction === 'down' && cursor === 'team-refresh') || (direction === 'up' && cursor === 'modal-close'))
+    return true;
+  const cell = Number(cursor.match(/^team-(\d+)$/)?.[1]);
   if (!cell) return false;
-  const row = (cell - 1) % 5,
-    column = Math.floor((cell - 1) / 5),
-    pages = Math.ceil(vgcTeams().length / TEAM_CELLS);
-  if (direction === 'down' && row === 4 && teamsPage < pages - 1) teamsPage++;
-  else if (direction === 'up' && row === 0 && teamsPage > 0) teamsPage--;
+  const pages = Math.ceil(vgcTeams().length / TEAM_CELLS);
+  if (direction === 'down' && cell === TEAM_CELLS && teamsPage < pages - 1) teamsPage++;
+  else if (direction === 'up' && cell === 1 && teamsPage > 0) teamsPage--;
   else return false;
   showTeams(false);
-  ($(`team-${column * 5 + (direction === 'down' ? 1 : 5)}`) || $('team-1'))?.focus({preventScroll: true});
+  ($(`team-${direction === 'down' ? 1 : TEAM_CELLS}`) || $('team-1'))?.focus({preventScroll: true});
   return true;
 }
-// A finger's swipe on the team list turns its page (v1.61.0; Martin, 2026-12-07): `step` is 1 for the next ten teams
-// and -1 for the ten before. The cursor goes to the same cell of the new page, or to its first team when that cell is
+// A finger's swipe on the team list turns its page (v1.61.0; Martin, 2026-12-07): `step` is 1 for the next five teams
+// and -1 for the five before. The cursor goes to the same cell of the new page, or to its first team when that cell is
 // empty. It answers false when there is no page that way.
 export function turnTeamsPageBy(step) {
   const pages = Math.ceil(vgcTeams().length / TEAM_CELLS);

@@ -39,6 +39,36 @@ export default async function () {
         }),
       ),
     );
+  // The places a VGC battle shares with a random battle: everything in `places` but the cells of the move row. From
+  // v1.67.0 a VGC battle's moves stand over its four Pokémon, where a random battle's five cells fill the row.
+  const sharedPlaces = found =>
+    JSON.stringify(Object.fromEntries(Object.entries(found).filter(([selector]) => !/#tera|nth-child/.test(selector))));
+  // v1.67.0: where the move row's cells and the team row's buttons stand from left to right, each as "left,right".
+  const overTeam = () =>
+    doubles.evaluate(() => {
+      const across = node => {
+        const box = node.getBoundingClientRect();
+        return [box.left, box.right].map(value => Math.round(value * 10) / 10).join();
+      };
+      const mega = document.querySelector('#tera').getBoundingClientRect(),
+        move = document.querySelector('#choices .moves > button').getBoundingClientRect();
+      return {
+        moves: [...document.querySelectorAll('#choices .moves > button:not(#tera)')].map(across),
+        team: [...document.querySelectorAll('#roster > button')].map(across),
+        megaAtRowEnd:
+          Math.abs(mega.right - document.querySelector('#roster').getBoundingClientRect().right) < 0.5 &&
+          Math.abs(mega.width - move.width) < 0.5 &&
+          Math.abs(mega.top - move.top) < 0.5 &&
+          Math.abs(mega.height - move.height) < 0.5,
+        megaAfterMoves:
+          Math.round(
+            (mega.left -
+              [...document.querySelectorAll('#choices .moves > button:not(#tera)')].at(-1).getBoundingClientRect()
+                .right) *
+              10,
+          ) / 10,
+      };
+    });
   // The team row's buttons, each as "x,y,width,height".
   const teamCells = () =>
     doubles.evaluate(() =>
@@ -192,19 +222,23 @@ export default async function () {
     (await doubles.locator('#modal-title').innerText()) === 'VGC team' &&
       (await doubles.locator('#team-list button:not(.recent-empty) .team-title').allInnerTexts()).join('|') ===
         "old reg team|Rilla & Starmie's team" &&
-      (await doubles.locator('#team-list button').count()) === 10 &&
+      (await doubles.locator('#team-list button').count()) === 5 &&
       (await doubles.evaluate(() => document.activeElement.id)) === 'team-1' &&
       (await sent()).includes('|/join view-teams-all-mepc36363636-200') &&
       !(await fit(doubles)).length,
-    "Pick a team lists the account's uploaded VGC teams in alphabetical order, whatever the case of the first letter, in ten fixed cells, with the cursor on the first",
+    "Pick a team lists the account's uploaded VGC teams in five fixed cells, in alphabetical order while none was ever used, whatever the case of the first letter, with the cursor on the first",
   );
+  // v1.67.0 (Martin, 2026-12-14: "Most recently used at top"): A marks a team, which makes it the most recently used
+  // one. It goes to the top of the list, and the cursor goes with it.
   await press('ArrowDown', 'Enter');
   check(
     (await doubles.locator('#modal-title').innerText()) === 'VGC team' &&
+      (await doubles.locator('#team-list button:not(.recent-empty) .team-title').allInnerTexts()).join('|') ===
+        "Rilla & Starmie's team|old reg team" &&
       (await doubles.evaluate(
-        () => document.activeElement.id === 'team-2' && document.querySelector('#team-2').dataset.chosen === 'true',
+        () => document.activeElement.id === 'team-1' && document.querySelector('#team-1').dataset.chosen === 'true',
       )),
-    'A marks a team and stays in the list',
+    'A marks a team and stays in the list, and the marked team goes to the top with the cursor on it',
   );
   await press('Escape');
   shownMenu = await menu();
@@ -247,6 +281,20 @@ export default async function () {
         states: cells.map(cell => `${cell.getAttribute('aria-label')}`).join(' | '),
         icons: cells.every(cell => /url\(/.test(cell.querySelector('.picon').getAttribute('style') || '')),
         rows: [...new Set(cells.map(cell => Math.round(cell.getBoundingClientRect().top)))].length,
+        // The cells that say "not brought", each as "column,row" counted from 1.
+        out: cells
+          .filter(cell => cell.dataset.state === 'out')
+          .map(cell => {
+            const lefts = [...new Set(cells.map(each => Math.round(each.getBoundingClientRect().left)))].sort(
+              (a, b) => a - b,
+            );
+            const tops = [...new Set(cells.map(each => Math.round(each.getBoundingClientRect().top)))].sort(
+              (a, b) => a - b,
+            );
+            const place = cell.getBoundingClientRect();
+            return `${lefts.indexOf(Math.round(place.left)) + 1},${tops.indexOf(Math.round(place.top)) + 1}`;
+          })
+          .join(' '),
         columns: [...new Set(cells.map(cell => Math.round(cell.getBoundingClientRect().left)))].length,
         box: box(six),
         panel: box(document.querySelector('#matchup-foe')),
@@ -306,7 +354,7 @@ export default async function () {
   );
   let previewCells = await teamCells();
   check(
-    JSON.stringify(await places()) === JSON.stringify(randomPlaces) &&
+    sharedPlaces(await places()) === sharedPlaces(randomPlaces) &&
       (await timerPlace()) === randomTimer &&
       JSON.stringify(await panels()) === JSON.stringify(randomPanels) &&
       !(await fit(doubles)).length &&
@@ -360,7 +408,7 @@ export default async function () {
     shown.own.join() === 'Rillaboom:u1,Wyrdeer:u4,Hawlucha:u,Feraligatr:u3,Infernape:u,Starmie:u2' &&
       look.start === 'Start' &&
       shown.focus === 'preview-start' &&
-      JSON.stringify(await places()) === JSON.stringify(randomPlaces) &&
+      sharedPlaces(await places()) === sharedPlaces(randomPlaces) &&
       JSON.stringify(await teamCells()) === JSON.stringify(previewCells),
     'The fourth pick enables Start and moves the cursor onto it, and nothing on the screen has moved',
   );
@@ -450,10 +498,45 @@ export default async function () {
     `In a doubles battle both side panels show at the size a random battle gives them, with no Pokémon and no numbers in them: ${panelText}`,
   );
   check(
-    battlePlaces === JSON.stringify(randomPlaces) &&
+    sharedPlaces(JSON.parse(battlePlaces)) === sharedPlaces(randomPlaces) &&
       (await timerPlace()) === randomTimer &&
       (await doubles.locator('#app-version').innerText()) === appVersion,
-    'In the battle the move row, the cell of the hidden Mega button, the team row, timer and version badge sit exactly where a random battle has them',
+    'In the battle the move row as a whole, the team row, timer and version badge sit exactly where a random battle has them',
+  );
+  // v1.67.0 (Martin, 2026-12-10: "center the moves over the mon roster btns in dobules format"): each of the four
+  // moves stands right over one of his four Pokémon, which stand in the middle four of the team row's six cells, and
+  // the cell of Mega Evolution, hidden here, is the sixth, at the row's right end. Before, the moves started at the
+  // far left. It holds at every screen size the app is tested at.
+  const overTeamAt = [];
+  for (const [width, height] of [
+    [1180, 820],
+    [1180, 700],
+    [1024, 650],
+    [1000, 622],
+    [1024, 540],
+    [1180, 820],
+  ]) {
+    await doubles.setViewportSize({width, height});
+    // Two frames, so the page has laid itself out at the new size.
+    await settled(
+      doubles,
+      () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))),
+    );
+    const found = await overTeam();
+    overTeamAt.push({
+      size: `${width}x${height}`,
+      ...found,
+      right:
+        found.moves.length === 4 &&
+        found.team.length === 4 &&
+        found.moves.join(' ') === found.team.join(' ') &&
+        found.megaAtRowEnd &&
+        found.megaAfterMoves === 5,
+    });
+  }
+  check(
+    overTeamAt.every(found => found.right) && JSON.stringify(await places()) === battlePlaces,
+    `In a VGC battle each move stands right over one of your four Pokémon and Mega Evolution's cell is the row's last, at every screen size: ${JSON.stringify(overTeamAt)}`,
   );
   check(
     JSON.stringify(await teamCells()) === JSON.stringify(randomCells.slice(1, 5)) &&
@@ -989,6 +1072,120 @@ export default async function () {
       (await doubles.evaluate(() => !document.querySelector('dialog[open] .error-entry'))),
     'The battle plays to its end with no error, saves its replay, and leaves the random battle wins and losses alone',
   );
+  // v1.67.0 (Martin, 2026-12-10): once all four they brought have been seen, the two they left behind stand in the
+  // far right column of their six, and the four brought fill the first two columns in the team preview's order.
+  // The field is still playing the battle's last turns when the server names the winner, so the replay's Last turn
+  // button brings it to the end.
+  await doubles.locator('#end-turn').click();
+  await doubles.waitForFunction(() => document.querySelectorAll('#foe-six .six-cell[data-state="out"]').length === 2);
+  six = await sixOf();
+  check(
+    six.states ===
+      'Inteleon, fainted | Sandaconda, fainted | Malamar, not brought | Farfetch’d, fainted | Rampardos, fainted | Wyrdeer, not brought' &&
+      six.out === '3,1 3,2' &&
+      sixInPlace(six),
+    `Once all four they brought have been seen, the two they did not bring stand in the far right column of their six, and the four brought fill the first two columns in the team preview's order: ${JSON.stringify(six)}`,
+  );
+  // v1.67.0 (Martin, 2026-12-10 and 2026-12-14): the chat shows a turn of a VGC battle as a row of five spots, the
+  // four Pokémon that stood on the field when the turn started and "End of turn", with the picked spot's lines under
+  // it. The battle is at its end here, and the chat reads the whole battle's log.
+  const chatRow = () =>
+    doubles.evaluate(() => {
+      const cells = [...document.querySelectorAll('#chat-spots .chat-spot')],
+        strip = document.querySelector('#chat-spots').getBoundingClientRect();
+      return {
+        title: document.querySelector('#modal-title').textContent,
+        row: cells
+          .map(cell =>
+            `${cell.querySelector('.spot-side')?.textContent || ''} ${cell.querySelector('.spot-name')?.textContent || cell.textContent.trim()}${cell.dataset.fainted === 'true' ? ' (fainted)' : ''}${cell.getAttribute('aria-pressed') === 'true' ? '*' : ''}`.trim(),
+          )
+          .join(' | '),
+        lines: [...document.querySelectorAll('#chat-turn .battle-history:not(.spacer)')].map(line =>
+          line.textContent.trim(),
+        ),
+        // Five cells of one size, a fifth of the row each, that fill the row.
+        five:
+          cells.length === 5 &&
+          cells.every(cell => Math.abs(cell.getBoundingClientRect().width - (strip.width - 40) / 5) < 1) &&
+          Math.abs(cells[0].getBoundingClientRect().left - strip.left) < 1 &&
+          Math.abs(cells[4].getBoundingClientRect().right - strip.right) < 1,
+        fainted: cells
+          .filter(cell => cell.dataset.fainted === 'true')
+          .map(cell => getComputedStyle(cell).backgroundColor)
+          .join(),
+        fits: (turn => turn.scrollHeight <= turn.clientHeight + 1)(document.querySelector('#chat-turn')),
+        focus: document.activeElement.id,
+      };
+    });
+  const chatTurn = async name => {
+    for (let turns = 0; turns < 20 && (await doubles.locator('#modal-title').innerText()) !== name; turns++)
+      await press('ArrowUp');
+    return chatRow();
+  };
+  await press('c');
+  await doubles.waitForSelector('#chat-spots .chat-spot');
+  // Turn 2, as the real server sent it: Feraligatr comes in for Starmie by hand, Inteleon's Protect fails, Rillaboom
+  // makes Inteleon faint, Sandaconda uses Coil, and Farfetch’d replaces Inteleon after the end of the turn.
+  const turnTwo = [await chatTurn('Turn 2')];
+  for (let spot = 0; spot < 5; spot++) {
+    await press('ArrowRight');
+    turnTwo.push(await chatRow());
+  }
+  check(
+    turnTwo[0].row === 'You Feraligatr* | Foe Inteleon (fainted) | You Rillaboom | Foe Sandaconda | End of turn' &&
+      turnTwo[0].five &&
+      // The red of a fainted team button.
+      turnTwo[0].fainted === 'rgb(243, 196, 196)' &&
+      // A switch by hand: the spot shows the Pokémon coming in, and holds both of Showdown's lines.
+      JSON.stringify(turnTwo[0].lines) === JSON.stringify(['Starmie, come back!', 'Go! Feraligatr!']) &&
+      // A Pokémon that fainted keeps its spot, and the line that says so ends its own lines.
+      JSON.stringify(turnTwo[1].lines) ===
+        JSON.stringify(['The opposing Inteleon used Protect!', 'But it failed!', 'The opposing Inteleon fainted!']) &&
+      // The line that says it fainted also stands under the move that did it.
+      JSON.stringify(turnTwo[2].lines) ===
+        JSON.stringify([
+          'Rillaboom used Grassy Glide!',
+          "It's super effective!",
+          '(The opposing Inteleon lost 100% of its health!)',
+          'The opposing Inteleon fainted!',
+        ]) &&
+      // The lines for a stat that rose are shown again.
+      JSON.stringify(turnTwo[3].lines) ===
+        JSON.stringify([
+          'The opposing Sandaconda used Coil!',
+          "The opposing Sandaconda's Attack rose!",
+          "The opposing Sandaconda's Defense rose!",
+          "The opposing Sandaconda's accuracy rose!",
+        ]) &&
+      // The replacement gets no spot in this turn: its line stands under the end of the turn.
+      turnTwo[4].row.endsWith('| End of turn*') &&
+      JSON.stringify(turnTwo[4].lines) === JSON.stringify(['Opponent sent out Farfetch’d!']) &&
+      turnTwo[5].row === turnTwo[4].row &&
+      turnTwo.every(shown => shown.title === 'Turn 2' && shown.focus === 'send-chat' && shown.fits),
+    `In a VGC battle the chat shows a turn as five spots, the four Pokémon in the order they acted with "You" or "Foe" over each and then "End of turn"; a switch by hand shows the Pokémon coming in, a Pokémon that fainted is red and keeps its spot, and a replacement's line stands under the end of the turn: ${JSON.stringify(turnTwo.map(shown => ({row: shown.row, lines: shown.lines})))}`,
+  );
+  // Turn 3 starts with Farfetch’d on Inteleon's place, so Farfetch’d has a spot from then on.
+  const turnThree = await chatTurn('Turn 3');
+  await press('ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown');
+  // The battle's last turn started with nobody on their left position: its cell is drawn with "—" in it.
+  const lastTurn = await chatRow();
+  // The battle's first lines: the four leads in the order they came out, and nothing ends there. Rillaboom's Grassy
+  // Surge works as the leads come out, and its lines stand under Rillaboom's spot.
+  const battleStart = await chatTurn('Battle start');
+  check(
+    turnThree.row.includes('Foe Farfetch’d') &&
+      turnThree.five &&
+      lastTurn.title === 'Turn 8' &&
+      lastTurn.five &&
+      /^You \S+\* \| You \S+ \| Foe Sandaconda \(fainted\) \| — \| End of turn$/.test(lastTurn.row) &&
+      battleStart.row === 'You Rillaboom* | You Starmie | Foe Inteleon | Foe Sandaconda | —' &&
+      battleStart.five &&
+      battleStart.lines.includes('Go! Rillaboom!') &&
+      battleStart.lines.includes("[Rillaboom's Grassy Surge]") &&
+      !battleStart.lines.includes('Go! Starmie!'),
+    `A replacement has a spot from the next turn on, a position nobody stood on keeps its cell with "—" in it, and the battle's first lines have the four leads as their row with an empty last cell: ${JSON.stringify({turnThree: turnThree.row, lastTurn: lastTurn.row, battleStart: battleStart.row, lines: battleStart.lines})}`,
+  );
+  await press('c');
   // Ladder stats: one view, one format at a time. It opens on the Start menu's format.
   await doubles.evaluate(() =>
     localStorage.setItem(
@@ -1177,7 +1374,10 @@ export default async function () {
       (await doubles.evaluate(() => !document.querySelector('dialog[open] .error-entry'))),
     'With one Pokémon left the other slot is passed, and the battle plays to its end with no error',
   );
-  // The team list has pages of ten, and Y on a team shows its Pokémon. "?teams=23" gives the account 23 VGC teams.
+  // The team list has pages of five, and Y on a team shows its Pokémon. "?teams=23" gives the account 23 VGC teams.
+  // v1.67.0 (Martin, 2026-12-14): "Relist it in terms of most recently used. Most recently used at top, least recently
+  // used at bottom. Also dont have 2 columns, just haev 1. If it runs off the page, use dpad up and down to page
+  // through. No wrapping around to start." Until v1.66.1 the list was in alphabetical order in two columns of five.
   await doubles.goto(`${base}/test/doubles.html?teams=23`);
   await doubles.waitForSelector('#switch-1');
   await press('Space');
@@ -1186,7 +1386,7 @@ export default async function () {
     () => document.querySelector('#modal').open && document.querySelector('#primary')?.textContent === 'Find Battle',
   );
   await doubles.locator('#vgc-team').click();
-  await doubles.waitForFunction(() => document.querySelector('#teams-status')?.textContent === 'Page 1 of 3');
+  await doubles.waitForFunction(() => document.querySelector('#teams-status')?.textContent === 'Page 1 of 5');
   const teamList = () =>
     doubles.evaluate(() => ({
       title: document.querySelector('#modal-title').textContent,
@@ -1207,56 +1407,169 @@ export default async function () {
     }));
   let listed = await teamList();
   const listBox = listed.box;
-  // The cursor opens on the marked team, Rilla & Starmie's team, which is second in the alphabet here.
+  // Rilla & Starmie's team was marked earlier in this browser, so it is the most recently used team: it stands at the
+  // top, and the cursor opens on it. The teams that were never used follow in alphabetical order.
   check(
-    listed.focus === 'team-2' &&
-      listed.names ===
-        "old reg team,Rilla & Starmie's team,Team 03,Team 04,Team 05,Team 06,Team 07,Team 08,Team 09,Team 10" &&
+    listed.focus === 'team-1' &&
+      listed.chosen === "Rilla & Starmie's team" &&
+      listed.names === "Rilla & Starmie's team,old reg team,Team 03,Team 04,Team 05" &&
+      listed.cells === 5 &&
       (await sent()).includes('|/join view-teams-all-mepc36363636-200') &&
       !(await fit(doubles)).length,
-    `With more than ten teams the list shows the first ten and says "Page 1 of 3": ${JSON.stringify(listed)}`,
+    `With more than five teams the list shows the first five, the most recently used team at the top and the teams never used after it in alphabetical order, and says "Page 1 of 5": ${JSON.stringify(listed)}`,
   );
-  await press('ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown');
-  listed = await teamList();
-  check(listed.focus === 'team-5' && listed.status === 'Page 1 of 3', 'The d-pad moves inside a page as before');
-  const columns = await doubles.evaluate(() =>
-    Array.from({length: 10}, (_, at) => {
+  // Each team's row has three columns (Martin, 2026-12-14: "There should be 3 columns. Button should not extend across
+  // whole row, just column 1, long enough to print names. Use ellipses if necessary. Maybe first column takes up half,
+  // other 2 columns take up 1/4 of modal. middle column is the 6 pokemon, 2 rows if necessary. Last one is date last
+  // used"). The Pokémon are the ones the server's list shows for the team, as icons. A team that was never marked
+  // says "Never".
+  const teamRows = await doubles.evaluate(() => {
+    const list = document.querySelector('#team-list'),
+      whole = list.getBoundingClientRect(),
+      // The room the three columns share: the list's width without the two gaps between them.
+      room = whole.width - 2 * parseFloat(getComputedStyle(list).columnGap);
+    const today = new Intl.DateTimeFormat('en-US', {month: 'short', day: 'numeric'}).format(new Date());
+    const rows = [...list.querySelectorAll('button:not(.recent-empty)')].map(button => {
+      const six = button.nextElementSibling,
+        used = six.nextElementSibling;
+      const [name, icons, day] = [button, six, used].map(part => part.getBoundingClientRect());
+      const tops = [...six.querySelectorAll('.picon')].map(icon => Math.round(icon.getBoundingClientRect().top));
+      return {
+        title: button.querySelector('.team-title').textContent,
+        pokemon: [...six.querySelectorAll('.picon')].map(icon => icon.dataset.pokemon).join(),
+        icons: [...six.querySelectorAll('.picon')].every(icon => /url\(/.test(icon.getAttribute('style'))),
+        iconRows: new Set(tops).size,
+        used: used.textContent,
+        // The button is the first column and nothing else: the icons and the day stand beside it, not in it.
+        beside:
+          six.matches('.team-six') && used.matches('.team-used') && !button.contains(six) && !button.contains(used),
+        // Half of the room for the button, and a quarter each for the icons and the day.
+        shares: [name.width / room, icons.width / room, day.width / room].map(share => Math.round(share * 100)).join(),
+        places: [name.left, icons.left, day.left].map(place => Math.round(place - whole.left)).join(),
+        inOrder: name.right <= icons.left && icons.right <= day.left && day.right <= whole.right + 0.5,
+        level:
+          Math.abs(name.top + name.height / 2 - (icons.top + icons.height / 2)) < 1 &&
+          Math.abs(name.top + name.height / 2 - (day.top + day.height / 2)) < 1,
+      };
+    });
+    // A name too long for the button is cut with dots and does not widen the button.
+    const first = list.querySelector('button .team-title'),
+      kept = first.textContent,
+      widthBefore = first.closest('button').getBoundingClientRect().width;
+    first.textContent = 'a team name far too long for one button to hold in a single line, whatever its size is';
+    const long = {
+      cut: first.scrollWidth > first.clientWidth && getComputedStyle(first).textOverflow === 'ellipsis',
+      sameWidth: first.closest('button').getBoundingClientRect().width === widthBefore,
+    };
+    first.textContent = kept;
+    return {today, rows, long};
+  });
+  check(
+    teamRows.rows.length === 5 &&
+      teamRows.rows[0].title === "Rilla & Starmie's team" &&
+      teamRows.rows[0].pokemon === 'Rillaboom,Wyrdeer,Hawlucha,Feraligatr,Infernape,Starmie' &&
+      teamRows.rows[0].iconRows === 1 &&
+      teamRows.rows[0].used === teamRows.today &&
+      teamRows.rows[1].title === 'old reg team' &&
+      teamRows.rows[1].used === 'Never' &&
+      teamRows.rows[2].pokemon === 'Pikachu,Eevee,Garchomp,Tyranitar' &&
+      teamRows.rows.every(
+        row =>
+          row.icons &&
+          row.beside &&
+          row.inOrder &&
+          row.level &&
+          row.shares === '50,25,25' &&
+          row.places === teamRows.rows[0].places,
+      ) &&
+      teamRows.long.cut &&
+      teamRows.long.sameWidth,
+    `A team's row has three columns that line up from one team to the next: the button with the team's name in the first half, the icons of its Pokémon in the third quarter and the day it was last used, or "Never", in the last; only the name is in the button, and a long name is cut with dots: ${JSON.stringify(teamRows)}`,
+  );
+  const column = await doubles.evaluate(() =>
+    Array.from({length: 5}, (_, at) => {
       const box = document.querySelector(`#team-${at + 1}`).getBoundingClientRect();
-      return {x: Math.round(box.left), y: Math.round(box.top)};
+      return {x: Math.round(box.left), y: Math.round(box.top), width: Math.round(box.width)};
     }),
   );
   check(
-    columns.slice(0, 5).every((cell, at) => cell.x === columns[0].x && (!at || cell.y > columns[at - 1].y)) &&
-      columns.slice(5).every((cell, at) => cell.x > columns[0].x && cell.y === columns[at].y),
-    `The alphabetical order runs down the left column from the top, then down the right column: ${JSON.stringify(columns)}`,
+    column.every(
+      (cell, at) => cell.x === column[0].x && cell.width === column[0].width && (!at || cell.y > column[at - 1].y),
+    ),
+    `The list is one column of buttons: its five buttons stand under each other, all of one width: ${JSON.stringify(column)}`,
+  );
+  // On a narrower screen the icons are three quarters of their size, so the six still stand in their quarter.
+  await doubles.setViewportSize({width: 1000, height: 622});
+  const narrow = await doubles.evaluate(() => {
+    const six = document.querySelector('#team-list .team-six'),
+      box = six.getBoundingClientRect(),
+      icons = [...six.querySelectorAll('.picon')].map(icon => icon.getBoundingClientRect());
+    return {
+      count: icons.length,
+      width: Math.round(icons[0].width),
+      inside: icons.every(
+        icon => icon.left >= box.left - 0.5 && icon.right <= box.right + 0.5 && icon.bottom <= box.bottom + 0.5,
+      ),
+      rowTall: Math.round(box.height) === Math.round(document.querySelector('#team-1').getBoundingClientRect().height),
+    };
+  });
+  await doubles.setViewportSize({width: 1180, height: 820});
+  check(
+    narrow.count === 6 && narrow.width === 30 && narrow.inside && narrow.rowTall && !(await fit(doubles)).length,
+    `On a narrower screen a team's six icons are smaller and all stand inside their column, which is as tall as the team's button: ${JSON.stringify(narrow)}`,
+  );
+  // Nothing wraps round. Up from the first team goes to the ×, the view's first button, and Up there goes nowhere.
+  await press('ArrowUp');
+  const onClose = (await teamList()).focus;
+  await press('ArrowUp');
+  const stillOnClose = await teamList();
+  await press('ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown');
+  listed = await teamList();
+  check(
+    onClose === 'modal-close' &&
+      stillOnClose.focus === 'modal-close' &&
+      stillOnClose.status === 'Page 1 of 5' &&
+      listed.focus === 'team-5' &&
+      listed.status === 'Page 1 of 5',
+    `Up from the first team goes to the ×, Up on the × goes nowhere, and the d-pad moves down the page's five teams: ${JSON.stringify({onClose, still: stillOnClose.focus, focus: listed.focus})}`,
   );
   await press('ArrowDown');
   listed = await teamList();
   check(
-    listed.status === 'Page 2 of 3' &&
+    listed.status === 'Page 2 of 5' &&
       listed.focus === 'team-1' &&
-      listed.names === 'Team 11,Team 12,Team 13,Team 14,Team 15,Team 16,Team 17,Team 18,Team 19,Team 20' &&
-      listed.cells === 10 &&
+      listed.names === 'Team 06,Team 07,Team 08,Team 09,Team 10' &&
+      listed.cells === 5 &&
       listed.box === listBox,
-    `Down on the last row shows the next ten, with the cursor on the first row of the same column, and nothing moves: ${JSON.stringify(listed)}`,
+    `Down on the last row shows the next five, with the cursor on the first row, and nothing moves: ${JSON.stringify(listed)}`,
   );
-  await press('ArrowRight', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown');
+  for (let page = 0; page < 3; page++) await press('ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown');
   listed = await teamList();
   check(
-    listed.status === 'Page 3 of 3' &&
+    listed.status === 'Page 5 of 5' &&
       listed.focus === 'team-1' &&
       listed.names === 'Team 21,Team 22,Team 23' &&
-      listed.cells === 10 &&
+      listed.cells === 5 &&
       listed.box === listBox &&
       !(await fit(doubles)).length,
-    'The last page keeps its ten cells, seven of them empty, and the cursor goes to the first team when its column is empty',
+    'The last page keeps its five cells, two of them empty, with the cursor on its first team',
   );
+  // The last page is an end. Down from its last team goes to Refresh, and Down on Refresh, the view's last button,
+  // goes nowhere: the cursor does not come round to the top, and the list does not go back to its first page.
   await press('ArrowDown', 'ArrowDown', 'ArrowDown');
-  check((await teamList()).status === 'Page 3 of 3', 'Down on the last page turns no page');
-  // v1.60.0 (Martin, 2026-12-07). The order runs down the left column and then down the right one: on a full page the
-  // first five cells stand under each other, and the sixth stands at the top of the right column. Refresh stands
-  // under the list, in the middle. Down from the last team goes to it. A reads the teams from the account again:
-  // the list shows a team that was uploaded since, and the cursor stays on Refresh.
+  const onRefresh = await teamList();
+  await press('ArrowDown', 'ArrowDown');
+  const stillOnRefresh = await teamList();
+  check(
+    onRefresh.focus === 'team-refresh' &&
+      stillOnRefresh.focus === 'team-refresh' &&
+      stillOnRefresh.status === 'Page 5 of 5' &&
+      stillOnRefresh.names === 'Team 21,Team 22,Team 23',
+    `Down on the last page turns no page, and Down on Refresh goes nowhere: ${JSON.stringify({onRefresh: onRefresh.focus, still: stillOnRefresh.focus, status: stillOnRefresh.status})}`,
+  );
+  // v1.60.0 (Martin, 2026-12-07). Refresh stands under the list, in the middle. Down from the last team goes to it.
+  // A reads the teams from the account again: the list shows a team that was uploaded since, and the cursor stays on
+  // Refresh.
   const refresh = () =>
     doubles.evaluate(() => {
       const box = selector => document.querySelector(selector).getBoundingClientRect();
@@ -1296,7 +1609,7 @@ export default async function () {
       afterRefresh.focus === 'team-refresh' &&
       afterRefresh.reads === beforeRefresh.reads + 1 &&
       listed.names === 'Team 21,Team 22,Team 23,Team 24' &&
-      listed.status === 'Page 3 of 3' &&
+      listed.status === 'Page 5 of 5' &&
       listed.box === listBox &&
       !(await fit(doubles)).length,
     `Refresh stands under the team list in the middle, down from the last team reaches it, and A reads the teams again: the button reads "Refreshing…" at the same size until they arrive, then the list shows a new team with the cursor still on Refresh: ${JSON.stringify({beforeRefresh, whileRefreshing, afterRefresh, listed})}`,
@@ -1307,14 +1620,23 @@ export default async function () {
   await press('ArrowUp');
   listed = await teamList();
   check(
-    listed.status === 'Page 2 of 3' && listed.focus === 'team-5' && listed.box === listBox,
-    'Up on the first row shows the ten before, with the cursor on the last row',
+    listed.status === 'Page 4 of 5' &&
+      listed.focus === 'team-5' &&
+      listed.names === 'Team 16,Team 17,Team 18,Team 19,Team 20' &&
+      listed.box === listBox,
+    'Up on the first row shows the five before, with the cursor on the last row',
   );
+  // A on a team of a later page marks it. It is now the most recently used team, so it goes to the top of the first
+  // page, over the team marked before it, and the cursor goes with it.
   await press('ArrowUp', 'ArrowUp', 'ArrowUp', 'Enter');
   listed = await teamList();
   check(
-    listed.focus === 'team-2' && listed.chosen === 'Team 12' && listed.status === 'Page 2 of 3',
-    'A marks a team on a later page and stays there',
+    listed.focus === 'team-1' &&
+      listed.chosen === 'Team 17' &&
+      listed.status === 'Page 1 of 5' &&
+      listed.names === "Team 17,Rilla & Starmie's team,old reg team,Team 03,Team 04" &&
+      listed.box === listBox,
+    `A marks a team on a later page: it goes to the top of the list, over the team used before it, and the cursor goes with it: ${JSON.stringify(listed)}`,
   );
   const commandsBefore = (await sent()).length;
   await press('i');
@@ -1333,7 +1655,7 @@ export default async function () {
   let shownTeam = await detail();
   commands = await sent();
   check(
-    shownTeam.title === 'Team 12' &&
+    shownTeam.title === 'Team 17' &&
       shownTeam.status === 'VGC Reg M-C' &&
       shownTeam.cells === 6 &&
       shownTeam.species === 'Rillaboom,Wyrdeer,Hawlucha,Feraligatr,Infernape,Starmie' &&
@@ -1341,7 +1663,7 @@ export default async function () {
       shownTeam.first.endsWith('|Grassy Glide|Fake Out|Wood Hammer|U-turn') &&
       shownTeam.types === 'Grass,Normal,Grass,Bug' &&
       commands.length === commandsBefore + 1 &&
-      commands.at(-1) === '|/join view-team-3012' &&
+      commands.at(-1) === '|/join view-team-3017' &&
       !(await fit(doubles)).length,
     `Y on a team reads it from the account and shows its six Pokémon with item, ability, nature, spread and moves, and sends nothing else: ${JSON.stringify(shownTeam)}`,
   );
@@ -1363,31 +1685,34 @@ export default async function () {
   listed = await teamList();
   check(
     listed.title === 'VGC team' &&
-      listed.status === 'Page 2 of 3' &&
-      listed.focus === 'team-2' &&
+      listed.status === 'Page 1 of 5' &&
+      listed.focus === 'team-1' &&
       listed.box === listBox,
     'Y again goes back to the list, on the same page with the cursor on the same team',
   );
   await press('ArrowDown', 'i');
-  await doubles.waitForFunction(() => document.querySelector('#modal-title').textContent === 'Team 13');
+  await doubles.waitForFunction(() => document.querySelector('#modal-title').textContent === "Rilla & Starmie's team");
   await press('Escape');
   listed = await teamList();
   check(
-    listed.title === 'VGC team' && listed.focus === 'team-3' && listed.chosen === 'Team 12',
-    'B goes back to the list the same way, and looking at a team does not mark it',
+    listed.title === 'VGC team' &&
+      listed.focus === 'team-2' &&
+      listed.chosen === 'Team 17' &&
+      listed.names === "Team 17,Rilla & Starmie's team,old reg team,Team 03,Team 04",
+    'B goes back to the list the same way, and looking at a team neither marks it nor moves it',
   );
   await press('Escape');
   shownMenu = await menu();
   check(
-    shownMenu.title === 'Battle' && shownMenu.top === 'Format: VGC Reg M-C,Team 12',
+    shownMenu.title === 'Battle' && shownMenu.top === 'Format: VGC Reg M-C,Team 17',
     "B from the list returns to the Start menu with the marked team's name",
   );
   await doubles.locator('#vgc-team').click();
-  await doubles.waitForFunction(() => document.activeElement?.id === 'team-2');
+  await doubles.waitForFunction(() => document.activeElement?.id === 'team-1');
   listed = await teamList();
   check(
-    listed.status === 'Page 2 of 3' && listed.chosen === 'Team 12',
-    'The list opens on the page of the marked team, with the cursor on it',
+    listed.status === 'Page 1 of 5' && listed.chosen === 'Team 17',
+    'The list opens on its first page with the cursor on the marked team, which is the most recently used one',
   );
   // Every Start menu button is the size of a Select menu button: same width, height, padding and type.
   await press('Escape');

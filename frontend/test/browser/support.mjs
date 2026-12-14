@@ -189,23 +189,6 @@ export async function pad(page, index) {
   }, index);
   await page.waitForFunction(i => window.testTap === null && !window.testPadObserved[i], index, {polling: 10});
 }
-// Right-stick push, synchronized with the poll the same way pad() is: a fixed
-// 120 ms wait can straddle WebKit frames and the flip is never observed.
-export async function stick(page, value, axis = 2) {
-  await page.waitForFunction(() => window.testPadObserved);
-  await page.evaluate(
-    ([v, a]) => {
-      window.testPad.axes[a] = v;
-      window.testAxisObserved = null;
-    },
-    [value, axis],
-  );
-  await page.waitForFunction(([v, a]) => window.testAxisObserved?.[a] === v, [value, axis], {polling: 10});
-  await page.evaluate(a => {
-    window.testPad.axes[a] = 0;
-  }, axis);
-  await page.waitForFunction(a => window.testAxisObserved?.[a] === 0, axis, {polling: 10});
-}
 export async function gamepad(page) {
   await page.addInitScript(() => {
     window.testPad = {

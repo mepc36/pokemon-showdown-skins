@@ -848,6 +848,7 @@ test("the account's teams are listed from the server's page", () => {
       title: 'round-team',
       format: 'gen9championsvgc2026regmb',
       formatName: '[Gen 9 Champions] VGC 2026 Reg M-B',
+      pokemon: [],
     },
   ]);
   assert.equal(f.session.state.teamsStatus, 'ready');

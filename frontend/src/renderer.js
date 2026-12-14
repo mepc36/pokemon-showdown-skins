@@ -5,6 +5,7 @@ import {PokemonSprite} from '../vendor/pokemon-showdown/battle-animations';
 import {Dex} from '../vendor/pokemon-showdown/battle-dex';
 import {BattlePokemonIconIndexes, BattlePokemonIconIndexesLeft} from '../vendor/pokemon-showdown/battle-dex-data';
 import {isBattleEvent, toID} from './protocol.mjs';
+import {turnSpotter, END_SPOT} from './turn-spots.mjs';
 import {
   opponentSlots,
   replaySlots,
@@ -90,6 +91,7 @@ export class Arena {
       paused: false,
       autoresize: false,
     });
+    this.markTurns();
     this.battle.subscribe(() => this.scheduleUpdate());
     // Showdown opens its own tooltip box when a Pokémon on the field is hovered, touched or long-pressed.
     // This app shows that information on the R3 pages, so the field's tooltip listeners are removed.
@@ -209,18 +211,101 @@ export class Arena {
     // up to the turn it stops on. The chat reads this copy during a replay, so every turn has all of its lines.
     this.endLog = [...this.log.querySelectorAll('.inner > *')].map(node => node.cloneNode(true));
   }
-  // The name of every Pokémon the battle knows, by side: `own` for the player's side and `theirs` for the opponent's.
-  // The chat view writes these names in bold, his own in green and theirs in red.
-  namesBySide() {
-    const names = far =>
-      [
-        ...new Set(
-          (this.battle?.sides || [])
-            .filter(side => !!side.isFar === far)
-            .flatMap(side => side.pokemon.map(pokemon => pokemon.name)),
-        ),
-      ].filter(Boolean);
-    return {own: names(false), theirs: names(true)};
+  // v1.67.0: every line Showdown writes into its log is marked with the spot of the chat view it belongs to, and each
+  // turn's heading with the turn's row of spots (turn-spots.mjs says which line goes where). The marks are on the
+  // log's own nodes, so they are there for a live battle, for a replay, and in the copy of the whole battle's log:
+  //   data-spot   on a line: the key of its spot ("p1a", "p2b", or "end" for the end of the turn)
+  //   data-faint  on the line that says a Pokémon fainted: the key of that Pokémon's spot
+  //   data-spots  on a turn's heading: the row's cells as JSON, from left to right, each
+  //               {key, name, species, fainted, acted} or {key, empty: true}. The battle's first lines, before
+  //               turn 1, have no heading: their row, the leads, is on the first line written after the start.
+  // Showdown's words in the log are not changed and not read.
+  markTurns() {
+    const battle = this.battle,
+      log = battle.scene.log,
+      add = log.add;
+    let spotter = turnSpotter(),
+      heading = null,
+      sinceGap = [],
+      step = 0;
+    // The battle's first lines are being read: the row is the leads, and it still needs a line to be written onto.
+    let opening = false;
+    // Who stands on the field, your own side first; a position with nobody on it is empty.
+    const active = () =>
+      [battle.nearSide, battle.farSide].flatMap(side =>
+        Array.from({length: side.active.length}, (_none, at) => {
+          const pokemon = side.active[at],
+            key = `${side.sideid}${'abc'[at]}`;
+          return pokemon && !pokemon.fainted
+            ? {key, name: pokemon.name, species: pokemon.speciesForme}
+            : {key, empty: true};
+        }),
+      );
+    // One line of the battle is read, and the log's nodes it wrote, if any, are marked.
+    const mark = (args, kwArgs, section, written) => {
+      // A replay that went back writes the log again from the battle's start: nothing read so far holds.
+      if (battle.currentStep < step) {
+        spotter = turnSpotter();
+        heading = null;
+        sinceGap = [];
+        opening = false;
+      }
+      step = battle.currentStep;
+      if (args[0] === 'turn') {
+        heading = written.find(node => node.tagName === 'H2') || null;
+        spotter = turnSpotter();
+        spotter.start(active());
+        sinceGap = [];
+        opening = false;
+      } else if (args[0] === 'start') {
+        heading = null;
+        spotter = turnSpotter();
+        spotter.open();
+        sinceGap = [];
+        opening = true;
+      } else {
+        const lines = written.filter(
+          node => node.classList?.contains('battle-history') && !node.classList.contains('spacer'),
+        );
+        const read = spotter.read(args, kwArgs, section);
+        if (read.gap) sinceGap = [];
+        if (read.endSince) for (const node of sinceGap) node.dataset.spot = END_SPOT;
+        for (const node of lines) {
+          if (read.spot) node.dataset.spot = read.spot;
+          if (read.faint) node.dataset.faint = read.faint;
+        }
+        sinceGap.push(...lines);
+        if (opening && !heading) heading = lines[0] || null;
+      }
+      if (heading) heading.dataset.spots = JSON.stringify(spotter.cells());
+    };
+    log.add = function (args, kwArgs, ...rest) {
+      const last = this.innerElem.lastChild,
+        section = this.battleParser?.lineSection(args, kwArgs || {}) || '';
+      const result = add.call(this, args, kwArgs, ...rest);
+      const written = [];
+      for (let node = last ? last.nextSibling : this.innerElem.firstChild; node; node = node.nextSibling)
+        written.push(node);
+      mark(args, kwArgs || {}, section, written);
+      return result;
+    };
+    // The battle hands "upkeep" and "start" to nobody: it writes no line for them. "upkeep" is the one sign of where
+    // the end of a turn is, and "start" of where the leads come out.
+    const runMajor = battle.runMajor;
+    battle.runMajor = function (args, kwArgs, ...rest) {
+      if (args[0] === 'upkeep' || args[0] === 'start') mark(args, kwArgs || {}, '', []);
+      return runMajor.call(this, args, kwArgs, ...rest);
+    };
+  }
+  // Whether a spot of the chat's row, by its key ("p2a"), holds one of the opponent's Pokémon.
+  spotIsTheirs(key) {
+    return !!this.battle && String(key).slice(0, 2) === this.battle.farSide.sideid;
+  }
+  // The name of every Pokémon the battle knows, on either side. The chat view writes these names in bold.
+  pokemonNames() {
+    return [...new Set((this.battle?.sides || []).flatMap(side => side.pokemon.map(pokemon => pokemon.name)))].filter(
+      Boolean,
+    );
   }
   // The log's lines in order: the whole battle's during a replay, otherwise the lines on the page.
   logNodes() {

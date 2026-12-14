@@ -511,33 +511,51 @@ export default async function () {
       turnBefore === 'Battle start' &&
       turnAfter === chatTitle &&
       (await title(live)) === chatTitle,
-    `In the chat a swipe down shows the turn before and a swipe up the turn after; a swipe on the text box does nothing, nor does one to the side on a turn of one page: ${chatTitle}, ${turnBefore}, ${turnAfter}`,
+    `In the chat a swipe down shows the turn before and a swipe up the turn after; a swipe on the text box does nothing, and one to the side stays on the turn: ${chatTitle}, ${turnBefore}, ${turnAfter}`,
   );
-  // v1.65.0: a turn with more lines than the chat holds has pages, and a sideways swipe turns them. The pages follow
-  // the finger: a swipe to the left brings the next page in from the right. The view is made low here so that the
-  // battle's first lines need several pages.
-  const lowChat = await live.addStyleTag({
-    content: "dialog[data-view='chat'] .chat-pages{flex:none!important;height:100px}",
-  });
-  const chatPage = () => live.evaluate(() => document.querySelector('#modal-title').dataset.pages || '');
+  // v1.67.0 (Martin, 2026-12-14): a turn is a row of spots, and a sideways swipe picks the next one. The spots follow
+  // the finger: a swipe to the left picks the spot at the right. The first and the last spot are ends, and a tap on a
+  // spot picks it. Until v1.66.1 a sideways swipe turned the pages of a long turn; no turn has pages now.
+  // Which spot is picked, counted from 1, and how many spots can be picked.
+  const pickedSpot = () =>
+    live.evaluate(() => {
+      const spots = [...document.querySelectorAll('#chat-spots .chat-spot[data-key]')];
+      return `${spots.findIndex(spot => spot.getAttribute('aria-pressed') === 'true') + 1} of ${spots.length}`;
+    });
+  // Another turn and back: the turn opens on its first spot.
   await swipe(live, '#chat-turn', 0, 120);
-  const pageAtFirst = await chatPage();
-  await swipe(live, '#chat-turn', -120, 0);
-  const pageAfterLeft = await chatPage();
-  await swipe(live, '#chat-turn', 120, 0);
-  const pageAfterRight = await chatPage();
-  await swipe(live, '#chat-turn', 120, 0);
-  const pageAtTheEnd = await chatPage();
-  await lowChat.evaluate(style => style.remove());
   await swipe(live, '#chat-turn', 0, -120);
+  const spotAtFirst = await pickedSpot(),
+    spots = Number(spotAtFirst.split(' of ')[1]);
+  await swipe(live, '#chat-turn', 120, 0);
+  const spotPastTheStart = await pickedSpot();
+  const spotsAfterLeft = [];
+  for (let swipes = 0; swipes < spots; swipes++) {
+    await swipe(live, '#chat-turn', -120, 0);
+    spotsAfterLeft.push(await pickedSpot());
+  }
+  await swipe(live, '#chat-turn', 120, 0);
+  const spotAfterRight = await pickedSpot();
+  const cursorBeforeTap = await live.evaluate(() => document.activeElement.id);
+  await live.locator('#chat-spots .chat-spot[data-key]').first().tap();
+  const spotAfterTap = await pickedSpot();
   check(
-    /^1 \/ ([3-9]|\d\d)$/.test(pageAtFirst) &&
-      pageAfterLeft === pageAtFirst.replace(/^1/, '2') &&
-      pageAfterRight === pageAtFirst &&
-      pageAtTheEnd === pageAtFirst &&
+    spots >= 2 &&
+      spotAtFirst === `1 of ${spots}` &&
+      spotPastTheStart === spotAtFirst &&
+      // Each swipe to the left picks the next spot, and the last swipe, past the last spot, changes nothing.
+      spotsAfterLeft.join() ===
+        Array.from({length: spots}, (_none, at) => `${Math.min(at + 2, spots)} of ${spots}`).join() &&
+      spotAfterRight === `${spots - 1} of ${spots}` &&
+      spotAfterTap === spotAtFirst &&
+      (await live.evaluate(() => document.activeElement.id)) === cursorBeforeTap &&
       (await title(live)) === chatTitle &&
-      (await chatPage()) === '',
-    `In the chat a swipe to the left shows a long turn's next page and a swipe to the right the page before, and the first page is an end: ${JSON.stringify([pageAtFirst, pageAfterLeft, pageAfterRight, pageAtTheEnd])}`,
+      (await live.evaluate(
+        () =>
+          !document.querySelector('#chat-more, .chat-pages') &&
+          !('pages' in document.querySelector('#modal-title').dataset),
+      )),
+    `In the chat a swipe to the left picks the next spot of the turn's row and a swipe to the right the one before, the first and the last spot are ends, a tap on a spot picks it and leaves the cursor where it is, and no turn has pages: ${JSON.stringify({spotAtFirst, spotPastTheStart, spotsAfterLeft, spotAfterRight, spotAfterTap})}`,
   );
   await live.locator('#modal-close').tap();
   check(liveErrors.length === 0, `The finger raises no error in a live battle: ${liveErrors.join(' | ')}`);
@@ -563,28 +581,34 @@ export default async function () {
   await doubles.locator('#format-2').click();
   await doubles.keyboard.press('Escape');
   await doubles.locator('#vgc-team').click();
-  await doubles.waitForFunction(() => document.querySelector('#teams-status')?.textContent === 'Page 1 of 3');
+  // v1.67.0: the list is one column of five teams a page, so 23 teams have five pages.
+  await doubles.waitForFunction(() => document.querySelector('#teams-status')?.textContent === 'Page 1 of 5');
   const teamsPage = () => doubles.locator('#teams-status').innerText();
   const pages = [];
-  for (const down of [-120, -120, -120, 120, 120, 120]) {
+  for (const down of [-120, -120, -120, -120, -120, 120, 120, 120, 120, 120]) {
     await swipe(doubles, '#team-3', 0, down);
-    pages.push((await teamsPage()).replace('Page ', '').replace(' of 3', ''));
+    pages.push((await teamsPage()).replace('Page ', '').replace(' of 5', ''));
   }
   check(
-    pages.join() === '2,3,3,2,1,1' && (await doubles.locator('#team-list button').count()) === 10,
-    `On the VGC team list a swipe up shows the next ten teams and a swipe down the ten before, and each stops at the last and the first page: ${pages.join()}`,
+    pages.join() === '2,3,4,5,5,4,3,2,1,1' && (await doubles.locator('#team-list button').count()) === 5,
+    `On the VGC team list a swipe up shows the next five teams and a swipe down the five before, and each stops at the last and the first page: ${pages.join()}`,
   );
+  // A tap on a team picks it, which makes it the most recently used team: it goes to the top of the list.
+  const tappedTeam = await doubles.locator('#team-2 .team-title').innerText();
   await doubles.locator('#team-2').tap();
   check(
-    (await doubles.locator('#team-2').getAttribute('data-chosen')) === 'true' && (await view(doubles)) === 'teams',
-    'One tap on a team picks it',
+    (await doubles.locator('#team-1').getAttribute('data-chosen')) === 'true' &&
+      (await doubles.locator('#team-1 .team-title').innerText()) === tappedTeam &&
+      tappedTeam === "Rilla & Starmie's team" &&
+      (await view(doubles)) === 'teams',
+    `One tap on a team picks it, and the picked team goes to the top of the list: ${tappedTeam}`,
   );
   lift = await hold(doubles, '#team-1');
   await doubles.waitForSelector('dialog[open][data-view="teamdetail"]');
   const detailTitle = await title(doubles);
   await lift();
   check(
-    detailTitle === 'old reg team' && (await view(doubles)) === 'teamdetail',
+    detailTitle === "Rilla & Starmie's team" && (await view(doubles)) === 'teamdetail',
     `A long press on a team shows its Pokémon, as Y does: ${detailTitle}`,
   );
   await doubles.locator('#modal-close').tap();

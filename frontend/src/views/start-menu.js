@@ -6,7 +6,7 @@ import {readRecentUsers, RECENT_USERS_LIMIT} from '../recent-users.mjs';
 import {app} from '../app-state.js';
 import {$, escape, btn, modal, showModal, closeModal} from '../ui.js';
 import {safe} from './errors.js';
-import {TEAM_CELLS, readVgcTeam, showTeams} from './vgc-teams.js';
+import {readVgcTeam, showTeams} from './vgc-teams.js';
 import {setup} from './select-menu.js';
 import {startLive} from '../battle-state.js';
 import {redraw} from './battle-screen.js';
@@ -209,6 +209,8 @@ export const formatKeys = () => (!app.fixture && app.state.vgc ? [RANDOM.key, VG
 // Format: the list of formats, in the same ten cells as the team list. A marks a format and B goes back to the view
 // the list was opened from, which then shows that format. The Start menu's format is the one battles use; the Ladder
 // stats view has its own, so looking at another format's stats never changes what Find Battle searches for.
+// The list of formats has ten cells, two columns of five like the recent users.
+const FORMAT_CELLS = 10;
 export function showFormats(target = app.formatsFor) {
   const reopen = modal.open && modal.dataset.view === 'formats';
   app.formatsFor = target;
@@ -217,7 +219,7 @@ export function showFormats(target = app.formatsFor) {
   const focusId = reopen ? document.activeElement?.id : '';
   showModal(
     'Format',
-    `<div id="format-list" class="recent-users" aria-label="Formats">${Array.from({length: TEAM_CELLS}, (_, at) =>
+    `<div id="format-list" class="recent-users" aria-label="Formats">${Array.from({length: FORMAT_CELLS}, (_, at) =>
       keys[at]
         ? btn(
             `format-${at + 1}`,
