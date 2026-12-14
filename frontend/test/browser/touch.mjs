@@ -580,13 +580,19 @@ export default async function () {
   await doubles.waitForFunction(() => document.querySelector('#teams-status')?.textContent === 'Page 1 of 5');
   const teamsPage = () => doubles.locator('#teams-status').innerText();
   const pages = [];
-  for (const down of [-120, -120, -120, -120, -120, 120, 120, 120, 120, 120]) {
-    await swipe(doubles, '#team-3', 0, down);
+  // v1.68.0: the pages turn sideways, as Left and Right turn them for the controller. They follow the finger: a
+  // swipe to the left shows the next five teams. A swipe up or down turns no page.
+  for (const across of [-120, -120, -120, -120, -120, 120, 120, 120, 120, 120]) {
+    await swipe(doubles, '#team-3', across, 0);
     pages.push((await teamsPage()).replace('Page ', '').replace(' of 5', ''));
   }
+  await swipe(doubles, '#team-3', 0, -120);
+  await swipe(doubles, '#team-3', 0, 120);
   check(
-    pages.join() === '2,3,4,5,5,4,3,2,1,1' && (await doubles.locator('#team-list button').count()) === 5,
-    `On the VGC team list a swipe up shows the next five teams and a swipe down the five before, and each stops at the last and the first page: ${pages.join()}`,
+    pages.join() === '2,3,4,5,5,4,3,2,1,1' &&
+      (await teamsPage()) === 'Page 1 of 5' &&
+      (await doubles.locator('#team-list button').count()) === 5,
+    `On the VGC team list a swipe to the left shows the next five teams and a swipe to the right the five before, each stops at the last and the first page, and a swipe up or down turns no page: ${pages.join()}`,
   );
   // A tap on a team picks it, which makes it the most recently used team: it goes to the top of the list.
   const tappedTeam = await doubles.locator('#team-2 .team-title').innerText();

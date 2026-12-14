@@ -11,6 +11,7 @@ import {safe} from './errors.js';
 // top (v1.67.0; Martin, 2026-12-14: "Relist it in terms of most recently used. Most recently used at top, least
 // recently used at bottom. Also dont have 2 columns, just haev 1. If it runs off the page, use dpad up and down to page
 // through. No wrapping around to start."). Until v1.66.1 the list was in alphabetical order in two columns of five.
+// From v1.68.0 Left and Right turn the page, not Up and Down (turnTeamsPage).
 // A team is used when A marks it; a team that was never marked stands after the used ones, in alphabetical order
 // (teamsByLastUse in teams.mjs). The teambuilder runs in its own tab on Showdown's site; a team built there reaches
 // this app once it is uploaded to the account. A on a team marks it as the team every VGC battle uses, which puts it
@@ -50,8 +51,8 @@ function markUsed(id) {
   used[id] = Math.max(Date.now(), latest + 1);
   localStorage.setItem(VGC_USED_KEY, JSON.stringify(used));
 }
-// The list holds five teams a page. Down on the last row shows the next five and up on the first row the five
-// before; the status line says which page is showing. `teamsPage` is the page on screen.
+// The list holds five teams a page. Right shows the next five and Left the five before; the status line says
+// which page is showing. `teamsPage` is the page on screen.
 let teamsCursorPlaced = false;
 let teamsPage = 0; // the cursor goes to the chosen team once, when the list first shows
 const vgcTeams = () =>
@@ -145,34 +146,33 @@ export function showTeams(load = true, focusTeam = null) {
   // Asked for after the view is up, so the list that arrives is drawn into this view.
   if (load) safe(() => app.session.loadTeams());
 }
-// Up on the first row or down on the last row of the team list turns its page. It answers false when there is no
-// page that way, and the d-pad then moves as in any other view: down from the last team goes to Refresh.
-// Nothing wraps round (Martin, 2026-12-14: "No wrapping around to start"): the last page is an end, Down on Refresh,
-// the view's last button, goes nowhere, and so does Up on the ×, its first. In other views the cursor goes round.
+// Left and Right turn the team list's page: Right shows the next five teams and Left the five before (v1.68.0;
+// Martin, 2026-12-14: "should this screen be paged through right to left? Otherwise we cant get to refresh"). In
+// v1.67.0 Down on a page's last row and Up on its first row turned the page, so Refresh, which stands under the list,
+// could only be reached from the last page. Now Up and Down stay on the page, and Down from a page's last team goes
+// to Refresh on every page.
+// Nothing wraps round ("No wrapping around to start"): the first and the last page are ends, Down on Refresh, the
+// view's last button, goes nowhere, and so does Up on the ×, its first. In other views the cursor goes round.
+// It answers true when the press is dealt with here, and false when the d-pad should move as in any other view.
 export function turnTeamsPage(direction) {
   const cursor = document.activeElement?.id || '';
   if ((direction === 'down' && cursor === 'team-refresh') || (direction === 'up' && cursor === 'modal-close'))
     return true;
-  const cell = Number(cursor.match(/^team-(\d+)$/)?.[1]);
-  if (!cell) return false;
-  const pages = Math.ceil(vgcTeams().length / TEAM_CELLS);
-  if (direction === 'down' && cell === TEAM_CELLS && teamsPage < pages - 1) teamsPage++;
-  else if (direction === 'up' && cell === 1 && teamsPage > 0) teamsPage--;
-  else return false;
-  showTeams(false);
-  ($(`team-${direction === 'down' ? 1 : TEAM_CELLS}`) || $('team-1'))?.focus({preventScroll: true});
+  if (direction !== 'left' && direction !== 'right') return false;
+  turnTeamsPageBy(direction === 'right' ? 1 : -1);
   return true;
 }
-// A finger's swipe on the team list turns its page (v1.61.0; Martin, 2026-12-07): `step` is 1 for the next five teams
-// and -1 for the five before. The cursor goes to the same cell of the new page, or to its first team when that cell is
-// empty. It answers false when there is no page that way.
+// `step` is 1 for the next five teams and -1 for the five before; a finger's sideways swipe on the list calls this
+// too. The cursor stays on its row, or goes to the page's last team when the new page has no team on that row, and
+// it stays on Refresh when it was there. It answers false when there is no page that way.
 export function turnTeamsPageBy(step) {
   const pages = Math.ceil(vgcTeams().length / TEAM_CELLS);
   if (teamsPage + step < 0 || teamsPage + step >= pages) return false;
   const cursorId = document.activeElement?.id || '';
   teamsPage += step;
   showTeams(false);
-  if (/^team-\d+$/.test(cursorId) && !$(cursorId)) $('team-1')?.focus({preventScroll: true});
+  if (/^team-\d+$/.test(cursorId) && !$(cursorId))
+    [...document.querySelectorAll('#team-list button[id^="team-"]')].at(-1)?.focus({preventScroll: true});
   return true;
 }
 // Y on a team in the list shows its six Pokémon: item, ability, nature, spread and the four moves. The team is

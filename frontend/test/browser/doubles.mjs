@@ -1374,7 +1374,8 @@ export default async function () {
       (await doubles.evaluate(() => !document.querySelector('dialog[open] .error-entry'))),
     'With one Pokémon left the other slot is passed, and the battle plays to its end with no error',
   );
-  // The team list has pages of five, and Y on a team shows its Pokémon. "?teams=23" gives the account 23 VGC teams.
+  // The team list has pages of five, turned with Left and Right, and Y on a team shows its Pokémon. "?teams=23" gives
+  // the account 23 VGC teams.
   // v1.67.0 (Martin, 2026-12-14): "Relist it in terms of most recently used. Most recently used at top, least recently
   // used at bottom. Also dont have 2 columns, just haev 1. If it runs off the page, use dpad up and down to page
   // through. No wrapping around to start." Until v1.66.1 the list was in alphabetical order in two columns of five.
@@ -1533,39 +1534,69 @@ export default async function () {
       listed.status === 'Page 1 of 5',
     `Up from the first team goes to the ×, Up on the × goes nowhere, and the d-pad moves down the page's five teams: ${JSON.stringify({onClose, still: stillOnClose.focus, focus: listed.focus})}`,
   );
+  // v1.68.0 (Martin, 2026-12-14: "should this screen be paged through right to left? Otherwise we cant get to
+  // refresh"). Left and Right turn the page; Up and Down stay on it. So Down from a page's last team goes to Refresh
+  // on every page, not only on the last one, and Up from Refresh comes back. In v1.67.0 Down there turned the page.
   await press('ArrowDown');
+  const refreshFromFirstPage = await teamList();
+  await press('ArrowDown');
+  const stillOnRefresh = await teamList();
+  await press('ArrowUp');
+  const backFromRefresh = await teamList();
+  check(
+    refreshFromFirstPage.focus === 'team-refresh' &&
+      refreshFromFirstPage.status === 'Page 1 of 5' &&
+      stillOnRefresh.focus === 'team-refresh' &&
+      stillOnRefresh.status === 'Page 1 of 5' &&
+      backFromRefresh.focus === 'team-5' &&
+      backFromRefresh.names === listed.names,
+    `Down from a page's last team goes to Refresh on the first page too, Down on Refresh goes nowhere, and Up comes back to the last team: ${JSON.stringify({first: refreshFromFirstPage.focus, still: stillOnRefresh.focus, back: backFromRefresh.focus})}`,
+  );
+  await press('ArrowLeft');
+  const pastTheStart = await teamList();
+  await press('ArrowRight');
   listed = await teamList();
   check(
-    listed.status === 'Page 2 of 5' &&
-      listed.focus === 'team-1' &&
+    pastTheStart.status === 'Page 1 of 5' &&
+      pastTheStart.focus === 'team-5' &&
+      listed.status === 'Page 2 of 5' &&
+      listed.focus === 'team-5' &&
       listed.names === 'Team 06,Team 07,Team 08,Team 09,Team 10' &&
       listed.cells === 5 &&
       listed.box === listBox,
-    `Down on the last row shows the next five, with the cursor on the first row, and nothing moves: ${JSON.stringify(listed)}`,
+    `Right shows the next five with the cursor on the same row, Left on the first page goes nowhere, and nothing moves: ${JSON.stringify(listed)}`,
   );
-  for (let page = 0; page < 3; page++) await press('ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown');
+  await press('ArrowRight', 'ArrowRight', 'ArrowRight');
   listed = await teamList();
   check(
     listed.status === 'Page 5 of 5' &&
-      listed.focus === 'team-1' &&
+      listed.focus === 'team-3' &&
       listed.names === 'Team 21,Team 22,Team 23' &&
       listed.cells === 5 &&
       listed.box === listBox &&
       !(await fit(doubles)).length,
-    'The last page keeps its five cells, two of them empty, with the cursor on its first team',
+    'The last page keeps its five cells, two of them empty, and the cursor goes to its last team when its own row is empty',
   );
-  // The last page is an end. Down from its last team goes to Refresh, and Down on Refresh, the view's last button,
-  // goes nowhere: the cursor does not come round to the top, and the list does not go back to its first page.
-  await press('ArrowDown', 'ArrowDown', 'ArrowDown');
+  // The last page is an end: Right turns no page and does not go back to the first. Down from its last team goes
+  // to Refresh, and from Refresh Left and Right still turn the page, with the cursor staying on Refresh.
+  await press('ArrowRight');
+  const pastTheEnd = await teamList();
+  await press('ArrowDown');
   const onRefresh = await teamList();
-  await press('ArrowDown', 'ArrowDown');
-  const stillOnRefresh = await teamList();
+  await press('ArrowLeft');
+  const pageFromRefresh = await teamList();
+  await press('ArrowRight');
+  const backOnLastPage = await teamList();
   check(
-    onRefresh.focus === 'team-refresh' &&
-      stillOnRefresh.focus === 'team-refresh' &&
-      stillOnRefresh.status === 'Page 5 of 5' &&
-      stillOnRefresh.names === 'Team 21,Team 22,Team 23',
-    `Down on the last page turns no page, and Down on Refresh goes nowhere: ${JSON.stringify({onRefresh: onRefresh.focus, still: stillOnRefresh.focus, status: stillOnRefresh.status})}`,
+    pastTheEnd.status === 'Page 5 of 5' &&
+      pastTheEnd.focus === 'team-3' &&
+      onRefresh.focus === 'team-refresh' &&
+      pageFromRefresh.focus === 'team-refresh' &&
+      pageFromRefresh.status === 'Page 4 of 5' &&
+      backOnLastPage.focus === 'team-refresh' &&
+      backOnLastPage.status === 'Page 5 of 5' &&
+      backOnLastPage.names === 'Team 21,Team 22,Team 23',
+    `Right on the last page turns no page, and Left and Right turn the page from Refresh too, with the cursor staying on Refresh: ${JSON.stringify({past: pastTheEnd.status, onRefresh: onRefresh.focus, from: pageFromRefresh.status, back: backOnLastPage.status})}`,
   );
   // v1.60.0 (Martin, 2026-12-07). Refresh stands under the list, in the middle. Down from the last team goes to it.
   // A reads the teams from the account again: the list shows a team that was uploaded since, and the cursor stays on
@@ -1616,19 +1647,18 @@ export default async function () {
   );
   await press('ArrowUp');
   check((await teamList()).focus === 'team-4', 'Up from Refresh goes back to the last row that holds a team');
-  await doubles.locator('#team-1').focus();
-  await press('ArrowUp');
+  await press('ArrowLeft');
   listed = await teamList();
   check(
     listed.status === 'Page 4 of 5' &&
-      listed.focus === 'team-5' &&
+      listed.focus === 'team-4' &&
       listed.names === 'Team 16,Team 17,Team 18,Team 19,Team 20' &&
       listed.box === listBox,
-    'Up on the first row shows the five before, with the cursor on the last row',
+    'Left shows the five before, with the cursor on the same row',
   );
   // A on a team of a later page marks it. It is now the most recently used team, so it goes to the top of the first
   // page, over the team marked before it, and the cursor goes with it.
-  await press('ArrowUp', 'ArrowUp', 'ArrowUp', 'Enter');
+  await press('ArrowUp', 'ArrowUp', 'Enter');
   listed = await teamList();
   check(
     listed.focus === 'team-1' &&
