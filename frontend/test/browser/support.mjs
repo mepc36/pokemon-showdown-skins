@@ -20,14 +20,14 @@ export const fromGitHub = body => ({
   headers: {'access-control-allow-origin': '*'},
   body: JSON.stringify(body),
 });
-export const nothingNewer = route =>
+const nothingNewer = route =>
   route.fulfill(fromGitHub([{sha: '0'.repeat(40), commit: {committer: {date: '2020-01-01T00:00:00Z'}}}]));
 // The app's pictures come from the assets bucket (v1.55.0, src/assets.mjs). No check in this file may depend on what the bucket
 // holds that day, or on the bucket being reachable, so every page gets a stand-in that answers each of the bucket's files with a
 // picture of one clear dot. Without it a missing sprite would add a ⚠️ warning in the middle of other checks. Two checks use the
 // real thing: the item sheet check below lets its one file through (where the bucket can be reached), and the check of the
 // warning itself answers one sprite as the bucket answers for a file it does not have.
-export const clearDot = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
+const clearDot = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
 // The tunes and cries come from the bucket too (v1.56.0, src/music.js). A sound must be a sound, or the browser cannot
 // decode it and the app adds its ⚠️ warning. So a tune is answered with 200 seconds of silence, which is longer than
 // every tune's loop, and a cry with one second of it: a short file is ready at once, however busy the machine is.
@@ -201,7 +201,6 @@ export async function gamepad(page) {
     window.testTap = null;
     navigator.getGamepads = () => {
       window.testPadObserved = window.testPad.buttons.map(button => button.pressed);
-      window.testAxisObserved = [...window.testPad.axes];
       // The app gets the controller as it is at this poll. A button pressed by pad() is let go for the next poll.
       const seen = {
         ...window.testPad,

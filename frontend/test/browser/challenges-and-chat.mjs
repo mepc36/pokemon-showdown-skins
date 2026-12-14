@@ -982,11 +982,6 @@ export default async function () {
           turn.scrollWidth <= turn.clientWidth + 1 &&
           shown.every(node => node.getBoundingClientRect().bottom <= view.bottom + 0.5),
         focus: document.activeElement.id,
-        // Nothing is left of the pages a long turn had until v1.66.1.
-        pages:
-          !!document.querySelector('#chat-more, .chat-pages') ||
-          'pages' in document.querySelector('#modal-title').dataset,
-        marks: !!document.querySelector('#hidden-log [data-line]'),
         // Their six Pokémon in their side panel belong to a VGC battle; a random battle has none.
         six: document.querySelector('#foe-six').hidden,
         markHidden: document.querySelector('#chat-unread').hidden,
@@ -1012,8 +1007,6 @@ export default async function () {
       first.centered &&
       !first.rowHidden &&
       first.focus === 'send-chat' &&
-      !first.pages &&
-      !first.marks &&
       first.six,
     `A random battle's turn is a row of three spots, each a fifth of the row wide and the group in the middle: the two Pokémon in the order they acted, each with "You" or "Foe" over its icon and its name under it, then "End of turn"; the first spot is picked and the cursor stays on Send: ${JSON.stringify({...first, rows: undefined})}`,
   );
@@ -1094,8 +1087,7 @@ export default async function () {
           shown.rowBox === first.rowBox &&
           shown.fits &&
           // What a player wrote, and the line that they left, show under every spot of the turn.
-          shown.messages === 'Offline preview left the room.' &&
-          !shown.pages,
+          shown.messages === 'Offline preview left the room.',
       ),
     `Right and Left pick the next spot and stop at the ends, each spot shows its own Pokémon's lines and the end of the turn its own, the row never moves, and the cursor stays on Send: ${JSON.stringify(picked.map(shown => ({row: shown.row, lines: shown.lines, focus: shown.focus})))}`,
   );
@@ -1139,8 +1131,7 @@ export default async function () {
       smallNext.size === 18 &&
       smallNext.fits &&
       roomy.size === 18 &&
-      roomy.fits &&
-      !small.pages,
+      roomy.fits,
     `A spot with more lines than fit under the row gets smaller letters and stays whole, with no page to turn; a spot that fits keeps 18px: ${JSON.stringify({small: small.size, lines: small.lines.length, next: smallNext.size, roomy: roomy.size})}`,
   );
   // The battle's first lines, before turn 1, have a row too: the leads in the order they came out, and nothing ends

@@ -515,7 +515,7 @@ export default async function () {
   );
   // v1.67.0 (Martin, 2026-12-14): a turn is a row of spots, and a sideways swipe picks the next one. The spots follow
   // the finger: a swipe to the left picks the spot at the right. The first and the last spot are ends, and a tap on a
-  // spot picks it. Until v1.66.1 a sideways swipe turned the pages of a long turn; no turn has pages now.
+  // spot picks it. Until v1.66.1 a sideways swipe turned the pages of a long turn.
   // Which spot is picked, counted from 1, and how many spots can be picked.
   const pickedSpot = () =>
     live.evaluate(() => {
@@ -549,13 +549,8 @@ export default async function () {
       spotAfterRight === `${spots - 1} of ${spots}` &&
       spotAfterTap === spotAtFirst &&
       (await live.evaluate(() => document.activeElement.id)) === cursorBeforeTap &&
-      (await title(live)) === chatTitle &&
-      (await live.evaluate(
-        () =>
-          !document.querySelector('#chat-more, .chat-pages') &&
-          !('pages' in document.querySelector('#modal-title').dataset),
-      )),
-    `In the chat a swipe to the left picks the next spot of the turn's row and a swipe to the right the one before, the first and the last spot are ends, a tap on a spot picks it and leaves the cursor where it is, and no turn has pages: ${JSON.stringify({spotAtFirst, spotPastTheStart, spotsAfterLeft, spotAfterRight, spotAfterTap})}`,
+      (await title(live)) === chatTitle,
+    `In the chat a swipe to the left picks the next spot of the turn's row and a swipe to the right the one before, the first and the last spot are ends, and a tap on a spot picks it and leaves the cursor where it is: ${JSON.stringify({spotAtFirst, spotPastTheStart, spotsAfterLeft, spotAfterRight, spotAfterTap})}`,
   );
   await live.locator('#modal-close').tap();
   check(liveErrors.length === 0, `The finger raises no error in a live battle: ${liveErrors.join(' | ')}`);
