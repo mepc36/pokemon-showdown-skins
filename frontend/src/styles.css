@@ -3488,13 +3488,28 @@ dialog[data-view='typechart'] #modal-body {
 #roster[data-count='1'] > button:first-child {
   grid-column-start: 3;
 }
-/* VGC team view: the list uses the recent users' two columns of five. */
+/* VGC team view: one column of five teams, the most recently used at the top (v1.67.0; Martin, 2026-12-14: "dont have
+   2 columns, just haev 1"). The cells have the size of the recent users' rows; until v1.66.1 the list had their two
+   columns as well. */
+#team-list {
+  grid-auto-flow: row;
+  grid-template-columns: minmax(0, 1fr);
+}
+/* A team's button has three columns that line up from one team to the next (Martin, 2026-12-14): the team's name at
+   the far left, with its regulation after it, the icons of its six Pokémon in the middle, and at the far right the
+   day it was last used. */
 #team-list button {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 252px 6.5em;
   align-items: center;
-  justify-content: space-between;
   gap: 10px;
   text-align: left;
+}
+#team-list .team-name {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
 }
 #team-list .team-title {
   min-width: 0;
@@ -3505,6 +3520,21 @@ dialog[data-view='typechart'] #modal-body {
   flex-shrink: 0;
   font-size: 13px;
   color: var(--muted);
+}
+#team-list .team-six {
+  display: flex;
+  gap: 2px;
+  height: 30px;
+  overflow: hidden;
+}
+#team-list .team-six .picon {
+  flex: 0 0 40px;
+}
+#team-list .team-used {
+  font-size: 15px;
+  color: var(--muted);
+  text-align: right;
+  white-space: nowrap;
 }
 #team-list button[data-chosen='true'] {
   border-color: #1d4e89;

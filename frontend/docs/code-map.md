@@ -71,7 +71,7 @@
 - `src/session.mjs` is the connection to Showdown: signing in, searching, challenges, the battle's requests and choices, chat, and the account's teams.
 - `src/protocol.mjs` reads and writes the lines of Showdown's protocol.
 - `src/auth.mjs` signs in with Showdown through a popup. `public/auth-callback.html` is the page the popup comes back to.
-- `src/teams.mjs` reads the VGC format and the account's teams from the server's messages.
+- `src/teams.mjs` reads the VGC format and the account's teams from the server's messages, and puts the team list in order, the most recently used team first (`teamsByLastUse`).
 - `src/rating.mjs` reads the public ladder rating.
 - `src/record.mjs` keeps wins, losses and the peak Elo in the browser.
 - `src/recent-users.mjs` keeps the users last challenged.

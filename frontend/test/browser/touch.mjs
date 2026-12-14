@@ -581,28 +581,34 @@ export default async function () {
   await doubles.locator('#format-2').click();
   await doubles.keyboard.press('Escape');
   await doubles.locator('#vgc-team').click();
-  await doubles.waitForFunction(() => document.querySelector('#teams-status')?.textContent === 'Page 1 of 3');
+  // v1.67.0: the list is one column of five teams a page, so 23 teams have five pages.
+  await doubles.waitForFunction(() => document.querySelector('#teams-status')?.textContent === 'Page 1 of 5');
   const teamsPage = () => doubles.locator('#teams-status').innerText();
   const pages = [];
-  for (const down of [-120, -120, -120, 120, 120, 120]) {
+  for (const down of [-120, -120, -120, -120, -120, 120, 120, 120, 120, 120]) {
     await swipe(doubles, '#team-3', 0, down);
-    pages.push((await teamsPage()).replace('Page ', '').replace(' of 3', ''));
+    pages.push((await teamsPage()).replace('Page ', '').replace(' of 5', ''));
   }
   check(
-    pages.join() === '2,3,3,2,1,1' && (await doubles.locator('#team-list button').count()) === 10,
-    `On the VGC team list a swipe up shows the next ten teams and a swipe down the ten before, and each stops at the last and the first page: ${pages.join()}`,
+    pages.join() === '2,3,4,5,5,4,3,2,1,1' && (await doubles.locator('#team-list button').count()) === 5,
+    `On the VGC team list a swipe up shows the next five teams and a swipe down the five before, and each stops at the last and the first page: ${pages.join()}`,
   );
+  // A tap on a team picks it, which makes it the most recently used team: it goes to the top of the list.
+  const tappedTeam = await doubles.locator('#team-2 .team-title').innerText();
   await doubles.locator('#team-2').tap();
   check(
-    (await doubles.locator('#team-2').getAttribute('data-chosen')) === 'true' && (await view(doubles)) === 'teams',
-    'One tap on a team picks it',
+    (await doubles.locator('#team-1').getAttribute('data-chosen')) === 'true' &&
+      (await doubles.locator('#team-1 .team-title').innerText()) === tappedTeam &&
+      tappedTeam === "Rilla & Starmie's team" &&
+      (await view(doubles)) === 'teams',
+    `One tap on a team picks it, and the picked team goes to the top of the list: ${tappedTeam}`,
   );
   lift = await hold(doubles, '#team-1');
   await doubles.waitForSelector('dialog[open][data-view="teamdetail"]');
   const detailTitle = await title(doubles);
   await lift();
   check(
-    detailTitle === 'old reg team' && (await view(doubles)) === 'teamdetail',
+    detailTitle === "Rilla & Starmie's team" && (await view(doubles)) === 'teamdetail',
     `A long press on a team shows its Pokémon, as Y does: ${detailTitle}`,
   );
   await doubles.locator('#modal-close').tap();

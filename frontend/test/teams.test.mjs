@@ -1,6 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {pickVgcFormat, shortFormatName, parseTeamList, parseTeamPage, teamProblems, parseSets} from '../src/teams.mjs';
+import {
+  pickVgcFormat,
+  shortFormatName,
+  parseTeamList,
+  parseTeamPage,
+  teamProblems,
+  parseSets,
+  teamsByLastUse,
+  lastUsedLabel,
+} from '../src/teams.mjs';
 import {isBattleRoom, isRandomRoom, isDoublesRoom, isVgcFormat, roomFormat} from '../src/protocol.mjs';
 
 // The Champions section of the list a Showdown server sent on 2026-11-29 (config/formats.ts at 118e8f7).
@@ -71,14 +80,17 @@ test("the list of uploaded teams gives each team's number, name and format", () 
       title: 'Mega & friends',
       format: 'gen9championsvgc2026regmc',
       formatName: '[Gen 9 Champions] VGC 2026 Reg M-C',
+      pokemon: ['Greninja', 'Audino'],
     },
     {
       id: 1931733,
       title: 'round-team',
       format: 'gen9championsvgc2026regmb',
       formatName: '[Gen 9 Champions] VGC 2026 Reg M-B',
+      pokemon: ['Greninja', 'Audino'],
     },
-    {id: 77, title: 'ou stall', format: 'gen9ou', formatName: '[Gen 9] OU'},
+    // The team's Pokémon are the ones the list shows as icons inside the team's link.
+    {id: 77, title: 'ou stall', format: 'gen9ou', formatName: '[Gen 9] OU', pokemon: ['Greninja', 'Audino']},
   ]);
   assert.deepEqual(
     parseTeamList('<div class="pad"><p class="message-error">The teams database is currently disabled.</p></div>'),
@@ -133,4 +145,38 @@ test("a team's export text becomes one entry per Pokémon, with nicknames and ge
   });
   assert.deepEqual(sets[2], {species: 'Ditto', item: '', ability: '', spread: '', nature: '', moves: []});
   assert.deepEqual(parseSets(''), []);
+});
+
+// v1.67.0 (Martin, 2026-12-14: "Relist it in terms of most recently used. Most recently used at top, least recently
+// used at bottom").
+test('the team list has the most recently used team first, and the teams never used last in alphabetical order', () => {
+  const teams = [
+    {id: 1, title: 'Team 10'},
+    {id: 2, title: 'rain'},
+    {id: 3, title: 'Team 2'},
+    {id: 4, title: 'Sun'},
+    {id: 5, title: 'old reg team'},
+  ];
+  const titles = (used, chosen) => teamsByLastUse(teams, used, chosen).map(team => team.title);
+  // Nothing was ever marked: alphabetical, whatever the case of the letters, with numbers in their order.
+  assert.deepEqual(titles({}, null), ['old reg team', 'rain', 'Sun', 'Team 2', 'Team 10']);
+  // Sun was marked last and Team 10 before it: they stand first, the later one at the top.
+  assert.deepEqual(titles({1: 1000, 4: 2000}, 4), ['Sun', 'Team 10', 'old reg team', 'rain', 'Team 2']);
+  // The team that is marked now, from before the times were kept, stands after the teams with a time.
+  assert.deepEqual(titles({1: 1000}, 2), ['Team 10', 'rain', 'old reg team', 'Sun', 'Team 2']);
+  assert.deepEqual(titles({}, 3), ['Team 2', 'old reg team', 'rain', 'Sun', 'Team 10']);
+  // A time that is no number counts as never used, and the list handed in is not changed.
+  assert.deepEqual(titles({2: 'yesterday', 3: null}, null), ['old reg team', 'rain', 'Sun', 'Team 2', 'Team 10']);
+  assert.deepEqual(titles(undefined, undefined), ['old reg team', 'rain', 'Sun', 'Team 2', 'Team 10']);
+  assert.equal(teams[0].title, 'Team 10');
+});
+
+test("a team's button says the day the team was last used", () => {
+  const now = new Date(2026, 11, 20, 9).getTime();
+  // The day, in the reader's own time zone, without the year while it is this year.
+  assert.equal(lastUsedLabel(new Date(2026, 11, 14, 23, 59).getTime(), now), 'Dec 14');
+  assert.equal(lastUsedLabel(new Date(2026, 0, 3, 0, 1).getTime(), now), 'Jan 3');
+  assert.equal(lastUsedLabel(new Date(2025, 11, 31, 12).getTime(), now), 'Dec 31, 2025');
+  // A team that was never marked.
+  for (const never of [0, undefined, null, NaN, -5, 'yesterday']) assert.equal(lastUsedLabel(never, now), 'Never');
 });

@@ -40,7 +40,8 @@ const decode = text =>
 const plain = html => decode(html.replace(/<[^>]*>/g, ''));
 
 // The page "view-teams-all" lists the account's uploaded teams, newest first (server/chat-plugins/teams.ts, preview()).
-// Each team is: <strong>TITLE (Private)</strong> … <small>Format: FORMAT NAME</small> … href="/view-team-ID-PASSWORD".
+// Each team is: <strong>TITLE (Private)</strong> … <small>Format: FORMAT NAME</small> … href="/view-team-ID-PASSWORD",
+// and inside that link one <psicon pokemon="NAME" /> for each of the team's Pokémon, which `pokemon` keeps.
 // The password of a private team is not kept: the owner reads a private team by its number alone.
 export function parseTeamList(html) {
   const teams = [];
@@ -58,6 +59,7 @@ export function parseTeamList(html) {
         .trim(),
       format: toID(plain(format[1])),
       formatName: plain(format[1]).trim(),
+      pokemon: [...piece.matchAll(/<psicon pokemon="([^"]*)"/g)].map(found => decode(found[1]).trim()).filter(Boolean),
     });
   }
   return teams;
@@ -134,4 +136,33 @@ export function teamProblems(popup) {
     .slice(1)
     .map(line => line.replace(/^- /, '').trim())
     .filter(Boolean);
+}
+
+// The order of the VGC team list (v1.67.0; Martin, 2026-12-14: "Relist it in terms of most recently used. Most recently
+// used at top, least recently used at bottom"). A team is used when it is marked with A as the team the battles
+// use. `used` holds, for a team's number, the time it was last marked. The team that is marked now and has no time,
+// because it was marked before v1.67.0, stands after the teams with a time and before the rest. Teams that were
+// never marked stand last, in alphabetical order whatever the case of the letters, with numbers in their order
+// ("Team 2" before "Team 10").
+const byName = new Intl.Collator('en', {sensitivity: 'base', numeric: true});
+export function teamsByLastUse(teams, used = {}, chosenId = null) {
+  const time = team => {
+    const marked = Number(used?.[team.id]);
+    return Number.isFinite(marked) && marked > 0 ? marked : team.id === chosenId ? 0.5 : 0;
+  };
+  return [...teams].sort((first, second) => time(second) - time(first) || byName.compare(first.title, second.title));
+}
+
+// What a team's button says about when the team was last used (Martin, 2026-12-14: "mark the buttons containing team
+// name with the date they were last used on far right too"): the day, like "Dec 14", with the year when it is not
+// this year, and "Never" for a team that was never marked. `time` and `now` are times in milliseconds.
+export function lastUsedLabel(time, now = Date.now()) {
+  if (!Number.isFinite(time) || time <= 0) return 'Never';
+  const used = new Date(time),
+    sameYear = used.getFullYear() === new Date(now).getFullYear();
+  return new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+    ...(sameYear ? {} : {year: 'numeric'}),
+  }).format(used);
 }

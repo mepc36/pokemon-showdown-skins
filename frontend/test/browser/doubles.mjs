@@ -222,19 +222,23 @@ export default async function () {
     (await doubles.locator('#modal-title').innerText()) === 'VGC team' &&
       (await doubles.locator('#team-list button:not(.recent-empty) .team-title').allInnerTexts()).join('|') ===
         "old reg team|Rilla & Starmie's team" &&
-      (await doubles.locator('#team-list button').count()) === 10 &&
+      (await doubles.locator('#team-list button').count()) === 5 &&
       (await doubles.evaluate(() => document.activeElement.id)) === 'team-1' &&
       (await sent()).includes('|/join view-teams-all-mepc36363636-200') &&
       !(await fit(doubles)).length,
-    "Pick a team lists the account's uploaded VGC teams in alphabetical order, whatever the case of the first letter, in ten fixed cells, with the cursor on the first",
+    "Pick a team lists the account's uploaded VGC teams in five fixed cells, in alphabetical order while none was ever used, whatever the case of the first letter, with the cursor on the first",
   );
+  // v1.67.0 (Martin, 2026-12-14: "Most recently used at top"): A marks a team, which makes it the most recently used
+  // one. It goes to the top of the list, and the cursor goes with it.
   await press('ArrowDown', 'Enter');
   check(
     (await doubles.locator('#modal-title').innerText()) === 'VGC team' &&
+      (await doubles.locator('#team-list button:not(.recent-empty) .team-title').allInnerTexts()).join('|') ===
+        "Rilla & Starmie's team|old reg team" &&
       (await doubles.evaluate(
-        () => document.activeElement.id === 'team-2' && document.querySelector('#team-2').dataset.chosen === 'true',
+        () => document.activeElement.id === 'team-1' && document.querySelector('#team-1').dataset.chosen === 'true',
       )),
-    'A marks a team and stays in the list',
+    'A marks a team and stays in the list, and the marked team goes to the top with the cursor on it',
   );
   await press('Escape');
   shownMenu = await menu();
@@ -1370,7 +1374,10 @@ export default async function () {
       (await doubles.evaluate(() => !document.querySelector('dialog[open] .error-entry'))),
     'With one Pokémon left the other slot is passed, and the battle plays to its end with no error',
   );
-  // The team list has pages of ten, and Y on a team shows its Pokémon. "?teams=23" gives the account 23 VGC teams.
+  // The team list has pages of five, and Y on a team shows its Pokémon. "?teams=23" gives the account 23 VGC teams.
+  // v1.67.0 (Martin, 2026-12-14): "Relist it in terms of most recently used. Most recently used at top, least recently
+  // used at bottom. Also dont have 2 columns, just haev 1. If it runs off the page, use dpad up and down to page
+  // through. No wrapping around to start." Until v1.66.1 the list was in alphabetical order in two columns of five.
   await doubles.goto(`${base}/test/doubles.html?teams=23`);
   await doubles.waitForSelector('#switch-1');
   await press('Space');
@@ -1379,7 +1386,7 @@ export default async function () {
     () => document.querySelector('#modal').open && document.querySelector('#primary')?.textContent === 'Find Battle',
   );
   await doubles.locator('#vgc-team').click();
-  await doubles.waitForFunction(() => document.querySelector('#teams-status')?.textContent === 'Page 1 of 3');
+  await doubles.waitForFunction(() => document.querySelector('#teams-status')?.textContent === 'Page 1 of 5');
   const teamList = () =>
     doubles.evaluate(() => ({
       title: document.querySelector('#modal-title').textContent,
@@ -1400,56 +1407,121 @@ export default async function () {
     }));
   let listed = await teamList();
   const listBox = listed.box;
-  // The cursor opens on the marked team, Rilla & Starmie's team, which is second in the alphabet here.
+  // Rilla & Starmie's team was marked earlier in this browser, so it is the most recently used team: it stands at the
+  // top, and the cursor opens on it. The teams that were never used follow in alphabetical order.
   check(
-    listed.focus === 'team-2' &&
-      listed.names ===
-        "old reg team,Rilla & Starmie's team,Team 03,Team 04,Team 05,Team 06,Team 07,Team 08,Team 09,Team 10" &&
+    listed.focus === 'team-1' &&
+      listed.chosen === "Rilla & Starmie's team" &&
+      listed.names === "Rilla & Starmie's team,old reg team,Team 03,Team 04,Team 05" &&
+      listed.cells === 5 &&
       (await sent()).includes('|/join view-teams-all-mepc36363636-200') &&
       !(await fit(doubles)).length,
-    `With more than ten teams the list shows the first ten and says "Page 1 of 3": ${JSON.stringify(listed)}`,
+    `With more than five teams the list shows the first five, the most recently used team at the top and the teams never used after it in alphabetical order, and says "Page 1 of 5": ${JSON.stringify(listed)}`,
   );
-  await press('ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown');
-  listed = await teamList();
-  check(listed.focus === 'team-5' && listed.status === 'Page 1 of 3', 'The d-pad moves inside a page as before');
-  const columns = await doubles.evaluate(() =>
-    Array.from({length: 10}, (_, at) => {
-      const box = document.querySelector(`#team-${at + 1}`).getBoundingClientRect();
-      return {x: Math.round(box.left), y: Math.round(box.top)};
+  // Each team's button has three columns (Martin, 2026-12-14: "Have the team name with button on it on far left, in
+  // middle column list the 6 pokemon, and ion far right have the date they were last used"). The Pokémon are the ones
+  // the server's list shows for the team, as icons. A team that was never marked says "Never".
+  const buttons = await doubles.evaluate(() => {
+    const today = new Intl.DateTimeFormat('en-US', {month: 'short', day: 'numeric'}).format(new Date());
+    return {
+      today,
+      rows: [...document.querySelectorAll('#team-list button:not(.recent-empty)')].map(button => {
+        const box = part => button.querySelector(part).getBoundingClientRect(),
+          whole = button.getBoundingClientRect();
+        const [name, six, used] = ['.team-name', '.team-six', '.team-used'].map(box);
+        return {
+          title: button.querySelector('.team-title').textContent,
+          pokemon: [...button.querySelectorAll('.team-six .picon')].map(icon => icon.dataset.pokemon).join(),
+          icons: [...button.querySelectorAll('.team-six .picon')].every(icon =>
+            /url\(/.test(icon.getAttribute('style')),
+          ),
+          used: button.querySelector('.team-used').textContent,
+          // Where the three columns start and end, from the button's left edge.
+          places: [name.left, six.left, six.right, used.right].map(place => Math.round(place - whole.left)).join(),
+          inOrder: name.right <= six.left + 0.5 && six.right <= used.left + 0.5 && used.right <= whole.right,
+          atEdges: name.left - whole.left < 20 && whole.right - used.right < 20,
+        };
+      }),
+    };
+  });
+  check(
+    buttons.rows.length === 5 &&
+      buttons.rows[0].title === "Rilla & Starmie's team" &&
+      buttons.rows[0].pokemon === 'Rillaboom,Wyrdeer,Hawlucha,Feraligatr,Infernape,Starmie' &&
+      buttons.rows[0].used === buttons.today &&
+      buttons.rows[1].title === 'old reg team' &&
+      buttons.rows[1].used === 'Never' &&
+      buttons.rows[2].pokemon === 'Pikachu,Eevee,Garchomp,Tyranitar' &&
+      buttons.rows.every(row => row.icons && row.inOrder && row.atEdges && row.places === buttons.rows[0].places),
+    `A team's button has its name at the far left, the icons of its Pokémon in the middle and the day it was last used at the far right, or "Never", and the three line up from one team to the next: ${JSON.stringify(buttons)}`,
+  );
+  const column = await doubles.evaluate(() =>
+    Array.from({length: 5}, (_, at) => {
+      const box = document.querySelector(`#team-${at + 1}`).getBoundingClientRect(),
+        list = document.querySelector('#team-list').getBoundingClientRect();
+      return {
+        x: Math.round(box.left),
+        y: Math.round(box.top),
+        wide: Math.abs(box.width - list.width) < 1,
+      };
     }),
   );
   check(
-    columns.slice(0, 5).every((cell, at) => cell.x === columns[0].x && (!at || cell.y > columns[at - 1].y)) &&
-      columns.slice(5).every((cell, at) => cell.x > columns[0].x && cell.y === columns[at].y),
-    `The alphabetical order runs down the left column from the top, then down the right column: ${JSON.stringify(columns)}`,
+    column.every((cell, at) => cell.x === column[0].x && cell.wide && (!at || cell.y > column[at - 1].y)),
+    `The list is one column: its five cells stand under each other, each as wide as the list: ${JSON.stringify(column)}`,
+  );
+  // Nothing wraps round. Up from the first team goes to the ×, the view's first button, and Up there goes nowhere.
+  await press('ArrowUp');
+  const onClose = (await teamList()).focus;
+  await press('ArrowUp');
+  const stillOnClose = await teamList();
+  await press('ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown');
+  listed = await teamList();
+  check(
+    onClose === 'modal-close' &&
+      stillOnClose.focus === 'modal-close' &&
+      stillOnClose.status === 'Page 1 of 5' &&
+      listed.focus === 'team-5' &&
+      listed.status === 'Page 1 of 5',
+    `Up from the first team goes to the ×, Up on the × goes nowhere, and the d-pad moves down the page's five teams: ${JSON.stringify({onClose, still: stillOnClose.focus, focus: listed.focus})}`,
   );
   await press('ArrowDown');
   listed = await teamList();
   check(
-    listed.status === 'Page 2 of 3' &&
+    listed.status === 'Page 2 of 5' &&
       listed.focus === 'team-1' &&
-      listed.names === 'Team 11,Team 12,Team 13,Team 14,Team 15,Team 16,Team 17,Team 18,Team 19,Team 20' &&
-      listed.cells === 10 &&
+      listed.names === 'Team 06,Team 07,Team 08,Team 09,Team 10' &&
+      listed.cells === 5 &&
       listed.box === listBox,
-    `Down on the last row shows the next ten, with the cursor on the first row of the same column, and nothing moves: ${JSON.stringify(listed)}`,
+    `Down on the last row shows the next five, with the cursor on the first row, and nothing moves: ${JSON.stringify(listed)}`,
   );
-  await press('ArrowRight', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown');
+  for (let page = 0; page < 3; page++) await press('ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown');
   listed = await teamList();
   check(
-    listed.status === 'Page 3 of 3' &&
+    listed.status === 'Page 5 of 5' &&
       listed.focus === 'team-1' &&
       listed.names === 'Team 21,Team 22,Team 23' &&
-      listed.cells === 10 &&
+      listed.cells === 5 &&
       listed.box === listBox &&
       !(await fit(doubles)).length,
-    'The last page keeps its ten cells, seven of them empty, and the cursor goes to the first team when its column is empty',
+    'The last page keeps its five cells, two of them empty, with the cursor on its first team',
   );
+  // The last page is an end. Down from its last team goes to Refresh, and Down on Refresh, the view's last button,
+  // goes nowhere: the cursor does not come round to the top, and the list does not go back to its first page.
   await press('ArrowDown', 'ArrowDown', 'ArrowDown');
-  check((await teamList()).status === 'Page 3 of 3', 'Down on the last page turns no page');
-  // v1.60.0 (Martin, 2026-12-07). The order runs down the left column and then down the right one: on a full page the
-  // first five cells stand under each other, and the sixth stands at the top of the right column. Refresh stands
-  // under the list, in the middle. Down from the last team goes to it. A reads the teams from the account again:
-  // the list shows a team that was uploaded since, and the cursor stays on Refresh.
+  const onRefresh = await teamList();
+  await press('ArrowDown', 'ArrowDown');
+  const stillOnRefresh = await teamList();
+  check(
+    onRefresh.focus === 'team-refresh' &&
+      stillOnRefresh.focus === 'team-refresh' &&
+      stillOnRefresh.status === 'Page 5 of 5' &&
+      stillOnRefresh.names === 'Team 21,Team 22,Team 23',
+    `Down on the last page turns no page, and Down on Refresh goes nowhere: ${JSON.stringify({onRefresh: onRefresh.focus, still: stillOnRefresh.focus, status: stillOnRefresh.status})}`,
+  );
+  // v1.60.0 (Martin, 2026-12-07). Refresh stands under the list, in the middle. Down from the last team goes to it.
+  // A reads the teams from the account again: the list shows a team that was uploaded since, and the cursor stays on
+  // Refresh.
   const refresh = () =>
     doubles.evaluate(() => {
       const box = selector => document.querySelector(selector).getBoundingClientRect();
@@ -1489,7 +1561,7 @@ export default async function () {
       afterRefresh.focus === 'team-refresh' &&
       afterRefresh.reads === beforeRefresh.reads + 1 &&
       listed.names === 'Team 21,Team 22,Team 23,Team 24' &&
-      listed.status === 'Page 3 of 3' &&
+      listed.status === 'Page 5 of 5' &&
       listed.box === listBox &&
       !(await fit(doubles)).length,
     `Refresh stands under the team list in the middle, down from the last team reaches it, and A reads the teams again: the button reads "Refreshing…" at the same size until they arrive, then the list shows a new team with the cursor still on Refresh: ${JSON.stringify({beforeRefresh, whileRefreshing, afterRefresh, listed})}`,
@@ -1500,14 +1572,23 @@ export default async function () {
   await press('ArrowUp');
   listed = await teamList();
   check(
-    listed.status === 'Page 2 of 3' && listed.focus === 'team-5' && listed.box === listBox,
-    'Up on the first row shows the ten before, with the cursor on the last row',
+    listed.status === 'Page 4 of 5' &&
+      listed.focus === 'team-5' &&
+      listed.names === 'Team 16,Team 17,Team 18,Team 19,Team 20' &&
+      listed.box === listBox,
+    'Up on the first row shows the five before, with the cursor on the last row',
   );
+  // A on a team of a later page marks it. It is now the most recently used team, so it goes to the top of the first
+  // page, over the team marked before it, and the cursor goes with it.
   await press('ArrowUp', 'ArrowUp', 'ArrowUp', 'Enter');
   listed = await teamList();
   check(
-    listed.focus === 'team-2' && listed.chosen === 'Team 12' && listed.status === 'Page 2 of 3',
-    'A marks a team on a later page and stays there',
+    listed.focus === 'team-1' &&
+      listed.chosen === 'Team 17' &&
+      listed.status === 'Page 1 of 5' &&
+      listed.names === "Team 17,Rilla & Starmie's team,old reg team,Team 03,Team 04" &&
+      listed.box === listBox,
+    `A marks a team on a later page: it goes to the top of the list, over the team used before it, and the cursor goes with it: ${JSON.stringify(listed)}`,
   );
   const commandsBefore = (await sent()).length;
   await press('i');
@@ -1526,7 +1607,7 @@ export default async function () {
   let shownTeam = await detail();
   commands = await sent();
   check(
-    shownTeam.title === 'Team 12' &&
+    shownTeam.title === 'Team 17' &&
       shownTeam.status === 'VGC Reg M-C' &&
       shownTeam.cells === 6 &&
       shownTeam.species === 'Rillaboom,Wyrdeer,Hawlucha,Feraligatr,Infernape,Starmie' &&
@@ -1534,7 +1615,7 @@ export default async function () {
       shownTeam.first.endsWith('|Grassy Glide|Fake Out|Wood Hammer|U-turn') &&
       shownTeam.types === 'Grass,Normal,Grass,Bug' &&
       commands.length === commandsBefore + 1 &&
-      commands.at(-1) === '|/join view-team-3012' &&
+      commands.at(-1) === '|/join view-team-3017' &&
       !(await fit(doubles)).length,
     `Y on a team reads it from the account and shows its six Pokémon with item, ability, nature, spread and moves, and sends nothing else: ${JSON.stringify(shownTeam)}`,
   );
@@ -1556,31 +1637,34 @@ export default async function () {
   listed = await teamList();
   check(
     listed.title === 'VGC team' &&
-      listed.status === 'Page 2 of 3' &&
-      listed.focus === 'team-2' &&
+      listed.status === 'Page 1 of 5' &&
+      listed.focus === 'team-1' &&
       listed.box === listBox,
     'Y again goes back to the list, on the same page with the cursor on the same team',
   );
   await press('ArrowDown', 'i');
-  await doubles.waitForFunction(() => document.querySelector('#modal-title').textContent === 'Team 13');
+  await doubles.waitForFunction(() => document.querySelector('#modal-title').textContent === "Rilla & Starmie's team");
   await press('Escape');
   listed = await teamList();
   check(
-    listed.title === 'VGC team' && listed.focus === 'team-3' && listed.chosen === 'Team 12',
-    'B goes back to the list the same way, and looking at a team does not mark it',
+    listed.title === 'VGC team' &&
+      listed.focus === 'team-2' &&
+      listed.chosen === 'Team 17' &&
+      listed.names === "Team 17,Rilla & Starmie's team,old reg team,Team 03,Team 04",
+    'B goes back to the list the same way, and looking at a team neither marks it nor moves it',
   );
   await press('Escape');
   shownMenu = await menu();
   check(
-    shownMenu.title === 'Battle' && shownMenu.top === 'Format: VGC Reg M-C,Team 12',
+    shownMenu.title === 'Battle' && shownMenu.top === 'Format: VGC Reg M-C,Team 17',
     "B from the list returns to the Start menu with the marked team's name",
   );
   await doubles.locator('#vgc-team').click();
-  await doubles.waitForFunction(() => document.activeElement?.id === 'team-2');
+  await doubles.waitForFunction(() => document.activeElement?.id === 'team-1');
   listed = await teamList();
   check(
-    listed.status === 'Page 2 of 3' && listed.chosen === 'Team 12',
-    'The list opens on the page of the marked team, with the cursor on it',
+    listed.status === 'Page 1 of 5' && listed.chosen === 'Team 17',
+    'The list opens on its first page with the cursor on the marked team, which is the most recently used one',
   );
   // Every Start menu button is the size of a Select menu button: same width, height, padding and type.
   await press('Escape');
