@@ -39,6 +39,36 @@ export default async function () {
         }),
       ),
     );
+  // The places a VGC battle shares with a random battle: everything in `places` but the cells of the move row. From
+  // v1.67.0 a VGC battle's moves stand over its four Pokémon, where a random battle's five cells fill the row.
+  const sharedPlaces = found =>
+    JSON.stringify(Object.fromEntries(Object.entries(found).filter(([selector]) => !/#tera|nth-child/.test(selector))));
+  // v1.67.0: where the move row's cells and the team row's buttons stand from left to right, each as "left,right".
+  const overTeam = () =>
+    doubles.evaluate(() => {
+      const across = node => {
+        const box = node.getBoundingClientRect();
+        return [box.left, box.right].map(value => Math.round(value * 10) / 10).join();
+      };
+      const mega = document.querySelector('#tera').getBoundingClientRect(),
+        move = document.querySelector('#choices .moves > button').getBoundingClientRect();
+      return {
+        moves: [...document.querySelectorAll('#choices .moves > button:not(#tera)')].map(across),
+        team: [...document.querySelectorAll('#roster > button')].map(across),
+        megaAtRowEnd:
+          Math.abs(mega.right - document.querySelector('#roster').getBoundingClientRect().right) < 0.5 &&
+          Math.abs(mega.width - move.width) < 0.5 &&
+          Math.abs(mega.top - move.top) < 0.5 &&
+          Math.abs(mega.height - move.height) < 0.5,
+        megaAfterMoves:
+          Math.round(
+            (mega.left -
+              [...document.querySelectorAll('#choices .moves > button:not(#tera)')].at(-1).getBoundingClientRect()
+                .right) *
+              10,
+          ) / 10,
+      };
+    });
   // The team row's buttons, each as "x,y,width,height".
   const teamCells = () =>
     doubles.evaluate(() =>
@@ -247,6 +277,20 @@ export default async function () {
         states: cells.map(cell => `${cell.getAttribute('aria-label')}`).join(' | '),
         icons: cells.every(cell => /url\(/.test(cell.querySelector('.picon').getAttribute('style') || '')),
         rows: [...new Set(cells.map(cell => Math.round(cell.getBoundingClientRect().top)))].length,
+        // The cells that say "not brought", each as "column,row" counted from 1.
+        out: cells
+          .filter(cell => cell.dataset.state === 'out')
+          .map(cell => {
+            const lefts = [...new Set(cells.map(each => Math.round(each.getBoundingClientRect().left)))].sort(
+              (a, b) => a - b,
+            );
+            const tops = [...new Set(cells.map(each => Math.round(each.getBoundingClientRect().top)))].sort(
+              (a, b) => a - b,
+            );
+            const place = cell.getBoundingClientRect();
+            return `${lefts.indexOf(Math.round(place.left)) + 1},${tops.indexOf(Math.round(place.top)) + 1}`;
+          })
+          .join(' '),
         columns: [...new Set(cells.map(cell => Math.round(cell.getBoundingClientRect().left)))].length,
         box: box(six),
         panel: box(document.querySelector('#matchup-foe')),
@@ -306,7 +350,7 @@ export default async function () {
   );
   let previewCells = await teamCells();
   check(
-    JSON.stringify(await places()) === JSON.stringify(randomPlaces) &&
+    sharedPlaces(await places()) === sharedPlaces(randomPlaces) &&
       (await timerPlace()) === randomTimer &&
       JSON.stringify(await panels()) === JSON.stringify(randomPanels) &&
       !(await fit(doubles)).length &&
@@ -360,7 +404,7 @@ export default async function () {
     shown.own.join() === 'Rillaboom:u1,Wyrdeer:u4,Hawlucha:u,Feraligatr:u3,Infernape:u,Starmie:u2' &&
       look.start === 'Start' &&
       shown.focus === 'preview-start' &&
-      JSON.stringify(await places()) === JSON.stringify(randomPlaces) &&
+      sharedPlaces(await places()) === sharedPlaces(randomPlaces) &&
       JSON.stringify(await teamCells()) === JSON.stringify(previewCells),
     'The fourth pick enables Start and moves the cursor onto it, and nothing on the screen has moved',
   );
@@ -450,10 +494,45 @@ export default async function () {
     `In a doubles battle both side panels show at the size a random battle gives them, with no Pokémon and no numbers in them: ${panelText}`,
   );
   check(
-    battlePlaces === JSON.stringify(randomPlaces) &&
+    sharedPlaces(JSON.parse(battlePlaces)) === sharedPlaces(randomPlaces) &&
       (await timerPlace()) === randomTimer &&
       (await doubles.locator('#app-version').innerText()) === appVersion,
-    'In the battle the move row, the cell of the hidden Mega button, the team row, timer and version badge sit exactly where a random battle has them',
+    'In the battle the move row as a whole, the team row, timer and version badge sit exactly where a random battle has them',
+  );
+  // v1.67.0 (Martin, 2026-12-10: "center the moves over the mon roster btns in dobules format"): each of the four
+  // moves stands right over one of his four Pokémon, which stand in the middle four of the team row's six cells, and
+  // the cell of Mega Evolution, hidden here, is the sixth, at the row's right end. Before, the moves started at the
+  // far left. It holds at every screen size the app is tested at.
+  const overTeamAt = [];
+  for (const [width, height] of [
+    [1180, 820],
+    [1180, 700],
+    [1024, 650],
+    [1000, 622],
+    [1024, 540],
+    [1180, 820],
+  ]) {
+    await doubles.setViewportSize({width, height});
+    // Two frames, so the page has laid itself out at the new size.
+    await settled(
+      doubles,
+      () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))),
+    );
+    const found = await overTeam();
+    overTeamAt.push({
+      size: `${width}x${height}`,
+      ...found,
+      right:
+        found.moves.length === 4 &&
+        found.team.length === 4 &&
+        found.moves.join(' ') === found.team.join(' ') &&
+        found.megaAtRowEnd &&
+        found.megaAfterMoves === 5,
+    });
+  }
+  check(
+    overTeamAt.every(found => found.right) && JSON.stringify(await places()) === battlePlaces,
+    `In a VGC battle each move stands right over one of your four Pokémon and Mega Evolution's cell is the row's last, at every screen size: ${JSON.stringify(overTeamAt)}`,
   );
   check(
     JSON.stringify(await teamCells()) === JSON.stringify(randomCells.slice(1, 5)) &&
@@ -988,6 +1067,20 @@ export default async function () {
       !doublesErrors.length &&
       (await doubles.evaluate(() => !document.querySelector('dialog[open] .error-entry'))),
     'The battle plays to its end with no error, saves its replay, and leaves the random battle wins and losses alone',
+  );
+  // v1.67.0 (Martin, 2026-12-10): once all four they brought have been seen, the two they left behind stand in the
+  // far right column of their six, and the four brought fill the first two columns in the team preview's order.
+  // The field is still playing the battle's last turns when the server names the winner, so the replay's Last turn
+  // button brings it to the end.
+  await doubles.locator('#end-turn').click();
+  await doubles.waitForFunction(() => document.querySelectorAll('#foe-six .six-cell[data-state="out"]').length === 2);
+  six = await sixOf();
+  check(
+    six.states ===
+      'Inteleon, fainted | Sandaconda, fainted | Malamar, not brought | Farfetch’d, fainted | Rampardos, fainted | Wyrdeer, not brought' &&
+      six.out === '3,1 3,2' &&
+      sixInPlace(six),
+    `Once all four they brought have been seen, the two they did not bring stand in the far right column of their six, and the four brought fill the first two columns in the team preview's order: ${JSON.stringify(six)}`,
   );
   // Ladder stats: one view, one format at a time. It opens on the Start menu's format.
   await doubles.evaluate(() =>

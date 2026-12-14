@@ -3,7 +3,7 @@
 import {availableChoices} from '../protocol.mjs';
 import {timerToneDue} from '../music.js';
 import {demoRequest} from '../demo.mjs';
-import {FOE_SIX_WORDS, foeSixState} from '../information.mjs';
+import {FOE_SIX_WORDS, foeSixOrder, foeSixState} from '../information.mjs';
 import {app} from '../app-state.js';
 import {$, escape, btn, modal, closeModal, holds, setHtml} from '../ui.js';
 import {
@@ -103,7 +103,9 @@ function drawOverlays() {
   // VGC (v1.64.0; Martin, 2026-12-07): their six Pokémon from the team preview stand in their side panel, in two rows
   // of three, right above the names. Each shows by its look whether it is on the field, seen, fainted, not seen yet
   // or not brought (foeSixState in information.mjs). The place is fixed, so they also show while a target is picked.
-  const six = doublesMode() && app.arena ? app.arena.opponentsPlain().filter(slot => slot.revealed) : [];
+  // v1.67.0: once all four they brought have been seen, the two they left behind stand in the far right column
+  // (foeSixOrder).
+  const six = foeSixOrder(doublesMode() && app.arena ? app.arena.opponentsPlain().filter(slot => slot.revealed) : []);
   setHtml(
     $('foe-six'),
     six

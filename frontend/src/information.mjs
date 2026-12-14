@@ -331,6 +331,20 @@ export function foeSixState(slot) {
   return slot.active ? 'active' : 'inactive';
 }
 
+// The order their six stand in, in two rows of three (v1.67.0; Martin, 2026-12-10: "the opponent pokemon are always
+// rearragned to show the 2 pokemon who werent brought at all on the far right column"). `slots` are their Pokémon in
+// the team preview's order. The ones they did not bring go into the far right column, the top cell first, and the
+// others fill the first two columns in the team preview's order, row by row. Who was not brought is known only once
+// all four brought have been seen, so until then, and whenever the far right column cannot hold them all, the order
+// is the team preview's.
+export function foeSixOrder(slots) {
+  const out = slots.filter(slot => foeSixState(slot) === 'out'),
+    rest = slots.filter(slot => foeSixState(slot) !== 'out');
+  const farRight = slots.map((_slot, at) => at).filter(at => at % 3 === 2);
+  if (!out.length || out.length !== farRight.length) return slots;
+  return slots.map((_slot, at) => (at % 3 === 2 ? out.shift() : rest.shift()));
+}
+
 // Their roster during a replay (Martin, 2026-11-30): everything the whole battle showed about their Pokémon is on screen
 // from the first turn, and only what changes during a battle follows the replay.
 //   current  their slots at the replay's current point (opponentSlots)

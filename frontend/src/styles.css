@@ -3289,6 +3289,24 @@ dialog[data-view='typechart'] #modal-body {
   border-color: #27303b;
   box-shadow: inset 0 0 0 2px #27303b;
 }
+/* v1.67.0 (Martin, 2026-12-10: "center the moves over the mon roster btns in dobules format (the mvoes above are
+   aligned far left and the roster btns are centedf"). A VGC battle's team row holds four Pokémon in the middle four
+   of its six cells, so the move row here has the team row's six columns: each move stands right over one of the
+   four Pokémon, and Mega Evolution stands at the far right, over the sixth cell. Before, the four moves and Mega
+   were five wider cells from the left edge, as in a random battle, whose rows are both full.
+   The 40px are the team row's label and its gap (.team-label, .team-row), and the 5px is the team row's own gap.
+   A random battle's move row is not touched: every rule here is tied to data-doubles. */
+.moves[data-doubles='true'] {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 5px;
+  padding-left: 40px;
+}
+.moves[data-doubles='true'] > :first-child {
+  grid-column-start: 2;
+}
+.moves[data-doubles='true'] > #tera {
+  grid-column-start: 6;
+}
 /* Team preview: there is no move to choose, so the move row is not drawn. It keeps its room, so the team row stays
    where it is. Start is the seventh cell of your team row, and the team buttons of both rows carry no color yet. */
 .moves[data-doubles='true'][data-step='team'] {
