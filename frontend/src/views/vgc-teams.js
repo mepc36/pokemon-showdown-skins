@@ -52,7 +52,9 @@ function markUsed(id) {
   localStorage.setItem(VGC_USED_KEY, JSON.stringify(used));
 }
 // The list holds five teams a page. Right shows the next five and Left the five before; the status line says
-// which page is showing. `teamsPage` is the page on screen.
+// which page is showing, with an arrow at each side that has a page: "◀ Page 2 of 5 ▶" (Martin, 2026-12-14: yes to
+// the arrows). The stylesheet draws the arrows and always keeps their room, so the words never move.
+// `teamsPage` is the page on screen.
 let teamsCursorPlaced = false;
 let teamsPage = 0; // the cursor goes to the chosen team once, when the list first shows
 const vgcTeams = () =>
@@ -105,7 +107,7 @@ export function showTeams(load = true, focusTeam = null) {
   const focusId = reopen ? document.activeElement?.id : '';
   showModal(
     'VGC team',
-    `<p id="teams-status" class="challenge-notice" role="status" data-quiet="${!problem}">${escape(status)}</p>
+    `<p id="teams-status" class="challenge-notice" role="status" data-quiet="${!problem}" data-before="${!problem && teamsPage > 0}" data-after="${!problem && teamsPage < pages - 1}">${escape(status)}</p>
     <div id="team-list" class="recent-users" aria-label="Your uploaded VGC teams, the most recently used first">${Array.from(
       {length: TEAM_CELLS},
       (_, at) =>

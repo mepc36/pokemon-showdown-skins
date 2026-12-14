@@ -228,6 +228,14 @@ export default async function () {
       !(await fit(doubles)).length,
     "Pick a team lists the account's uploaded VGC teams in five fixed cells, in alphabetical order while none was ever used, whatever the case of the first letter, with the cursor on the first",
   );
+  check(
+    await doubles.evaluate(() =>
+      ['::before', '::after'].every(
+        side => getComputedStyle(document.querySelector('#teams-status'), side).visibility === 'hidden',
+      ),
+    ),
+    'A team list of one page shows no arrow on its page line',
+  );
   // v1.67.0 (Martin, 2026-12-14: "Most recently used at top"): A marks a team, which makes it the most recently used
   // one. It goes to the top of the list, and the cursor goes with it.
   await press('ArrowDown', 'Enter');
@@ -1392,6 +1400,13 @@ export default async function () {
     doubles.evaluate(() => ({
       title: document.querySelector('#modal-title').textContent,
       status: document.querySelector('#teams-status')?.textContent,
+      // The arrows at the two sides of the page line: which of ◀ and ▶ shows, and where the line's words start.
+      arrows: ['::before', '::after']
+        .map(side => {
+          const arrow = getComputedStyle(document.querySelector('#teams-status'), side);
+          return arrow.visibility === 'visible' ? arrow.content.replace(/"/g, '') : '';
+        })
+        .join('|'),
       focus: document.activeElement?.id,
       names: [...document.querySelectorAll('#team-list button')]
         .map(button => (button.disabled ? '' : button.querySelector('.team-title').textContent))
@@ -1413,6 +1428,8 @@ export default async function () {
   check(
     listed.focus === 'team-1' &&
       listed.chosen === "Rilla & Starmie's team" &&
+      // The first page has a page at its right only.
+      listed.arrows === '|▶' &&
       listed.names === "Rilla & Starmie's team,old reg team,Team 03,Team 04,Team 05" &&
       listed.cells === 5 &&
       (await sent()).includes('|/join view-teams-all-mepc36363636-200') &&
@@ -1560,16 +1577,37 @@ export default async function () {
     pastTheStart.status === 'Page 1 of 5' &&
       pastTheStart.focus === 'team-5' &&
       listed.status === 'Page 2 of 5' &&
+      // A page between the first and the last shows both arrows: "◀ Page 2 of 5 ▶".
+      listed.arrows === '◀|▶' &&
       listed.focus === 'team-5' &&
       listed.names === 'Team 06,Team 07,Team 08,Team 09,Team 10' &&
       listed.cells === 5 &&
       listed.box === listBox,
     `Right shows the next five with the cursor on the same row, Left on the first page goes nowhere, and nothing moves: ${JSON.stringify(listed)}`,
   );
+  // The page line's words stand in one place on every page: each arrow keeps its room while it is not shown.
+  const wordsStart = () =>
+    doubles.evaluate(() => {
+      const words = document.createRange();
+      words.selectNodeContents(document.querySelector('#teams-status'));
+      return Math.round(words.getBoundingClientRect().left);
+    });
+  const wordsOnSecondPage = await wordsStart();
+  await press('ArrowLeft');
+  const wordsOnFirstPage = await wordsStart();
+  await press('ArrowRight');
+  check(
+    wordsOnFirstPage === wordsOnSecondPage &&
+      wordsOnFirstPage >
+        (await doubles.evaluate(() => document.querySelector('#teams-status').getBoundingClientRect().left)),
+    `The page line's words start at the same place with and without the ◀ arrow, which keeps its room: ${wordsOnFirstPage}, ${wordsOnSecondPage}`,
+  );
   await press('ArrowRight', 'ArrowRight', 'ArrowRight');
   listed = await teamList();
   check(
     listed.status === 'Page 5 of 5' &&
+      // The last page has a page at its left only.
+      listed.arrows === '◀|' &&
       listed.focus === 'team-3' &&
       listed.names === 'Team 21,Team 22,Team 23' &&
       listed.cells === 5 &&

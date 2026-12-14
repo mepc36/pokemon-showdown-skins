@@ -3488,6 +3488,27 @@ dialog[data-view='typechart'] #modal-body {
 #roster[data-count='1'] > button:first-child {
   grid-column-start: 3;
 }
+/* The team list's page line has an arrow at each side that has a page, like "◀ Page 2 of 5 ▶" (v1.68.0; Martin,
+   2026-12-14), so it shows that Left and Right turn the page. Each arrow keeps its room while it is not shown, so
+   the words stand in one place on every page. The arrows are drawn here and are not part of the line's text. */
+#teams-status::before,
+#teams-status::after {
+  visibility: hidden;
+  color: #1d4e89;
+  font-weight: 700;
+}
+#teams-status::before {
+  content: '◀';
+  margin-right: 8px;
+}
+#teams-status::after {
+  content: '▶';
+  margin-left: 8px;
+}
+#teams-status[data-before='true']::before,
+#teams-status[data-after='true']::after {
+  visibility: visible;
+}
 /* VGC team view: five teams a page, one under the other, the most recently used at the top (v1.67.0; Martin,
    2026-12-14: "dont have 2 columns, just haev 1"). Each team's row has three columns ("first column takes up half,
    other 2 columns take up 1/4 of modal"): the button with the team's name, the icons of its six Pokémon, and the
