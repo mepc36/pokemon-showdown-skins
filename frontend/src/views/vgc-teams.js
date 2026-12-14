@@ -60,20 +60,24 @@ const vgcTeams = () =>
     readUsed(),
     readVgcTeam()?.id ?? null,
   );
-// What a team's button holds (Martin, 2026-12-14: "Have the team name with button on it on far left, in middle column
-// list the 6 pokemon, and ion far right have the date they were last used"): the team's name with its regulation
-// after it, the icons of its Pokémon as the server's list names them, and the day A last marked it, or "Never".
-// The three stand in columns of fixed places, so they line up from one team to the next.
-const teamCell = (team, used) =>
-  `<span class="team-name"><span class="team-title">${escape(team.title)}</span><small>${escape(shortFormatName(team.formatName).replace(/^VGC /, ''))}</small></span><span class="team-six" role="img" aria-label="${escape((team.pokemon || []).join(', '))}">${(
-    team.pokemon || []
-  )
+// A team's row has three columns (Martin, 2026-12-14: "There should be 3 columns. Button should not extend across
+// whole row, just column 1, long enough to print names. Use ellipses if necessary. Maybe first column takes up half,
+// other 2 columns take up 1/4 of modal. middle column is the 6 pokemon, 2 rows if necessary. Last one is date last
+// used"). The first holds the button, with the team's name and its regulation after it; a long name is cut with
+// dots. The second holds the icons of the team's Pokémon, as the server's list names them. The third holds the day
+// A last marked the team, or "Never". Only the button can be pressed; the other two are beside it, not in it.
+const teamButton = team =>
+  `<span class="team-title">${escape(team.title)}</span><small>${escape(shortFormatName(team.formatName).replace(/^VGC /, ''))}</small>`;
+const teamSix = team =>
+  `<span class="team-six" role="img" aria-label="${escape((team?.pokemon || []).join(', '))}">${(team?.pokemon || [])
     .slice(0, 6)
     .map(
       name =>
         `<span class="picon" aria-hidden="true" data-pokemon="${escape(name)}" style="${escape(app.arena?.icon(name) || '')}"></span>`,
     )
-    .join('')}</span><span class="team-used">${escape(lastUsedLabel(Number(used[team.id])))}</span>`;
+    .join('')}</span>`;
+const teamUsed = (team, used) =>
+  `<span class="team-used">${team ? escape(lastUsedLabel(Number(used[team.id]))) : ''}</span>`;
 // `focusTeam` is the number of a team to put the cursor on: the one whose Pokémon were just looked at.
 export function showTeams(load = true, focusTeam = null) {
   const reopen = modal.open && modal.dataset.view === 'teams';
@@ -104,15 +108,17 @@ export function showTeams(load = true, focusTeam = null) {
     <div id="team-list" class="recent-users" aria-label="Your uploaded VGC teams, the most recently used first">${Array.from(
       {length: TEAM_CELLS},
       (_, at) =>
-        teams[at]
+        (teams[at]
           ? btn(
               `team-${at + 1}`,
-              teamCell(teams[at], used),
+              teamButton(teams[at]),
               `team-${at + 1}`,
               false,
               `data-chosen="${teams[at].id === chosen?.id}"`,
             )
-          : `<button class="recent-empty" disabled aria-hidden="true"></button>`,
+          : `<button class="recent-empty" disabled aria-hidden="true"></button>`) +
+        teamSix(teams[at]) +
+        teamUsed(teams[at], used),
     ).join('')}</div>
     <div class="modal-actions">${btn('team-refresh', app.state.teamsStatus === 'loading' ? 'Refreshing…' : 'Refresh', 'team-refresh')}</div>
     <p class="small">Y shows a team's Pokémon. Upload a team in Showdown's teambuilder to see it here.</p>`,

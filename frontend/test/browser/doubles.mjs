@@ -1418,57 +1418,105 @@ export default async function () {
       !(await fit(doubles)).length,
     `With more than five teams the list shows the first five, the most recently used team at the top and the teams never used after it in alphabetical order, and says "Page 1 of 5": ${JSON.stringify(listed)}`,
   );
-  // Each team's button has three columns (Martin, 2026-12-14: "Have the team name with button on it on far left, in
-  // middle column list the 6 pokemon, and ion far right have the date they were last used"). The Pokémon are the ones
-  // the server's list shows for the team, as icons. A team that was never marked says "Never".
-  const buttons = await doubles.evaluate(() => {
+  // Each team's row has three columns (Martin, 2026-12-14: "There should be 3 columns. Button should not extend across
+  // whole row, just column 1, long enough to print names. Use ellipses if necessary. Maybe first column takes up half,
+  // other 2 columns take up 1/4 of modal. middle column is the 6 pokemon, 2 rows if necessary. Last one is date last
+  // used"). The Pokémon are the ones the server's list shows for the team, as icons. A team that was never marked
+  // says "Never".
+  const teamRows = await doubles.evaluate(() => {
+    const list = document.querySelector('#team-list'),
+      whole = list.getBoundingClientRect(),
+      // The room the three columns share: the list's width without the two gaps between them.
+      room = whole.width - 2 * parseFloat(getComputedStyle(list).columnGap);
     const today = new Intl.DateTimeFormat('en-US', {month: 'short', day: 'numeric'}).format(new Date());
-    return {
-      today,
-      rows: [...document.querySelectorAll('#team-list button:not(.recent-empty)')].map(button => {
-        const box = part => button.querySelector(part).getBoundingClientRect(),
-          whole = button.getBoundingClientRect();
-        const [name, six, used] = ['.team-name', '.team-six', '.team-used'].map(box);
-        return {
-          title: button.querySelector('.team-title').textContent,
-          pokemon: [...button.querySelectorAll('.team-six .picon')].map(icon => icon.dataset.pokemon).join(),
-          icons: [...button.querySelectorAll('.team-six .picon')].every(icon =>
-            /url\(/.test(icon.getAttribute('style')),
-          ),
-          used: button.querySelector('.team-used').textContent,
-          // Where the three columns start and end, from the button's left edge.
-          places: [name.left, six.left, six.right, used.right].map(place => Math.round(place - whole.left)).join(),
-          inOrder: name.right <= six.left + 0.5 && six.right <= used.left + 0.5 && used.right <= whole.right,
-          atEdges: name.left - whole.left < 20 && whole.right - used.right < 20,
-        };
-      }),
+    const rows = [...list.querySelectorAll('button:not(.recent-empty)')].map(button => {
+      const six = button.nextElementSibling,
+        used = six.nextElementSibling;
+      const [name, icons, day] = [button, six, used].map(part => part.getBoundingClientRect());
+      const tops = [...six.querySelectorAll('.picon')].map(icon => Math.round(icon.getBoundingClientRect().top));
+      return {
+        title: button.querySelector('.team-title').textContent,
+        pokemon: [...six.querySelectorAll('.picon')].map(icon => icon.dataset.pokemon).join(),
+        icons: [...six.querySelectorAll('.picon')].every(icon => /url\(/.test(icon.getAttribute('style'))),
+        iconRows: new Set(tops).size,
+        used: used.textContent,
+        // The button is the first column and nothing else: the icons and the day stand beside it, not in it.
+        beside:
+          six.matches('.team-six') && used.matches('.team-used') && !button.contains(six) && !button.contains(used),
+        // Half of the room for the button, and a quarter each for the icons and the day.
+        shares: [name.width / room, icons.width / room, day.width / room].map(share => Math.round(share * 100)).join(),
+        places: [name.left, icons.left, day.left].map(place => Math.round(place - whole.left)).join(),
+        inOrder: name.right <= icons.left && icons.right <= day.left && day.right <= whole.right + 0.5,
+        level:
+          Math.abs(name.top + name.height / 2 - (icons.top + icons.height / 2)) < 1 &&
+          Math.abs(name.top + name.height / 2 - (day.top + day.height / 2)) < 1,
+      };
+    });
+    // A name too long for the button is cut with dots and does not widen the button.
+    const first = list.querySelector('button .team-title'),
+      kept = first.textContent,
+      widthBefore = first.closest('button').getBoundingClientRect().width;
+    first.textContent = 'a team name far too long for one button to hold in a single line, whatever its size is';
+    const long = {
+      cut: first.scrollWidth > first.clientWidth && getComputedStyle(first).textOverflow === 'ellipsis',
+      sameWidth: first.closest('button').getBoundingClientRect().width === widthBefore,
     };
+    first.textContent = kept;
+    return {today, rows, long};
   });
   check(
-    buttons.rows.length === 5 &&
-      buttons.rows[0].title === "Rilla & Starmie's team" &&
-      buttons.rows[0].pokemon === 'Rillaboom,Wyrdeer,Hawlucha,Feraligatr,Infernape,Starmie' &&
-      buttons.rows[0].used === buttons.today &&
-      buttons.rows[1].title === 'old reg team' &&
-      buttons.rows[1].used === 'Never' &&
-      buttons.rows[2].pokemon === 'Pikachu,Eevee,Garchomp,Tyranitar' &&
-      buttons.rows.every(row => row.icons && row.inOrder && row.atEdges && row.places === buttons.rows[0].places),
-    `A team's button has its name at the far left, the icons of its Pokémon in the middle and the day it was last used at the far right, or "Never", and the three line up from one team to the next: ${JSON.stringify(buttons)}`,
+    teamRows.rows.length === 5 &&
+      teamRows.rows[0].title === "Rilla & Starmie's team" &&
+      teamRows.rows[0].pokemon === 'Rillaboom,Wyrdeer,Hawlucha,Feraligatr,Infernape,Starmie' &&
+      teamRows.rows[0].iconRows === 1 &&
+      teamRows.rows[0].used === teamRows.today &&
+      teamRows.rows[1].title === 'old reg team' &&
+      teamRows.rows[1].used === 'Never' &&
+      teamRows.rows[2].pokemon === 'Pikachu,Eevee,Garchomp,Tyranitar' &&
+      teamRows.rows.every(
+        row =>
+          row.icons &&
+          row.beside &&
+          row.inOrder &&
+          row.level &&
+          row.shares === '50,25,25' &&
+          row.places === teamRows.rows[0].places,
+      ) &&
+      teamRows.long.cut &&
+      teamRows.long.sameWidth,
+    `A team's row has three columns that line up from one team to the next: the button with the team's name in the first half, the icons of its Pokémon in the third quarter and the day it was last used, or "Never", in the last; only the name is in the button, and a long name is cut with dots: ${JSON.stringify(teamRows)}`,
   );
   const column = await doubles.evaluate(() =>
     Array.from({length: 5}, (_, at) => {
-      const box = document.querySelector(`#team-${at + 1}`).getBoundingClientRect(),
-        list = document.querySelector('#team-list').getBoundingClientRect();
-      return {
-        x: Math.round(box.left),
-        y: Math.round(box.top),
-        wide: Math.abs(box.width - list.width) < 1,
-      };
+      const box = document.querySelector(`#team-${at + 1}`).getBoundingClientRect();
+      return {x: Math.round(box.left), y: Math.round(box.top), width: Math.round(box.width)};
     }),
   );
   check(
-    column.every((cell, at) => cell.x === column[0].x && cell.wide && (!at || cell.y > column[at - 1].y)),
-    `The list is one column: its five cells stand under each other, each as wide as the list: ${JSON.stringify(column)}`,
+    column.every(
+      (cell, at) => cell.x === column[0].x && cell.width === column[0].width && (!at || cell.y > column[at - 1].y),
+    ),
+    `The list is one column of buttons: its five buttons stand under each other, all of one width: ${JSON.stringify(column)}`,
+  );
+  // On a narrower screen the icons are three quarters of their size, so the six still stand in their quarter.
+  await doubles.setViewportSize({width: 1000, height: 622});
+  const narrow = await doubles.evaluate(() => {
+    const six = document.querySelector('#team-list .team-six'),
+      box = six.getBoundingClientRect(),
+      icons = [...six.querySelectorAll('.picon')].map(icon => icon.getBoundingClientRect());
+    return {
+      count: icons.length,
+      width: Math.round(icons[0].width),
+      inside: icons.every(
+        icon => icon.left >= box.left - 0.5 && icon.right <= box.right + 0.5 && icon.bottom <= box.bottom + 0.5,
+      ),
+      rowTall: Math.round(box.height) === Math.round(document.querySelector('#team-1').getBoundingClientRect().height),
+    };
+  });
+  await doubles.setViewportSize({width: 1180, height: 820});
+  check(
+    narrow.count === 6 && narrow.width === 30 && narrow.inside && narrow.rowTall && !(await fit(doubles)).length,
+    `On a narrower screen a team's six icons are smaller and all stand inside their column, which is as tall as the team's button: ${JSON.stringify(narrow)}`,
   );
   // Nothing wraps round. Up from the first team goes to the ×, the view's first button, and Up there goes nowhere.
   await press('ArrowUp');
