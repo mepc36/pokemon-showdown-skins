@@ -892,259 +892,279 @@ export default async function () {
   await left.keyboard.press('c');
   await left.waitForFunction(
     () =>
+      // The log has the turn's last line, so everything the server sent has been written, and the chat has drawn the
+      // turn's row with the first Pokémon's lines under it.
+      document.querySelector('#hidden-log').textContent.includes('Leftovers') &&
+      // The battle has read "upkeep" too, which says where the end of the turn started.
+      document.querySelector('#hidden-log [data-spot="end"]') &&
+      document.querySelectorAll('#chat-spots .chat-spot').length === 3 &&
       [...document.querySelectorAll('#chat-turn .battle-history')].some(line =>
-        line.textContent.includes('Earth Power'),
+        line.textContent.includes('Sp. Atk rose sharply'),
       ) &&
-      document.querySelector('#chat-turn .chat-message[data-left="true"]') &&
-      // The log has the line after Earth Power too, so everything the server sent has been written.
-      document.querySelector('#hidden-log').textContent.includes('not very effective') &&
-      // The turn's last line has been written too, and the chat view has drawn it.
-      [...document.querySelectorAll('#chat-turn .battle-history')].some(line => line.textContent.includes('Leftovers')),
+      document.querySelector('#chat-turn .chat-message[data-left="true"]'),
     null,
     {timeout: 30000},
   );
-  // The lines that say how effective a hit was, and the ones that say a stat went up or down, are in Showdown's log
-  // and not in the chat view (v1.63.0; Martin, 2026-12-07: "get rid of the its supereffective or not effective lines in
-  // chat", "Also get rid of chat msgs about stats increasing or decreasing"). Every other line stays, and so does the
-  // name of the ability that raised the stat, which Showdown writes into one piece of its log with the stat's line.
   await settled(left, () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  const leftOut = await left.evaluate(() => {
-    const log = document.querySelector('#hidden-log').textContent,
-      shown = document.querySelector('#chat-turn').textContent;
-    const has = (text, words) => words.map(word => text.includes(word));
-    const gone = ["It's super effective!", "It's not very effective...", 'Sp. Def fell!', 'Sp. Atk rose sharply!'];
-    return {
-      log: has(log, gone),
-      chat: has(shown, gone),
-      kept: has(shown, ['Psyshock', 'A critical hit!', "[Grumpig's Competitive]", 'Earth Power']),
-      // v1.65.0 (Martin, 2026-12-09): every line that is left is in Showdown's own words, as plain text. v1.64.0 had
-      // written them anew, numbered, with icons and colored names, from the battle's lines; he took that back
-      // ("what if the shape of their logs changes and we cant parse them anymore?").
-      words: has(shown, ['Grumpig used Psyshock!', 'The opposing Landorus used Earth Power!', 'of its health!)']),
-      plain: !document.querySelector(
-        '#chat-turn .picon, #chat-turn [class*="chat-"]:not(.chat-message), #hidden-log [data-line]',
-      ),
-      // Their six Pokémon in their side panel belong to a VGC battle; a random battle has none.
-      six: document.querySelector('#foe-six').hidden,
-      // No piece of the log is left in the chat as an empty box.
-      empty: [...document.querySelectorAll('#chat-turn .battle-history:not(.spacer)')].filter(
-        line => !line.textContent.trim(),
-      ).length,
-    };
-  });
-  check(
-    leftOut.log.every(Boolean) &&
-      !leftOut.chat.some(Boolean) &&
-      leftOut.kept.every(Boolean) &&
-      leftOut.words.every(Boolean) &&
-      leftOut.plain &&
-      leftOut.six &&
-      leftOut.empty === 0,
-    `The chat view leaves out "It's super effective!", "It's not very effective..." and the lines for a stat that rose or fell, which the battle's log has, and shows every other line in Showdown's own words, "A critical hit!" and the ability's name among them: ${JSON.stringify(leftOut)}`,
-  );
-  const chat = await left.evaluate(() => {
-    const turn = document.querySelector('#chat-turn'),
-      box = turn.getBoundingClientRect();
-    const nodes = [...turn.children];
-    const spacers = nodes.filter(node => node.matches('.spacer'));
-    const shown = nodes.filter(node => getComputedStyle(node).display !== 'none');
-    // The room between one Pokémon's last line and the next Pokémon's first line, over each empty line that shows.
-    const gaps = spacers
-      .filter(node => getComputedStyle(node).display !== 'none')
-      .map(node => {
-        const at = shown.indexOf(node);
-        return Math.round(shown[at + 1].getBoundingClientRect().top - shown[at - 1].getBoundingClientRect().bottom);
-      });
-    return {
-      title: document.querySelector('#modal-title').textContent,
-      leaveLine: turn.querySelector('.chat-message[data-left="true"]').textContent,
-      messages: turn.querySelectorAll('.chat-message').length,
-      firstIsSpacer: nodes[0].matches('.spacer'),
-      firstShown: getComputedStyle(nodes[0]).display,
-      spacerHeights: [...new Set(spacers.map(node => Math.round(node.getBoundingClientRect().height)))],
-      gaps,
-      inside: shown.every(node => node.getBoundingClientRect().bottom <= box.bottom + 0.5),
-      noScroll: turn.scrollHeight <= turn.clientHeight,
-      markHidden: document.querySelector('#chat-unread').hidden,
-    };
-  });
+  // v1.67.0 (Martin, 2026-12-10 and 2026-12-14). The chat shows a turn as a row of spots with the picked spot's
+  // lines under it: "The sprites of the Pokémon on the field stand in a row across the top of the chat view, from left
+  // to right in order of fastest to slowest", with a last spot for the end of the turn.
+  const chatNow = () =>
+    left.evaluate(() => {
+      const turn = document.querySelector('#chat-turn'),
+        strip = document.querySelector('#chat-spots'),
+        view = turn.getBoundingClientRect(),
+        stripBox = strip.getBoundingClientRect();
+      const cells = [...strip.querySelectorAll('.chat-spot')];
+      const rows = [...turn.querySelectorAll('.battle-history:not(.spacer)')].map(row => ({
+        text: row.textContent.trim(),
+        level: row.dataset.level,
+        bullet: getComputedStyle(row, '::before').content,
+        left: Math.round(row.getBoundingClientRect().left),
+        top: row.getBoundingClientRect().top,
+      }));
+      const shown = [...turn.children].filter(node => getComputedStyle(node).display !== 'none');
+      return {
+        title: document.querySelector('#modal-title').textContent,
+        row: cells
+          .map(
+            cell =>
+              `${cell.querySelector('.spot-name')?.textContent || cell.textContent.trim()}${cell.getAttribute('aria-pressed') === 'true' ? '*' : ''}`,
+          )
+          .join(' | '),
+        // "You" or "Foe" stands over the icon, and the name under it.
+        sides: cells.map(cell => cell.querySelector('.spot-side')?.textContent || '-').join(),
+        stacked: cells
+          .filter(cell => cell.querySelector('.picon'))
+          .every(cell => {
+            const [side, icon, name] = ['.spot-side', '.picon', '.spot-name'].map(part =>
+              cell.querySelector(part).getBoundingClientRect(),
+            );
+            const box = cell.getBoundingClientRect();
+            return (
+              side.bottom <= icon.top + 0.5 &&
+              icon.bottom <= name.top + 0.5 &&
+              name.bottom <= box.bottom + 0.5 &&
+              side.top >= box.top - 0.5
+            );
+          }),
+        fills: cells.map(cell => getComputedStyle(cell).backgroundColor).join(' | '),
+        icons: cells.filter(cell => cell.querySelector('.picon')).length,
+        // Each cell is a fifth of the row wide, and the cells stand in the middle of the row as a group.
+        fifths: cells.every(cell => Math.abs(cell.getBoundingClientRect().width - (stripBox.width - 40) / 5) < 1),
+        centered:
+          Math.abs(
+            cells[0].getBoundingClientRect().left -
+              stripBox.left -
+              (stripBox.right - cells.at(-1).getBoundingClientRect().right),
+          ) < 1,
+        rowBox: [stripBox.top, stripBox.height].map(Math.round).join(),
+        rowHidden: strip.hidden,
+        lines: rows.map(row => row.text),
+        rows,
+        gaps: shown
+          .filter(node => node.matches('.spacer'))
+          .map(node => Math.round(node.getBoundingClientRect().height)),
+        messages: [...turn.querySelectorAll('.chat-message')].map(line => line.textContent).join(' / '),
+        messageBullet: turn.querySelector('.chat-message')
+          ? getComputedStyle(turn.querySelector('.chat-message'), '::before').content
+          : '',
+        bold: [...new Set([...turn.querySelectorAll('.battle-history strong')].map(name => name.textContent))].sort(),
+        // No name has a color: every bold word has the color of the line's other words.
+        plainColors: [...turn.querySelectorAll('.battle-history strong')].every(
+          name => getComputedStyle(name).color === getComputedStyle(turn).color,
+        ),
+        size: Number(turn.dataset.size),
+        letters: getComputedStyle(turn).fontSize,
+        // Every line is inside the view, and nothing runs on below it or to its side.
+        fits:
+          turn.scrollHeight <= turn.clientHeight + 1 &&
+          turn.scrollWidth <= turn.clientWidth + 1 &&
+          shown.every(node => node.getBoundingClientRect().bottom <= view.bottom + 0.5),
+        focus: document.activeElement.id,
+        // Nothing is left of the pages a long turn had until v1.66.1.
+        pages:
+          !!document.querySelector('#chat-more, .chat-pages') ||
+          'pages' in document.querySelector('#modal-title').dataset,
+        marks: !!document.querySelector('#hidden-log [data-line]'),
+        // Their six Pokémon in their side panel belong to a VGC battle; a random battle has none.
+        six: document.querySelector('#foe-six').hidden,
+        markHidden: document.querySelector('#chat-unread').hidden,
+      };
+    });
+  const first = await chatNow();
   check(
     quiet &&
       mark === '' &&
-      chat.title === 'Turn 16' &&
-      chat.leaveLine === 'Offline preview left the room.' &&
-      chat.messages === 1 &&
-      chat.markHidden,
-    `When the other player leaves the room the chat says so in that turn and the unread mark stays away; a spectator who leaves adds nothing: ${JSON.stringify({quiet, mark, chat})}`,
+      first.title === 'Turn 16' &&
+      first.messages === 'Offline preview left the room.' &&
+      first.markHidden,
+    `When the other player leaves the room the chat says so in that turn and the unread mark stays away; a spectator who leaves adds nothing: ${JSON.stringify({quiet, mark, messages: first.messages})}`,
   );
   check(
-    chat.firstIsSpacer &&
-      chat.firstShown === 'none' &&
-      chat.spacerHeights.every(height => height === 0 || height === 6) &&
-      chat.gaps.length >= 1 &&
-      chat.gaps.every(gap => gap <= 20) &&
-      chat.inside &&
-      chat.noScroll,
-    `In the chat view the empty line between two Pokémon's actions is 6px tall (8px before v1.66.0), the one that opens a turn is gone, and every line of the turn is inside the view: ${JSON.stringify(chat)}`,
+    first.row === 'Grumpig* | Landorus | End of turn' &&
+      first.sides === 'You,Foe,-' &&
+      first.stacked &&
+      // The picked spot has the pressed look's blue, and the cursor is on Send.
+      first.fills.startsWith('rgb(95, 157, 240) | ') &&
+      first.icons === 2 &&
+      first.fifths &&
+      first.centered &&
+      !first.rowHidden &&
+      first.focus === 'send-chat' &&
+      !first.pages &&
+      !first.marks &&
+      first.six,
+    `A random battle's turn is a row of three spots, each a fifth of the row wide and the group in the middle: the two Pokémon in the order they acted, each with "You" or "Foe" over its icon and its name under it, then "End of turn"; the first spot is picked and the cursor stays on Send: ${JSON.stringify({...first, rows: undefined})}`,
+  );
+  // Under the picked spot stand that Pokémon's lines, every one of them in Showdown's own words. v1.63.0 to v1.66.1
+  // left out the lines that say how effective a hit was and the ones for a stat that rose or fell; they are back
+  // (Martin, 2026-12-14: "yes bring them back", "be sure we are not manually rm-ing any lines").
+  const line = (shown, text) => shown.rows.find(row => row.text.includes(text));
+  check(
+    JSON.stringify(first.lines) ===
+      JSON.stringify([
+        'Grumpig used Psyshock!',
+        "It's super effective!",
+        'A critical hit!',
+        '(The opposing Landorus lost 11% of its health!)',
+        "The opposing Landorus's Sp. Def fell!",
+        "[Grumpig's Competitive]",
+        "Grumpig's Sp. Atk rose sharply!",
+      ]) && first.fits,
+    `Under Grumpig's spot stand the lines of Grumpig's move and nothing else, with "It's super effective!" and the lines for a stat that fell or rose among them: ${JSON.stringify(first.lines)}`,
   );
   // v1.65.0 (Martin, 2026-12-09: "could we bold the pokemon name too", "indent everything that happened because of a
   // move", "put bulletpoints at the start of each line. use different bulletpoints for top level moves and for results
-  // of thsose moves underneath"). The lines are Showdown's own; the chat only adds the bold, the bullet and the indent.
-  const marked = await left.evaluate(() => {
-    const turn = document.querySelector('#chat-turn');
-    const rows = [...turn.querySelectorAll('.battle-history:not(.spacer)')].map(row => ({
-      text: row.textContent.trim(),
-      level: row.dataset.level,
-      bullet: getComputedStyle(row, '::before').content,
-      left: Math.round(row.getBoundingClientRect().left),
-      top: row.getBoundingClientRect().top,
-    }));
-    const colorOf = text => {
-      const found = [...turn.querySelectorAll('.battle-history strong')].find(bold => bold.textContent === text);
-      return found ? getComputedStyle(found).color : '';
-    };
-    const row = text => rows.find(found => found.text.includes(text));
-    return {
-      move: row('Grumpig used Psyshock!'),
-      crit: row('A critical hit!'),
-      damage: row('of its health!)'),
-      ability: row("[Grumpig's Competitive]"),
-      theirMove: row('The opposing Landorus used Earth Power!'),
-      // "Couyld we add a made up 'End Of Turn' turn and then idnent under it?" What happens after the turn's moves
-      // stands under a line of the chat's own.
-      end: row('End of turn'),
-      ends: rows.filter(found => found.text === 'End of turn').length,
-      leftovers: row('Leftovers'),
-      order:
-        rows.findIndex(found => found.text === 'End of turn') -
-        rows.findIndex(found => found.text.includes('Leftovers')),
-      everyRow: rows.every(found => found.level === 'top' || found.level === 'result'),
-      bold: [...new Set([...turn.querySelectorAll('.battle-history strong')].map(name => name.textContent))].sort(),
-      // v1.66.0 (Martin, 2026-12-09: "make opposing pokemon's name red, and make my pokemon name green. and leave the
-      // moves bold. Also collapse the space between vertical lines more").
-      colors: {
-        mine: colorOf('Grumpig'),
-        theirs: colorOf('Landorus'),
-        move: colorOf('Psyshock'),
-        end: colorOf('End of turn'),
-        text: getComputedStyle(turn).color,
-      },
-      message: getComputedStyle(turn.querySelector('.chat-message'), '::before').content,
-      onePage: document.querySelector('#chat-more').hidden && !document.querySelector('#modal-title').dataset.pages,
-    };
-  });
+  // of thsose moves underneath"). The chat only adds the bold, the bullet and the indent. v1.67.0: no name has a color
+  // ("get rid of colorization of fonts too"); v1.66.0 had his own names green and theirs red.
+  const move = line(first, 'Grumpig used Psyshock!'),
+    results = ["It's super effective!", 'A critical hit!', 'of its health!)', "[Grumpig's Competitive]"].map(text =>
+      line(first, text),
+    );
   check(
-    marked.everyRow &&
-      [marked.move, marked.theirMove].every(row => row?.level === 'top' && row.bullet === '"●"') &&
-      [marked.crit, marked.damage, marked.ability].every(
-        row => row?.level === 'result' && row.bullet === '"○"' && row.left === marked.move.left + 28,
-      ) &&
-      marked.theirMove.left === marked.move.left &&
-      marked.ends === 1 &&
-      marked.end.level === 'top' &&
-      marked.end.bullet === '"●"' &&
-      marked.end.left === marked.move.left &&
-      marked.order === -1 &&
-      marked.leftovers.level === 'result' &&
-      marked.leftovers.bullet === '"○"' &&
-      marked.leftovers.left === marked.move.left + 28 &&
-      marked.bold.includes('End of turn') &&
-      marked.colors.mine === 'rgb(20, 107, 54)' &&
-      marked.colors.theirs === 'rgb(197, 30, 38)' &&
-      marked.colors.move === marked.colors.text &&
-      marked.colors.end === marked.colors.text &&
-      // A line and the line under it start 24.4px apart (18px letters, 1.3 tall, 1px between); it was 33px.
-      Math.abs(marked.crit.top - marked.move.top - 24.4) < 1 &&
-      Math.abs(marked.damage.top - marked.crit.top - 24.4) < 1 &&
-      ['Earth Power', 'Grumpig', 'Landorus', 'Psyshock'].every(name => marked.bold.includes(name)) &&
-      marked.message === 'none' &&
-      marked.onePage,
-    `In the chat a Pokémon's name is bold like a move's, green for his own and red for theirs, a move's name is bold and dark, the lines stand close together, a move has a filled bullet, what the move caused stands indented under it with a hollow one, what happens at the end of the turn stands the same way under the chat's own "End of turn" line, a player's message has no bullet, and a turn that fits has one page with no arrow: ${JSON.stringify(marked)}`,
+    move.level === 'top' &&
+      move.bullet === '"●"' &&
+      results.every(row => row?.level === 'result' && row.bullet === '"○"' && row.left === move.left + 28) &&
+      // A line and the line under it start 24.4px apart (18px letters, 1.3 tall, 1px between).
+      Math.abs(results[0].top - move.top - 24.4) < 1 &&
+      Math.abs(results[1].top - results[0].top - 24.4) < 1 &&
+      ['Grumpig', 'Landorus', 'Psyshock'].every(name => first.bold.includes(name)) &&
+      first.plainColors &&
+      first.messageBullet === 'none' &&
+      first.size === 18 &&
+      first.letters === '18px',
+    `In the chat a Pokémon's name is bold like a move's and no name has a color, a move has a filled bullet, what the move caused stands indented under it with a hollow one, a player's message has no bullet, and the letters are 18px: ${JSON.stringify({move, results, bold: first.bold, plain: first.plainColors})}`,
   );
-  // v1.65.0 ("Like dpad right for the extra info? We'd need a visual indicator to show there more info to the right
-  // too"). A turn with more lines than the view holds goes on to further pages. The view is made low here so that this
-  // turn needs several.
-  const low = await left.addStyleTag({
-    content: "dialog[data-view='chat'] .chat-pages{flex:none!important;height:100px}",
-  });
-  const paged = () =>
-    left.evaluate(() => {
-      const turn = document.querySelector('#chat-turn'),
-        view = turn.getBoundingClientRect(),
-        mark = document.querySelector('#chat-more');
-      const rows = [...turn.querySelectorAll('.battle-history:not(.spacer), .chat-message')];
-      const inView = box =>
-        box.left >= view.left - 1 &&
-        box.right <= view.right + 1 &&
-        box.top >= view.top - 1 &&
-        box.bottom <= view.bottom + 1;
-      return {
-        title: document.querySelector('#modal-title').textContent,
-        count: document.querySelector('#modal-title').dataset.pages || '',
-        countShown: getComputedStyle(document.querySelector('#modal-title'), '::after').content,
-        mark: mark.hidden ? '' : mark.textContent,
-        markRight: Math.round(view.right) < Math.round(mark.getBoundingClientRect().left),
-        shown: rows.flatMap((row, at) => (inView(row.getBoundingClientRect()) ? [at] : [])),
-        rows: rows.length,
-        focus: document.activeElement.id,
-      };
-    });
-  await left.keyboard.press('ArrowUp');
-  await left.keyboard.press('ArrowDown');
-  const pages = [await paged()];
-  for (
-    let turns = 0;
-    turns < 12 && !pages.at(-1).count.startsWith(`${pages.at(-1).count.split(' / ')[1]} /`);
-    turns++
-  ) {
-    await left.keyboard.press('ArrowRight');
-    pages.push(await paged());
+  // Right and Left pick the spot at the right or the left; the first and the last spot are ends. The cursor stays on
+  // Send. Until v1.66.1 they turned the pages of a long turn (Martin, 2026-12-14: "we want to get rid of the sideways
+  // paging entirely").
+  const picked = [first];
+  for (const key of ['ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft']) {
+    await left.keyboard.press(key);
+    picked.push(await chatNow());
   }
-  const total = Number(pages[0].count.split(' / ')[1]);
-  await left.keyboard.press('ArrowRight');
-  const pastEnd = await paged();
-  await left.keyboard.press('ArrowLeft');
-  const back = await paged();
-  // Right turns the page also while a message is typed, and the cursor stays where it was.
-  await left.locator('#chat-text').fill('gg');
-  await left.locator('#send-chat').focus();
-  await left.keyboard.press('ArrowRight');
-  const typed = await paged();
-  await left.evaluate(() => (document.querySelector('#chat-text').value = ''));
-  // Another turn opens on its first page.
+  check(
+    picked.map(shown => shown.row).join(' / ') ===
+      [
+        'Grumpig* | Landorus | End of turn',
+        'Grumpig | Landorus* | End of turn',
+        'Grumpig | Landorus | End of turn*',
+        'Grumpig | Landorus | End of turn*',
+        'Grumpig | Landorus* | End of turn',
+        'Grumpig* | Landorus | End of turn',
+        'Grumpig* | Landorus | End of turn',
+      ].join(' / ') &&
+      JSON.stringify(picked[1].lines) ===
+        JSON.stringify([
+          'The opposing Landorus used Earth Power!',
+          "It's not very effective...",
+          '(Grumpig lost 32.7% of its health!)',
+        ]) &&
+      // What happens after the moves stands under "End of turn", each line by itself with a filled bullet. The app
+      // writes no line of its own there any more.
+      JSON.stringify(picked[2].lines) === JSON.stringify(['Grumpig restored a little HP using its Leftovers!']) &&
+      picked[2].rows[0].level === 'top' &&
+      picked[2].rows[0].bullet === '"●"' &&
+      JSON.stringify(picked[6].lines) === JSON.stringify(first.lines) &&
+      picked.every(
+        shown =>
+          shown.focus === 'send-chat' &&
+          shown.title === 'Turn 16' &&
+          shown.rowBox === first.rowBox &&
+          shown.fits &&
+          // What a player wrote, and the line that they left, show under every spot of the turn.
+          shown.messages === 'Offline preview left the room.' &&
+          !shown.pages,
+      ),
+    `Right and Left pick the next spot and stop at the ends, each spot shows its own Pokémon's lines and the end of the turn its own, the row never moves, and the cursor stays on Send: ${JSON.stringify(picked.map(shown => ({row: shown.row, lines: shown.lines, focus: shown.focus})))}`,
+  );
+  // A click or a tap on a spot picks it, and the cursor stays on Send. Another turn opens on its first spot.
+  await left.locator('#chat-spot-end').click();
+  const tapped = await chatNow();
   await left.keyboard.press('ArrowUp');
   await left.keyboard.press('ArrowDown');
-  const again = await paged();
+  const reopened = await chatNow();
+  check(
+    tapped.row === 'Grumpig | Landorus | End of turn*' &&
+      tapped.focus === 'send-chat' &&
+      reopened.row === 'Grumpig* | Landorus | End of turn' &&
+      reopened.title === 'Turn 16',
+    `A click on a spot picks it without taking the cursor from Send, and a turn opens on its first spot: ${JSON.stringify({tapped: tapped.row, focus: tapped.focus, reopened: reopened.row})}`,
+  );
+  // No turn has pages. A spot with more lines than fit under the row gets smaller letters, as small as it needs
+  // (Martin, 2026-12-14: "we either delete lines, or mk the font/margin/etc. smaller"). The room under the row is
+  // made low here, so that Grumpig's seven lines need it.
+  const low = await left.addStyleTag({
+    content: "dialog[data-view='chat'] .chat-turn{flex:none!important;height:110px}",
+  });
+  await left.keyboard.press('ArrowUp');
+  await left.keyboard.press('ArrowDown');
+  const small = await chatNow();
+  await left.keyboard.press('ArrowRight');
+  const smallNext = await chatNow();
   await low.evaluate(style => style.remove());
   await left.keyboard.press('ArrowUp');
   await left.keyboard.press('ArrowDown');
-  const roomy = await paged();
+  const roomy = await chatNow();
   check(
-    total >= 3 &&
-      pages.length === total &&
-      pages.every(
-        (page, at) =>
-          page.count === `${at + 1} / ${total}` &&
-          page.countShown === `"${page.count}"` &&
-          page.title === 'Turn 16' &&
-          page.markRight,
-      ) &&
-      pages[0].mark === '▶' &&
-      pages.slice(1, -1).every(page => page.mark === '◀\n▶') &&
-      pages.at(-1).mark === '◀' &&
-      // Every line is on one page and no line is cut by a page's edge.
-      JSON.stringify(pages.flatMap(page => page.shown)) === JSON.stringify([...Array(pages[0].rows).keys()]) &&
-      pastEnd.count === `${total} / ${total}` &&
-      back.count === `${total - 1} / ${total}` &&
-      typed.focus === 'send-chat' &&
-      typed.count === `${total} / ${total}` &&
-      pages.every(page => page.focus === pages[0].focus) &&
-      again.count === `1 / ${total}` &&
-      roomy.count === '' &&
-      roomy.mark === '' &&
-      roomy.shown.length === roomy.rows,
-    `A turn with more lines than the chat holds has pages: "1 / N" beside the turn and an arrow right of the lines, Right and Left turn them and stop at the ends, every line is whole on one page, the cursor does not move, and another turn opens on page 1: ${JSON.stringify({pages, pastEnd, back, typed, again, roomy})}`,
+    small.size < 18 &&
+      small.size >= 8 &&
+      small.letters === `${small.size}px` &&
+      small.fits &&
+      small.lines.length === 7 &&
+      // The bullets and the indent shrink with the letters.
+      line(small, 'A critical hit!').left - line(small, 'Grumpig used Psyshock!').left < 28 &&
+      // Landorus's three lines fit in the same room at 18px: only a spot that needs it gets smaller letters.
+      smallNext.size === 18 &&
+      smallNext.fits &&
+      roomy.size === 18 &&
+      roomy.fits &&
+      !small.pages,
+    `A spot with more lines than fit under the row gets smaller letters and stays whole, with no page to turn; a spot that fits keeps 18px: ${JSON.stringify({small: small.size, lines: small.lines.length, next: smallNext.size, roomy: roomy.size})}`,
   );
+  // The battle's first lines, before turn 1, have a row too: the leads in the order they came out, and nothing ends
+  // there, so the last cell is empty (Martin, 2026-12-14).
+  for (let turns = 0; turns < 20 && (await left.locator('#modal-title').innerText()) !== 'Battle start'; turns++)
+    await left.keyboard.press('ArrowUp');
+  const start = await chatNow();
+  await left.keyboard.press('ArrowRight');
+  const startNext = await chatNow();
+  await left.keyboard.press('ArrowRight');
+  const startEnd = await chatNow();
+  check(
+    start.title === 'Battle start' &&
+      /^\S.*\* \| [^|*]+ \| —$/.test(start.row) &&
+      start.lines.some(text => text.startsWith('Go! ')) &&
+      startNext.lines.length >= 1 &&
+      startNext.lines.every(text => !text.startsWith('Go! ')) &&
+      startEnd.row === startNext.row &&
+      start.fits,
+    `"Battle start" has a row of the two leads and an empty last cell that cannot be picked; each lead's spot holds its own lines: ${JSON.stringify({row: start.row, lines: start.lines, next: startNext.row, nextLines: startNext.lines})}`,
+  );
+  await left.keyboard.press('c');
+  await left.keyboard.press('c');
+  await left.waitForSelector('#chat-turn');
   // Their chat hidden in Options hides what they wrote, and the line that they left still shows.
   await says('|c|☆Offline preview|hello');
   await left.waitForFunction(() => document.querySelectorAll('#chat-turn .chat-message').length === 2);

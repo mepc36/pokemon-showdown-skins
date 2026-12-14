@@ -30,7 +30,7 @@ import {
 import {reportError, reportWarning, safe} from './views/errors.js';
 import {lookForNewerSets} from './sets-watch.js';
 import {updateTimer, replayRowHtml, wireReplayRow, redraw} from './views/battle-screen.js';
-import {openChat, showChat, refreshChat, turnChatPage} from './views/chat.js';
+import {openChat, showChat, refreshChat, stepChatSpot} from './views/chat.js';
 import {showMenu} from './views/select-menu.js';
 import {incomingChallenger, pressChallenge, showBattleMenu} from './views/start-menu.js';
 import {showTeams, turnTeamsPage, openTeamDetail, showTeamProblems} from './views/vgc-teams.js';
@@ -216,13 +216,13 @@ async function init() {
       if (modal.open && modal.dataset.view === 'chat') {
         if (action === 'up') showChat(-1);
         else if (action === 'down') showChat(1);
-        // v1.65.0: Left and Right turn the pages of a turn that has more lines than the view holds. The cursor stays
-        // on Send (Martin, 2026-12-09); before, they moved it between the × and Send. One thing is left of that:
-        // while the typing cursor is in the text box after a tap, Left and Right bring the cursor back to Send, so
-        // the controller is never stuck in the box.
+        // v1.67.0: Left and Right pick the spot at the left or the right in the turn's row. The cursor stays on Send
+        // (Martin, 2026-12-09); before v1.65.0 they moved it between the × and Send, and until v1.66.1 they turned
+        // a long turn's pages. One thing is left of the first: while the typing cursor is in the text box after a
+        // tap, Left and Right bring the cursor back to Send, so the controller is never stuck in the box.
         else {
           if (document.activeElement === $('chat-text')) $('send-chat').focus({preventScroll: true});
-          turnChatPage(action === 'right' ? 1 : -1);
+          stepChatSpot(action === 'right' ? 1 : -1);
         }
         return;
       }

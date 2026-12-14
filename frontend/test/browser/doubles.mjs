@@ -1082,6 +1082,106 @@ export default async function () {
       sixInPlace(six),
     `Once all four they brought have been seen, the two they did not bring stand in the far right column of their six, and the four brought fill the first two columns in the team preview's order: ${JSON.stringify(six)}`,
   );
+  // v1.67.0 (Martin, 2026-12-10 and 2026-12-14): the chat shows a turn of a VGC battle as a row of five spots, the
+  // four Pokémon that stood on the field when the turn started and "End of turn", with the picked spot's lines under
+  // it. The battle is at its end here, and the chat reads the whole battle's log.
+  const chatRow = () =>
+    doubles.evaluate(() => {
+      const cells = [...document.querySelectorAll('#chat-spots .chat-spot')],
+        strip = document.querySelector('#chat-spots').getBoundingClientRect();
+      return {
+        title: document.querySelector('#modal-title').textContent,
+        row: cells
+          .map(cell =>
+            `${cell.querySelector('.spot-side')?.textContent || ''} ${cell.querySelector('.spot-name')?.textContent || cell.textContent.trim()}${cell.dataset.fainted === 'true' ? ' (fainted)' : ''}${cell.getAttribute('aria-pressed') === 'true' ? '*' : ''}`.trim(),
+          )
+          .join(' | '),
+        lines: [...document.querySelectorAll('#chat-turn .battle-history:not(.spacer)')].map(line =>
+          line.textContent.trim(),
+        ),
+        // Five cells of one size, a fifth of the row each, that fill the row.
+        five:
+          cells.length === 5 &&
+          cells.every(cell => Math.abs(cell.getBoundingClientRect().width - (strip.width - 40) / 5) < 1) &&
+          Math.abs(cells[0].getBoundingClientRect().left - strip.left) < 1 &&
+          Math.abs(cells[4].getBoundingClientRect().right - strip.right) < 1,
+        fainted: cells
+          .filter(cell => cell.dataset.fainted === 'true')
+          .map(cell => getComputedStyle(cell).backgroundColor)
+          .join(),
+        fits: (turn => turn.scrollHeight <= turn.clientHeight + 1)(document.querySelector('#chat-turn')),
+        focus: document.activeElement.id,
+      };
+    });
+  const chatTurn = async name => {
+    for (let turns = 0; turns < 20 && (await doubles.locator('#modal-title').innerText()) !== name; turns++)
+      await press('ArrowUp');
+    return chatRow();
+  };
+  await press('c');
+  await doubles.waitForSelector('#chat-spots .chat-spot');
+  // Turn 2, as the real server sent it: Feraligatr comes in for Starmie by hand, Inteleon's Protect fails, Rillaboom
+  // makes Inteleon faint, Sandaconda uses Coil, and Farfetch’d replaces Inteleon after the end of the turn.
+  const turnTwo = [await chatTurn('Turn 2')];
+  for (let spot = 0; spot < 5; spot++) {
+    await press('ArrowRight');
+    turnTwo.push(await chatRow());
+  }
+  check(
+    turnTwo[0].row === 'You Feraligatr* | Foe Inteleon (fainted) | You Rillaboom | Foe Sandaconda | End of turn' &&
+      turnTwo[0].five &&
+      // The red of a fainted team button.
+      turnTwo[0].fainted === 'rgb(243, 196, 196)' &&
+      // A switch by hand: the spot shows the Pokémon coming in, and holds both of Showdown's lines.
+      JSON.stringify(turnTwo[0].lines) === JSON.stringify(['Starmie, come back!', 'Go! Feraligatr!']) &&
+      // A Pokémon that fainted keeps its spot, and the line that says so ends its own lines.
+      JSON.stringify(turnTwo[1].lines) ===
+        JSON.stringify(['The opposing Inteleon used Protect!', 'But it failed!', 'The opposing Inteleon fainted!']) &&
+      // The line that says it fainted also stands under the move that did it.
+      JSON.stringify(turnTwo[2].lines) ===
+        JSON.stringify([
+          'Rillaboom used Grassy Glide!',
+          "It's super effective!",
+          '(The opposing Inteleon lost 100% of its health!)',
+          'The opposing Inteleon fainted!',
+        ]) &&
+      // The lines for a stat that rose are shown again.
+      JSON.stringify(turnTwo[3].lines) ===
+        JSON.stringify([
+          'The opposing Sandaconda used Coil!',
+          "The opposing Sandaconda's Attack rose!",
+          "The opposing Sandaconda's Defense rose!",
+          "The opposing Sandaconda's accuracy rose!",
+        ]) &&
+      // The replacement gets no spot in this turn: its line stands under the end of the turn.
+      turnTwo[4].row.endsWith('| End of turn*') &&
+      JSON.stringify(turnTwo[4].lines) === JSON.stringify(['Opponent sent out Farfetch’d!']) &&
+      turnTwo[5].row === turnTwo[4].row &&
+      turnTwo.every(shown => shown.title === 'Turn 2' && shown.focus === 'send-chat' && shown.fits),
+    `In a VGC battle the chat shows a turn as five spots, the four Pokémon in the order they acted with "You" or "Foe" over each and then "End of turn"; a switch by hand shows the Pokémon coming in, a Pokémon that fainted is red and keeps its spot, and a replacement's line stands under the end of the turn: ${JSON.stringify(turnTwo.map(shown => ({row: shown.row, lines: shown.lines})))}`,
+  );
+  // Turn 3 starts with Farfetch’d on Inteleon's place, so Farfetch’d has a spot from then on.
+  const turnThree = await chatTurn('Turn 3');
+  await press('ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown');
+  // The battle's last turn started with nobody on their left position: its cell is drawn with "—" in it.
+  const lastTurn = await chatRow();
+  // The battle's first lines: the four leads in the order they came out, and nothing ends there. Rillaboom's Grassy
+  // Surge works as the leads come out, and its lines stand under Rillaboom's spot.
+  const battleStart = await chatTurn('Battle start');
+  check(
+    turnThree.row.includes('Foe Farfetch’d') &&
+      turnThree.five &&
+      lastTurn.title === 'Turn 8' &&
+      lastTurn.five &&
+      /^You \S+\* \| You \S+ \| Foe Sandaconda \(fainted\) \| — \| End of turn$/.test(lastTurn.row) &&
+      battleStart.row === 'You Rillaboom* | You Starmie | Foe Inteleon | Foe Sandaconda | —' &&
+      battleStart.five &&
+      battleStart.lines.includes('Go! Rillaboom!') &&
+      battleStart.lines.includes("[Rillaboom's Grassy Surge]") &&
+      !battleStart.lines.includes('Go! Starmie!'),
+    `A replacement has a spot from the next turn on, a position nobody stood on keeps its cell with "—" in it, and the battle's first lines have the four leads as their row with an empty last cell: ${JSON.stringify({turnThree: turnThree.row, lastTurn: lastTurn.row, battleStart: battleStart.row, lines: battleStart.lines})}`,
+  );
+  await press('c');
   // Ladder stats: one view, one format at a time. It opens on the Start menu's format.
   await doubles.evaluate(() =>
     localStorage.setItem(

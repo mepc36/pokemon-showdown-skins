@@ -41,7 +41,7 @@
 - `roster.js` holds the two team rows.
 - `side-panels.js` holds the two panels beside the field.
 - `pages.js` holds a Pokémon's page, its ability page, and a move's page.
-- `chat.js` holds the chat view, the unread mark, and sending a message.
+- `chat.js` holds the chat view (a turn's row of spots and the picked spot's lines), the unread mark, and sending a message.
 - `select-menu.js` holds the Select menu, Options, Controls, the type chart, Setup, and the Controller check.
 - `start-menu.js` holds the Start menu, an incoming challenge, the list of formats, Challenge a user, and Forfeit.
 - `vgc-teams.js` holds the VGC team list and one team's six Pokémon.
@@ -88,7 +88,8 @@
 - `src/possible-sets.mjs` narrows a random battle Pokémon's possible roles and moves from the sets data.
 - `src/sets-update.mjs` downloads newer sets data and saves it in the browser.
 - `src/doubles.mjs` builds a doubles choice one step at a time.
-- `src/chat-lines.mjs` holds what the chat view does to Showdown's battle log without reading what a line says: which lines it leaves out (how effective a hit was, a stat that rose or fell), which names are bold and which side each is on (`markNames`), which lines stand indented under a move (`lineLevels`), and how many pages a long turn has. Every line is shown in Showdown's own words; `turnLines` and `placeChatPage` in `src/views/chat.js` draw them.
+- `src/chat-lines.mjs` holds what the chat view does to Showdown's battle log without reading what a line says: which names are bold (`boldNames`), which lines stand indented under a move (`lineLevels`), and how small the letters get for a spot with many lines (`chatFontSize`). Every line is shown, in Showdown's own words.
+- `src/turn-spots.mjs` says which spot of the chat's row each line of a turn belongs to: one spot for each Pokémon that stood on the field when the turn started, and one for the end of the turn. `turnSpotter` reads the battle's lines by their command and the Pokémon they name; `spotPieces` sorts a turn's lines under their spots. `markTurns` in `src/renderer.js` writes the marks onto the log's nodes, and `showChat` in `src/views/chat.js` draws the row and the picked spot's lines.
 - `src/request-history.mjs` keeps every move list a battle asked you to choose from, with its turn. The replay's move row reads it.
 - `src/music.js` picks and loops the battle themes and plays cries. It loads each sound from the assets bucket when it is first needed.
 - `src/controller.mjs` turns controller buttons and keys into actions and moves the cursor.

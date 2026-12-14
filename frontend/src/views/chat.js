@@ -1,9 +1,11 @@
-// The chat view (X on the controller, C on the keyboard): one turn of the battle log at a time, the two players'
-// messages, the unread mark over the field, and sending a message.
+// The chat view (X on the controller, C on the keyboard): one turn of the battle log at a time, as a row of spots
+// with the picked spot's lines under it, the two players' messages, the unread mark over the field, and sending a
+// message.
 import {CHAT_MESSAGE_LIMIT} from '../session.mjs';
 import {app} from '../app-state.js';
 import {$, escape, btn, modal, showModal} from '../ui.js';
-import {markNames, chatLeavesOut, chatPageCount, chatPageStart, endOfTurnStart, lineLevels} from '../chat-lines.mjs';
+import {boldNames, lineLevels, chatFontSize} from '../chat-lines.mjs';
+import {spotPieces, END_SPOT} from '../turn-spots.mjs';
 
 // Chat: a modal that shows one turn of Showdown's battle log at a time. Showdown writes the whole
 // log into #hidden-log; each turn starts with an <h2 class="battle-history">Turn N</h2> heading.
@@ -79,9 +81,9 @@ let chatRead = {room: '', keys: new Set()};
 // key and the Send button both send, and so does A while the typing cursor is in the box. A message with nothing in
 // it is not sent and shows no reason. Up and Down turn the turns.
 // v1.65.0 (Martin, 2026-12-09: "The cursor should not focus by default on the x in top right. It should focus on send
-// instead"): the chat opens with the cursor on Send, and Left and Right no longer move it; they turn a long turn's
-// pages. Before, the cursor started on the × and Left and Right moved it between the × and Send. The × is for a
-// finger; B and X close the chat. Without a battle Send is switched off and the cursor is on the ×.
+// instead"): the chat opens with the cursor on Send, and Left and Right no longer move it; from v1.67.0 they pick
+// the spot of the turn's row. Before, the cursor started on the × and Left and Right moved it between the × and Send.
+// The × is for a finger; B and X close the chat. Without a battle Send is switched off and the cursor is on the ×.
 // The line over the row holds the reason a message was not sent: the app's own (a message that starts with "/" or "!"
 // would be a command to the server), or the server's (muted, moderated chat, typing too quickly). The line and the
 // row always keep their place and size.
@@ -131,80 +133,105 @@ export function updateChatUnread() {
   }
   mark.hidden = false;
 }
-// A turn's pieces of Showdown's log as the chat view shows them: Showdown's own lines, one line a row.
-// v1.63.0: without the lines that say how effective a hit was or that a stat went up or down (chat-lines.mjs). A piece
-// can hold several lines with a line break after each, such as an ability's name and then the stat it changed; a
-// piece with no line left is not shown at all.
-// v1.66.0: a name is also red for one of their Pokémon and green for one of his own.
-// v1.65.0: each Pokémon's name is bold, every line starts with a bullet, and what a move caused stands indented under
-// the move with a hollow bullet (chat-lines.mjs says how that is told without reading what a line says). What happens
-// at the end of a turn stands the same way under "End of turn", the one line here that Showdown did not write.
-let leavesOut = null;
-function turnLines(nodes, numbered) {
-  // Showdown's text is on the page once the battlefield has loaded, which is before any log exists.
-  leavesOut ||= window.BattleText?.en ? chatLeavesOut(window.BattleText.en) : null;
-  const words = html => Object.assign(document.createElement('div'), {innerHTML: html}).textContent;
-  const names = app.arena ? app.arena.namesBySide() : {own: [], theirs: []};
-  const pieces = nodes
+// v1.67.0 (Martin, 2026-12-10 and 2026-12-14). A turn is shown as a row of spots with the picked spot's lines under
+// it. His words: "The sprites of the Pokémon on the field stand in a row across the top of the chat view, from left to
+// right in order of fastest to slowest", a last spot for the end of the turn, and "under the spot with the cursor
+// stands what happened during that Pokémon's move".
+//   - The row has one cell for each position of the field and one for "End of turn": five in a VGC battle, three in
+//     a random battle. A position nobody stood on when the turn started keeps its cell, with "—" in it. The battle's
+//     first lines, before turn 1, have the leads in the order they came out, and "—" in the last cell.
+//   - A cell reads "You" or "Foe" over the Pokémon's icon, as the team rows' labels do, and the Pokémon's name
+//     under it (2026-12-14: "use your idea from befoire, foe etc., but write it above the sprite"). A Pokémon that
+//     fainted in the turn has the red of a fainted team button ("no i like red better"). A spot with no line of its
+//     own reads "No action taken.".
+//   - The picked spot has the pressed look. The cursor stays on Send. Left and Right on the controller, a sideways
+//     swipe, and a tap on a spot pick a spot; the first and the last spot are ends.
+//   - The lines are Showdown's own, every one of them, with each Pokémon's name in bold, a bullet at the start of
+//     every line, and what a move caused indented under the move (chat-lines.mjs). No name has a color.
+//   - No turn has pages. A spot with more lines than fit under the row gets smaller letters, as small as it needs
+//     (2026-12-14: "we either delete lines, or mk the font/margin/etc. smaller").
+// The renderer marks each line of the log with its spot and each turn's heading with the turn's row (markTurns in
+// renderer.js, turn-spots.mjs). A turn nobody marked is shown as one list with no row.
+let chatSpot = ''; // the key of the picked spot; '' = the turn's first spot
+let shownSpots = []; // the keys that can be picked in the turn on screen, from left to right
+// The row of a turn: the cells the renderer wrote onto the turn's heading, then the end of the turn.
+// The battle's first lines, before turn 1, have the leads as their row, written onto one of the lines, and nothing
+// ends there: the last cell is empty.
+function turnSpots(turn) {
+  const numbered = turn[0]?.tagName === 'H2',
+    holder = numbered ? turn[0] : turn.find(node => node.dataset?.spots);
+  const read = () => {
+    try {
+      return JSON.parse(holder?.dataset.spots || 'null');
+    } catch {
+      return null;
+    }
+  };
+  const cells = read();
+  return Array.isArray(cells) && cells.length
+    ? [...cells, numbered ? {key: END_SPOT, end: true} : {key: 'none', empty: true}]
+    : null;
+}
+// A turn's pieces of Showdown's log. A piece can hold several lines with a line break after each, such as an
+// ability's name and then the stat it changed.
+const turnPieces = nodes =>
+  nodes
     .map(node => {
-      if (node.matches?.('.spacer')) return {kind: 'gap', html: node.outerHTML};
-      if (!node.matches?.('.battle-history')) return {kind: 'other', html: node.outerHTML};
-      const lines = node.innerHTML
-        .split(/<br\s*\/?>/i)
-        .filter(line => line.trim() && !(leavesOut && leavesOut(words(line))));
-      return {kind: node.querySelector(':scope > small') ? 'small' : 'big', node, lines};
+      if (node.matches?.('.spacer')) return {kind: 'gap'};
+      if (!node.matches?.('.battle-history')) return {kind: 'other', html: node.outerHTML, spot: ''};
+      return {
+        kind: node.querySelector(':scope > small') ? 'small' : 'big',
+        node,
+        lines: node.innerHTML.split(/<br\s*\/?>/i).filter(line => line.trim()),
+        spot: node.dataset.spot || '',
+        faint: node.dataset.faint || '',
+      };
     })
     .filter(piece => !piece.node || piece.lines.length);
-  // A numbered turn gets the chat's own "End of turn" line over what happens after the turn's moves; the battle's
-  // first lines, before turn 1, have no end of turn.
-  const kinds = pieces.map(piece => piece.kind),
-    end = numbered ? endOfTurnStart(kinds) : -1,
-    levels = lineLevels(kinds, end);
+// The pieces as the chat view draws them, one line a row.
+function piecesHtml(pieces) {
+  const names = app.arena ? app.arena.pokemonNames() : [],
+    levels = lineLevels(pieces.map(piece => piece.kind));
   return pieces
     .map((piece, at) => {
+      if (piece.kind === 'gap') return '<div class="spacer battle-history"><br></div>';
       if (!piece.node) return piece.html;
       const row = piece.node.cloneNode(false);
       row.dataset.level = levels[at];
-      const rows = piece.lines
+      return piece.lines
         .map(line => {
-          row.innerHTML = markNames(line, names.own, names.theirs);
+          row.innerHTML = boldNames(line, names);
           return row.outerHTML;
         })
         .join('');
-      return at === end
-        ? `<div class="battle-history" data-level="top" data-own-line="true"><strong>End of turn</strong></div>${rows}`
-        : rows;
     })
     .join('');
 }
-// A turn with more lines than the view holds goes on to further pages (v1.65.0; Martin, 2026-12-09: "Like dpad right
-// for the extra info? We'd need a visual indicator to show there more info to the right too"). The lines are laid
-// out in columns as wide as the view, one column a page, and the view shows one of them. "1 / 2" stands beside the
-// turn's name and an arrow at the right edge of the lines says which way more lines are. Right and Left on the
-// controller, and a swipe, turn the page; the first and the last page are ends, with no way round. The page is kept
-// while new lines arrive, and a turn opens on its first page.
-const PAGE_GAP = 40;
-let chatPage = 0;
-function placeChatPage() {
+const spotHtml = (spot, picked) =>
+  spot.empty
+    ? '<span class="chat-spot" data-empty="true" aria-hidden="true">—</span>'
+    : `<button type="button" class="chat-spot" id="chat-spot-${spot.key}" tabindex="-1" data-key="${spot.key}" data-fainted="${!!spot.fainted}" aria-pressed="${picked}">${
+        spot.end
+          ? '<strong>End of turn</strong>'
+          : `<span class="spot-side">${app.arena?.spotIsTheirs(spot.key) ? 'Foe' : 'You'}</span><span class="picon" aria-hidden="true" style="${escape(app.arena?.icon(spot.species) || '')}"></span><span class="spot-name">${escape(spot.name)}</span>`
+      }</button>`;
+// The letters are as large as fit: 18px, and smaller only for a spot whose lines would not fit under the row.
+function fitChat() {
   const turn = $('chat-turn');
-  const pages = chatPageCount(turn.scrollWidth, turn.clientWidth, PAGE_GAP);
-  chatPage = Math.min(chatPage, pages - 1);
-  turn.scrollLeft = chatPageStart(chatPage, turn.clientWidth, PAGE_GAP);
-  const mark = $('chat-more');
-  mark.textContent = pages < 2 ? '' : chatPage === 0 ? '▶' : chatPage === pages - 1 ? '◀' : '◀\n▶';
-  mark.hidden = pages < 2;
-  // "1 / 2" is drawn after the turn's name by the stylesheet, from this attribute, so the name's own text stays the name.
-  if (pages > 1) $('modal-title').dataset.pages = `${chatPage + 1} / ${pages}`;
-  else delete $('modal-title').dataset.pages;
-  return pages;
+  const size = chatFontSize(tried => {
+    turn.style.setProperty('--chat-size', `${tried}px`);
+    return turn.scrollHeight <= turn.clientHeight + 1;
+  });
+  turn.style.setProperty('--chat-size', `${size}px`);
+  turn.dataset.size = String(size);
 }
-export const chatPages = () => (modal.open && modal.dataset.view === 'chat' && $('chat-turn') ? placeChatPage() : 1);
-export function turnChatPage(step) {
-  const pages = chatPages(),
-    next = Math.max(0, Math.min(pages - 1, chatPage + step));
-  if (next === chatPage) return false;
-  chatPage = next;
-  placeChatPage();
+// Left and Right, a sideways swipe: the spot at the left or the right of the picked one. The ends are ends.
+export function stepChatSpot(step) {
+  if (!(modal.open && modal.dataset.view === 'chat')) return false;
+  const next = shownSpots[shownSpots.indexOf(chatSpot) + step];
+  if (!shownSpots.includes(chatSpot) || !next) return false;
+  chatSpot = next;
+  showChat();
   return true;
 }
 export function showChat(step = 0) {
@@ -221,17 +248,25 @@ export function showChat(step = 0) {
   const opening = chatTurn ?? latest;
   // Down from the newest turn wraps to Battle start, and Up from Battle start wraps back to it.
   const index = opening + step > latest ? 0 : opening + step < 0 ? latest : opening + step;
-  // Another turn, or the chat as it opens, starts on its first page.
-  if (index !== chatTurn || !(modal.open && modal.dataset.view === 'chat')) chatPage = 0;
+  // Another turn, or the chat as it opens, starts on its first spot.
+  if (index !== chatTurn || !(modal.open && modal.dataset.view === 'chat')) chatSpot = '';
   chatTurn = index;
   const turn = turns[index] || [];
   const title = turn[0]?.tagName === 'H2' ? turn[0].textContent : 'Battle start';
-  // Chat is written as plain text: every character of a name or a message is escaped.
+  // The turn's row, and the lines under the picked spot. The row is drawn for a turn the renderer marked; a turn with
+  // lines and no mark on any of them is shown as one list.
+  const pieces = turnPieces(turn.filter(node => node.tagName !== 'H2')),
+    spots = turnSpots(turn),
+    keys = (spots || []).filter(spot => !spot.empty).map(spot => spot.key),
+    sorted = spots ? spotPieces(pieces, keys) : null,
+    row = spots && (sorted || !pieces.some(piece => piece.kind !== 'gap')) ? spots : null;
+  shownSpots = row ? keys : [];
+  if (!shownSpots.includes(chatSpot)) chatSpot = shownSpots[0] || '';
+  const battleLines = row ? piecesHtml(sorted?.get(chatSpot) || []) : piecesHtml(pieces);
+  // Chat is written as plain text: every character of a name or a message is escaped. A message a player wrote
+  // belongs to no Pokémon, so it shows under every spot of its turn.
   const lines =
-    turnLines(
-      turn.filter(node => node.tagName !== 'H2'),
-      turn[0]?.tagName === 'H2',
-    ) +
+    (battleLines || (row && pieces.length ? '<p class="small">No action taken.</p>' : '')) +
     (messages[index] || [])
       .map(message =>
         message.left
@@ -246,7 +281,7 @@ export function showChat(step = 0) {
     chatOwnBefore = null;
     showModal(
       title,
-      `<div class="chat-pages"><div id="chat-turn" class="chat-turn"></div><span id="chat-more" class="chat-more" aria-hidden="true" hidden></span></div><p id="chat-notice" class="chat-notice" role="status"></p>
+      `<div id="chat-spots" class="chat-spots" role="group" aria-label="The turn's Pokémon" hidden></div><div id="chat-turn" class="chat-turn"></div><p id="chat-notice" class="chat-notice" role="status"></p>
       <form id="chat-form" class="chat-form"><input id="chat-text" type="text" maxlength="${CHAT_MESSAGE_LIMIT}" aria-label="Chat message" placeholder="Tap to type a message" enterkeyhint="send" autocomplete="off">${btn('send-chat', 'Send', 'chat-send')}</form>`,
       'chat',
     );
@@ -254,9 +289,25 @@ export function showChat(step = 0) {
       event.preventDefault();
       sendChat();
     };
+    // A tap or a click on a spot picks it. The cursor stays where it is: a press that would move it is stopped.
+    $('chat-spots').onmousedown = event => event.preventDefault();
+    $('chat-spots').onclick = event => {
+      const key = event.target.closest?.('.chat-spot[data-key]')?.dataset.key;
+      if (!key || key === chatSpot) return;
+      chatSpot = key;
+      showChat();
+    };
   } else $('modal-title').textContent = title;
+  // The row is written only when it changed, so a redraw while the field plays never takes a spot from under a finger.
+  const rowHtml = (row || []).map(spot => spotHtml(spot, spot.key === chatSpot)).join('');
+  const strip = $('chat-spots');
+  if (strip.dataset.html !== rowHtml) {
+    strip.dataset.html = rowHtml;
+    strip.innerHTML = rowHtml;
+  }
+  strip.hidden = !row;
   $('chat-turn').innerHTML = lines || '<p class="small">Nothing happened yet.</p>';
-  placeChatPage();
+  fitChat();
   $('chat-notice').textContent = chatError || app.state.chatNotice || '';
   // Without a battle's room there is nobody to write to: the box and the button keep their places and are switched off.
   $('chat-text').disabled = $('send-chat').disabled = !canChat();
