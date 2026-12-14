@@ -13,9 +13,10 @@
 //   Y                                   a long press on a move, a Pokémon, or a team in the VGC team list
 //   top bumpers                         a swipe left or right anywhere in the battle view shows the other team's row
 //   Left and Right past their 4th move  a swipe on their move row, while it has moves hidden on the side the swipe uncovers
-//   Up and Down in a view               a swipe up or down on a Pokémon's page, the chat or the VGC team list
+//   Up and Down in a view               a swipe up or down on a Pokémon's page or the chat
 //   Left and Right in the chat          a swipe left or right picks the next spot of the turn's row; a tap on a
 //                                       spot picks it
+//   Left and Right in the team list     a swipe left or right turns the VGC team list's page
 //   Start, Select, X                    the Select, Start and Chat buttons, in one row at the bottom of his own side
 //                                       panel; a tap on the 💬 mark of an unread message opens the chat too
 //
@@ -109,13 +110,14 @@ export function startFinger(act) {
       const sideways = direction === 'left' || direction === 'right';
       if (modal.open) {
         if (!target?.closest?.('#modal')) return;
-        // The chat's spots follow the finger: a swipe to the left picks the next spot at the right.
+        // The chat's spots and the team list's pages follow the finger: a swipe to the left picks the next spot at
+        // the right, and shows the team list's next page.
         if (sideways) {
           if (modal.dataset.view === 'chat') stepChatSpot(direction === 'left' ? 1 : -1);
+          else if (modal.dataset.view === 'teams') turnTeamsPageBy(direction === 'left' ? 1 : -1);
           return;
         }
-        if (modal.dataset.view === 'teams') turnTeamsPageBy(direction === 'up' ? 1 : -1);
-        else if (modal.dataset.view === 'chat' || app.infoPage) act(direction === 'up' ? 'down' : 'up');
+        if (modal.dataset.view === 'chat' || app.infoPage) act(direction === 'up' ? 'down' : 'up');
         return;
       }
       if (!sideways) return;

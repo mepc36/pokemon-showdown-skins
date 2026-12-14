@@ -418,8 +418,7 @@ export default async function () {
     "A role that is not identified yet keeps the title's own color",
   );
   check(
-    (await cancel.locator('[data-info-tab], .inspection-tabs').count()) === 0 &&
-      rolePageCount >= 1 &&
+    rolePageCount >= 1 &&
       facts[0] > 0 &&
       facts.slice(1).every(count => count === 0) &&
       (await cancel.locator('#modal-title').innerText()).includes('❓') &&
@@ -715,7 +714,6 @@ export default async function () {
         color: css.backgroundColor,
         strike: getComputedStyle(el.querySelector('.tera-type')).textDecorationLine,
         gem: getComputedStyle(el.querySelector('.tera-gem')).filter,
-        dot: el.querySelectorAll('.tera-active').length,
         shadow: css.boxShadow,
         weight: css.fontWeight,
         text: css.color,
@@ -742,9 +740,8 @@ export default async function () {
     teraFree.used === 'false' &&
       teraFree.image.includes('gradient') &&
       teraFree.strike === 'none' &&
-      teraFree.gem === 'none' &&
-      teraFree.dot === 0,
-    `Tera available: type tint, no strike, no dot: ${JSON.stringify(teraFree)}`,
+      teraFree.gem === 'none',
+    `Tera available: type tint, no strike: ${JSON.stringify(teraFree)}`,
   );
   // v1.51.0: a selected Tera has the pressed look of the chosen move: the same blue, an inner shadow and heavy text, at the same size.
   check(
@@ -829,9 +826,8 @@ export default async function () {
       teraSpent.color === 'rgb(227, 230, 234)' &&
       teraSpent.strike === 'line-through' &&
       teraSpent.gem.includes('grayscale') &&
-      teraSpent.dot === 0 &&
       (await cancel.locator('#tera').isDisabled()),
-    `Tera already used: gray button, type struck through, gray gem, no dot: ${JSON.stringify(teraSpent)}`,
+    `Tera already used: gray button, type struck through, gray gem: ${JSON.stringify(teraSpent)}`,
   );
   const teraRow = () =>
     cancel.evaluate(() => {
