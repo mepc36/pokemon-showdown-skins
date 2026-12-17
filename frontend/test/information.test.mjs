@@ -413,14 +413,14 @@ test('your row runs active, alive in the order first seen, then fainted', () => 
   );
 });
 
-test('the Foe row runs active, revealed and alive, revealed and fainted, then not revealed', () => {
+test('the Foe row runs active, revealed and alive, not revealed, then fainted', () => {
   const lead = {speciesForme: 'Landorus', hp: 0, maxhp: 100, fainted: true};
   const second = {speciesForme: 'Rotom-Wash', hp: 50, maxhp: 100};
   const third = {speciesForme: 'Raichu', hp: 80, maxhp: 100};
   const fourth = {speciesForme: 'Breloom', hp: 100, maxhp: 100};
   const side = {pokemon: [lead, second, third, fourth], active: [third], lastPokemon: second};
   const order = slots => rosterOrder(slots).map(slot => slot.index);
-  assert.deepEqual(order(opponentSlots(side)), [3, 2, 4, 1, 5, 6]);
+  assert.deepEqual(order(opponentSlots(side)), [3, 2, 4, 5, 6, 1]);
   // Reveal order decides inside a group, and the slots keep their own index.
   assert.deepEqual(
     opponentSlots(side).map(slot => slot.index),
@@ -432,10 +432,10 @@ test('the Foe row runs active, revealed and alive, revealed and fainted, then no
   side.active = [null];
   side.lastPokemon = third;
   assert.equal(opponentSlots(side)[2].active, false);
-  assert.deepEqual(order(opponentSlots(side)), [3, 2, 4, 1, 5, 6]);
+  assert.deepEqual(order(opponentSlots(side)), [3, 2, 4, 5, 6, 1]);
   // The replacement comes in: the fainted one joins the other fainted Pokémon.
   side.active = [fourth];
-  assert.deepEqual(order(opponentSlots(side)), [4, 2, 1, 3, 5, 6]);
+  assert.deepEqual(order(opponentSlots(side)), [4, 2, 5, 6, 1, 3]);
   assert.deepEqual(order(opponentSlots(null)), [1, 2, 3, 4, 5, 6]);
 });
 

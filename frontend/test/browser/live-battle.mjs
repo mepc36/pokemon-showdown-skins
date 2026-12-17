@@ -949,8 +949,8 @@ export default async function () {
   const foeNames = await names('#opponent-roster');
   check(
     JSON.stringify(foeNames) ===
-      JSON.stringify(['Rotom-Wash', 'Landorus', 'Raichu', 'Corviknight', 'Unknown', 'Unknown']),
-    `After a switch the opponent's active Pokémon is first, then alive in reveal order, then fainted, then not revealed: ${foeNames}`,
+      JSON.stringify(['Rotom-Wash', 'Landorus', 'Raichu', 'Unknown', 'Unknown', 'Corviknight']),
+    `After a switch the opponent's active Pokémon is first, then alive in reveal order, then not revealed, then fainted: ${foeNames}`,
   );
   check(
     (await cancel.evaluate(() => document.querySelector('#opponent-roster button').id)) === 'opponent-3',
@@ -992,19 +992,19 @@ export default async function () {
       el.dataset.active === 'true'
         ? 0
         : el.querySelector('.unknown-pokemon')
-          ? 3
+          ? 2
           : el.dataset.fainted === 'true'
-            ? 2
+            ? 3
             : 1,
     ),
   );
   // No opponent is on the field here: their active Pokémon just fainted, and it keeps the first cell until the replacement comes in.
   check(
     !foeOrder.includes(0) &&
-      foeOrder[0] === 2 &&
-      foeOrder.slice(1).includes(2) &&
+      foeOrder[0] === 3 &&
+      foeOrder.slice(1).includes(3) &&
       foeOrder.slice(1).every((group, at, rest) => at === 0 || rest[at - 1] <= group),
-    `The Pokémon that just fainted on the field stays first; after it come alive, fainted, then not revealed: ${foeOrder.join('')}`,
+    `The Pokémon that just fainted on the field stays first; after it come alive, not revealed, then fainted: ${foeOrder.join('')}`,
   );
   await flip(cancel);
   check(
@@ -1804,7 +1804,9 @@ export default async function () {
     finished.own[0] === 'Palossand:A:36' &&
       finished.own[1] === 'Grumpig::51' &&
       finished.foe[0] === 'Ninetales:A:100' &&
-      finished.foe[4] === 'Rotom-Wash:F:0',
+      finished.foe[3] === 'Unknown::0' &&
+      finished.foe[4] === 'Corviknight:F:0' &&
+      finished.foe[5] === 'Rotom-Wash:F:0',
     `At the last turn both rosters show the final result again: ${finished.own} / ${finished.foe}`,
   );
   await cancel.locator('#next-turn').click();
