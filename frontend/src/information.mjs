@@ -472,10 +472,11 @@ export function lastChosenMove(lines, position) {
 export const isChoiceItem = item => !!item && !!Dex.items.get(item).isChoice;
 
 // Left-to-right order of both team rows: the Pokémon on the field (also one that just fainted there, until its
-// replacement comes in), then revealed and alive, then revealed and fainted, then not revealed. Inside a group the
-// Foe row keeps reveal order and your row keeps the order first seen. Each slot keeps its `index`, so a button's id
-// still names the same Pokémon.
+// replacement comes in), then revealed and alive, then not revealed, then fainted. The fainted stand last on both
+// rows; your row never has a Pokémon that is not revealed during a battle. Inside a group the Foe row keeps reveal
+// order and your row keeps the order first seen. Each slot keeps its `index`, so a button's id still names the same
+// Pokémon.
 export function rosterOrder(slots) {
-  const group = slot => (slot.active || slot.faintedOnField ? 0 : !slot.revealed ? 3 : slot.fainted ? 2 : 1);
+  const group = slot => (slot.active || slot.faintedOnField ? 0 : !slot.revealed ? 2 : slot.fainted ? 3 : 1);
   return [...slots].sort((first, second) => group(first) - group(second) || first.index - second.index);
 }
