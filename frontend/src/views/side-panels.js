@@ -17,9 +17,16 @@ const cols = (first, second) =>
 // Both names sit above the columns: the attacker over ⚔️, the defender over 🛡️.
 const names = (first, second) =>
   `<h4 class="matchup-names"><span>${nameTag(first, 'form-tag panel-form-tag')}</span><span>${nameTag(second, 'form-tag panel-form-tag')}</span></h4>`;
+// Feature flag (v1.70.0; Martin, 2026-12-18: "get rid of the roles at the top of each side panel, like role unknown or
+// bulky attacker"; 2026-12-17: "Dont delete them just hide and show them. Use a feature flag to do so. Hide them for
+// now. ... Im doing this bc i might want them back."). false: neither side panel has a role line, and the rows under
+// it start 16px higher. Set it to true to show the role line again; nothing else has to change.
+const SHOW_ROLE_LINE = false;
 // Their label starts with a mark that shows at a glance whether the role is known: ❓ until it is, ✅ once it is.
 const role = (present, inference, marked = false) =>
-  `<p class="matchup-role${present && marked && inference?.identified ? ' identified' : ''}">${!present ? '' : `${marked ? `${inference?.identified ? '✅' : '❓'} ` : ''}${inference?.identified ? escape(inference.role) : 'Role Unknown'}`}</p>`;
+  !SHOW_ROLE_LINE
+    ? ''
+    : `<p class="matchup-role${present && marked && inference?.identified ? ' identified' : ''}">${!present ? '' : `${marked ? `${inference?.identified ? '✅' : '❓'} ` : ''}${inference?.identified ? escape(inference.role) : 'Role Unknown'}`}</p>`;
 // Your moves against their Pokémon; every move their remaining sets allow against your Pokémon.
 // A damaging move is a row of three parts: the multiplier (green or red), the move's type as Showdown's type label
 // from public/types, drawn one and a half times its size, then the marks: ✅ for a type they are known to have a move of (seen, or in every remaining set), ❓

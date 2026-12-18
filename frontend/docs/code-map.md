@@ -39,7 +39,7 @@
 - `battle-screen.js` holds `redraw`, the one function that draws the battle view: the move row, the team rows, the side panels and the overlays over the field. It also holds the timer, the replay row, and `choose`, which sends a choice.
 - `move-row.js` holds the move row along the bottom, the previewed moves, their move row, and the Tera button.
 - `roster.js` holds the two team rows.
-- `side-panels.js` holds the two panels beside the field.
+- `side-panels.js` holds the two panels beside the field. `SHOW_ROLE_LINE` at its top is the feature flag for the role line at the top of each panel; it is `false`, so the line is hidden.
 - `pages.js` holds a Pokémon's page, its ability page, and a move's page.
 - `chat.js` holds the chat view (a turn's row of spots and the picked spot's lines), the unread mark, and sending a message.
 - `select-menu.js` holds the Select menu, Options, Controls, the type chart, Setup, and the Controller check.
@@ -85,7 +85,8 @@
 - `src/immunity.mjs` works out what a move does to one Pokémon beyond the type chart.
 - `src/move-groups.mjs` groups moves by how effective they are.
 - `src/battle-hints.mjs` holds the rules for the cue on a move button.
-- `src/possible-sets.mjs` narrows a random battle Pokémon's possible roles and moves from the sets data.
+- `src/possible-sets.mjs` narrows a random battle Pokémon's possible roles, moves and items from the sets data: by the moves, ability and Tera type the battle has shown, and by the item clues.
+- `src/item-clues.mjs` reads what the battle's lines say about the item of each of their Pokémon without naming it: two different moves in one stay rule every Choice item out, a status move rules the Assault Vest out, and so on. Its top comment lists every rule and what else explains the same lines. `Arena.itemClues` in `src/renderer.js` hands it the lines played so far, and `currentOpponents` puts each Pokémon's clues on its slot as `itemClues`; `narrowSets` reads them from there, so the item row, the team buttons, a Pokémon's page, the Speed badges and the Choice lock all follow. The Choice Scarf rule needs two Speeds from the moment of a move, which `Arena.noteSpeeds` writes down as the battle plays each of their move lines.
 - `src/sets-update.mjs` downloads newer sets data and saves it in the browser.
 - `src/doubles.mjs` builds a doubles choice one step at a time.
 - `src/chat-lines.mjs` holds what the chat view does to Showdown's battle log without reading what a line says: which names are bold (`boldNames`), which lines stand indented under a move (`lineLevels`), and how small the letters get for a spot with many lines (`chatFontSize`). Every line is shown, in Showdown's own words.
@@ -120,7 +121,7 @@
 - `pokemon-pages` draws every Pokémon's page and every move's page.
 - `sets-load-failure` runs with the sets data unavailable.
 - `battlefield` runs `test/renderer.html`, a page for the renderer alone.
-- `held-items` checks item marks on the rows and in the panels.
+- `held-items` checks item marks on the rows and in the panels, and the items worked out from the battle's lines.
 - `foe-move-row` checks their move row.
 - `tera-and-sets-warnings` checks Terastallization in the panels and the warnings about sets data.
 - `sets-update` checks the download of newer sets data.

@@ -47,6 +47,9 @@ export function inferSets(slot) {
     slot.baseAbility || '',
     slot.teraType || '',
     (slot.moves || []).map(move => [move.id || move.name, !!move.copied]),
+    slot.item || '',
+    slot.previousItem || '',
+    slot.itemClues || [],
   ]);
   if (!inferenceCache.has(key)) inferenceCache.set(key, narrowSets(sets.snapshot, slot.name, slot.level, slot));
   return inferenceCache.get(key);

@@ -190,15 +190,18 @@ export function narrowSets(snapshot, name, level, reveals = {}, rules = activeRu
   // New live data, copied identity, or an unexpected reveal must never produce
   // a fabricated certainty. Keep the complete list available for inspection.
   if (!matching.length) return unchanged('unmatched');
+  const fitted = fitItems(snapshot, matching, reveals, ability);
   const union = (variants, field) =>
     Object.fromEntries([...new Set(variants.flatMap(v => v.rule[field]))].map(value => [value, 1]));
   const sets = all.flatMap(set => {
-    const variants = matching.filter(candidate => candidate.set === set);
+    const variants = fitted.matching.filter(candidate => candidate.set === set);
     if (!variants.length) return [];
     const roles = [...new Set(variants.map(v => v.rule.role))].map(name => {
       const selected = variants.filter(v => v.rule.role === name);
+      const role = snapshot.pokemon[set.name].roles[name];
       return {
-        ...snapshot.pokemon[set.name].roles[name],
+        ...role,
+        ...(role.items ? {items: fitted.items(set.name, name)} : {}),
         name,
         moves: union(selected, 'movepool'),
         abilities: union(selected, 'abilities'),
@@ -207,6 +210,49 @@ export function narrowSets(snapshot, name, level, reveals = {}, rules = activeRu
     });
     return [{...set, roles}];
   });
+  return summary(sets, fitted.matching, ability, tera);
+}
+
+// What the battle's lines say about the item without naming it (item-clues.mjs) narrows the sets too (v1.70.0; Martin,
+// 2026-12-18: "we just collaapse the item in the side panel and submenu"). The sets data lists each role's items, so:
+//   an item that is ruled out leaves every role's items;
+//   an item that is proven is the only item left in every role that lists it;
+//   a role with no item left is no longer possible, and neither are its moves, abilities and Tera types.
+// The item row, the roster, a Pokémon's page, the Speed comparison and the Choice lock all read the roles that remain.
+// A clue counts only when no ability the Pokémon can still have explains the same lines (clue.unless). Clues are not
+// read once the battle has shown the item or shown it lost: the item row already says what the Pokémon holds.
+// If the clues leave no role at all, they do not fit the sets data (an Illusion, or data older than the battle), and
+// they are set aside whole: a clue must never produce a certainty the data does not hold.
+//   matching  the generator's definitions that fit the revealed moves, ability and Tera type, as [{set, rule}]
+// Returns {matching, items}: the definitions that remain, and items(setName, roleName), the role's items that remain
+// in the snapshot's own form ({name: frequency}).
+function fitItems(snapshot, matching, reveals, ability) {
+  const roleOf = (setName, roleName) => snapshot.pokemon[setName].roles[roleName];
+  const whole = {matching, items: (setName, roleName) => roleOf(setName, roleName).items};
+  const clues = reveals.item || reveals.previousItem ? [] : reveals.itemClues || [];
+  if (!clues.length) return whole;
+  const abilities = ability ? [ability] : [...new Set(matching.flatMap(({rule}) => rule.abilities.map(id)))];
+  const counted = clues.filter(clue => !clue.unless.some(explains => abilities.includes(explains)));
+  if (!counted.length) return whole;
+  const proven = new Set(counted.filter(clue => clue.has).map(clue => clue.item)),
+    ruledOut = new Set(counted.filter(clue => !clue.has).map(clue => clue.item));
+  const left = (setName, roleName) => {
+    const listed = roleOf(setName, roleName).items;
+    if (!listed) return listed;
+    return Object.fromEntries(
+      Object.entries(listed).filter(([name]) => !ruledOut.has(id(name)) && (!proven.size || proven.has(id(name)))),
+    );
+  };
+  const possible = ({set, rule}) => {
+    const listed = left(set.name, rule.role);
+    // A role the data lists no items for holds nothing, so only a proven item rules it out.
+    return listed ? Object.keys(listed).length > 0 : !proven.size;
+  };
+  const kept = matching.filter(possible);
+  return kept.length ? {matching: kept, items: left} : whole;
+}
+
+function summary(sets, matching, ability, tera) {
   const teraTypes = [...new Set(matching.flatMap(({rule}) => rule.teraTypes))];
   // Ability and item are inferred the same way: only when every remaining definition agrees.
   const abilities = [...new Set(matching.flatMap(({rule}) => rule.abilities))];
