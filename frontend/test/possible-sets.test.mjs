@@ -411,3 +411,74 @@ test('long move rules stay on one page with the whole text, no footnote and no c
   assert.ok(!cards[0].content.includes('<button'));
   assert.equal(movePages({...move, disabled: true})[0].note, 'Currently unavailable.');
 });
+
+// v1.70.0: what the battle's lines say about an item narrows the roles and their items (item-clues.mjs).
+test('item clues take ruled-out items out of the roles and drop a role with no item left', () => {
+  const no = (...items) => items.map(item => ({item, has: false, unless: ['klutz']}));
+  const items = result => [...new Set(result.sets.flatMap(set => set.roles.flatMap(role => Object.keys(role.items))))];
+  const level = name => snapshot.pokemon[name].level;
+  // Gengar: a Wallbreaker holds Choice Specs or a Life Orb, a Fast Attacker a Life Orb.
+  const gengar = clues =>
+    narrowSets(snapshot, 'Gengar', level('Gengar'), {moves: [{id: 'shadowball'}], itemClues: clues});
+  assert.deepEqual(items(gengar()).sort(), ['Choice Specs', 'Life Orb']);
+  assert.equal(gengar().item, '');
+  const free = gengar(no('choiceband', 'choicescarf', 'choicespecs'));
+  assert.deepEqual(items(free), ['Life Orb']);
+  assert.equal(free.item, 'Life Orb', 'one item is left, so it is known');
+  assert.equal(free.count, gengar().count, 'both roles can still hold the Life Orb');
+  // Without a Life Orb only the Wallbreaker with Choice Specs is left, so the role is known too.
+  const specs = gengar(no('lifeorb'));
+  assert.equal(specs.item, 'Choice Specs');
+  assert.equal(specs.identified, true);
+  assert.equal(specs.role, 'Wallbreaker');
+  assert.deepEqual(
+    specs.sets.flatMap(set => set.roles.map(role => role.name)),
+    ['Wallbreaker'],
+  );
+  // Tyranitar: a status move rules the Assault Vest out, which leaves the Bulky Support its Leftovers.
+  const tyranitar = clues =>
+    narrowSets(snapshot, 'Tyranitar', level('Tyranitar'), {moves: [{id: 'thunderwave'}], itemClues: clues});
+  assert.deepEqual(items(tyranitar()).sort(), ['Assault Vest', 'Leftovers']);
+  assert.equal(tyranitar(no('assaultvest')).item, 'Leftovers');
+});
+
+test('a proven item is the only item left, and a role that cannot hold it is dropped', () => {
+  const level = snapshot.pokemon.Gengar.level;
+  const proven = narrowSets(snapshot, 'Gengar', level, {
+    moves: [{id: 'shadowball'}],
+    itemClues: [{item: 'choicespecs', has: true, unless: ['klutz']}],
+  });
+  assert.equal(proven.item, 'Choice Specs');
+  assert.equal(proven.role, 'Wallbreaker');
+});
+
+test('item clues that fit no role, or that an ability explains, are set aside', () => {
+  const level = name => snapshot.pokemon[name].level;
+  const all = narrowSets(snapshot, 'Gengar', level('Gengar'), {moves: [{id: 'shadowball'}]});
+  // Nothing in the sets data holds Heavy-Duty Boots on Gengar: an Illusion, or data older than the battle.
+  const boots = narrowSets(snapshot, 'Gengar', level('Gengar'), {
+    moves: [{id: 'shadowball'}],
+    itemClues: [{item: 'heavydutyboots', has: true, unless: ['klutz', 'magicguard']}],
+  });
+  assert.deepEqual(boots, all);
+  // Every item ruled out leaves no role, so the clues are set aside whole.
+  const none = narrowSets(snapshot, 'Gengar', level('Gengar'), {
+    moves: [{id: 'shadowball'}],
+    itemClues: ['choicespecs', 'lifeorb'].map(item => ({item, has: false, unless: ['klutz']})),
+  });
+  assert.deepEqual(none, all);
+  // Clefable can have Magic Guard, which takes no Life Orb recoil: the clue does not count until Unaware is shown.
+  const lifeOrb = [{item: 'lifeorb', has: false, unless: ['klutz', 'magicguard', 'sheerforce']}];
+  const clefable = reveals =>
+    narrowSets(snapshot, 'Clefable', level('Clefable'), {moves: [{id: 'moonblast'}], ...reveals});
+  assert.equal(clefable({itemClues: lifeOrb}).item, '');
+  assert.equal(clefable({itemClues: lifeOrb, baseAbility: 'Unaware'}).item, 'Leftovers');
+  assert.equal(clefable({itemClues: lifeOrb, baseAbility: 'Magic Guard'}).item, '');
+  // Once the battle has shown the item, or shown it lost, the clues are not read.
+  const clues = ['choiceband', 'choicescarf', 'choicespecs'].map(item => ({item, has: false, unless: ['klutz']}));
+  for (const shown of [{item: 'Choice Specs'}, {previousItem: 'Choice Specs'}])
+    assert.deepEqual(
+      narrowSets(snapshot, 'Gengar', level('Gengar'), {moves: [{id: 'shadowball'}], itemClues: clues, ...shown}),
+      all,
+    );
+});

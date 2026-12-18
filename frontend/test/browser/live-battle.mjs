@@ -561,29 +561,16 @@ export default async function () {
     const panel = document.querySelector('#matchup-foe'),
       text = [...panel.querySelectorAll('.move-line')].map(el => el.textContent).join(' / ');
     return {
-      role: panel.querySelector('.matchup-role').textContent,
+      roleLines: document.querySelectorAll('.matchup .matchup-role').length,
       name: panel.querySelector('.matchup-names span').textContent,
       text,
-      own: document.querySelector('#matchup-own .matchup-role').textContent,
-      color: getComputedStyle(panel.querySelector('.matchup-role')).color,
-      ownColor: getComputedStyle(document.querySelector('#matchup-own .matchup-role')).color,
-      box: [
-        panel.querySelector('.matchup-role').offsetHeight,
-        getComputedStyle(panel.querySelector('.matchup-role')).fontSize,
-        getComputedStyle(panel.querySelector('.matchup-role')).fontWeight,
-      ].join(),
     };
   });
+  // v1.70.0 (Martin, 2026-12-18): the role line is hidden behind a feature flag, so the panel names no role. The
+  // title of their page still names it (checked above).
   check(
-    /^✅ \S/.test(knownPanel.role) && knownPanel.text.includes('✅') && knownPanel.text.includes('❓'),
-    `With the cursor on an opponent whose role is identified, their panel shows ✅ and the role, and marks the types of the role's other moves ❓: ${JSON.stringify(knownPanel)}`,
-  );
-  // v1.53.1 (Martin, 2026-12-03): an identified role at the top of their side panel is green, like the role in the title of their page.
-  check(
-    knownPanel.color === 'rgb(32, 128, 68)' &&
-      knownPanel.ownColor === 'rgb(39, 48, 59)' &&
-      knownPanel.box === '16,13px,700',
-    `Their identified role at the top of their side panel is green (#208044), with its size unchanged; your own panel's role keeps its color: ${knownPanel.color} / ${knownPanel.ownColor} / ${knownPanel.box}`,
+    knownPanel.roleLines === 0 && knownPanel.text.includes('✅') && knownPanel.text.includes('❓'),
+    `With the cursor on an opponent whose role is identified, their panel has no role line, and marks the types of the role's other moves ❓: ${JSON.stringify(knownPanel)}`,
   );
   // ✅ and ❓ come last on a row, after the type label or the status move's name, and inside the panel. Your own panel has none.
   const marked = await cancel.evaluate(() =>
@@ -1727,7 +1714,6 @@ export default async function () {
     seen: [...document.querySelectorAll('#choices .moves .move-preview[data-seen="true"] strong')].map(
       strong => strong.textContent,
     ),
-    role: document.querySelector('#matchup-foe .matchup-role').textContent,
     panel: document.querySelectorAll('#matchup-foe .move-line').length,
     ownRows: document.querySelectorAll('#matchup-own .move-line').length,
     foeName: document.querySelector('#matchup-foe .matchup-names span')?.textContent || '',
@@ -1738,7 +1724,6 @@ export default async function () {
       replayKnown.seen.includes('Thunderbolt') &&
       replayKnown.turn === pausedAt &&
       replayKnown.panel >= 2 &&
-      replayKnown.role !== '' &&
       replayKnown.foeName === 'Raichu' &&
       replayKnown.ownRows >= 1,
     `Paused at the first turn of the replay, their Raichu is on the roster, its move buttons already show the moves it used later, and both side panels are filled in: ${JSON.stringify(replayKnown)}`,

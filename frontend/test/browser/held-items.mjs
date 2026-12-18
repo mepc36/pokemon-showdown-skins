@@ -209,4 +209,125 @@ export default async function () {
     `An item known because their sets allow only one shows its icon alone, like an item the battle has shown: ${JSON.stringify(rowsDitto.foe)}`,
   );
   await items.close();
+
+  // v1.70.0 (Martin, 2026-12-18): the lines say things about an item without naming it (src/item-clues.mjs), and the
+  // item row, the team button's item mark and the Speed badges follow. A page of its own, so nothing earlier has
+  // touched your Grumpig. Its Speed is 150 in this battle.
+  const clues = await openPage();
+  await clues.goto(`${base}/test/cancel.html`);
+  await clues.waitForSelector('#switch-1');
+  await clues.keyboard.press('Space');
+  await clues.locator('#primary').click();
+  await clues.waitForFunction(() => document.querySelector('#arena-wrap').dataset.room.includes('12345'));
+  await clues.waitForFunction(() => document.querySelector('#test-commands').textContent.includes('/timer on'));
+  const tell = lines =>
+    settled(
+      clues,
+      async lines => {
+        const {demoRequest} = await import('/src/demo.mjs');
+        const request = structuredClone(demoRequest);
+        request.rqid = window.testRqid = (window.testRqid || 1) + 1;
+        window.testSocket.onmessage({
+          data: `>battle-gen9randombattle-12345\n${lines.join('\n')}\n|request|${JSON.stringify(request)}`,
+        });
+      },
+      lines,
+    );
+  // Their item row's icons, who the Speed badges say is first (yours/theirs), and the item on their team button.
+  const shown = () =>
+    clues.evaluate(() => ({
+      icons: [...document.querySelectorAll('#matchup-foe .matchup-item .item-icon')].map(icon => icon.title).sort(),
+      first: ['own', 'foe']
+        .map(side => document.querySelector(`#matchup-${side} .speed-badge`)?.dataset.first || 'none')
+        .join('/'),
+      roster: document.querySelector('#opponent-roster button[data-active="true"] .roster-item')?.title || '',
+    }));
+  // Waits until their item row shows these icons and the badges say this, once the field has caught up.
+  const until = (icons, first) =>
+    clues.waitForFunction(
+      ([icons, first]) =>
+        [...document.querySelectorAll('#matchup-foe .matchup-item .item-icon')]
+          .map(icon => icon.title)
+          .sort()
+          .join() === icons &&
+        ['own', 'foe']
+          .map(side => document.querySelector(`#matchup-${side} .speed-badge`)?.dataset.first || 'none')
+          .join('/') === first,
+      [icons, first],
+    );
+
+  // The Choice Scarf is proven when their Pokémon moves first although it is slower without one. Magnezone's Speed is
+  // 149 without a Choice Scarf, one below your Grumpig's. Its sets hold Leftovers, a Choice Scarf or an Assault Vest.
+  await tell(['|switch|p2a: Magnezone|Magnezone, L84|100/100', '|turn|17']);
+  await until('Assault Vest,Choice Scarf,Leftovers', 'false/true');
+  const unknown = await shown();
+  await tell([
+    '|move|p2a: Magnezone|Thunderbolt|p1a: Grumpig',
+    '|-damage|p1a: Grumpig|250/297',
+    '|move|p1a: Grumpig|Psyshock|p2a: Magnezone',
+    '|-damage|p2a: Magnezone|90/100',
+    '|',
+    '|upkeep',
+    '|turn|18',
+  ]);
+  await until('Choice Scarf', 'false/true');
+  const proven = await shown();
+  check(
+    unknown.roster === '' && proven.roster === 'Choice Scarf',
+    `Their Magnezone (149 without a Scarf) moved before your Grumpig (150) with a move of the same priority, so it holds a Choice Scarf: its item row and its team button show the Scarf alone, and it is the faster one: ${JSON.stringify({unknown, proven})}`,
+  );
+
+  // Incineroar's sets allow four items, a Choice Scarf among them. Without one its Speed is 146, with one 219.
+  await tell(['|switch|p2a: Incineroar|Incineroar, L82, M|100/100', '|turn|19']);
+  await until('Assault Vest,Choice Band,Choice Scarf,Heavy-Duty Boots', 'false/true');
+  const before = await shown();
+  check(
+    before.roster === '',
+    `Before their Incineroar has moved, its item row lists every item its sets allow, and it counts as the faster one because it can hold a Choice Scarf: ${JSON.stringify(before)}`,
+  );
+  // One move says nothing about a Choice item.
+  await tell([
+    '|move|p2a: Incineroar|Flare Blitz|p1a: Grumpig',
+    '|-damage|p1a: Grumpig|200/297',
+    '|',
+    '|upkeep',
+    '|turn|20',
+  ]);
+  await until('Choice Band,Choice Scarf,Heavy-Duty Boots', 'false/true');
+  check(
+    true,
+    'After one move the Choice items are still possible (Flare Blitz is in no Assault Vest set), and it still counts as the faster one',
+  );
+  // A second, different move in the same stay rules every Choice item out. One item is left, so it is known.
+  await tell([
+    '|move|p2a: Incineroar|Knock Off|p1a: Grumpig',
+    '|-damage|p1a: Grumpig|150/297',
+    '|',
+    '|upkeep',
+    '|turn|21',
+  ]);
+  await until('Heavy-Duty Boots', 'true/false');
+  const twoMoves = await shown();
+  check(
+    twoMoves.roster === 'Heavy-Duty Boots' &&
+      (await clues.evaluate(() => document.querySelector('#matchup-foe .matchup-item').dataset.state)) === 'held',
+    `After two different moves their Incineroar holds no Choice item: its item row and its team button show Heavy-Duty Boots alone, and your Grumpig (150) is the faster one against its 146: ${JSON.stringify(twoMoves)}`,
+  );
+  // A status move rules the Assault Vest out. Tyranitar's Bulky Support holds Leftovers or an Assault Vest.
+  await tell([
+    '|switch|p2a: Tyranitar|Tyranitar, L78, M|100/100',
+    '|turn|22',
+    '|move|p2a: Tyranitar|Thunder Wave|p1a: Grumpig',
+    '|-status|p1a: Grumpig|par',
+    '|',
+    '|upkeep',
+    '|turn|23',
+  ]);
+  await clues.waitForFunction(
+    () =>
+      [...document.querySelectorAll('#matchup-foe .matchup-item .item-icon')].map(icon => icon.title).join() ===
+      'Leftovers',
+  );
+  check(true, "A status move rules the Assault Vest out, so their Tyranitar's item row shows Leftovers alone");
+  await clues.close();
 }

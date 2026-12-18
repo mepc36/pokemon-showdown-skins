@@ -36,8 +36,6 @@ export default async function () {
   const unknownRole = await slide.evaluate(() => {
     const buttons = [...document.querySelectorAll('#choices .moves .move-preview')];
     return {
-      role: document.querySelector('#matchup-foe .matchup-role').textContent,
-      roleColor: getComputedStyle(document.querySelector('#matchup-foe .matchup-role')).color,
       blanks: buttons.filter(button => button.classList.contains('unknown-move')).length,
       first: `${buttons[0].querySelector('strong')?.textContent}|${buttons[0].dataset.seen || ''}`,
       possible: buttons.filter(button => button.dataset.candidate === 'true').length,
@@ -45,12 +43,7 @@ export default async function () {
     };
   });
   check(
-    unknownRole.roleColor === 'rgb(39, 48, 59)',
-    `A role that is not identified keeps the side panel's own color: ${unknownRole.role} ${unknownRole.roleColor}`,
-  );
-  check(
-    unknownRole.role.includes('Role Unknown') &&
-      unknownRole.blanks === 0 &&
+    unknownRole.blanks === 0 &&
       unknownRole.first === 'Hydro Pump|true' &&
       unknownRole.possible >= 1 &&
       /^\+\d+▶$/.test(unknownRole.after),

@@ -41,8 +41,7 @@ export default async function () {
           Object.fromEntries(
             ['own', 'foe'].map(side => {
               const panel = document.querySelector(`#matchup-${side}`),
-                list = panel.querySelector('.matchup-moves'),
-                role = panel.querySelector('.matchup-role');
+                list = panel.querySelector('.matchup-moves');
               const spot = el => {
                 const box = el.getBoundingClientRect();
                 return [box.left, box.top, box.width, box.height].map(Math.round).join(',');
@@ -55,9 +54,8 @@ export default async function () {
               return [
                 side,
                 {
-                  role: role.textContent,
-                  roleAlign: getComputedStyle(role).textAlign,
-                  roleFirst: panel.firstElementChild === role,
+                  roleLines: panel.querySelectorAll('.matchup-role').length,
+                  first: panel.firstElementChild.className,
                   groups: [...list.querySelectorAll('.move-line')].map(rowText),
                   html: list.innerHTML,
                   lineTops: [...list.querySelectorAll('.move-line')].map(line =>
@@ -159,14 +157,14 @@ export default async function () {
           ),
         );
       const panels = await panelState();
+      // v1.70.0 (Martin, 2026-12-18): the role line at the top of each side panel is hidden behind a feature flag
+      // (SHOW_ROLE_LINE in src/views/side-panels.js). The panels start with the two names.
       check(
-        panels.own.roleFirst &&
-          panels.foe.roleFirst &&
-          panels.own.roleAlign === 'left' &&
-          panels.foe.roleAlign === 'right' &&
-          panels.own.role === 'Role Unknown' &&
-          panels.foe.role === '❓ Role Unknown',
-        `Each side panel starts with its set label, yours at the left and theirs at the right, and says Role Unknown until the set is known, theirs with ❓ in front: ${panels.own.role} / ${panels.foe.role}`,
+        panels.own.roleLines === 0 &&
+          panels.foe.roleLines === 0 &&
+          panels.own.first === 'matchup-names' &&
+          panels.foe.first === 'matchup-names',
+        `Neither side panel has a role line; each starts with the two names: ${panels.own.first} / ${panels.foe.first}`,
       );
       check(
         JSON.stringify(panels.own.groups) === JSON.stringify(['1x Ghost', '1x Fairy', '1x Psychic', '🌀 Nasty Plot']),
@@ -186,12 +184,13 @@ export default async function () {
             .size === panels.foe.groups.filter(row => /^[.\d]/.test(row)).length,
         `Their panel has one row per multiplier and type for every move their remaining sets allow, ✅ after the type of a move they are known to have, ❓ after the type of every other possible move, status moves by name after 🌀 with the same marks after the name, and no mark in your own panel: ${panels.foe.groups.join(' / ')}`,
       );
-      // v1.49.0: the item row takes 30px of your panel. On the short test screen (540px tall) that leaves your four rows 50px, so your
-      // list is in its compact form there, two rows to a line. The checks of one row per line look at the sides that are not compact.
+      // v1.49.0: the item row takes 30px of your panel. On the short test screen (540px tall) that left your four rows 50px, so your
+      // list was in its compact form there, two rows to a line. v1.70.0: the hidden role line gives the list 16px more, and
+      // your four rows fit one to a line on every test screen. The checks of one row per line still skip a compact side.
       const rowSides = panels.own.compact === 'true' ? ['foe'] : ['own', 'foe'];
       check(
-        panels.foe.compact === 'false' && (panels.own.compact === 'true') === viewport.height <= 540,
-        `Only your list on the 540px screen is in its compact form: ${panels.own.compact} / ${panels.foe.compact} at ${viewport.width}×${viewport.height}`,
+        panels.foe.compact === 'false' && panels.own.compact === 'false',
+        `Neither list is in its compact form on any test screen: ${panels.own.compact} / ${panels.foe.compact} at ${viewport.width}×${viewport.height}`,
       );
       check(
         panels.foe.lineTops.length >= 5 &&

@@ -17,7 +17,8 @@ import {
   ownDisplayedHealth,
   ownExactHealth,
 } from './information.mjs';
-import {narrowSets} from './possible-sets.mjs';
+import {narrowSets, possibleSets} from './possible-sets.mjs';
+import {itemClues} from './item-clues.mjs';
 import {moveCue, speedCue} from './battle-hints.mjs';
 import {ignoresTargetAbility, breakable, extraBlock, thousandArrowsFactor, flyingPressFactor} from './immunity.mjs';
 import uiData from './showdown-ui-data.json';
@@ -92,6 +93,7 @@ export class Arena {
       autoresize: false,
     });
     this.markTurns();
+    this.watchSpeeds();
     this.battle.subscribe(() => this.scheduleUpdate());
     // Showdown opens its own tooltip box when a Pokémon on the field is hovered, touched or long-pressed.
     // This app shows that information on the R3 pages, so the field's tooltip listeners are removed.
@@ -373,13 +375,132 @@ export class Arena {
     return {used: !!side.find(p => p.ident === pokemon?.ident)?.terastallized, spent: side.some(p => p.terastallized)};
   }
   currentOpponents() {
-    return opponentSlots(this.battle?.farSide).map(slot => {
+    const clues = this.itemClues();
+    return opponentSlots(this.battle?.farSide).map(plain => {
+      // What the lines say about its item without naming it (item-clues.mjs). Not asked once the item is shown or lost.
+      const found =
+        plain.revealed && !plain.item && !plain.previousItem
+          ? clues.get(this.battle.farSide.pokemon[plain.index - 1].ident)
+          : null;
+      const slot = found ? {...plain, itemClues: found} : plain;
       if (!slot.revealed || slot.active || slot.fainted || slot.percent === null || slot.percent >= 100) return slot;
       // No heal for a Pokémon that left under Gastro Acid or Neutralizing Gas.
       if (this.abilityOffLeavers().has(this.battle.farSide.pokemon[slot.index - 1].ident)) return slot;
       const inferred = slot.ability ? '' : narrowSets(this.setsSnapshot(), slot.name, slot.level, slot).ability || '';
       return regeneratorEstimate(slot, inferred);
     });
+  }
+  // What the lines played so far say about the item of each of their Pokémon without naming it, by ident
+  // ("p2: Gengar"); item-clues.mjs has the rules. It follows the animation and a replay, and is worked out again only
+  // when another line has played. A random battle only: currentOpponents() is its one reader.
+  itemClues() {
+    const battle = this.battle;
+    if (!battle?.farSide) return new Map();
+    if (this.clues?.battle !== battle || this.clues.step !== battle.currentStep) {
+      const own = this.own() || [];
+      this.clues = {
+        battle,
+        step: battle.currentStep,
+        found: itemClues(battle.stepQueue.slice(0, battle.currentStep), {
+          theirs: battle.farSide.sideid,
+          own: ident => {
+            const server = own.find(entry => entry.ident === ident);
+            return server ? {ability: server.ability || server.baseAbility || '', item: server.item || ''} : null;
+          },
+          speeds: at => this.speedsSeen.get(at) || null,
+        }),
+      };
+    }
+    return this.clues.found;
+  }
+  // The Choice Scarf rule needs two Speeds as they stood when their Pokémon moved: your Pokémon's, and the highest
+  // theirs can have without a Scarf. Only the battle knows the boosts, statuses and field of that moment, so they are
+  // read as the battle plays each of their move lines, and kept by the line's place in the battle's queue. A replay
+  // plays the same lines again and writes the same values.
+  watchSpeeds() {
+    const battle = this.battle,
+      runMajor = battle.runMajor,
+      note = args => this.noteSpeeds(args);
+    this.speedsSeen = new Map();
+    battle.runMajor = function (args, kwArgs, preempt, ...rest) {
+      if (args[0] === 'move' && !preempt) {
+        try {
+          note(args);
+        } catch {
+          /* no Speeds for this line: the rule stays silent */
+        }
+      }
+      return runMajor.call(this, args, kwArgs, preempt, ...rest);
+    };
+  }
+  noteSpeeds(args) {
+    const battle = this.battle,
+      tooltips = battle.scene.tooltips;
+    const theirs = battle.farSide.active[0],
+      client = battle.mySide.active[0];
+    if (battle.farSide.active.length !== 1 || !String(args[1]).startsWith(`${battle.farSide.sideid}a: `)) return;
+    const server = this.own()?.find(entry => entry.ident === client?.ident);
+    // Nothing is noted when either Speed cannot be trusted for that moment: a transformed Pokémon, or one of yours
+    // whose form then was not the form the request's stats are for (Eiscue, Minior).
+    if (
+      !theirs ||
+      !client ||
+      theirs.fainted ||
+      client.fainted ||
+      !Number.isFinite(server?.stats?.spe) ||
+      theirs.volatiles.transform ||
+      client.volatiles.transform ||
+      client.volatiles.formechange ||
+      client.getSpeciesForme() !== server.speciesForme
+    )
+      return;
+    // The request can be newer than this line. If the log ever showed your Pokémon's item change, the Speed is taken
+    // with and without the item it holds now, and the lower one counts.
+    const who = `${battle.mySide.sideid}a: ${client.name}|`;
+    const itemChanged = battle.stepQueue.some(
+      line => (line.startsWith('|-item|') || line.startsWith('|-enditem|')) && line.includes(`|${who}`),
+    );
+    const ownSpeed = item => tooltips.calculateModifiedStats(client, {...server, item}).spe;
+    const own = itemChanged ? Math.min(ownSpeed(server.item || ''), ownSpeed('')) : ownSpeed(server.item || '');
+    // Their highest Speed without a Choice Scarf: every ability and every other item any of its sets has.
+    const roles = possibleSets(this.setsSnapshot(), theirs.getSpeciesForme(), theirs.level).flatMap(set => set.roles);
+    const abilities = theirs.ability
+      ? [theirs.ability]
+      : (listed => (listed.length ? listed : Object.values(theirs.getSpecies().abilities)))([
+          ...new Set(roles.flatMap(role => Object.keys(role.abilities))),
+        ]);
+    const items = [
+      ...new Set(['', ...roles.flatMap(role => Object.keys(role.items || {}))].filter(item => item !== 'Choice Scarf')),
+    ];
+    const fastest = Math.max(...this.foeSpeeds(theirs, abilities, items));
+    if (!Number.isFinite(own) || !Number.isFinite(fastest)) return;
+    this.speedsSeen.set(battle.currentStep, {own, theirs: fastest, trickRoom: battle.hasPseudoWeather('Trick Room')});
+  }
+  // Every Speed one of their Pokémon can have right now: each ability and item given, at the lowest Speed a random
+  // battle set can have and at the usual one (84 EVs), with the boosts, status and field the battle shows.
+  foeSpeeds(target, abilities, items) {
+    const battle = this.battle,
+      tooltips = battle.scene.tooltips;
+    const range = tooltips.getSpeedRange(target);
+    // The upstream calculator reads mySide for Tailwind. Give it a separate
+    // opponent-side context, without changing the real battle's viewpoint.
+    const opponentCalculator = Object.create(tooltips);
+    opponentCalculator.battle = Object.assign(Object.create(battle), {mySide: battle.farSide, farSide: battle.mySide});
+    const candidates = [];
+    for (const spe of [range.min, range.ev84])
+      for (const ability of abilities)
+        for (const item of items) {
+          const server = {
+            speciesForme: target.speciesForme,
+            ability,
+            item,
+            hp: target.hp,
+            maxhp: target.maxhp,
+            stats: {atk: 1, def: 1, spa: 1, spd: 1, spe},
+          };
+          candidates.push(opponentCalculator.calculateModifiedStats(target, server).spe);
+        }
+    return candidates;
   }
   // The Pokémon whose last switch-out happened with the ability switched off, read from the lines the renderer has
   // played so far, so it follows the animation and a replay. Worked out again only when another line has played.
@@ -538,9 +659,10 @@ export class Arena {
       return {};
     const battle = this.battle,
       tooltips = battle.scene.tooltips;
-    // Only the sets that still fit what this Pokémon has revealed (its moves, ability and Tera type) count. A set
-    // that can hold a Choice Scarf keeps the Scarf in the estimate until a reveal rules that set out. When the
-    // reveals fit no known set, narrowSets hands back every set.
+    // Only the sets that still fit what this Pokémon has revealed (its moves, ability and Tera type) count, with the
+    // items the battle's lines have not ruled out (item-clues.mjs). A set that can hold a Choice Scarf keeps the Scarf
+    // in the estimate until a reveal rules that set out or the lines rule the Scarf out: two different moves in one
+    // stay on the field do (v1.70.0). When the reveals fit no known set, narrowSets hands back every set.
     const reveals = this.opponents()[battle.farSide.pokemon.indexOf(target)] || {};
     const roles = narrowSets(snapshot, target.getSpeciesForme(), target.level, reveals).sets.flatMap(set => set.roles);
     // Hidden options widen the estimate; independent options are never treated
@@ -554,26 +676,7 @@ export class Arena {
         ? ['']
         : [...new Set(roles.flatMap(role => Object.keys(role.items || {'': 1})))];
     if (!abilities.length || !items.length) return {};
-    const range = tooltips.getSpeedRange(target);
-    const bases = [range.min, range.ev84];
-    // The upstream calculator reads mySide for Tailwind. Give it a separate
-    // opponent-side context, without changing the real battle's viewpoint.
-    const opponentCalculator = Object.create(tooltips);
-    opponentCalculator.battle = Object.assign(Object.create(battle), {mySide: battle.farSide, farSide: battle.mySide});
-    const candidates = [];
-    for (const spe of bases)
-      for (const ability of abilities)
-        for (const item of items) {
-          const server = {
-            speciesForme: target.speciesForme,
-            ability,
-            item,
-            hp: target.hp,
-            maxhp: target.maxhp,
-            stats: {atk: 1, def: 1, spa: 1, spd: 1, spe},
-          };
-          candidates.push(opponentCalculator.calculateModifiedStats(target, server).spe);
-        }
+    const candidates = this.foeSpeeds(target, abilities, items);
     const value = tooltips.calculateModifiedStats(own.view, own.server).spe;
     const cue = speedCue(value, candidates);
     const relation = {green: 'Faster', yellow: 'Same Speed', red: 'Slower'}[cue] || 'Speed uncertain';
