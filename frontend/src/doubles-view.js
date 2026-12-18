@@ -42,7 +42,15 @@ const isFainted = pokemon => /\bfnt\b/.test(pokemon?.condition || '');
 const speciesOf = pokemon => pokemon?.details?.split(',')[0] || '';
 
 // ctx comes from main.js: state() is the session's state, ownTeam() the own team in the order first seen (each with
-// serverIndex, its place in the latest request), and showInfo opens a move or Pokémon page.
+// serverIndex, its place in the latest request), showInfo opens a move or Pokémon page, and redraw() is the one
+// function that draws the battle view (views/battle-screen.js).
+//
+// How a button changes what the view shows (v1.70.1; Martin, 2026-12-18): it changes what this file knows (the choice
+// being built, the team row that shows, the previewed Pokémon), says where the cursor goes (`wish`), and calls
+// ctx.redraw(). redraw() calls draw() below, which is the only caller of drawRow() and drawRosters() and the only
+// place that moves the cursor for a button. test/redraw.test.mjs fails when another function here draws a part.
+// Before, a button called drawRow(), drawRosters() and the side panels' function itself, in an order that placed the
+// cursor; draw() keeps that order.
 export function createDoublesView(ctx) {
   const {session, arena, modal} = ctx;
   let builder = null; // the choice being built for the current request (doubles.mjs)
@@ -52,6 +60,9 @@ export function createDoublesView(ctx) {
   let rowOwner = null; // {side, index}: whose moves those are when the row previews a roster Pokémon, for the PP on the move page
   let rowTargets = null; // the target cells the move row shows right now
   let aimedId = ''; // the target button the cursor was last on, for the side panels while a view is open over it
+  // Where the cursor goes at the next draw, as a button asked: 'home' (see placeHome), 'foe' (their Pokémon on the
+  // field, in their team row), or '' to leave it where it is. draw() reads it once.
+  let wish = '';
   let landed = ''; // the request the cursor has been placed for, so a redraw never moves it again
   let landedAtPreview = false; // that request was team preview
   const lastMoves = new Map(); // each own Pokémon's last move list from a request, by ident, with PP as of then
@@ -143,7 +154,7 @@ export function createDoublesView(ctx) {
           .filter(Boolean)
       : [];
     const previewing = atPreview();
-    $('roster').innerHTML = ownRoster()
+    const own = ownRoster()
       .map(({pokemon, index}) => {
         const shown = arena.ownHealth(pokemon),
           slot = pokemon.serverIndex - 1;
@@ -171,25 +182,29 @@ export function createDoublesView(ctx) {
       })
       .join('');
     // Team preview: Start is the last cell of your row, after your Pokémon. It can be pressed once enough are picked.
-    if (previewing)
-      $('roster').insertAdjacentHTML(
-        'beforeend',
-        btn(
+    const start = previewing
+      ? btn(
           'preview-start',
           'Start',
           'team-own',
           !(now.kind === 'team' && now.complete),
           'class="start-cell" title="Start the battle with the picked Pokémon"',
-        ),
-      );
+        )
+      : '';
+    // A row is written only when it changed (setHtml), as in a random battle: the cursor on one of its buttons stays
+    // there, and a finger's tap on one is not lost when the cursor landing on it draws the view again.
+    setHtml($('roster'), own + start);
     // Fewer than six Pokémon sit in the middle of the row's six cells (styles.css), in cells a random battle also has.
     $('roster').dataset.count = previewing ? '' : String(ownRoster().length);
     // At team preview the team buttons of both rows carry no color: nobody is on the field or on the bench yet.
     $('roster').dataset.preview = String(previewing);
     $('opponent-roster').dataset.preview = String(previewing);
-    $('opponent-roster').innerHTML = foeRoster()
-      .map(slot => rosterButton('opponent', {...slot, usable: false}))
-      .join('');
+    setHtml(
+      $('opponent-roster'),
+      foeRoster()
+        .map(slot => rosterButton('opponent', {...slot, usable: false}))
+        .join(''),
+    );
     for (const {pokemon, index} of ownRoster()) $(`switch-${index}`).onclick = () => pressOwn(pokemon.serverIndex);
     if (previewing) $('preview-start').onclick = () => send();
     if (!modal.open && focusId) $(focusId)?.focus({preventScroll: true});
@@ -390,12 +405,15 @@ export function createDoublesView(ctx) {
       tera = $('tera');
     const focusId = document.activeElement?.id,
       inRow = !!document.activeElement?.closest?.('#choices .moves, #targets');
-    $('action-slots').append(tera);
-    row.innerHTML = cells.html;
+    // The row is written only when it changed. Mega keeps its node through a write, as Tera does in a random battle.
+    if (!holds(row, cells.html)) {
+      $('action-slots').append(tera);
+      setHtml(row, cells.html);
+    }
     row.dataset.step = cells.kind;
     row.dataset.preview = String(cells.kind === 'preview');
     row.dataset.bench = 'false';
-    row.append(tera);
+    if (tera.parentElement !== row) row.append(tera);
     // The fifth cell is where Tera sits in a random battle. Here it is Mega Evolution. It shows only beside the moves
     // of one of your Pokémon on the field, and only when that Pokémon has a Mega: never beside targets, and never for
     // a Pokémon without one. Its room is kept either way, so the other cells do not move.
@@ -434,12 +452,15 @@ export function createDoublesView(ctx) {
     $('choices').dataset.targeting = String(targeting);
     for (const under of document.querySelectorAll('#choices .moves, #choices .team-row'))
       under.toggleAttribute('inert', targeting);
-    $('targets')?.remove();
-    if (targeting) {
-      $('choices').insertAdjacentHTML(
-        'beforeend',
-        `<div id="targets" role="group" aria-label="Targets"><div class="target-grid">${cells.targets}</div></div>`,
-      );
+    if (!targeting) $('targets')?.remove();
+    else {
+      if (!$('targets'))
+        $('choices').insertAdjacentHTML(
+          'beforeend',
+          '<div id="targets" role="group" aria-label="Targets"><div class="target-grid"></div></div>',
+        );
+      // The target buttons are written only when they changed, so the cursor landing on one leaves it in place.
+      setHtml($('targets').firstElementChild, cells.targets);
       for (const cell of document.querySelectorAll('#targets .target-cell[data-cells]'))
         cell.onclick = () =>
           act(() => {
@@ -451,7 +472,6 @@ export function createDoublesView(ctx) {
         preventScroll: true,
       });
     if (!targeting) aimedId = '';
-    ctx.drawPanels();
   }
   // Among targets the cursor starts on the first foe the move can hit, so a second press of A never lands an attack
   // on your own partner by accident.
@@ -463,7 +483,8 @@ export function createDoublesView(ctx) {
     document.querySelector('#choices .moves > button:not(:disabled):not(#tera)') ||
     document.querySelector('#choices .moves > button:not(:disabled)');
 
-  // One press of A on something in the row or the roster. `then` says where the cursor goes after the redraw.
+  // One press of A on something in the row or the roster. `then` says where the cursor goes: 'row' sends it home, and
+  // '' leaves it on the button that was pressed.
   function act(change, then = '') {
     ctx.safe(() => {
       if (choicesOff() || state().pending) return;
@@ -473,20 +494,14 @@ export function createDoublesView(ctx) {
         return;
       }
       preview = null;
-      const now = step(),
-        goHome = () => {
-          if (shownSide !== 'own') showTeam('own');
-          else focusHome();
-        };
-      drawRow();
-      // After a move, a target or a switch the cursor goes home. Home is in the move row, and the cursor moves there
-      // before the team rows are drawn again: drawn first, they would put the cursor back on the roster button that
-      // was just pressed, and the row would show that Pokémon's moves. When the next thing to choose is a second
-      // replacement, home is the next Pokémon that can be sent in, which only the redrawn team row knows.
-      if (then === 'row' && now.kind !== 'switch') goHome();
-      drawRosters();
-      if (then === 'row' && now.kind === 'switch') goHome();
-      if (now.kind === 'team' && now.complete) $('preview-start').focus({preventScroll: true});
+      const now = step();
+      // After a move, a target or a switch the cursor goes home, in your own team's row. At team preview the cursor
+      // stays on the Pokémon that was picked, until enough are picked: then it goes to Start, which is home there.
+      if (then === 'row') {
+        shownSide = 'own';
+        wish = 'home';
+      } else if (now.kind === 'team' && now.complete) wish = 'home';
+      ctx.redraw();
     });
   }
   function send() {
@@ -514,30 +529,22 @@ export function createDoublesView(ctx) {
       }, 'row');
   }
 
+  // A bumper: the other team's row shows, and the cursor goes to it.
   function showTeam(side) {
     // The team rows lie under the target buttons. A bumper to their row first puts the picked move back, so the rows show.
-    if (side === 'opponent' && builder && step().kind === 'target') {
-      builder = stepBack(builder);
-      drawRow();
-      drawRosters();
-    }
+    if (side === 'opponent' && builder && step().kind === 'target') builder = stepBack(builder);
     shownSide = side;
-    for (const row of document.querySelectorAll('.team-row')) row.hidden = row.dataset.side !== side;
-    if (side === 'own' && !modal.open) focusHome();
-    else
-      (
-        document.querySelector('#opponent-roster [data-active="true"]') ||
-        document.querySelector('#opponent-roster button')
-      )?.focus({preventScroll: true});
-    arena.resize();
+    if (side === 'opponent') wish = 'foe';
+    else if (!modal.open) {
+      preview = null;
+      wish = 'home';
+    }
+    ctx.redraw();
   }
   // Home is the first thing that can be pressed in the move row; at team preview it is your first Pokémon, or Start
-  // once enough are picked; among targets it is the first foe the move can hit.
-  function focusHome() {
-    if (preview) {
-      preview = null;
-      drawRow();
-    }
+  // once enough are picked; while a fainted Pokémon is replaced it is the first Pokémon that can come in; among
+  // targets it is the first foe the move can hit. This only moves the cursor.
+  function placeHome() {
     const now = step();
     (atPreview()
       ? now.kind === 'team' && now.complete
@@ -550,6 +557,17 @@ export function createDoublesView(ctx) {
           : firstInRow()
     )?.focus({preventScroll: true});
   }
+  // Home is in a team row at team preview and while a fainted Pokémon is replaced; otherwise it is in the move row or
+  // among the targets. draw() needs to know, because it draws the move row before the team rows.
+  const homeInTeamRow = () => atPreview() || step().kind === 'switch';
+  // The cursor goes home. The move row stops showing a previewed Pokémon's moves first, which takes a redraw.
+  function focusHome() {
+    if (preview) {
+      preview = null;
+      wish = 'home';
+      ctx.redraw();
+    } else placeHome();
+  }
   // B. A sent choice is taken back. Otherwise, with the cursor in the move row, one step is undone: the picked move,
   // then the left Pokémon's choice, and at team preview the last Pokémon picked. From a team row B only goes home.
   function cancel() {
@@ -559,19 +577,16 @@ export function createDoublesView(ctx) {
         session.undo();
         builder = request() ? startChoice(request()) : null;
       });
-      draw();
     } else if (
       builder &&
       !choicesOff() &&
       (document.activeElement?.closest?.('#choices .moves, #targets') || atPreview())
-    ) {
+    )
       builder = stepBack(builder);
-      preview = null;
-      drawRow();
-      drawRosters();
-    }
-    if (shownSide !== 'own') showTeam('own');
-    else focusHome();
+    shownSide = 'own';
+    preview = null;
+    wish = 'home';
+    ctx.redraw();
   }
   // Y. The page of the move or Pokémon under the cursor. On a target cell it is that Pokémon's page.
   function info() {
@@ -610,8 +625,9 @@ export function createDoublesView(ctx) {
       slot = id.match(/^(switch|opponent)-(\d+)$/);
     // The cursor on a target button: the side panels compare with that Pokémon.
     if (event.target.matches?.('#targets .target-cell[data-nav]')) {
+      if (aimedId === id) return;
       aimedId = id;
-      ctx.drawPanels();
+      ctx.redraw();
       return;
     }
     let next = preview;
@@ -628,17 +644,36 @@ export function createDoublesView(ctx) {
     } else if (event.target.closest('#choices .moves') && !event.target.classList.contains('move-preview')) next = null;
     if (JSON.stringify(next) === JSON.stringify(preview)) return;
     preview = next;
-    drawRow();
+    ctx.redraw();
   });
 
   // The whole control panel. views/battle-screen.js calls this from redraw() whenever the room is a doubles battle,
-  // which is after every message from the server and every step of the field's animation: the team rows follow the
-  // animation (HP bars, who is on the field), and so do the target cells, which name who stands where.
+  // which is after every message from the server, every step of the field's animation, and every button of this file:
+  // the team rows follow the animation (HP bars, who is on the field), and so do the target cells, which name who
+  // stands where. It is the only function that calls drawRow() and drawRosters().
   function draw(focusId = '') {
     sync();
     const current = state(),
       now = step();
     const disabled = choicesOff();
+    // Where a button asked the cursor to go. It is read once, so a redraw that starts inside this one leaves it alone.
+    let want = wish;
+    wish = '';
+    // A new request puts the cursor on the first thing to press, once, unless a view is open or the cursor sits on a
+    // team row by choice (looking at the opponent while the turn starts).
+    const key = `${current.room}|${current.request?.rqid}`;
+    if (key !== landed && !modal.open && ['team', 'move', 'switch'].includes(now.kind)) {
+      const first = !landed.startsWith(`${current.room}|`),
+        fromPreview = landedAtPreview;
+      landed = key;
+      landedAtPreview = atPreview();
+      // After team preview the cursor always goes home: it sat on a team button only because preview has no move row.
+      if (first || fromPreview || !/^(switch|opponent)-\d+$/.test(focusId)) {
+        shownSide = 'own';
+        preview = null;
+        want = 'home';
+      }
+    }
     $('choices').dataset.pending = String(!!current.pending);
     $('choices').dataset.waiting = String(!disabled && !!current.request?.wait);
     $('undo').hidden = true;
@@ -662,23 +697,21 @@ export function createDoublesView(ctx) {
       setHtml($('choices'), shell);
     }
     for (const row of document.querySelectorAll('.team-row')) row.hidden = row.dataset.side !== shownSide;
+    // The order places the cursor. The move row is drawn first. When home is in the move row or among the targets,
+    // the cursor goes there before the team rows are drawn: drawn first, they would put the cursor back on the team
+    // button that was just pressed, and the move row would show that Pokémon's moves. When home is in a team row
+    // (team preview, replacing a fainted Pokémon), only the drawn team row knows which button it is.
+    const inTeamRow = homeInTeamRow();
     drawRow();
+    if (want === 'home' && !inTeamRow) placeHome();
     drawRosters();
+    if (want === 'home' && inTeamRow) placeHome();
+    if (want === 'foe')
+      (
+        document.querySelector('#opponent-roster [data-active="true"]') ||
+        document.querySelector('#opponent-roster button')
+      )?.focus({preventScroll: true});
     if (endControls) ctx.wireReplayRow();
-    // A new request puts the cursor on the first thing to press, once, unless a view is open or the cursor sits on a
-    // team row by choice (looking at the opponent while the turn starts).
-    const key = `${current.room}|${current.request?.rqid}`;
-    if (key !== landed && !modal.open && ['team', 'move', 'switch'].includes(now.kind)) {
-      const first = !landed.startsWith(`${current.room}|`),
-        fromPreview = landedAtPreview;
-      landed = key;
-      landedAtPreview = atPreview();
-      // After team preview the cursor always goes home: it sat on a team button only because preview has no move row.
-      if (first || fromPreview || !/^(switch|opponent)-\d+$/.test(focusId)) {
-        if (shownSide !== 'own') showTeam('own');
-        else focusHome();
-      }
-    }
   }
   function reset() {
     builder = null;
@@ -686,6 +719,7 @@ export function createDoublesView(ctx) {
     shownSide = 'own';
     landed = '';
     landedAtPreview = false;
+    wish = '';
     aimedId = '';
     lastMoves.clear();
   }

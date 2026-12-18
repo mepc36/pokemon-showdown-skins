@@ -424,6 +424,25 @@ export default async function () {
   await stepIs('move');
   shown = await row();
   commands = await sent();
+  // v1.70.1: a VGC battle writes a part of its controls only when the part changed, as a random battle does. The
+  // battle view is drawn again (a chat line arrives), and the named buttons must be the same nodes with the cursor
+  // where it was. Returns what was replaced, or '' when nothing was.
+  const redrawKeeps = selectors =>
+    doubles.evaluate(selectors => {
+      const before = selectors.map(selector => document.querySelector(selector)),
+        cursorBefore = document.activeElement;
+      window.testSocket.onmessage({data: '>battle-gen9championsvgc2026regmc-12345\n|c|+Spectator|hello'});
+      const replaced = selectors.filter(
+        (selector, at) => !before[at] || document.querySelector(selector) !== before[at],
+      );
+      if (document.activeElement !== cursorBefore) replaced.push('the cursor');
+      return replaced.join(', ');
+    }, selectors);
+  const movesKept = await redrawKeeps(['#move-1', '#move-4', '#tera', '#switch-1', '#opponent-1']);
+  check(
+    movesKept === '',
+    `A redraw that changes nothing leaves the move buttons, Mega, the team buttons and the cursor of a VGC battle in place${movesKept ? `; replaced: ${movesKept}` : ''}`,
+  );
   // Their two Pokémon on the field have their color; the other four are still gray. The six have not moved.
   await doubles.waitForFunction(
     () => document.querySelectorAll('#foe-six .six-cell[data-state="active"]').length === 2,
@@ -608,6 +627,11 @@ export default async function () {
   await press('Enter');
   await stepIs('target');
   await doubles.waitForFunction(() => document.querySelectorAll('#matchup-own .move-line').length === 3);
+  const targetsKept = await redrawKeeps(['#targets .target-cell[data-nav]', '#targets']);
+  check(
+    targetsKept === '' && (await doubles.evaluate(() => !!document.activeElement?.matches('#targets .target-cell'))),
+    `A redraw that changes nothing leaves the target buttons and the cursor on its target in place${targetsKept ? `; replaced: ${targetsKept}` : ''}`,
+  );
   let said = await panelSays();
   check(
     said.own.names === 'Rillaboom>—' &&

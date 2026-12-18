@@ -632,9 +632,10 @@ export default async function () {
     inPanel(vgcRow) && (await threeShow(doubles)),
     `In a VGC battle Select, Start and Chat stand in the same row of his side panel: ${JSON.stringify(vgcRow)}`,
   );
-  // The battle view is drawn again while a finger is down, as it is at every step of the field's animation. A VGC
-  // battle writes its move row anew each time, so the button that was touched is gone when the finger leaves. The tap
-  // still counts, for the button that took its place (v1.62.1).
+  // The battle view is drawn again while a finger is down, as it is at every step of the field's animation. Until
+  // v1.70.0 a VGC battle wrote its move row anew each time, so the button that was touched was gone when the finger
+  // left, and the tap counted for the button that took its place (v1.62.1). From v1.70.1 a VGC battle writes a row
+  // only when it changed, as a random battle does, so the touched button stays, and the tap counts as before.
   const redrawUnderFinger = async selector => {
     const at = await fingerOn(doubles, selector);
     await doubles
@@ -654,8 +655,8 @@ export default async function () {
   const replacedTwice = await redrawUnderFinger('#move-2');
   await stepIs('target');
   check(
-    replacedOnce && replacedTwice && cursorAfterOne === 'move-2' && stepAfterOne === 'move',
-    'A tap still counts when the battle view is drawn again under the finger: the first puts the cursor on the move and the second picks it',
+    !replacedOnce && !replacedTwice && cursorAfterOne === 'move-2' && stepAfterOne === 'move',
+    'A redraw under the finger leaves the touched move button in place, and the tap still counts: the first puts the cursor on the move and the second picks it',
   );
   const backFrom = await boxOf(doubles, '#target-user');
   await doubles.touchscreen.tap(backFrom.x + backFrom.width / 2, backFrom.y + backFrom.height / 2);

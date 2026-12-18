@@ -196,8 +196,9 @@ function redrawDoubles(focusId) {
   drawOverlays();
   $('notice').textContent = '';
   $('notice').parentElement.hidden = true;
-  renderMatchup();
+  // The controls first: the side panels compare with the target under the cursor, which the controls draw and place.
   app.doublesView.draw(focusId || '');
+  renderMatchup();
   finishRedraw(focusId);
 }
 // How many redraws have started. A redraw can start inside another one: putting the cursor back on a button tells the

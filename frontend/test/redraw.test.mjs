@@ -50,3 +50,30 @@ test('the guard above reads the files it means to read', async () => {
   assert.match(screen, /export function redraw\(/);
   for (const part of PARTS) assert.match(screen, new RegExp(`\\b${part}\\(`), part);
 });
+
+// v1.70.1: in a VGC battle the buttons call redraw() too. doubles-view.js draws its move row and its team rows from
+// its draw() alone, which redraw() calls, and it no longer draws the side panels at all.
+test('in doubles-view.js only draw() calls a function that draws one part', async () => {
+  const lines = (await readFile(new URL('../src/doubles-view.js', import.meta.url), 'utf8')).split('\n');
+  const code = lines.map((line, at) => ({line, at})).filter(({line}) => !/^\s*(\/\/|\*)/.test(line));
+  const start = code.find(({line}) => /^ {2}function draw\(/.test(line))?.at,
+    end = code.find(({line, at}) => at > start && /^ {2}}$/.test(line))?.at;
+  assert.ok(start > 0 && end > start, 'draw() was found');
+  for (const part of ['drawRow', 'drawRosters']) {
+    const calls = code.filter(({line}) => new RegExp(`(?<!function )\\b${part}\\(`).test(line)).map(({at}) => at);
+    assert.equal(calls.length, 1, `${part} is called once`);
+    assert.ok(calls[0] > start && calls[0] < end, `${part} is called from draw()`);
+    assert.ok(
+      code.some(({line}) => new RegExp(`^ {2}function ${part}\\(`).test(line)),
+      `${part} is still defined here`,
+    );
+  }
+  assert.ok(
+    !code.some(({line}) => /drawPanels|renderMatchup/.test(line)),
+    'the side panels are drawn by redraw() alone',
+  );
+  assert.ok(
+    code.some(({line}) => /ctx\.redraw\(\)/.test(line)),
+    'the buttons call redraw()',
+  );
+});
