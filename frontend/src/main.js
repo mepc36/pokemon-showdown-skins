@@ -37,7 +37,7 @@ import {showTeams, turnTeamsPage, openTeamDetail, showTeamProblems} from './view
 import {showStats} from './views/ladder-stats.js';
 import {showInfo, navigateInfo, info} from './views/pages.js';
 import {focusFirstMove, setFoeMovePreview, slideFoeMoves, setFoePreview, setPreview} from './views/move-row.js';
-import {renderMatchup, panelSizes} from './views/side-panels.js';
+import {panelSizes} from './views/side-panels.js';
 import {showTeam} from './views/roster.js';
 
 $('modal-close').onclick = closeModal;
@@ -183,7 +183,7 @@ async function init() {
     showInfo,
     replayRow: replayRowHtml,
     wireReplayRow,
-    drawPanels: renderMatchup,
+    redraw,
   });
   redraw();
   setInterval(updateTimer, 1000);

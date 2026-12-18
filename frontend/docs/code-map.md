@@ -57,7 +57,7 @@
 - `renderRoster`, `renderMatchup`, `renderMovePreview` and `refreshMoveHints` each draw one part. Only `redraw()` calls them. `test/redraw.test.mjs` fails when another file does.
 - A part is written with `setHtml` from `ui.js`, which writes only when the markup changed. That keeps the cursor on its button and keeps a tap from being lost. A new part must use it too.
 - A redraw can start inside another one, when putting the cursor back changes which Pokémon is previewed. The outer one then stops (`redraws` in `battle-screen.js`).
-- `doubles-view.js` still draws its own move row, team rows and panels from inside itself when a button of a doubles battle is pressed. From outside, `redraw()` calls its `draw`.
+- In a doubles battle `redraw()` calls `draw` of `doubles-view.js` and then draws the side panels. A button of a doubles battle changes what `doubles-view.js` knows, says where the cursor goes (`wish`), and calls `redraw()`; only `draw` calls `drawRow` and `drawRosters`, in the order that places the cursor. `test/redraw.test.mjs` fails when another function there draws a part.
 
 ## The battlefield
 
