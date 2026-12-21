@@ -739,13 +739,31 @@ export default async function () {
       said.foe.names === 'Sandaconda>Rillaboom',
     `Back among the moves the panels compare the Pokémon that is choosing with their left Pokémon, with all of its moves: ${JSON.stringify(said.own)} ${said.foe.names}`,
   );
-  // The cursor in their team row: the panels compare with the Pokémon under it, on the field or not, as a random
-  // battle's panels do (v1.74.0; Martin, 2026-12-21: "it should compare whoevers move im selecting on my side to
-  // wherever the cursor is on their side"). The cursor in your team row: the Pokémon under it is the one compared.
+  // The two rings (v1.78.0; Martin, 2026-12-21: "is there a way we can have two cursors? one for my own side, one for
+  // their side, to really make comparisons easier?"). The side panels compare your ringed Pokémon with their ringed
+  // Pokémon. The cursor on a button of their team row puts their ring there, on the field or not, and the cursor on
+  // a button of your team row puts your ring there. Each ring stays where it was left when the other row shows.
+  // `rings` reads where both are drawn: the one of their six with the ring, and the team buttons with one.
   const namesNow = async () => {
     const now = await panelSays();
     return `${await doubles.evaluate(() => document.activeElement.id)}=${now.own.names}/${now.foe.names}`;
   };
+  const ringsNow = () =>
+    doubles.evaluate(() => ({
+      six: [...document.querySelectorAll('#foe-six .six-cell[data-ring="true"]')]
+        .map(cell => cell.getAttribute('aria-label').split(',')[0])
+        .join(),
+      sixLook: (cell => (cell ? `${getComputedStyle(cell).outlineStyle} ${getComputedStyle(cell).outlineWidth}` : ''))(
+        document.querySelector('#foe-six .six-cell[data-ring="true"]'),
+      ),
+      buttons: [
+        ...document.querySelectorAll('#roster button[data-ring="true"], #opponent-roster button[data-ring="true"]'),
+      ]
+        .map(button => button.id)
+        .join(),
+      focus: document.activeElement?.id || '',
+    }));
+  const ringsAtStart = await ringsNow();
   await press('2');
   await doubles.waitForFunction(() => document.activeElement?.id?.startsWith('opponent-'));
   const overTheirs = [];
@@ -753,25 +771,65 @@ export default async function () {
     overTheirs.push(await namesNow());
     await press('ArrowRight');
   }
+  check(
+    ringsAtStart.six === 'Sandaconda' &&
+      ringsAtStart.sixLook === 'solid 4px' &&
+      overTheirs.join() ===
+        'opponent-2=Rillaboom>Sandaconda/Sandaconda>Rillaboom,opponent-1=Rillaboom>Inteleon/Inteleon>Rillaboom,opponent-3=Rillaboom>Farfetch’d/Farfetch’d>Rillaboom,opponent-4=Rillaboom>Rampardos/Rampardos>Rillaboom,opponent-5=Rillaboom>Malamar/Malamar>Rillaboom,opponent-6=Rillaboom>Wyrdeer/Wyrdeer>Rillaboom',
+    `Their ring starts on their left Pokémon, drawn round it among their six like the cursor; the bumper to their row lands the cursor on it, and the cursor on each of their six puts the ring there, on the field or not: ${JSON.stringify(ringsAtStart)} ${overTheirs.join()}`,
+  );
+  // Their ring is left on Inteleon, their right Pokémon, and the bumper goes back to your moves.
+  await doubles.locator('#opponent-1').focus();
   await press('1');
   await doubles.waitForFunction(() => document.activeElement?.id === 'move-1');
-  const backFromTheirs = await panelMarkup();
+  const ringLeft = {names: await namesNow(), rings: await ringsNow()};
+  check(
+    ringLeft.names === 'move-1=Rillaboom>Inteleon/Inteleon>Rillaboom' &&
+      ringLeft.rings.six === 'Inteleon' &&
+      ringLeft.rings.buttons === 'opponent-1',
+    `Back on your moves their ring stays on the Pokémon it was left on, and the panels keep comparing with it: ${JSON.stringify(ringLeft)}`,
+  );
+  // Your ring: the cursor on each of your four. Then, from a Pokémon on your bench, the bumper to their row and back:
+  // your ring stays on the bench Pokémon while their ring moves, and its team button shows the ring afterwards.
   await press('ArrowDown');
   const overMine = [];
-  for (let at = 0; at < 4; at++) {
+  for (let at = 0; at < 3; at++) {
     overMine.push(await namesNow());
     await press('ArrowRight');
   }
-  check(
-    overTheirs.join() ===
-      'opponent-2=Rillaboom>Sandaconda/Sandaconda>Rillaboom,opponent-1=Rillaboom>Inteleon/Inteleon>Rillaboom,opponent-3=Rillaboom>Farfetch’d/Farfetch’d>Rillaboom,opponent-4=Rillaboom>Rampardos/Rampardos>Rillaboom,opponent-5=Rillaboom>Malamar/Malamar>Rillaboom,opponent-6=Rillaboom>Wyrdeer/Wyrdeer>Rillaboom' &&
-      backFromTheirs === onFirstMove,
-    `With the cursor on one of their six in their team row, the panels compare the Pokémon that is choosing with that Pokémon, on the field or not; back on the moves they compare with their left Pokémon again: ${overTheirs.join()}`,
-  );
+  overMine.push(await namesNow());
+  const benchId = await doubles.evaluate(() => document.activeElement.id);
+  await press('2');
+  await doubles.waitForFunction(() => document.activeElement?.id === 'opponent-1');
+  const benchOverTheirs = [await namesNow()];
+  await doubles.locator('#opponent-2').focus();
+  benchOverTheirs.push(await namesNow());
+  await press('1');
+  await doubles.waitForFunction(() => document.activeElement?.id === 'move-1');
+  const benchKept = {names: await namesNow(), rings: await ringsNow()};
   check(
     overMine.join() ===
-      'switch-1=Rillaboom>Sandaconda/Sandaconda>Rillaboom,switch-4=Starmie>Sandaconda/Sandaconda>Starmie,switch-2=Wyrdeer>Sandaconda/Sandaconda>Wyrdeer,switch-3=Feraligatr>Sandaconda/Sandaconda>Feraligatr',
-    `With the cursor on one of your Pokémon in your team row, the panels compare that Pokémon with their left Pokémon: ${overMine.join()}`,
+      'switch-1=Rillaboom>Inteleon/Inteleon>Rillaboom,switch-4=Starmie>Inteleon/Inteleon>Starmie,switch-2=Wyrdeer>Inteleon/Inteleon>Wyrdeer,switch-3=Feraligatr>Inteleon/Inteleon>Feraligatr' &&
+      benchId === 'switch-3' &&
+      benchOverTheirs.join() ===
+        'opponent-1=Feraligatr>Inteleon/Inteleon>Feraligatr,opponent-2=Feraligatr>Sandaconda/Sandaconda>Feraligatr' &&
+      benchKept.names === 'move-1=Feraligatr>Sandaconda/Sandaconda>Feraligatr' &&
+      benchKept.rings.six === 'Sandaconda' &&
+      benchKept.rings.buttons === 'switch-3,opponent-2',
+    `The cursor on one of your Pokémon puts your ring there; your ring stays on a bench Pokémon while their row shows and their ring moves, and back on your moves both rings are where they were left: ${overMine.join()} | ${benchOverTheirs.join()} | ${JSON.stringify(benchKept)}`,
+  );
+  // The cursor on the team button of the Pokémon that is choosing brings your ring back to it.
+  await press('ArrowDown');
+  await doubles.waitForFunction(() => document.activeElement?.id === 'switch-1');
+  const ringHome = {names: await namesNow(), rings: await ringsNow()};
+  check(
+    ringHome.names === 'switch-1=Rillaboom>Sandaconda/Sandaconda>Rillaboom' && ringHome.rings.buttons === 'opponent-2',
+    `The cursor on the Pokémon that is choosing puts your ring back on it, where the pressed look marks it: ${JSON.stringify(ringHome)}`,
+  );
+  const backFromTheirs = await panelMarkup();
+  check(
+    backFromTheirs === onFirstMove,
+    'With both rings back where the turn started, the panels read as they did when it started',
   );
   await press('ArrowUp');
   await doubles.waitForFunction(() => document.activeElement?.id === 'move-1');
@@ -808,6 +866,7 @@ export default async function () {
   // target selection. right now when doing so it resets to move selection"). The bumper to their team row puts the
   // target buttons away and keeps the picked move; the panels compare with the Pokémon under the cursor there. The
   // bumper back, or B, shows the target buttons again with the cursor on the target it was on.
+  // Since v1.78.0 the cursor lands in their row on their ringed Pokémon, which is the target the cursor was on.
   const awayLook = async () => ({
     ...(await doubles.evaluate(() => ({
       focus: document.activeElement?.id || '',
@@ -832,10 +891,10 @@ export default async function () {
   check(
     away.targets === '' &&
       away.step === 'preview' &&
-      away.focus === 'opponent-2' &&
-      away.names === 'Rillaboom>Sandaconda' &&
-      awayNext.focus === 'opponent-1' &&
-      awayNext.names === 'Rillaboom>Inteleon' &&
+      away.focus === 'opponent-1' &&
+      away.names === 'Rillaboom>Inteleon' &&
+      awayNext.focus === 'opponent-3' &&
+      awayNext.names === 'Rillaboom>Farfetch’d' &&
       back.step === 'target' &&
       back.targets === 'target-1,target-2,target-4' &&
       back.names === 'Rillaboom>Inteleon' &&
@@ -1053,9 +1112,18 @@ export default async function () {
     window.keptEntry = data.moves.icespinner;
     data.moves.icespinner = {...data.moves.icespinner, type: 'Electric'};
   });
+  // Since v1.78.0 the cursor starts among the targets on their ringed Pokémon, which is Inteleon here; Left goes to
+  // Sandaconda, their left Pokémon.
   await press('Escape', 'ArrowRight', 'Enter');
-  await doubles.waitForFunction(() =>
-    [...document.querySelectorAll('#matchup-own .move-line .type-label')].some(label => label.alt === 'Electric'),
+  check(
+    (await doubles.evaluate(() => document.activeElement?.id)) === 'target-2',
+    "Among a move's targets the cursor starts on their ringed Pokémon, Inteleon, and not on their left Pokémon",
+  );
+  await press('ArrowLeft');
+  await doubles.waitForFunction(
+    () =>
+      [...document.querySelectorAll('#matchup-own .move-line .type-label')].some(label => label.alt === 'Electric') &&
+      document.querySelector('#matchup-own .matchup-names')?.textContent.includes('Sandaconda'),
   );
   const changedFirst = (await panelSays()).own.rows;
   await press('ArrowRight');
@@ -1101,7 +1169,10 @@ export default async function () {
     shown.step === 'move' && shown.cells[0] === 'move-1:Grassy Glide' && shown.own[0] === 'Rillaboom:AT',
     "B again goes back to the left Pokémon's moves",
   );
-  await press('Enter', 'Enter', 'ArrowLeft', 'Enter', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'Enter');
+  // The left Pokémon's target is their left Pokémon: Left among the targets goes there from their ringed Pokémon,
+  // where the cursor starts since v1.78.0.
+  await press('Enter', 'ArrowLeft', 'Enter');
+  await press('ArrowLeft', 'Enter', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'Enter');
   shown = await row();
   aim = await targetLook();
   check(
@@ -1140,7 +1211,7 @@ export default async function () {
   said = await panelSays();
   check(
     said.own.names === 'Rillaboom>Sandaconda' && said.foe.names === 'Sandaconda>Rillaboom',
-    `While a sent turn waits, the panels compare your first Pokémon on the field with their left Pokémon: ${said.own.names} ${said.foe.names}`,
+    `While a sent turn waits, the panels compare your first Pokémon on the field with their ringed Pokémon, which is the target that was picked: ${said.own.names} ${said.foe.names}`,
   );
   await press('Escape');
   shown = await row();

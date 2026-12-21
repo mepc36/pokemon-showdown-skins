@@ -48,7 +48,7 @@
 - `series.js` holds what a best-of-three series shows: the overlay over the field between two games, with the last game's result and the "Ready for game N" button, and the words of the three name lines (each player's won games, and "Game N" for "vs.").
 - `ladder-stats.js` holds the Ladder stats view.
 - `errors.js` holds the error view, the Errors view, the warning mark, and `safe`.
-- `src/doubles-view.js` holds the controls of a VGC doubles battle. The views hand a doubles battle to it.
+- `src/doubles-view.js` holds the controls of a VGC doubles battle. The views hand a doubles battle to it. It also holds the two rings: the one Pokémon of each side that the side panels compare (`ownRing`, `foeRing`, `matchup`, `rings`).
 - A view may import another view. No view imports `main.js`.
 
 ## Drawing the battle view
