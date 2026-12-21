@@ -3211,8 +3211,8 @@ dialog[data-view='typechart'] #modal-body {
   font-size: 20px;
   font-variant-numeric: tabular-nums;
 }
-/* In a game of a series each name line ends with the games that player has won. A long name is cut with dots, and the number
-   always shows. */
+/* In a game of a series each name is followed by the games that player has won, and your own line ends with "vs.". A long
+   name is cut with dots, and the number and "vs." always show. */
 #foe-name .series-line {
   display: flex;
   gap: 8px;
@@ -3221,7 +3221,8 @@ dialog[data-view='typechart'] #modal-body {
   flex: 0 1 auto;
   min-width: 0;
 }
-#foe-name .series-wins {
+#foe-name .series-wins,
+#foe-name .series-vs {
   flex: none;
 }
 

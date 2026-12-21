@@ -88,6 +88,12 @@ export function createDoublesView(ctx) {
   const step = () => (builder && !choicesOff() && !state().pending ? currentStep(builder) : {kind: 'wait'});
   // The own Pokémon in the request's slot (0 = left, 1 = right), as the stable team entry.
   const ownAt = slot => ctx.ownTeam().find(pokemon => pokemon.serverIndex === slot + 1);
+  // Their team row is shown while a move's target is being picked (v1.75.0; Martin, 2026-12-21: "when i flip from
+  // target selection to their side and back, we should still show target selection. right now when doing so it
+  // resets to move selection"). The target buttons lie over both team rows, so they are put away while their row
+  // shows. The picked move stays picked, and the bumper back, or B, shows the target buttons again with the cursor on
+  // the target it was on. Before, the bumper to their row took the picked move back.
+  const lookingAway = now => now.kind === 'target' && shownSide === 'opponent';
   const stableIndex = serverIndex => ctx.ownTeam().findIndex(pokemon => pokemon.serverIndex === serverIndex) + 1;
   const atPreview = () => !!request()?.teamPreview;
 
@@ -329,7 +335,7 @@ export function createDoublesView(ctx) {
   // read the same on every move, and nothing changes when A opens the targets of a move with one target.
   function matchup() {
     const now = step();
-    if (now.kind !== 'target') {
+    if (now.kind !== 'target' || lookingAway(now)) {
       if (now.kind === 'team' || atPreview()) return null;
       const onField = slot => {
         const pokemon = ownAt(slot);
@@ -338,7 +344,7 @@ export function createDoublesView(ctx) {
       const mine =
         preview?.side === 'own'
           ? ctx.ownTeam()[preview.index - 1]
-          : (now.kind === 'move' && ownAt(now.slot)) || onField(0) || onField(1);
+          : ((now.kind === 'move' || now.kind === 'target') && ownAt(now.slot)) || onField(0) || onField(1);
       const shown =
         preview?.side === 'opponent' ? arena.opponentsPlain().find(slot => slot.index === preview.index) : null;
       const who = field(0);
@@ -394,6 +400,21 @@ export function createDoublesView(ctx) {
         kind: 'team',
         html: fourCells([], () => '<button class="move-preview unknown-move" disabled aria-hidden="true">—</button>'),
       };
+    // Their team row while a target is being picked: the move row shows the moves of the Pokémon that is choosing,
+    // locked, with the picked move shaded like a sent one. With the cursor on one of their Pokémon the row shows that
+    // Pokémon's moves instead (the preview above).
+    if (lookingAway(now)) {
+      rowMoves = slotMoves(builder, now.slot);
+      return {
+        kind: 'locked',
+        slot: now.slot,
+        away: true,
+        html: fourCells(
+          rowMoves.map(move => moveButton(move, {locked: true, chosen: move.index === now.move})),
+          at => previewMove(null, at),
+        ),
+      };
+    }
     // Targets: the buttons are drawn over the two rows (drawRow), and the move row underneath holds nothing.
     if (now.kind === 'target')
       return {
@@ -455,7 +476,7 @@ export function createDoublesView(ctx) {
     // a Pokémon without one. Its room is kept either way, so the other cells do not move.
     const megaSlot = cells.kind === 'move' ? now.slot : cells.kind === 'locked' ? cells.slot : -1;
     const sent = state().pending ? sentParts(state().sent) : [],
-      parts = cells.kind === 'move' ? builder.parts : sent;
+      parts = cells.kind === 'move' || cells.away ? builder.parts : sent;
     const mega = megaSlot >= 0 ? megaState(request(), megaSlot, parts) : '';
     tera.hidden = !mega;
     tera.dataset.type = '';
@@ -465,7 +486,9 @@ export function createDoublesView(ctx) {
     tera.disabled = !(mega === 'ready' && cells.kind === 'move' && now.canMega);
     tera.setAttribute(
       'aria-pressed',
-      String(mega === 'ready' && (cells.kind === 'move' ? !!now.mega : / mega$/.test(sent[megaSlot] || ''))),
+      String(
+        mega === 'ready' && (cells.kind === 'move' || cells.away ? !!now.mega : / mega$/.test(sent[megaSlot] || '')),
+      ),
     );
     tera.title =
       mega === 'used'
@@ -507,7 +530,7 @@ export function createDoublesView(ctx) {
       ($(focusId) && !$(focusId).disabled ? $(focusId) : targeting ? firstTarget() : firstInRow())?.focus({
         preventScroll: true,
       });
-    if (!targeting) aimedId = '';
+    if (!targeting && !lookingAway(now)) aimedId = '';
   }
   // Among targets the cursor starts on the first foe the move can hit, so a second press of A never lands an attack
   // on your own partner by accident.
@@ -567,8 +590,8 @@ export function createDoublesView(ctx) {
 
   // A bumper: the other team's row shows, and the cursor goes to it.
   function showTeam(side) {
-    // The team rows lie under the target buttons. A bumper to their row first puts the picked move back, so the rows show.
-    if (side === 'opponent' && builder && step().kind === 'target') builder = stepBack(builder);
+    // The team rows lie under the target buttons. A bumper to their row while a target is being picked puts the
+    // target buttons away and keeps the picked move (lookingAway); the bumper back shows the target buttons again.
     shownSide = side;
     if (side === 'opponent') wish = 'foe';
     else if (!modal.open) {
@@ -589,7 +612,7 @@ export function createDoublesView(ctx) {
       : now.kind === 'switch'
         ? document.querySelector('#roster button[data-unavailable="false"]') || firstInRow()
         : now.kind === 'target'
-          ? firstTarget()
+          ? $(aimedId) || firstTarget()
           : firstInRow()
     )?.focus({preventScroll: true});
   }
@@ -606,6 +629,7 @@ export function createDoublesView(ctx) {
   }
   // B. A sent choice is taken back. Otherwise, with the cursor in the move row, one step is undone: the picked move,
   // then the left Pokémon's choice, and at team preview the last Pokémon picked. From a team row B only goes home.
+  // While their team row is shown over a picked move, B goes home too, which is back among the target buttons.
   function cancel() {
     const current = state();
     if (current.pending) {
@@ -616,6 +640,7 @@ export function createDoublesView(ctx) {
     } else if (
       builder &&
       !choicesOff() &&
+      !lookingAway(step()) &&
       (document.activeElement?.closest?.('#choices .moves, #targets') || atPreview())
     )
       builder = stepBack(builder);

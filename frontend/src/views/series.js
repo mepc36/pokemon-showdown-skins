@@ -105,14 +105,17 @@ export function tickSeries() {
   const series = running();
   if (series && $('series-overlay') && !$('series-overlay').hidden) $('series-clock').textContent = clockWords(series);
 }
-// The three name lines at the bottom of their side panel. In a game of a series each name is followed by the games
-// that player has won, and the middle line reads "Game 2" where a single battle reads "vs." (Martin, 2026-12-21:
-// "yes"). The lines keep their number and their place, so nothing moves. The final score stays after the series.
+// The three name lines at the bottom of their side panel. A single battle reads your name, "vs.", their name.
+// In a game of a series the lines read the game's number, your name with "vs." at its end, and their name; each name
+// is followed by the games that player has won (v1.75.0; Martin, 2026-12-21: "dont put 'Game 1 game 2' etc between
+// the names, put it above them. 3 lines. Game number, my name vs., their name. include vs. at end of my name").
+// Until then the game's number stood between the two names, where "vs." stands in a single battle.
+// The lines keep their number and their place, so nothing moves. The final score stays after the series.
 export function nameLines(own, name) {
   const series = !app.fixture && isSeriesGameRoom(app.state.room) && app.state.series?.game ? app.state.series : null;
-  const line = (kind, text, wins) =>
-    series
-      ? `<span class="${kind} series-line"><span class="series-name">${escape(text)}</span><b class="series-wins">${wins}</b></span>`
-      : `<span class="${kind}">${escape(text)}</span>`;
-  return `${line('own-name', own, series?.own)}<span>${series ? `Game ${series.game}` : 'vs.'}</span>${line('their-name', name, series?.foe)}`;
+  if (!series)
+    return `<span class="own-name">${escape(own)}</span><span>vs.</span><span class="their-name">${escape(name)}</span>`;
+  const line = (kind, text, wins, after = '') =>
+    `<span class="${kind} series-line"><span class="series-name">${escape(text)}</span><b class="series-wins">${wins}</b>${after}</span>`;
+  return `<span class="series-game">Game ${series.game}</span>${line('own-name', own, series.own, '<span class="series-vs">vs.</span>')}${line('their-name', name, series.foe)}`;
 }

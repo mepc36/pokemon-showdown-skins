@@ -804,6 +804,46 @@ export default async function () {
   );
   await press('ArrowRight');
   const afterRight = await doubles.evaluate(() => document.activeElement.id);
+  // v1.75.0 (Martin, 2026-12-21: "when i flip from target selection to their side and back, we should still show
+  // target selection. right now when doing so it resets to move selection"). The bumper to their team row puts the
+  // target buttons away and keeps the picked move; the panels compare with the Pokémon under the cursor there. The
+  // bumper back, or B, shows the target buttons again with the cursor on the target it was on.
+  const awayLook = async () => ({
+    ...(await doubles.evaluate(() => ({
+      focus: document.activeElement?.id || '',
+      targets: [...document.querySelectorAll('#targets .target-cell[data-nav]')].map(cell => cell.id).join(),
+      step: document.querySelector('#choices .moves').dataset.step,
+    }))),
+    names: (await panelSays()).own.names,
+  });
+  await press('2');
+  await doubles.waitForFunction(() => document.activeElement?.id?.startsWith('opponent-'));
+  const away = await awayLook();
+  await press('ArrowRight');
+  const awayNext = await awayLook();
+  await press('1');
+  await doubles.waitForFunction(() => document.activeElement?.id === 'target-2');
+  const back = await awayLook();
+  await press('2');
+  await doubles.waitForFunction(() => document.activeElement?.id?.startsWith('opponent-'));
+  await press('Escape');
+  await doubles.waitForFunction(() => document.activeElement?.id === 'target-2');
+  const backByB = await awayLook();
+  check(
+    away.targets === '' &&
+      away.step === 'preview' &&
+      away.focus === 'opponent-2' &&
+      away.names === 'Rillaboom>Sandaconda' &&
+      awayNext.focus === 'opponent-1' &&
+      awayNext.names === 'Rillaboom>Inteleon' &&
+      back.step === 'target' &&
+      back.targets === 'target-1,target-2,target-4' &&
+      back.names === 'Rillaboom>Inteleon' &&
+      backByB.step === 'target' &&
+      backByB.targets === 'target-1,target-2,target-4' &&
+      !(await sent()).some(line => /\/choose move/.test(line)),
+    `While a target is picked, the bumper to their team row puts the target buttons away and keeps the picked move, and the bumper back or B shows them again with the cursor on the target it was on: ${JSON.stringify({away, awayNext, back, backByB})}`,
+  );
   await press('ArrowDown');
   const afterDown = await doubles.evaluate(() => document.activeElement.id);
   await press('ArrowUp', 'ArrowLeft');
