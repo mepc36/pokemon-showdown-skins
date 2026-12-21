@@ -827,7 +827,8 @@ export default async function () {
         tinted: css.backgroundColor !== 'rgba(0, 0, 0, 0)',
         weight: row.querySelector('.tera-type') ? getComputedStyle(row.querySelector('.tera-type')).fontWeight : '',
         gem: getComputedStyle(row.querySelector('.tera-gem')).filter,
-        size: `${row.getBoundingClientRect().width}x${row.getBoundingClientRect().height}`,
+        // The row the Tera type shares with the item (v1.71.0): it keeps its size whatever the Tera type's part shows.
+        size: (held => `${held.width}x${held.height}`)(row.closest('.matchup-held').getBoundingClientRect()),
       };
     });
   const rowUsed = await teraRow();
@@ -1379,11 +1380,17 @@ export default async function () {
     `After a battle the Start menu shows "Rematch" and their name where Forfeit stood, alone in the middle of the second row, and opens on Find Battle: ${JSON.stringify(rematchMenu)}`,
   );
   await cancel.locator('#rematch').click();
-  const sentByRematch = async () => (await cancel.locator('#test-commands').innerText()).split('\n').filter(Boolean);
+  // The challenge and the line before it. Another command can follow them at any moment (the app asks for the
+  // account's rating now and then), so the test finds the challenge by its text and never by its place at the end.
+  const sentByRematch = async () => {
+    const sent = (await cancel.locator('#test-commands').innerText()).split('\n').filter(Boolean),
+      at = sent.lastIndexOf('|/challenge Offline preview, gen9randombattle');
+    return at < 1 ? sent.slice(-2) : sent.slice(at - 1, at + 1);
+  };
   check(
-    (await sentByRematch()).slice(-2).join(' ') === '|/utm null |/challenge Offline preview, gen9randombattle' &&
+    (await sentByRematch()).join(' ') === '|/utm null |/challenge Offline preview, gen9randombattle' &&
       (await cancel.locator('dialog[open]').count()) === 0,
-    `Rematch challenges the player of the battle that just ended, in that battle's format, and closes the menu: ${(await sentByRematch()).slice(-2).join(' ')}`,
+    `Rematch challenges the player of the battle that just ended, in that battle's format, and closes the menu: ${(await sentByRematch()).join(' ')}`,
   );
   await cancel.evaluate(() =>
     window.testSocket.onmessage({
@@ -1405,7 +1412,7 @@ export default async function () {
   );
   await cancel.locator('#challenge').click();
   check(
-    (await sentByRematch()).at(-1) === '|/cancelchallenge Offline preview',
+    (await cancel.locator('#test-commands').innerText()).split('\n').includes('|/cancelchallenge Offline preview'),
     'Cancel challenge takes the rematch back',
   );
   await cancel.evaluate(() => window.testSocket.onmessage({data: '|pm| mepc36363636| Offline preview|/challenge'}));
