@@ -2917,8 +2917,20 @@ dialog[data-view='typechart'] #modal-body {
   height: 1.5em;
   image-rendering: pixelated;
 }
-.status-row {
+.status-row,
+.name-row {
   grid-template-columns: 3.4em minmax(0, max-content) max-content;
+}
+/* v1.79.0 (Martin, 2026-12-21: "instead of type pngs showing GROUND PSYCHIC etc we print the name of the move"): a damaging
+   move's name, where the type's picture stands in a row without names. It is plain text like a status move's name. He first
+   asked for the names in their types' colors and took that back the same day: "Keep all the move names black in bothc ases,
+   known or unknown, random or dobules". A name too wide for the panel steps its own font down (fitMoveGroups), and below 9px
+   it is cut with dots. */
+.panel-move {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .row-cues {
   white-space: nowrap;

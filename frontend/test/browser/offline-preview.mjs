@@ -50,7 +50,7 @@ export default async function () {
               const box = el => el.getBoundingClientRect();
               const rowText = line =>
                 line.matches('.type-row')
-                  ? `${line.querySelector('.factor').textContent} ${line.querySelector('.type-label').alt} ${line.querySelector('.row-cues').textContent}`.trim()
+                  ? `${line.querySelector('.factor').textContent} ${line.querySelector('.type-label')?.alt || line.querySelector('.panel-move').textContent} ${line.querySelector('.row-cues').textContent}`.trim()
                   : `${line.querySelector('.factor').textContent} ${line.querySelector('.status-name').textContent} ${line.querySelector('.row-cues')?.textContent || ''}`.trim();
               return [
                 side,
@@ -66,10 +66,17 @@ export default async function () {
                   rows: [...list.querySelectorAll('.move-line')].map(line => {
                     const factor = line.querySelector('.factor'),
                       label = line.querySelector('.type-label'),
-                      name = line.querySelector('.status-name'),
+                      name = line.querySelector('.status-name, .panel-move'),
                       css = getComputedStyle(factor);
                     return {
-                      kind: label ? 'type' : 'status',
+                      // 'type': a row of possible moves with their type's picture; 'name': a known damaging move by
+                      // its name in a box of its type's color (v1.79.0); 'status': a status move by its name.
+                      kind: label ? 'type' : line.matches('.name-row') ? 'name' : 'status',
+                      // A name's look, a damaging move's or a status move's: its color, its background and its border.
+                      nameLook: (named =>
+                        named
+                          ? `${getComputedStyle(named).color} ${getComputedStyle(named).backgroundColor} ${getComputedStyle(named).borderTopWidth}`
+                          : '')(line.querySelector('.panel-move, .status-name')),
                       factor: line.dataset.factor || '',
                       factorLeft: Math.round(box(factor).left - box(list).left),
                       inside: box(line.lastElementChild).right <= box(list).right + 0.5,
@@ -199,23 +206,39 @@ export default async function () {
           panels.foe.first === 'matchup-names',
         `Neither side panel has a role line; each starts with the two names: ${panels.own.first} / ${panels.foe.first}`,
       );
+      // v1.79.0 (Martin, 2026-12-21: "instead of type pngs showing GROUND PSYCHIC etc we print the name of the move"):
+      // a move that is known has a row of its own with its name. All of your own moves are known. Until then a row
+      // read "1x Ghost". The names are plain black text with no box, like a status move's name ("Keep all the move
+      // names black in bothc ases, known or unknown, random or dobules"; he had asked for type colors first).
       check(
-        JSON.stringify(panels.own.groups) === JSON.stringify(['1x Ghost', '1x Fairy', '1x Psychic', '🌀 Nasty Plot']),
-        `Your panel has one row per damaging move type, the multiplier first and then the type, and your status move by its name after the status icon: ${panels.own.groups.join(' / ')}`,
+        JSON.stringify(panels.own.groups) ===
+          JSON.stringify(['1x Shadow Ball', '1x Dazzling Gleam', '1x Psyshock', '🌀 Nasty Plot']) &&
+          panels.own.rows.map(row => row.kind).join() === 'name,name,name,status' &&
+          new Set(panels.own.rows.map(row => row.nameLook)).size === 1 &&
+          panels.own.rows[0].nameLook === 'rgb(39, 48, 59) rgba(0, 0, 0, 0) 0px',
+        `Your panel has one row per damaging move, the multiplier first and then the move's name in black with no box, like your status move's name after the status icon: ${panels.own.groups.join(' / ')} ${JSON.stringify(panels.own.rows.map(row => row.nameLook))}`,
       );
       check(
-        panels.foe.groups[0] === '1x Ground ✅' &&
+        panels.foe.groups[0] === '1x Earth Power ✅' &&
           panels.foe.groups.includes('🌀 Stealth Rock ❓') &&
           panels.foe.groups.every(row =>
-            /^((4x|2x|1x|\.5x|\.25x|0x)\??) [A-Z][a-z]+( [✅❓])?$|^(🌀|0x) [A-Z][A-Za-z' -]+( [✅❓])?$/u.test(row),
+            /^((4x|2x|1x|\.5x|\.25x|0x)\??) [A-Z][A-Za-z' -]+( [✅❓])?$|^(🌀|0x) [A-Z][A-Za-z' -]+( [✅❓])?$/u.test(
+              row,
+            ),
+          ) &&
+          // A move they are known to have is a row by its name; a type's picture stands only for possible moves.
+          panels.foe.rows.every(
+            (row, at) =>
+              row.kind === 'status' ||
+              (row.kind === 'name' ? /✅$/u.test(panels.foe.groups[at]) : /❓$/u.test(panels.foe.groups[at])),
           ) &&
           panels.foe.groups.filter(row => row.startsWith('🌀')).every(row => /[✅❓]$/u.test(row)) &&
           !/✅|❓/u.test(panels.own.html) &&
           panels.foe.groups.filter(row => /^[.\d]/.test(row)).every(row => /[✅❓]$/u.test(row)) &&
           panels.foe.groups.join().includes('❓') &&
-          new Set(panels.foe.groups.filter(row => /^[.\d]/.test(row)).map(row => row.split(' ').slice(0, 2).join(' ')))
-            .size === panels.foe.groups.filter(row => /^[.\d]/.test(row)).length,
-        `Their panel has one row per multiplier and type for every move their remaining sets allow, ✅ after the type of a move they are known to have, ❓ after the type of every other possible move, status moves by name after 🌀 with the same marks after the name, and no mark in your own panel: ${panels.foe.groups.join(' / ')}`,
+          new Set(panels.foe.groups.filter(row => /^[.\d]/.test(row)).map(row => row.replace(/ [✅❓]$/u, ''))).size ===
+            panels.foe.groups.filter(row => /^[.\d]/.test(row)).length,
+        `Their panel has a row by its name with ✅ for every move they are known to have, and one row per multiplier and type with ❓ for the moves their remaining sets only allow; status moves by name after 🌀 with the same marks after the name, and no mark in your own panel: ${panels.foe.groups.join(' / ')}`,
       );
       // v1.49.0: the item row takes 30px of your panel. On the short test screen (540px tall) that left your four rows 50px, so your
       // list was in its compact form there, two rows to a line. v1.70.0: the hidden role line gives the list 16px more, and
@@ -240,18 +263,19 @@ export default async function () {
         const rows = panels[side].rows,
           types = rows.filter(row => row.kind === 'type');
         return (
-          types.length >= 1 &&
+          rows.some(row => row.kind !== 'status') &&
           rows.some(row => row.kind === 'status') &&
           rows.every(row => row.factorLeft === 0) &&
           new Set(rows.map(row => row.second)).size === 1 &&
-          new Set(types.map(row => row.size)).size === 1 &&
+          new Set(types.map(row => row.size)).size <= 1 &&
           rows.every(row => row.inside) &&
           types.every(row => row.loaded && /^\.\/types\/[A-Z][a-z]+\.png$/.test(row.src)) &&
-          rows.every(row => row.parts === (row.kind === 'type' || side === 'foe' ? 3 : 2) && row.marksLast)
+          rows.every(row => row.parts === (row.kind === 'status' && side === 'own' ? 2 : 3) && row.marksLast)
         );
       });
       check(
-        uniform && (viewport.height <= 540 || panels.own.rows[0].size === '48x21'),
+        uniform &&
+          (viewport.height <= 650 || (panels.foe.rows.find(row => row.kind === 'type') || {size: ''}).size === '48x21'),
         `In each panel the multipliers start at the list's left edge, the type labels start at one line and are all one size, a status move's name starts on that same line, the marks come after the type, and every row stays inside the panel: ${JSON.stringify(panels.foe.rows)}`,
       );
       const foeHalf = panels.foe.rows.find(row => row.factor === '.5x'),
@@ -338,7 +362,8 @@ export default async function () {
           // The name starts where the type labels start, wherever the list stands.
           lined:
             Math.abs(
-              name.getBoundingClientRect().left - list.querySelector('.type-label').getBoundingClientRect().left,
+              name.getBoundingClientRect().left -
+                list.querySelector('.type-label, .panel-move').getBoundingClientRect().left,
             ) < 1,
           list: parseFloat(getComputedStyle(list).fontSize),
           rowTop: Math.round(row.getBoundingClientRect().top),
@@ -646,22 +671,25 @@ export default async function () {
           compact: list.dataset.compact,
           fits: list.scrollHeight <= list.clientHeight,
           height: list.clientHeight,
+          // Two rows that follow each other stand on one line. (Since v1.79.0 the first row can be a move's name,
+          // which is too wide to share its line, so any pair counts and not only the first two rows.)
           sameLine: (lines =>
-            lines.length > 1 &&
-            Math.abs(lines[0].getBoundingClientRect().top - lines[1].getBoundingClientRect().top) < 2)([
-            ...list.querySelectorAll('.move-line'),
-          ]),
+            lines.some(
+              (line, at) =>
+                at > 0 && Math.abs(line.getBoundingClientRect().top - lines[at - 1].getBoundingClientRect().top) < 2,
+            ))([...list.querySelectorAll('.move-line')]),
         });
         return (async () => {
           const before = look();
-          // The room the list could take: its own height plus the empty space under the panel's last row (the Speed row). All of it but 60px is taken away.
+          // The room the list could take: its own height plus the empty space under the panel's last row (the Speed row). All of it but 75px is taken away
+          // (60px until v1.79.0, when rows of type pictures were narrow enough for two to share every line).
           const css = getComputedStyle(panel),
             free =
               panel.getBoundingClientRect().bottom -
               parseFloat(css.paddingBottom) -
               panel.lastElementChild.getBoundingClientRect().bottom;
           panel.style.width = `${panel.getBoundingClientRect().width - 1}px`;
-          panel.style.paddingBottom = `${parseFloat(css.paddingBottom) + list.clientHeight + free - 60}px`;
+          panel.style.paddingBottom = `${parseFloat(css.paddingBottom) + list.clientHeight + free - 75}px`;
           await frame();
           const small = look();
           panel.style.width = '';

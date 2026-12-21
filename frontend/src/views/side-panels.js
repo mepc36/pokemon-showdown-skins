@@ -88,11 +88,20 @@ const typeLabel = type =>
     : `<span class="type-label type-label-text">${escape(type)}</span>`;
 // centered: the list stands in the middle of the panel, as wide as its widest row, so the rows still line up
 // (a random battle, v1.71.0; Martin, 2026-12-21: "the elements in picture should be more centered").
+// A damaging move that is known prints its name where the type's picture stands, in plain black text like a status
+// move's name, and has a row of its own (v1.79.0; Martin, 2026-12-21: "instead of type pngs showing GROUND PSYCHIC
+// etc we print the name of the move"; he first asked for the names in their types' colors and took that back: "Keep
+// all the move names black"). Every move that is known is named, in both formats: all of your own moves, and theirs
+// that they have shown, that a sheet lists or that every remaining set has (✅). A move that is only possible (❓, a
+// random battle's sets data) keeps its type's picture, because nobody knows which of the possible moves they have.
+const moveName = row =>
+  `<span class="panel-move" data-type="${escape(row.type)}" title="${escape(row.type)}">${escape(row.name)}</span>`;
+const KNOWN_MOVES = entry => entry.cue !== '❓';
 const groups = (entries, ally = false, centered = false) =>
-  `<div class="matchup-moves${centered ? ' centered' : ''}">${panelRows(entries)
+  `<div class="matchup-moves${centered ? ' centered' : ''}">${panelRows(entries, {named: KNOWN_MOVES})
     .map(row =>
       row.kind === 'type'
-        ? `<p class="move-line type-row"${ally ? ' data-ally="true"' : ''} data-factor="${row.label}" data-uncertain="${row.uncertain}" data-type="${escape(row.type)}" data-out="${row.out}"><b class="factor">${row.label}${row.uncertain ? '?' : ''}</b>${typeLabel(row.type)}<span class="row-cues">${row.cues.join('')}</span></p>`
+        ? `<p class="move-line type-row${row.name ? ' name-row' : ''}"${ally ? ' data-ally="true"' : ''} data-factor="${row.label}" data-uncertain="${row.uncertain}" data-type="${escape(row.type)}" data-out="${row.out}"><b class="factor">${row.label}${row.uncertain ? '?' : ''}</b>${row.name ? moveName(row) : typeLabel(row.type)}<span class="row-cues">${row.cues.join('')}</span></p>`
         : `<p class="move-line status-row"${ally ? ' data-ally="true"' : ''} data-blocked="${row.blocked}"${row.blocked ? ' data-factor="0x"' : ''} data-move="${escape(row.id)}" data-out="${row.out}"><b class="factor">${row.blocked ? '0x' : '<span class="status-icon" aria-hidden="true">🌀</span>'}</b><span class="status-name">${escape(row.name)}</span>${row.cue ? `<span class="row-cues">${row.cue}</span>` : ''}</p>`,
     )
     .join('')}</div>`;
@@ -585,6 +594,11 @@ const targetRows = hits =>
 const shownPanels = {own: '', foe: ''};
 function fitMoveGroups(list) {
   if (!list) return;
+  // Every name starts at the list's own size. A name that an earlier fit shrank would make its row shorter, and the
+  // same list would then come out at another size than the first time it was fitted (v1.79.0: seen at 1024 by 650,
+  // where the first fit gave 13px and the next one 14px).
+  const names = [...list.querySelectorAll('.status-name, .panel-move')];
+  for (const name of names) name.style.fontSize = '';
   const step = lowest => {
     list.style.fontSize = '';
     for (let size = 13; size >= lowest && list.scrollHeight > list.clientHeight; size--)
@@ -599,8 +613,7 @@ function fitMoveGroups(list) {
   // A status move's name too wide for its row (Clangorous Soul, Burning Bulwark) steps its own font down a pixel at a
   // time, to 9px at the lowest, so the whole name stays readable. Only that name shrinks; the rest of the list keeps
   // its size. A name that still does not fit at 9px is cut with dots by the stylesheet.
-  for (const name of list.querySelectorAll('.status-name')) {
-    name.style.fontSize = '';
+  for (const name of names) {
     for (
       let size = Math.floor(parseFloat(getComputedStyle(name).fontSize)) - 1;
       size >= 9 && name.scrollWidth > name.clientWidth;

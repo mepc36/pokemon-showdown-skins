@@ -372,3 +372,49 @@ test('moves with the same multiplier and type share one row, and status moves ke
   );
   assert.deepEqual(panelRows([]), []);
 });
+
+// v1.79.0 (Martin, 2026-12-21: "instead of type pngs showing GROUND PSYCHIC etc we print the name of the move").
+test('a named move has a row of its own with its name, and possible moves still share a row for their type', () => {
+  const entries = [
+    {id: 'fireblast', name: 'Fire Blast', cue: '✅', type: 'Fire', category: 'Special', factor: 2},
+    {id: 'surf', name: 'Surf', cue: '❓', type: 'Water', category: 'Special', factor: 0.5},
+    {id: 'eruption', name: 'Eruption', cue: '❓', type: 'Fire', category: 'Special', factor: 2},
+    {id: 'flamethrower', name: 'Flamethrower', cue: '✅', type: 'Fire', category: 'Special', factor: 2},
+    {id: 'earthquake', name: 'Earthquake', cue: '', type: 'Ground', category: 'Physical', factor: 4},
+    {id: 'hydropump', name: 'Hydro Pump', cue: '❓', type: 'Water', category: 'Special', factor: 0.5},
+    {id: 'recover', name: 'Recover', cue: '✅', type: 'Normal', category: 'Status', factor: 1},
+  ];
+  const words = row =>
+    row.kind === 'type'
+      ? `${row.label} ${row.name || `[${row.type}]`} ${row.cues.join('')}`.trim()
+      : `🌀 ${row.name} ${row.cue}`.trim();
+  // Every move named: one row for each damaging move, from the highest multiplier down, in the order they came.
+  assert.deepEqual(panelRows(entries, {named: true}).map(words), [
+    '4x Earthquake',
+    '2x Fire Blast ✅',
+    '2x Eruption ❓',
+    '2x Flamethrower ✅',
+    '.5x Surf ❓',
+    '.5x Hydro Pump ❓',
+    '🌀 Recover ✅',
+  ]);
+  // Known moves named, possible ones not: the two possible Water moves share the row of their type, and the
+  // possible Fire move has that type's row to itself, beside the two Fire moves that are known by name.
+  assert.deepEqual(panelRows(entries, {named: entry => entry.cue !== '❓'}).map(words), [
+    '4x Earthquake',
+    '2x Fire Blast ✅',
+    '2x [Fire] ❓',
+    '2x Flamethrower ✅',
+    '.5x [Water] ❓',
+    '🌀 Recover ✅',
+  ]);
+  // Without the option nothing changes, and a move with no name is never a named row.
+  assert.equal(
+    panelRows(entries).some(row => row.name && row.kind === 'type'),
+    false,
+  );
+  assert.equal(
+    panelRows([{id: 'surf', type: 'Water', category: 'Special', factor: 1}], {named: true})[0].name,
+    undefined,
+  );
+});

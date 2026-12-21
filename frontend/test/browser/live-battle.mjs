@@ -576,7 +576,7 @@ export default async function () {
   const marked = await cancel.evaluate(() =>
     [...document.querySelectorAll('#matchup-foe .move-line')].map(line => {
       const cues = line.querySelector('.row-cues'),
-        label = line.querySelector('.type-label') || line.querySelector('.status-name');
+        label = line.querySelector('.type-label, .panel-move, .status-name');
       return {
         text: line.textContent.trim(),
         typed: !!line.querySelector('.type-label'),
@@ -596,7 +596,7 @@ export default async function () {
       (await cancel.evaluate(
         () =>
           !/✅|❓/u.test(document.querySelector('#matchup-own').textContent) &&
-          [...document.querySelectorAll('#matchup-foe .status-name')].every(
+          [...document.querySelectorAll('#matchup-foe .status-name, #matchup-foe .panel-move')].every(
             name => name.scrollWidth <= name.clientWidth,
           ),
       )),
