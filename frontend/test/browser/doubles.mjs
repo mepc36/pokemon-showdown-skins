@@ -521,8 +521,9 @@ export default async function () {
   check(
     JSON.stringify(await panels()) === JSON.stringify(randomPanels) &&
       !/Rillaboom|Starmie|Inteleon|Sandaconda|\d/.test(panelText) &&
-      /Atk/.test(panelText),
-    `In a doubles battle both side panels show at the size a random battle gives them, with no Pokémon and no numbers in them: ${panelText}`,
+      /Spe/.test(panelText) &&
+      !/Atk|Def|SpA|SpD/.test(panelText),
+    `In a doubles battle both side panels show at the size a random battle gives them, with no Pokémon and no numbers in them, and with the Speed row as their one row of stats: ${panelText}`,
   );
   check(
     sharedPlaces(JSON.parse(battlePlaces)) === sharedPlaces(randomPlaces) &&
@@ -640,10 +641,10 @@ export default async function () {
       said.own.chips === `${RED_CHIP}|${GREEN_CHIP}|${RED_CHIP}` &&
       said.foe.names === '—>—' &&
       said.foe.rows === '' &&
-      /^\d+,—,\d+,—,\d+,—$/.test(said.own.stats) &&
+      /^\d+,—$/.test(said.own.stats) &&
       !/\d/.test(said.foe.stats) &&
       (await doubles.evaluate(() => !!document.querySelector('#target-user'))),
-    `A move that hits everyone next to the user lists each Pokémon it hits in the left panel, with your partner's row colored the other way round, your own stats as numbers, theirs as dashes, and nothing in the right panel: ${JSON.stringify(said)}`,
+    `A move that hits everyone next to the user lists each Pokémon it hits in the left panel, with your partner's row colored the other way round, your own Speed as a number, and nothing in the right panel: ${JSON.stringify(said)}`,
   );
   // v1.64.0 (Martin, 2026-12-07): every Pokémon has a target button of its own with its icon, also for a move that
   // hits several ("still render 4 separate buttons. Just select more of them with the cursor"). The cursor stands on
@@ -808,17 +809,20 @@ export default async function () {
     }),
     'The target buttons are plain: none carries an effectiveness color',
   );
-  // The side panels follow the cursor's target: Rillaboom's Fake Out into Sandaconda, then into Inteleon, then into its own partner.
+  // The side panels follow the cursor's target: Rillaboom into Sandaconda, then into Inteleon, then into its own partner.
+  // v1.72.0 (Martin, 2026-12-21: "dont forget to render all my moves"): your panel lists every move of the Pokémon that
+  // is choosing into the target, not the picked move alone. Rillaboom's four moves make three rows: Grassy Glide and
+  // Wood Hammer share "2x Grass", Fake Out is "1x Normal" and U-turn "1x Bug".
   said = await panelSays();
   check(
     said.own.names === 'Rillaboom>Sandaconda' &&
-      said.own.rows === '1x Normal' &&
-      said.own.chips === NO_CHIP &&
-      /^\d+,—,\d+,—,\d+,—$/.test(said.own.stats) &&
+      said.own.rows === '2x Grass|1x Normal|1x Bug' &&
+      said.own.chips === `${GREEN_CHIP}|${NO_CHIP}|${NO_CHIP}` &&
+      /^\d+,—$/.test(said.own.stats) &&
       said.foe.names === 'Sandaconda>Rillaboom' &&
-      /^—,\d+,—,\d+,—,—$/.test(said.foe.stats) &&
+      said.foe.stats === '—,—' &&
       said.foe.rows === '',
-    `With the cursor on one of their Pokémon the left panel shows your Pokémon's picked move into it, with your stats as numbers and theirs as dashes, and the right panel shows that Pokémon against yours, with no moves while it has used none: ${JSON.stringify(said)}`,
+    `With the cursor on one of their Pokémon the left panel shows all of your Pokémon's moves into it, with your Speed as a number, and the right panel shows that Pokémon against yours, with no moves while it has used none and no Speed while its sheet is closed: ${JSON.stringify(said)}`,
   );
   await press('ArrowRight');
   await doubles.waitForFunction(() =>
@@ -838,12 +842,12 @@ export default async function () {
     onSecond.own.names === 'Rillaboom>Inteleon' &&
       onSecond.foe.names === 'Inteleon>Rillaboom' &&
       onPartner.own.names === 'Rillaboom>Starmie' &&
-      onPartner.own.rows === '1x Normal' &&
-      onPartner.own.ally === 'true' &&
-      /^\d+,\d+,\d+,\d+,\d+,—$/.test(onPartner.own.stats) &&
+      onPartner.own.rows === '2x Grass|2x Bug|1x Normal' &&
+      onPartner.own.ally === 'true,true,true' &&
+      /^\d+,—$/.test(onPartner.own.stats) &&
       onPartner.foe.names === '—>—' &&
       onPartner.foe.rows === '',
-    `Moving the cursor to their other Pokémon flips both panels to it; on your own partner the left panel shows the move into your partner, with its real Def and SpD, and the right panel is empty: ${JSON.stringify([onSecond.own, onPartner])}`,
+    `Moving the cursor to their other Pokémon flips both panels to it; on your own partner the left panel shows your moves into your partner, and the right panel is empty: ${JSON.stringify([onSecond.own, onPartner])}`,
   );
   await press('i');
   await doubles.waitForFunction(() =>
@@ -908,7 +912,9 @@ export default async function () {
     'A on Mega switches it on again',
   );
   await press('ArrowRight', 'ArrowRight', 'Enter');
-  await doubles.waitForFunction(() => document.querySelector('#matchup-own .move-line .type-label')?.alt === 'Ice');
+  await doubles.waitForFunction(() =>
+    [...document.querySelectorAll('#matchup-own .move-line .type-label')].some(label => label.alt === 'Ice'),
+  );
   shown = await row();
   aim = await targetLook();
   check(
@@ -932,16 +938,15 @@ export default async function () {
     document.querySelector('#matchup-own .matchup-names')?.textContent.includes('Rillaboom'),
   );
   const icePartner = await panelSays();
+  // The color of one row of a panel, found by its words ("2x Ice"); undefined when the panel has no such row.
+  const rowOf = (panel, words) => panel.chips.split('|')[panel.rows.split('|').indexOf(words)];
   check(
     said.own.names === 'Starmie>Sandaconda' &&
-      said.own.rows === '2x Ice' &&
-      said.own.chips === GREEN_CHIP &&
-      iceSecond.own.rows === '.5x Ice' &&
-      iceSecond.own.chips === RED_CHIP &&
+      rowOf(said.own, '2x Ice') === GREEN_CHIP &&
+      rowOf(iceSecond.own, '.5x Ice') === RED_CHIP &&
       icePartner.own.names === 'Starmie>Rillaboom' &&
-      icePartner.own.rows === '2x Ice' &&
-      icePartner.own.chips === RED_CHIP &&
-      icePartner.own.ally === 'true' &&
+      rowOf(icePartner.own, '2x Ice') === RED_CHIP &&
+      icePartner.own.ally === 'true,true,true,true' &&
       (await doubles.evaluate(() => document.querySelector('#target-user')?.innerText.replace(/\s+/g, ' ').trim())) ===
         'Starmie Using Ice Spinner',
     `The side panel carries the move's effectiveness against the target under the cursor: Ice Spinner is 2x and green into Sandaconda, .5x and red into Inteleon, and 2x into your own partner Rillaboom is red: ${JSON.stringify([said.own, iceSecond.own, icePartner.own])}`,
@@ -954,15 +959,17 @@ export default async function () {
     data.moves.icespinner = {...data.moves.icespinner, type: 'Electric'};
   });
   await press('Escape', 'ArrowRight', 'Enter');
-  await doubles.waitForFunction(
-    () => document.querySelector('#matchup-own .move-line .type-label')?.alt === 'Electric',
+  await doubles.waitForFunction(() =>
+    [...document.querySelectorAll('#matchup-own .move-line .type-label')].some(label => label.alt === 'Electric'),
   );
   const changedFirst = (await panelSays()).own.rows;
   await press('ArrowRight');
   await doubles.waitForFunction(() =>
     document.querySelector('#matchup-own .matchup-names')?.textContent.includes('Inteleon'),
   );
-  const changedCues = `${changedFirst},${(await panelSays()).own.rows}`;
+  // Each panel lists all four moves; the changed move's row is the one that reads Electric.
+  const electric = rows => rows.split('|').find(row => row.endsWith('Electric'));
+  const changedCues = `${electric(changedFirst)},${electric((await panelSays()).own.rows)}`;
   await press('Escape');
   await doubles.locator('#roster button', {hasText: 'Starmie'}).focus();
   await press('i');
@@ -981,7 +988,9 @@ export default async function () {
     `A move whose type the format changes is rated by that type in the side panel (Electric: 0x into the Ground type, 2x into the Water type) and colored by it on the Pokémon's page: ${changedCues} ${changedPage}`,
   );
   await press('1', 'ArrowRight', 'Enter');
-  await doubles.waitForFunction(() => document.querySelector('#matchup-own .move-line .type-label')?.alt === 'Ice');
+  await doubles.waitForFunction(() =>
+    [...document.querySelectorAll('#matchup-own .move-line .type-label')].some(label => label.alt === 'Ice'),
+  );
   await press('Escape');
   shown = await row();
   check(
@@ -1856,5 +1865,263 @@ export default async function () {
   );
   await press('Escape');
   check(!doublesErrors.length, `The team list and the team view raise no error: ${doublesErrors.join(' ; ')}`);
+  // v1.72.0 (Martin, 2026-12-21): open team sheets. The Start menu has a Sheets button in VGC, a toggle. With "Sheets:
+  // Open" the app accepts when the server asks at team preview; the simulated opponent accepts too, and both sheets
+  // arrive. The side panels then show their four moves, their item, their nature and their Speed as a range.
+  await doubles.goto(`${base}/test/doubles.html`);
+  await doubles.waitForSelector('#switch-1');
+  await doubles.evaluate(() => {
+    localStorage.setItem(
+      'ps-mve-vgc-team',
+      JSON.stringify({id: 2097516, title: "Rilla & Starmie's team", format: 'gen9championsvgc2026regmc'}),
+    );
+    localStorage.removeItem('ps-mve-vgc-sheets');
+  });
+  const openStart = async () => {
+    await press('Space');
+    await doubles.locator('#primary').click();
+    await doubles.waitForFunction(
+      () => document.querySelector('#modal').open && document.querySelector('#primary')?.textContent === 'Find Battle',
+    );
+  };
+  await openStart();
+  const sheetsButton = () =>
+    doubles.evaluate(() => {
+      const button = document.querySelector('#sheets'),
+        size = element => `${element.offsetWidth}x${element.offsetHeight}`,
+        box = element => element.getBoundingClientRect();
+      return {
+        text: button.textContent,
+        off: button.disabled,
+        label: button.getAttribute('aria-label'),
+        focus: document.activeElement?.id,
+        kept: localStorage.getItem('ps-mve-vgc-sheets'),
+        order: [...document.querySelectorAll('.start-grid button')].map(found => found.id).join(),
+        sameSize: size(button) === size(document.querySelector('#vgc-team')),
+        beside:
+          Math.abs(box(button).top - box(document.querySelector('#vgc-team')).top) < 1 &&
+          box(button).left > box(document.querySelector('#vgc-team')).right,
+        open: document.querySelector('#modal').open && document.querySelector('#modal-title').textContent === 'Battle',
+      };
+    });
+  let sheets = await sheetsButton();
+  check(
+    sheets.text === 'Sheets: Closed' &&
+      !sheets.off &&
+      sheets.label === 'Open team sheets: decline' &&
+      sheets.kept === null &&
+      sheets.order === 'primary,challenge,format,vgc-team,sheets' &&
+      sheets.sameSize &&
+      sheets.beside &&
+      (await startLayout(doubles)),
+    `In VGC the Start menu has a Sheets button right beside the team button, the size of the other buttons, and it reads "Sheets: Closed" until he changes it: ${JSON.stringify(sheets)}`,
+  );
+  // The d-pad reaches it: Down from Find Battle goes to the second row, and Right goes along that row.
+  await press('ArrowDown');
+  if ((await doubles.evaluate(() => document.activeElement?.id)) !== 'sheets') await press('ArrowRight');
+  const reached = await doubles.evaluate(() => document.activeElement?.id);
+  await press('Enter');
+  sheets = await sheetsButton();
+  check(
+    reached === 'sheets' &&
+      sheets.text === 'Sheets: Open' &&
+      sheets.label === 'Open team sheets: accept' &&
+      sheets.kept === 'open' &&
+      sheets.focus === 'sheets' &&
+      sheets.open &&
+      sheets.sameSize &&
+      sheets.beside,
+    `A on the Sheets button flips it to "Sheets: Open" in place: the menu stays open, the cursor stays on the button, and nothing moves: ${JSON.stringify(sheets)}`,
+  );
+  await press('Enter');
+  const flippedBack = await sheetsButton();
+  await press('Enter');
+  sheets = await sheetsButton();
+  check(
+    flippedBack.text === 'Sheets: Closed' &&
+      flippedBack.kept === 'closed' &&
+      flippedBack.focus === 'sheets' &&
+      sheets.text === 'Sheets: Open' &&
+      sheets.kept === 'open',
+    `A again flips it back to "Sheets: Closed", and once more to "Sheets: Open": ${flippedBack.text}, ${sheets.text}`,
+  );
+  await doubles.locator('#primary').click();
+  await stepIs('team');
+  // Both sheets have arrived when each of their six team buttons shows an item. "2" shows their team row.
+  await press('2');
+  await doubles.waitForFunction(() => document.querySelectorAll('#opponent-roster .roster-item').length === 6);
+  const atSheetPreview = await doubles.evaluate(() => ({
+    sent: document.querySelector('#test-commands').textContent.trim().split('\n'),
+    items: [...document.querySelectorAll('#opponent-roster .roster-item')].map(icon => icon.title).join(),
+    abilities: [...document.querySelectorAll('#opponent-roster .roster-ability')]
+      .map(small => small.textContent)
+      .join(),
+    six: [...document.querySelectorAll('#foe-six .six-cell')].map(cell => cell.getAttribute('aria-label')).join(' | '),
+    off: document.querySelector('#modal').open,
+  }));
+  await press('1');
+  check(
+    atSheetPreview.sent.filter(line => line.endsWith('|/acceptopenteamsheets')).length === 1 &&
+      !atSheetPreview.sent.some(line => line.endsWith('|/rejectopenteamsheets')) &&
+      atSheetPreview.items === 'Focus Sash,Sitrus Berry,Leek,Choice Scarf,Mental Herb,Assault Vest' &&
+      atSheetPreview.abilities === 'Torrent,Sand Spit,Scrappy,Sheer Force,Contrary,Intimidate' &&
+      atSheetPreview.six ===
+        'Inteleon, not seen yet | Sandaconda, not seen yet | Farfetch’d, not seen yet | Rampardos, not seen yet | Malamar, not seen yet | Wyrdeer, not seen yet',
+    `With "Sheets: Open" the app accepts open team sheets once and never declines; at team preview each of their six team buttons then shows its item and its ability, and their six in the side panel are still all not seen yet: ${JSON.stringify({...atSheetPreview, sent: atSheetPreview.sent.slice(-3)})}`,
+  );
+  await startMenu();
+  const lockedSheets = await sheetsButton();
+  await press('Escape');
+  check(
+    lockedSheets.off && lockedSheets.text === 'Sheets: Open',
+    `During a battle the Sheets button is off, like the Format button: ${JSON.stringify(lockedSheets)}`,
+  );
+  await press('Enter', 'ArrowRight', 'Enter', 'ArrowRight', 'Enter', 'ArrowRight', 'Enter');
+  await doubles.waitForFunction(() => document.activeElement?.id === 'preview-start');
+  await press('Enter');
+  await stepIs('move');
+  await press('Enter');
+  await stepIs('target');
+  await doubles.waitForFunction(() => document.querySelectorAll('#matchup-foe .move-line').length === 4);
+  // What a VGC battle's panels hold under the names: the parts in order, the rows, the marks, the item, the nature
+  // and the Speed row, and how far apart the parts are.
+  const sheetPanels = () =>
+    doubles.evaluate(() =>
+      Object.fromEntries(
+        ['own', 'foe'].map(side => {
+          const panel = document.querySelector(`#matchup-${side}`),
+            held = panel.querySelector('.matchup-held'),
+            list = panel.querySelector('.matchup-moves'),
+            speed = panel.querySelector('.stat-pair'),
+            box = element => element.getBoundingClientRect();
+          return [
+            side,
+            {
+              order: [...panel.children].map(part => part.className.split(' ')[0]).join(),
+              rows: [...list.querySelectorAll('.move-line')]
+                .map(line =>
+                  `${line.querySelector('.factor').textContent} ${line.querySelector('.type-label')?.alt || line.querySelector('.status-name')?.textContent || ''}`.trim(),
+                )
+                .join('|'),
+              marks: [...list.querySelectorAll('.row-cues')].map(cue => cue.textContent).join(''),
+              item: held.querySelector('.item-icon')?.title || '',
+              itemSize: (icon => (icon ? `${Math.round(box(icon).width)}x${Math.round(box(icon).height)}` : ''))(
+                held.querySelector('.item-icon'),
+              ),
+              nature: [...held.querySelectorAll('.matchup-nature b')]
+                .map(mark => `${mark.textContent}:${mark.dataset.way}`)
+                .join(),
+              natureWords: held.querySelector('.matchup-nature')?.getAttribute('aria-label') || '',
+              natureColors: [...held.querySelectorAll('.matchup-nature b')]
+                .map(mark => getComputedStyle(mark).backgroundColor)
+                .join('|'),
+              itemFirst:
+                !held.querySelector('.matchup-nature') ||
+                box(held.querySelector('.matchup-item')).right <= box(held.querySelector('.matchup-nature')).left,
+              inside: [...held.querySelectorAll('.item-icon, .matchup-nature b')].every(
+                part => box(part).left >= box(held).left - 0.5 && box(part).right <= box(held).right + 0.5,
+              ),
+              speed: [...speed.querySelectorAll('strong')].map(strong => strong.textContent).join(),
+              speedFits: [...speed.querySelectorAll('strong')].every(
+                strong => strong.scrollWidth <= strong.clientWidth,
+              ),
+              speedHeight: Math.round(box(speed).height),
+              heldHeight: Math.round(box(held).height),
+              listGap: Math.round(box(held).top - box(list).bottom),
+              speedGap: Math.round(box(speed).top - box(held).bottom),
+              stats: panel.querySelectorAll('.stat-pair').length,
+            },
+          ];
+        }),
+      ),
+    );
+  let withSheets = await sheetPanels();
+  const ORDER = 'matchup-names,matchup-cols,matchup-moves,matchup-held,stat-pair';
+  check(
+    ['own', 'foe'].every(
+      side =>
+        withSheets[side].order === ORDER &&
+        withSheets[side].stats === 1 &&
+        withSheets[side].heldHeight === 40 &&
+        withSheets[side].listGap >= 0 &&
+        withSheets[side].listGap <= 8 &&
+        withSheets[side].speedGap >= 0 &&
+        withSheets[side].speedGap <= 8 &&
+        withSheets[side].itemFirst &&
+        withSheets[side].inside,
+    ),
+    `A VGC battle's side panels hold, from the top, the names, the moves, the item and the nature in one row right under the moves, and the Speed row right under that, with no row of Atk, Def, SpA or SpD: ${withSheets.own.order} / ${withSheets.foe.order}`,
+  );
+  check(
+    withSheets.foe.rows === '1x Rock|.5x Ground|🌀 Coil|🌀 Protect' &&
+      withSheets.foe.marks === '✅✅✅✅' &&
+      withSheets.foe.item === 'Sitrus Berry' &&
+      withSheets.foe.itemSize === '34x34' &&
+      withSheets.foe.nature === '+Spe:up,−SpA:down' &&
+      withSheets.foe.natureWords === 'Jolly nature: more Spe, less SpA' &&
+      withSheets.foe.natureColors === `${GREEN_CHIP}|${RED_CHIP}`,
+    `With open sheets their panel lists all four of their Pokémon's moves into yours before it has used one, each with ✅, then its item and its nature as the stat it raises in green and the stat it lowers in red: ${JSON.stringify(withSheets.foe)}`,
+  );
+  // Sandaconda has 71 base Speed and a Jolly nature: 100 with no stat points in Speed, 135 with all 32.
+  check(
+    withSheets.foe.speed === '100–135,—' &&
+      withSheets.foe.speedFits &&
+      withSheets.foe.speedHeight === withSheets.own.speedHeight &&
+      withSheets.own.speed === '116,—',
+    `Their Speed box shows the range their nature allows, from no stat points to all of them, in a box as tall as yours, and yours shows your exact Speed: ${withSheets.foe.speed} / ${withSheets.own.speed}`,
+  );
+  // The team's own text says "Serious Nature" for Rillaboom, a nature that changes no stat.
+  check(
+    withSheets.own.rows === '2x Grass|1x Normal|1x Bug' &&
+      withSheets.own.marks === '' &&
+      withSheets.own.item === 'Miracle Seed' &&
+      withSheets.own.nature === 'Neutral:none' &&
+      withSheets.own.natureWords === 'Serious nature: no stat changed',
+    `Your panel lists all of your Pokémon's moves, with no mark, then your item and your nature from the team you sent; a nature that changes no stat reads "Neutral": ${JSON.stringify(withSheets.own)}`,
+  );
+  await press('ArrowRight');
+  await doubles.waitForFunction(() =>
+    document.querySelector('#matchup-foe .matchup-names')?.textContent.startsWith('Inteleon'),
+  );
+  withSheets = await sheetPanels();
+  // Inteleon: 120 base Speed, Timid (more Speed, less Attack): 154 to 189.
+  check(
+    withSheets.foe.item === 'Focus Sash' &&
+      withSheets.foe.nature === '+Spe:up,−Atk:down' &&
+      withSheets.foe.speed === '154–189,—' &&
+      withSheets.foe.marks === '✅✅✅✅' &&
+      withSheets.foe.rows.split('|').length >= 3 &&
+      withSheets.foe.order === ORDER,
+    `Moving the cursor to their other Pokémon shows that one's moves, item, nature and Speed range: ${JSON.stringify(withSheets.foe)}`,
+  );
+  // The opponent declines: the app still accepts, no sheet arrives, and their panel shows what closed sheets show.
+  // The battle above is still running; the page must not come back into it.
+  await doubles.evaluate(() => localStorage.removeItem('ps-mve-room'));
+  await doubles.goto(`${base}/test/doubles.html?sheets=declined`);
+  await doubles.waitForSelector('#switch-1');
+  await openStart();
+  await doubles.locator('#primary').click();
+  await stepIs('team');
+  await press('Enter', 'ArrowRight', 'Enter', 'ArrowRight', 'Enter', 'ArrowRight', 'Enter');
+  await doubles.waitForFunction(() => document.activeElement?.id === 'preview-start');
+  await press('Enter');
+  await stepIs('move');
+  await press('Enter');
+  await stepIs('target');
+  await doubles.waitForFunction(() => document.querySelectorAll('#matchup-own .move-line').length === 3);
+  const declined = await sheetPanels();
+  check(
+    (await sent()).filter(line => line.endsWith('|/acceptopenteamsheets')).length === 1 &&
+      declined.foe.order === ORDER &&
+      declined.foe.rows === '' &&
+      declined.foe.item === '' &&
+      declined.foe.nature === '' &&
+      declined.foe.speed === '—,—' &&
+      declined.foe.heldHeight === 40 &&
+      declined.own.nature === 'Neutral:none' &&
+      declined.own.item === 'Miracle Seed',
+    `When the opponent declines, no sheet arrives: their panel has no moves, no item, no nature and no Speed, in rows of the same size, and yours still shows your own item and nature: ${JSON.stringify(declined.foe)}`,
+  );
+  check(!doublesErrors.length, `Open team sheets raise no error: ${doublesErrors.join(' ; ')}`);
   await doubles.close();
 }

@@ -1,6 +1,7 @@
 // The Start menu and what it leads to: an incoming challenge, the list of formats, Challenge a user, and Forfeit.
 import {isDoublesRoom, isVgcFormat} from '../protocol.mjs';
 import {RANDOM, VGC} from '../formats.mjs';
+import {SHEETS_KEY} from '../session.mjs';
 import {shortFormatName} from '../teams.mjs';
 import {readRecentUsers, RECENT_USERS_LIMIT} from '../recent-users.mjs';
 import {app} from '../app-state.js';
@@ -142,6 +143,17 @@ export function showBattleMenu() {
         formatLocked,
         vgcTeam ? `aria-label="Team: ${escape(vgcTeam.title)}"` : '',
       ]);
+    // In VGC the Sheets button follows the team button (v1.72.0; Martin, 2026-12-21: "yes the menu looks fine"). It
+    // says what the app answers when the server asks at team preview whether both players show their team sheets.
+    // It is a toggle: A flips it between "Sheets: Open" and "Sheets: Closed" in place, and no other view opens.
+    // It is off whenever the Format button is, so the answer cannot change while a battle is being looked for or played.
+    if (vgcMode)
+      buttons.push([
+        'sheets',
+        `Sheets: ${sheetsOpen() ? 'Open' : 'Closed'}`,
+        formatLocked,
+        `aria-label="Open team sheets: ${sheetsOpen() ? 'accept' : 'decline'}"`,
+      ]);
     if (inBattle) buttons.push(['forfeit', 'Forfeit…', false, '']);
     else if (rematchName)
       buttons.push([
@@ -159,6 +171,12 @@ export function showBattleMenu() {
   );
   if (live) $('format').onclick = () => showFormats('battle');
   if ($('vgc-team')) $('vgc-team').onclick = () => showTeams();
+  if ($('sheets'))
+    $('sheets').onclick = () => {
+      localStorage.setItem(SHEETS_KEY, sheetsOpen() ? 'closed' : 'open');
+      showBattleMenu();
+      $('sheets').focus({preventScroll: true});
+    };
   $('primary').onclick = () =>
     safe(() => {
       app.localNotice = '';
@@ -199,6 +217,8 @@ export function showBattleMenu() {
   if (!reopen)
     (document.querySelector('.start-grid button:not([disabled])') || $('modal-close')).focus({preventScroll: true});
 }
+// Whether the app accepts open team sheets in a VGC battle (session.mjs reads the same key). Closed until he opens them.
+const sheetsOpen = () => localStorage.getItem(SHEETS_KEY) === 'open';
 // The format the Start menu plays, by its key in formats.mjs: 'random' or 'vgc'. It is remembered in this browser. VGC can be the format only
 // while the server lists a VGC regulation that can be searched for.
 const FORMAT_KEY = 'ps-mve-format';

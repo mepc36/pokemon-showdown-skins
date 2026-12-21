@@ -69,8 +69,10 @@ export function choiceCommand(request, kind, index, tera = false) {
 }
 
 // Feed only simulator events to the renderer. Never render room chat or server HTML.
+// showteam (v1.72.0) is one side's open team sheet in a VGC battle: a packed team, which Showdown's own client code
+// reads to put each Pokémon's item, ability, moves and nature on that side's Pokémon.
 const rendererEvents = new Set(
-  'player teamsize gametype gen tier rated rule clearpoke poke teampreview start turn switch drag replace swap detailschange move cant faint win tie upkeep done seed t:'.split(
+  'player teamsize gametype gen tier rated rule clearpoke poke showteam teampreview start turn switch drag replace swap detailschange move cant faint win tie upkeep done seed t:'.split(
     ' ',
   ),
 );

@@ -128,6 +128,29 @@ export function parseSets(text) {
       };
     });
 }
+// The natures of the team the app last sent for a VGC battle, kept in this browser so a reload during the battle
+// still has them. The server's request tells your stats, item, ability and moves, and never your nature.
+//   rememberNatures(storage, text)  keeps [species, nature] for each Pokémon of a team's export text
+//   sentNatures(storage)            reads them back; [] when nothing is kept
+export const NATURES_KEY = 'ps-mve-vgc-natures';
+export function rememberNatures(storage, text) {
+  storage.setItem(
+    NATURES_KEY,
+    JSON.stringify(
+      parseSets(text)
+        .filter(set => set.species && set.nature)
+        .map(set => [set.species, set.nature]),
+    ),
+  );
+}
+export function sentNatures(storage) {
+  try {
+    const kept = JSON.parse(storage.getItem(NATURES_KEY));
+    return Array.isArray(kept) ? kept.filter(entry => Array.isArray(entry) && entry.length === 2) : [];
+  } catch {
+    return [];
+  }
+}
 // "Your team was rejected for the following reasons:||||- REASON||- REASON" becomes its list of reasons.
 export function teamProblems(popup) {
   if (!/^Your team was rejected/.test(popup || '')) return null;

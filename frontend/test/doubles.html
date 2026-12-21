@@ -23,6 +23,9 @@
 // A simulated server for a VGC doubles battle. It answers with messages a real Showdown server sent (doubles-fixture.json):
 // the format list, the account's team pages, and one battle that moves on by one entry at every choice the app sends.
 // ?battle=2 plays the battle with a double faint. ?reject makes the server refuse the team once.
+// Open team sheets: the server asks at team preview (the recorded battle has the question). When the app accepts, the
+// opponent accepts too and both sheets arrive, as server/chat-commands/core.ts and showOpenTeamSheets() in sim/battle.ts
+// send them. ?sheets=declined makes the opponent decline instead, so no sheet arrives.
 const fixture = await (await fetch('/test/doubles-fixture.json')).json();
 const script = fixture.battles[new URLSearchParams(location.search).get('battle') || '1'];
 const room = script[0][0].split('\n')[0].slice(1);
@@ -64,6 +67,18 @@ window.WebSocket = class {
     }
     // An accepted challenge starts the battle the same way a search does.
     else if (message.startsWith('|/accept ')) later(() => { this.onmessage?.({data: '|pm| mepc36363636| Rival|/challenge'}); step = 0; this.deliver(script[step++]); })
+    // The app's answer to the question about open team sheets. Its own question goes away; then, when it accepted and
+    // the opponent does too, the room says so and one |showteam| line arrives for each side, packed by Showdown's own code.
+    else if (message === `${room}|/acceptopenteamsheets` || message === `${room}|/rejectopenteamsheets`) later(async () => {
+      const accepted = message.endsWith('/acceptopenteamsheets'), theirs = !location.search.includes('sheets=declined');
+      const lines = ['|uhtmlchange|otsrequest|', `mepc36363636 ${accepted ? 'has agreed to' : 'rejected'} open team sheets.`];
+      if (accepted) lines.push(`Opponent ${theirs ? 'has agreed to' : 'rejected'} open team sheets.`);
+      if (accepted && theirs) {
+        const {Teams} = await import('/vendor/pokemon-showdown/battle-teams.ts');
+        for (const side of ['p1', 'p2']) lines.push(`|showteam|${side}|${Teams.pack(fixture.sheets[side].map(set => ({name: '', evs: null, ivs: null, level: 50, ...set})))}`);
+      }
+      this.onmessage?.({data: `>${room}\n${lines.join('\n')}`});
+    })
     else if (message.endsWith('|/timer on')) later(() => this.onmessage?.({data: `>${room}\n|inactive|Time left: 45 sec this turn | 420 sec total`}));
   }
   close() { this.readyState = 3; }

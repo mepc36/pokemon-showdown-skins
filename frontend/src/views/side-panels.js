@@ -4,14 +4,23 @@ import {narrowSets, certainMoves, knowsFourMoves} from '../possible-sets.mjs';
 import {itemIcon} from '../info-components.mjs';
 import {moveGroup} from '../move-groups.mjs';
 import {panelRows, factorLabel, hitsEachTarget} from '../immunity.mjs';
-import {moveInformation, effectName, speciesInformation} from '../information.mjs';
+import {
+  moveInformation,
+  effectName,
+  speciesInformation,
+  natureEffect,
+  championsStatRange,
+  baseSpeciesId,
+} from '../information.mjs';
+import {sentNatures} from '../teams.mjs';
 import {app} from '../app-state.js';
 import {$, escape, nameTag} from '../ui.js';
 import {doublesMode, sets, inferSets, teraSpent, ownTeam, knownMoves, foeLockedMove} from '../battle-state.js';
 
 // The parts both kinds of battle build their side panels from. They only turn values into markup.
-const box = (label, value, estimate = false, cue = '') =>
-  `<div class="stat-box" data-stat="${cue}"><small>${escape(label)}</small><strong>${value == null ? '—' : `${estimate ? '~' : ''}${escape(value)}`}</strong></div>`;
+// range: the value is a range like "101–133", which is drawn smaller so both numbers fit the box.
+const box = (label, value, estimate = false, cue = '', range = false) =>
+  `<div class="stat-box" data-stat="${cue}"${range ? ' data-range="true"' : ''}><small>${escape(label)}</small><strong>${value == null ? '—' : `${estimate ? '~' : ''}${escape(value)}`}</strong></div>`;
 const cols = (first, second) =>
   `<div class="matchup-cols" aria-hidden="true"><span>${first}</span><span>${second}</span></div>`;
 // Both names sit above the columns: the attacker over ⚔️, the defender over 🛡️.
@@ -24,9 +33,9 @@ const names = (first, second) =>
 const SHOW_ROLE_LINE = false;
 // Feature flag (v1.71.0; Martin, 2026-12-21: "hide the atk def spa and spd squares. dont delete just hide"; he asked
 // for the flag on 2026-12-17: "Im doing this bc i might want them back. For now though Im trying to free up space to
-// make these side panels more readable."). false: a random battle's side panels have no Atk and Def row and no SpA and
-// SpD row. Set it to true to show both rows again, right above the Speed row; nothing else has to change.
-// A VGC battle's side panels do not read this flag and still show the two rows.
+// make these side panels more readable."). false: the side panels have no Atk and Def row and no SpA and SpD row, in a
+// random battle and, since v1.72.0, in a VGC battle. Set it to true to show both rows again, right above the Speed
+// row; nothing else has to change.
 const SHOW_ATTACK_ROWS = false;
 const attackRows = (first, second) =>
   !SHOW_ATTACK_ROWS ? '' : `<div class="stat-pair">${first}</div><div class="stat-pair">${second}</div>`;
@@ -110,11 +119,24 @@ const itemRow = ({held = '', lost = '', possible = []} = {}) =>
       : possible.length
         ? `<div class="matchup-item" data-state="possible" role="img" aria-label="Possible items: ${escape(possible.join(', '))}"><span class="item-icons">${possible.map(name => itemIcon(name, 'item-icon panel-item')).join('')}</span></div>`
         : '<div class="matchup-item" data-state="none"></div>';
+// A VGC battle's nature, beside the item in the row a random battle gives the Tera type (v1.72.0; Martin, 2026-12-21:
+// "yes" to the nature as the two stats it changes, like "+Spe −SpA"). The stat it raises stands in a green box and
+// the stat it lowers in a red one. A nature that changes no stat reads "Neutral" in a plain box, so a known nature
+// never looks like an unknown one. '' when the nature is not known.
+const STAT_WORDS = {atk: 'Atk', def: 'Def', spa: 'SpA', spd: 'SpD', spe: 'Spe'};
+const natureMarks = name => {
+  const nature = natureEffect(name);
+  if (!nature) return '';
+  return nature.plus && nature.minus
+    ? `<span class="matchup-nature" role="img" aria-label="${escape(nature.name)} nature: more ${STAT_WORDS[nature.plus]}, less ${STAT_WORDS[nature.minus]}"><b data-way="up">+${STAT_WORDS[nature.plus]}</b><b data-way="down">−${STAT_WORDS[nature.minus]}</b></span>`
+    : `<span class="matchup-nature" role="img" aria-label="${escape(nature.name)} nature: no stat changed"><b data-way="none">Neutral</b></span>`;
+};
 // A random battle's item and Tera type stand in one row, the item first, in the middle of the panel (v1.71.0; Martin,
 // 2026-12-21: "What if we put them on same row, item irst tera second?", "there should be no big gap between item and
 // tera"). The row is always 40px tall and its pictures are 34px, up from 24px and 22px ("Can we mk item sprite and tera
 // sprite larger?").
-const heldRow = (item, tera) => `<div class="matchup-held"><span class="held-icons">${item}${tera}</span></div>`;
+// A VGC battle puts the nature where the Tera type stands (Pokémon Champions has no Tera types).
+const heldRow = (item, second) => `<div class="matchup-held"><span class="held-icons">${item}${second}</span></div>`;
 // The row never grows or spills. When their item or Tera type is not known and the pictures of every possible one are
 // wider than the row, they are drawn smaller together. They go on two lines, items over Tera types, when that leaves
 // them larger than one line would.
@@ -347,19 +369,39 @@ export function renderMatchup() {
 }
 // Side panels in a doubles (VGC) battle. They show both panels at the size a random battle gives them, with dashes,
 // until a target is being picked. Then the cursor's target button decides what they compare (Martin, 2026-11-30):
-//   one of their Pokémon   left: your Pokémon's picked move into it; right: the moves it has used so far into your Pokémon
-//   your partner           left: the picked move into your partner; right: dashes
+//   one of their Pokémon   left: all of your Pokémon's moves into it; right: every move of it the battle knows into
+//                          your Pokémon
+//   your partner           left: all of your Pokémon's moves into your partner; right: dashes
+//   your Pokémon itself    left: the picked move's own row; right: dashes
 //   a button for several   left: one row per Pokémon the move hits, the multiplier and then the name; right: dashes
-// Their stats and Speed stay dashes: VGC has no sets data to estimate them from. Your own stats are exact.
+// Since v1.72.0 (Martin, 2026-12-21: "ok now update side panels for VGC") a panel has a random battle's order: the
+// names, the moves, the item and the nature in one row, and the Speed row. Your item and Speed are exact, and your
+// nature is the one of the team the app sent. Theirs come from their open team sheet, when both players accepted
+// (the Start menu's Sheets button; session.mjs): all four moves, the item and the nature, and their Speed as the
+// range the nature allows. With closed sheets their panel shows the moves they have used and an item the battle has
+// shown, and no nature and no Speed.
 // A row that hits your own partner has its colors turned round: 2x into your partner is red, 0x is green.
 function renderDoublesMatchup() {
   const aim = app.doublesView.matchup();
-  const empty = () => `${role(false)}${names('—', '—')}${cols('⚔️', '🛡️')}
-    <div class="stat-pair">${box('Atk', null)}${box('Def', null)}</div>
-    <div class="stat-pair">${box('SpA', null)}${box('SpD', null)}</div>
-    <div class="stat-pair">${box('Spe', null)}${box('Spe', null)}</div>${groups([])}${teraRow(false)}`;
+  const speedRow = (attacker, defender) =>
+    `<div class="stat-pair">${attacker || box('Spe', null)}${defender || box('Spe', null)}</div>`;
+  // One panel, in a random battle's order (v1.72.0): the names, the list, the item and the nature in one row, the
+  // rows of Atk, Def, SpA and SpD when their flag shows them, and the Speed row.
+  const panel = ({
+    attacker = '—',
+    defender = '—',
+    list = groups([], false, true),
+    held = heldRow(itemRow(), ''),
+    attack = {},
+    defense = {},
+    speed = '',
+  }) =>
+    `${role(false)}${names(attacker, defender)}${cols('⚔️', '🛡️')}${list}${held}${attackRows(
+      `${box('Atk', attack.atk)}${box('Def', defense.def)}`,
+      `${box('SpA', attack.spa)}${box('SpD', defense.spd)}`,
+    )}${speedRow(speed)}`;
   if (!aim) {
-    drawPanels({own: empty(), foe: empty()});
+    drawPanels({own: panel({}), foe: panel({})});
     return;
   }
   const user = aim.user,
@@ -367,22 +409,26 @@ function renderDoublesMatchup() {
     own = app.arena.ownStats(user.serverIndex) || {};
   const typeOf = id => championsData.moves[id]?.type || '';
   const picked = [{id: aim.move.id, name: moveInformation(aim.move.id).name}];
+  // Every move of the Pokémon that is choosing (v1.72.0; Martin, 2026-12-21: "dont forget to render all my moves").
+  const every = knownMoves('own', ownTeam().findIndex(found => found.ident === user.ident) + 1).map(move => ({
+    id: move.id,
+    name: move.name,
+  }));
   const nameOf = pokemon => pokemon.details.split(',')[0];
   // While their ability is not revealed, every ability of the species is tried, as a random battle does without sets data.
   const abilitiesOf = client =>
     client.ability || client.baseAbility ? [] : speciesInformation(client.getSpeciesForme()).abilities;
-  const stats = (attack, defense) => `<div class="stat-pair">${box('Atk', attack.atk)}${box('Def', defense.def)}</div>
-    <div class="stat-pair">${box('SpA', attack.spa)}${box('SpD', defense.spd)}</div>
-    <div class="stat-pair">${box('Spe', attack.spe)}${box('Spe', null)}</div>`;
-  const panel = (
-    attacker,
-    defender,
-    attack,
-    defense,
-    list,
-  ) => `${role(false)}${names(attacker, defender)}${cols('⚔️', '🛡️')}
-    ${stats(attack, defense)}${list}${teraRow(false)}`;
-  // One Pokémon the move can hit: {entry, name, ally}. entry is null when the calculation has nothing to read.
+  // Your item and your nature. The nature is the one the team had when the app sent it (teams.mjs); the server's
+  // request never tells it.
+  const ownItemNow = app.arena.ownItemNow(user);
+  const ownNature =
+    sentNatures(localStorage).find(([species]) => baseSpeciesId(species) === baseSpeciesId(userName))?.[1] || '';
+  const ownHeld = heldRow(
+    ownItemNow.item ? itemRow({held: ownItemNow.item}) : itemRow({lost: ownItemNow.previous}),
+    natureMarks(ownNature),
+  );
+  const ownSpeed = box('Spe', own.spe);
+  // One Pokémon the picked move can hit: {entry, name, ally}. entry is null when the calculation has nothing to read.
   const against = target => {
     if (target.side === 'opponent')
       return target.client
@@ -407,37 +453,61 @@ function renderDoublesMatchup() {
   };
   if (aim.targets.length === 1) {
     const target = aim.targets[0],
-      hit = aim.cells[0] === 'self' ? null : against(target);
-    // A move the Pokémon uses on itself (Protect) has nobody to compare with: its row shows, the defender's column stays dashes.
-    const self =
-      aim.cells[0] === 'self' ? app.arena.allyEntries(user.serverIndex, user.serverIndex, picked, typeOf) : null;
+      self = aim.cells[0] === 'self',
+      hit = self ? null : against(target);
     const partner = hit?.ally ? ownTeam()[target.index - 1] : null;
-    const ownPanel = panel(
-      userName,
-      hit ? hit.name : '—',
-      own,
-      partner ? app.arena.ownStats(partner.serverIndex) || {} : {},
-      groups(self || (hit?.entry ? [hit.entry] : []), !!hit?.ally),
-    );
     const client = hit && !hit.ally ? target.client : null;
-    const used = client
-      ? (app.arena.opponentsPlain().find(slot => slot.index === target.index)?.moves || []).map(move => ({
-          id: move.id,
-          name: move.name,
-        }))
-      : [];
+    // Your panel lists all of your Pokémon's moves into the Pokémon under the cursor, their Pokémon or your partner.
+    // A move the Pokémon uses on itself (Protect) has nobody to compare with: only its own row shows, and the
+    // defender's name stays a dash.
+    const ownList = self
+      ? app.arena.allyEntries(user.serverIndex, user.serverIndex, picked, typeOf)
+      : client
+        ? app.arena.panelEntries('own', user.serverIndex, null, every, abilitiesOf(client), {foe: client, typeOf})
+        : partner
+          ? app.arena.allyEntries(user.serverIndex, partner.serverIndex, every, typeOf)
+          : null;
+    const ownPanel = panel({
+      attacker: userName,
+      defender: hit ? hit.name : '—',
+      list: groups(ownList || [], !!hit?.ally, true),
+      held: ownHeld,
+      attack: own,
+      defense: partner ? app.arena.ownStats(partner.serverIndex) || {} : {},
+      speed: ownSpeed,
+    });
+    // Their panel: every move of theirs the battle knows into your Pokémon, each with ✅ as in a random battle. With
+    // open team sheets that is all four from the first turn (Showdown's client code puts a sheet's moves, item,
+    // ability and nature on their Pokémon); with closed sheets it is the moves they have used. Then their item,
+    // held or lost, and their nature when a sheet told it.
+    const slot = client ? app.arena.opponentsPlain().find(found => found.index === target.index) : null;
+    const used = (slot?.moves || []).map(move => ({id: move.id, name: move.name, cue: '✅'}));
+    // Their Speed. A sheet tells the nature and never the stat points, so their Speed is a range: none of the 32
+    // stat points to all of them (championsStatRange in information.mjs). Boosts, items and the field are not in it.
+    // With closed sheets the nature is not known and the box stays a dash.
+    const range = client ? championsStatRange(client.getSpecies?.().baseStats?.spe, slot?.nature, 'spe') : null;
     const foePanel = client
-      ? panel(
-          hit.name,
-          userName,
-          {},
-          own,
-          groups(
+      ? panel({
+          attacker: hit.name,
+          defender: userName,
+          list: groups(
             app.arena.panelEntries('foe', user.serverIndex, null, used, abilitiesOf(client), {foe: client, typeOf}) ||
               [],
+            false,
+            true,
           ),
-        )
-      : empty();
+          held: heldRow(
+            slot?.item
+              ? itemRow({held: slot.item})
+              : slot?.previousItem
+                ? itemRow({lost: slot.previousItem})
+                : itemRow(),
+            natureMarks(slot?.nature),
+          ),
+          defense: own,
+          speed: range ? box('Spe', range[0] === range[1] ? range[0] : `${range[0]}–${range[1]}`, false, '', true) : '',
+        })
+      : panel({});
     drawPanels({own: ownPanel, foe: foePanel});
     return;
   }
@@ -448,13 +518,13 @@ function renderDoublesMatchup() {
     : null;
   const list = hits
     ? targetRows(hits)
-    : groups(app.arena.allyEntries(user.serverIndex, user.serverIndex, picked, typeOf) || []);
-  drawPanels({own: panel(userName, '—', own, {}, list), foe: empty()});
+    : groups(app.arena.allyEntries(user.serverIndex, user.serverIndex, picked, typeOf) || [], false, true);
+  drawPanels({own: panel({attacker: userName, list, held: ownHeld, attack: own, speed: ownSpeed}), foe: panel({})});
 }
 // The rows of a move that hits several Pokémon: the multiplier, then the Pokémon's name where a type label would be.
 // A status move has 🌀 for the multiplier, or 0x when that Pokémon is immune to it.
 const targetRows = hits =>
-  `<div class="matchup-moves">${hits
+  `<div class="matchup-moves centered">${hits
     .map(({name, ally, entry}) => {
       const status = entry?.category === 'Status';
       const label = !entry ? '' : status ? (entry.blocked ? '0x' : '') : `${factorLabel(entry.factor)}`;
