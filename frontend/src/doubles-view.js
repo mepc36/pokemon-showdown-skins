@@ -313,11 +313,47 @@ export function createDoublesView(ctx) {
       return `<button id="target-user" class="target-cell target-user" disabled tabindex="-1" data-user="true" aria-label="${escape(who.self.name)} is using ${escape(move.move)}" style="grid-row:${place < 2 ? '1' : '2'};grid-column:${(place % 2) + 1}">${label('self')}<small><span>Using</span><span>${escape(move.move)}</span></small></button>`;
     }
   }
-  // What the side panels compare while a target is picked: the Pokémon that is choosing, the picked move, and the
-  // Pokémon under the cursor's ring (one, or every Pokémon a move that hits several lands on). null at any other time.
+  // What the side panels compare: {user, move, cells, targets}. null when there is nothing to compare.
+  //   a target is picked   the Pokémon that is choosing, the picked move, and the Pokémon under the cursor's ring
+  //                        (one, or every Pokémon a move that hits several lands on)
+  //   team preview         null: nobody is on the field yet
+  //   any other time       one of yours and one of theirs, as a random battle's panels do (v1.74.0; Martin,
+  //                        2026-12-21: "why arent our side panels displayinfg our moves and items", and "it should
+  //                        compare whoevers move im selecting on my side to wherever the cursor is on their side"):
+  //       yours    the Pokémon under the cursor in your team row; otherwise the Pokémon that is choosing; otherwise
+  //                your first Pokémon on the field
+  //       theirs   the Pokémon under the cursor in their team row, on the field or not; otherwise their left Pokémon,
+  //                which is where the cursor lands first once a move's targets open; their right one when the left
+  //                place is empty
+  // On the move row the comparison does not follow the cursor: the panels list all of the Pokémon's moves, so they
+  // read the same on every move, and nothing changes when A opens the targets of a move with one target.
   function matchup() {
-    const now = step(),
-      user = now.kind === 'target' ? ownAt(now.slot) : null;
+    const now = step();
+    if (now.kind !== 'target') {
+      if (now.kind === 'team' || atPreview()) return null;
+      const onField = slot => {
+        const pokemon = ownAt(slot);
+        return pokemon && pokemon.active && !isFainted(pokemon) ? pokemon : null;
+      };
+      const mine =
+        preview?.side === 'own'
+          ? ctx.ownTeam()[preview.index - 1]
+          : (now.kind === 'move' && ownAt(now.slot)) || onField(0) || onField(1);
+      const shown =
+        preview?.side === 'opponent' ? arena.opponentsPlain().find(slot => slot.index === preview.index) : null;
+      const who = field(0);
+      const theirs = shown?.revealed
+        ? {
+            name: shown.name,
+            side: 'opponent',
+            index: shown.index,
+            client: arena.battle.farSide.pokemon[shown.index - 1],
+          }
+        : who.foeLeft || who.foeRight;
+      const first = mine?.moves?.[0];
+      return mine && theirs && first ? {user: mine, move: {id: first}, cells: ['foe'], targets: [theirs]} : null;
+    }
+    const user = ownAt(now.slot);
     if (!user || !rowTargets) return null;
     const focused = document.activeElement?.matches?.('#targets .target-cell[data-nav]')
       ? document.activeElement

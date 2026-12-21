@@ -518,12 +518,14 @@ export default async function () {
       .map(selector => document.querySelector(selector).innerText.replace(/\s+/g, ' ').trim())
       .join(' | '),
   );
+  // v1.74.0 (Martin, 2026-12-21: "why arent our side panels displayinfg our moves and items"): the panels are filled
+  // on the move row too. Before, they were filled only while a target was picked.
   check(
     JSON.stringify(await panels()) === JSON.stringify(randomPanels) &&
-      !/Rillaboom|Starmie|Inteleon|Sandaconda|\d/.test(panelText) &&
-      /Spe/.test(panelText) &&
+      /^Rillaboom Sandaconda .* Spe 116 Spe — \| Sandaconda Rillaboom /.test(panelText) &&
+      !/Starmie|Inteleon/.test(panelText) &&
       !/Atk|Def|SpA|SpD/.test(panelText),
-    `In a doubles battle both side panels show at the size a random battle gives them, with no Pokémon and no numbers in them, and with the Speed row as their one row of stats: ${panelText}`,
+    `In a doubles battle both side panels show at the size a random battle gives them; on the move row they compare the Pokémon that is choosing with their left Pokémon, with the Speed row as their one row of stats: ${panelText}`,
   );
   check(
     sharedPlaces(JSON.parse(battlePlaces)) === sharedPlaces(randomPlaces) &&
@@ -727,13 +729,62 @@ export default async function () {
       document.activeElement?.id === 'move-1',
   );
   said = await panelSays();
+  const panelMarkup = () =>
+    doubles.evaluate(() => ['own', 'foe'].map(side => document.querySelector(`#matchup-${side}`).innerHTML).join('|'));
+  const onFirstMove = await panelMarkup();
   check(
-    said.own.names === '—>—' && said.own.rows === '' && !/\d/.test(said.own.stats + said.foe.stats),
-    `Back among the moves both panels are empty again: ${JSON.stringify(said.own)}`,
+    said.own.names === 'Rillaboom>Sandaconda' &&
+      said.own.rows === '2x Grass|1x Normal|1x Bug' &&
+      said.own.stats === '116,—' &&
+      said.foe.names === 'Sandaconda>Rillaboom',
+    `Back among the moves the panels compare the Pokémon that is choosing with their left Pokémon, with all of its moves: ${JSON.stringify(said.own)} ${said.foe.names}`,
   );
-  await press('ArrowRight', 'Enter');
+  // The cursor in their team row: the panels compare with the Pokémon under it, on the field or not, as a random
+  // battle's panels do (v1.74.0; Martin, 2026-12-21: "it should compare whoevers move im selecting on my side to
+  // wherever the cursor is on their side"). The cursor in your team row: the Pokémon under it is the one compared.
+  const namesNow = async () => {
+    const now = await panelSays();
+    return `${await doubles.evaluate(() => document.activeElement.id)}=${now.own.names}/${now.foe.names}`;
+  };
+  await press('2');
+  await doubles.waitForFunction(() => document.activeElement?.id?.startsWith('opponent-'));
+  const overTheirs = [];
+  for (let at = 0; at < 6; at++) {
+    overTheirs.push(await namesNow());
+    await press('ArrowRight');
+  }
+  await press('1');
+  await doubles.waitForFunction(() => document.activeElement?.id === 'move-1');
+  const backFromTheirs = await panelMarkup();
+  await press('ArrowDown');
+  const overMine = [];
+  for (let at = 0; at < 4; at++) {
+    overMine.push(await namesNow());
+    await press('ArrowRight');
+  }
+  check(
+    overTheirs.join() ===
+      'opponent-2=Rillaboom>Sandaconda/Sandaconda>Rillaboom,opponent-1=Rillaboom>Inteleon/Inteleon>Rillaboom,opponent-3=Rillaboom>Farfetch’d/Farfetch’d>Rillaboom,opponent-4=Rillaboom>Rampardos/Rampardos>Rillaboom,opponent-5=Rillaboom>Malamar/Malamar>Rillaboom,opponent-6=Rillaboom>Wyrdeer/Wyrdeer>Rillaboom' &&
+      backFromTheirs === onFirstMove,
+    `With the cursor on one of their six in their team row, the panels compare the Pokémon that is choosing with that Pokémon, on the field or not; back on the moves they compare with their left Pokémon again: ${overTheirs.join()}`,
+  );
+  check(
+    overMine.join() ===
+      'switch-1=Rillaboom>Sandaconda/Sandaconda>Rillaboom,switch-4=Starmie>Sandaconda/Sandaconda>Starmie,switch-2=Wyrdeer>Sandaconda/Sandaconda>Wyrdeer,switch-3=Feraligatr>Sandaconda/Sandaconda>Feraligatr',
+    `With the cursor on one of your Pokémon in your team row, the panels compare that Pokémon with their left Pokémon: ${overMine.join()}`,
+  );
+  await press('ArrowUp');
+  await doubles.waitForFunction(() => document.activeElement?.id === 'move-1');
+  await press('ArrowRight');
+  const onSecondMove = await panelMarkup();
+  await press('Enter');
   shown = await row();
   let aim = await targetLook();
+  const onFirstTarget = await panelMarkup();
+  check(
+    onSecondMove === onFirstMove && onFirstTarget === onFirstMove && shown.focus === 'target-1',
+    'The panels read the same on every move of the move row, and nothing in them changes when A opens the targets of a move with one target',
+  );
   const [topLeft, topRight, , bottomRight] = aim.boxes;
   check(
     shown.step === 'target' &&
@@ -860,6 +911,10 @@ export default async function () {
   await press('Escape');
   await press('Enter');
   shown = await row();
+  check(
+    (await panelSays()).own.names === 'Starmie>Sandaconda' && (await panelSays()).foe.names === 'Sandaconda>Starmie',
+    'Once the left Pokémon has its target, the panels compare the right Pokémon, which is choosing now, with their left Pokémon',
+  );
   check(
     shown.step === 'move' &&
       shown.cells.join() === 'move-1:Zen Headbutt,move-2:Ice Spinner,move-3:Liquidation,move-4:Protect,tera:Mega' &&
@@ -1041,6 +1096,11 @@ export default async function () {
       (await doubles.locator('#move-1').getAttribute('data-chosen')) === 'true' &&
       JSON.stringify(await places()) === battlePlaces,
     "The last target sends one line for both Pokémon, with Mega; the row then shows the left Pokémon's moves locked with the sent one shaded",
+  );
+  said = await panelSays();
+  check(
+    said.own.names === 'Rillaboom>Sandaconda' && said.foe.names === 'Sandaconda>Rillaboom',
+    `While a sent turn waits, the panels compare your first Pokémon on the field with their left Pokémon: ${said.own.names} ${said.foe.names}`,
   );
   await press('Escape');
   shown = await row();
