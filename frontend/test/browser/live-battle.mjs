@@ -1954,6 +1954,13 @@ export default async function () {
   const stillSearching = await cancel.locator('#search-overlay').isVisible();
   await cancel.keyboard.press('Escape');
   await cancel.waitForFunction(() => document.querySelector('#search-overlay').hidden);
+  // v1.77.0 (Martin, 2026-12-21: "pressing b or screen during find an opponent should bring u back to start menu not
+  // to empty battle screen"): the Start menu opens once the search is cancelled, with the cursor on Find Battle.
+  const menuAfterCancel = await cancel.evaluate(() => ({
+    view: document.querySelector('dialog[open]')?.dataset.view || '',
+    focus: document.activeElement?.id || '',
+    first: `${document.querySelector('#primary')?.textContent}${document.querySelector('#primary')?.disabled ? '(off)' : ''}`,
+  }));
   const afterCancel = (await cancel.locator('#test-commands').innerText()).trim().split('\n');
   check(
     whileSearching.first === 'Find Battle(off)' &&
@@ -1962,7 +1969,10 @@ export default async function () {
       afterCancel.at(-1) === '|/cancelsearch',
     `During a search the Start menu has no "Cancel search" button and its first button is off; B closes the menu and leaves the search running, and B on the battle view then cancels it: ${JSON.stringify(whileSearching)}, last command ${afterCancel.at(-1)}`,
   );
-  await cancel.keyboard.press('Space');
+  check(
+    menuAfterCancel.view === 'battle' && menuAfterCancel.focus === 'primary' && menuAfterCancel.first === 'Find Battle',
+    `B that cancels a search opens the Start menu, with the cursor on Find Battle, which can be pressed again: ${JSON.stringify(menuAfterCancel)}`,
+  );
   await cancel.locator('#primary').click();
   await cancel.waitForFunction(() => !document.querySelector('#search-overlay').hidden);
   const battleTunes = tunes.length,
