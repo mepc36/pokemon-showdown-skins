@@ -55,8 +55,9 @@ export default async function () {
     items.evaluate(() =>
       Object.fromEntries(
         ['own', 'foe'].map(side => {
+          // The item stands in one row with the Tera type (v1.71.0); the row is 40px tall and holds everything in it.
           const row = document.querySelector(`#matchup-${side} .matchup-item`),
-            outer = row.getBoundingClientRect(),
+            outer = row.closest('.matchup-held').getBoundingClientRect(),
             icons = [...row.querySelectorAll('.item-icon')];
           return [
             side,
@@ -108,7 +109,7 @@ export default async function () {
       rowsSwapped.own.icons.join() === 'Leftovers' &&
       rowsSwapped.own.gray.includes('grayscale') &&
       rowsSwapped.own.label === 'Lost Leftovers' &&
-      rowsSwapped.own.height === 26 &&
+      rowsSwapped.own.height === 40 &&
       rowsSwapped.foe.state === 'held' &&
       rowsSwapped.foe.text === '' &&
       rowsSwapped.foe.icons.join() === 'Leftovers' &&
@@ -179,7 +180,7 @@ export default async function () {
       rowsKlawf.foe.icons.includes('Sitrus Berry') &&
       rowsKlawf.foe.inside &&
       rowsKlawf.foe.smallest >= 16 &&
-      rowsKlawf.foe.height === 26,
+      rowsKlawf.foe.height === 40,
     `While their item is not known, their item row holds the icon of every item their remaining sets allow, with no words, no ✅ and no ❓, and Klawf's seven fit the row: ${JSON.stringify(rowsKlawf.foe)}`,
   );
   // No item name is printed (v1.49.1): a known item is its icon alone on both sides, with no ✅.
@@ -192,7 +193,7 @@ export default async function () {
         rowsBoots[side].icons.join() === 'Heavy-Duty Boots' &&
         rowsBoots[side].label === 'Item: Heavy-Duty Boots' &&
         rowsBoots[side].inside &&
-        rowsBoots[side].height === 26,
+        rowsBoots[side].height === 40,
     ) &&
       rowsBoots.foe.text === '' &&
       rowsBoots.own.text === '',

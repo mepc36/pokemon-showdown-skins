@@ -22,6 +22,14 @@ const names = (first, second) =>
 // now. ... Im doing this bc i might want them back."). false: neither side panel has a role line, and the rows under
 // it start 16px higher. Set it to true to show the role line again; nothing else has to change.
 const SHOW_ROLE_LINE = false;
+// Feature flag (v1.71.0; Martin, 2026-12-21: "hide the atk def spa and spd squares. dont delete just hide"; he asked
+// for the flag on 2026-12-17: "Im doing this bc i might want them back. For now though Im trying to free up space to
+// make these side panels more readable."). false: a random battle's side panels have no Atk and Def row and no SpA and
+// SpD row. Set it to true to show both rows again, right above the Speed row; nothing else has to change.
+// A VGC battle's side panels do not read this flag and still show the two rows.
+const SHOW_ATTACK_ROWS = false;
+const attackRows = (first, second) =>
+  !SHOW_ATTACK_ROWS ? '' : `<div class="stat-pair">${first}</div><div class="stat-pair">${second}</div>`;
 // Their label starts with a mark that shows at a glance whether the role is known: ❓ until it is, ✅ once it is.
 const role = (present, inference, marked = false) =>
   !SHOW_ROLE_LINE
@@ -63,16 +71,18 @@ const typeLabel = type =>
   TYPE_LABELS.has(type)
     ? `<img class="type-label" src="./types/${encodeURIComponent(type)}.png" alt="${escape(type)}" width="32" height="14">`
     : `<span class="type-label type-label-text">${escape(type)}</span>`;
-const groups = (entries, ally = false) =>
-  `<div class="matchup-moves">${panelRows(entries)
+// centered: the list stands in the middle of the panel, as wide as its widest row, so the rows still line up
+// (a random battle, v1.71.0; Martin, 2026-12-21: "the elements in picture should be more centered").
+const groups = (entries, ally = false, centered = false) =>
+  `<div class="matchup-moves${centered ? ' centered' : ''}">${panelRows(entries)
     .map(row =>
       row.kind === 'type'
         ? `<p class="move-line type-row"${ally ? ' data-ally="true"' : ''} data-factor="${row.label}" data-uncertain="${row.uncertain}" data-type="${escape(row.type)}" data-out="${row.out}"><b class="factor">${row.label}${row.uncertain ? '?' : ''}</b>${typeLabel(row.type)}<span class="row-cues">${row.cues.join('')}</span></p>`
         : `<p class="move-line status-row"${ally ? ' data-ally="true"' : ''} data-blocked="${row.blocked}"${row.blocked ? ' data-factor="0x"' : ''} data-move="${escape(row.id)}" data-out="${row.out}"><b class="factor">${row.blocked ? '0x' : '<span class="status-icon" aria-hidden="true">🌀</span>'}</b><span class="status-name">${escape(row.name)}</span>${row.cue ? `<span class="row-cues">${row.cue}</span>` : ''}</p>`,
     )
     .join('')}</div>`;
-// The Tera row, for the panel's attacker. It sits under the item row and above the move rows (v1.50.1), so it is at the same
-// height in both panels however many move rows each has. open: nobody on that side has Terastallized, so the gem shows in
+// The Tera type, for the panel's attacker. In a random battle it stands right after the item, in the one row the two
+// share under the moves (heldRow, v1.71.0). open: nobody on that side has Terastallized, so the gem shows in
 // color. used: this Pokémon has, so the row is a box tinted in its type with the type's name in bold after the gem, on
 // both sides. spent: another Pokémon on that side has, so the gem is gray. Only the used state prints the type's name
 // (Martin, 2026-11-30); in the other states the name is the gem's title.
@@ -83,15 +93,15 @@ const teraRow = (present, type, used, spent) =>
       ? ''
       : `<img class="tera-gem" src="./tera/Tera${encodeURIComponent(type || 'Stellar')}.png" alt="" title="${escape(type || 'Unknown')}" width="22" height="22">${used ? `<span class="tera-type">${escape(type || 'Unknown')}</span>` : ''}`
   }</div>`;
-// The item row, between the stats and the Tera row, for the panel's attacker (Martin, 2026-11-30: both rows above the move rows,
-// so they are at the same height on both sides; your side has four moves at most and theirs can list more). It shows icons only,
+// The item, for the panel's attacker. In a random battle it stands first in the row it shares with the Tera type, under
+// the moves (heldRow, v1.71.0; until then it was a row of its own above the moves). It shows icons only,
 // never an item's name (Martin, 2026-11-30: "dont print names of items, just the item icon"); the name is the icon's title.
 // It carries no ✅ and no ❓: one icon alone says the item is known, several icons say it is not.
 //   held      the item's icon: yours, or theirs once it is known, because the battle showed it or because their remaining
 //             sets allow only one
 //   lost      🚫 and the lost item's icon in gray: the Pokémon holds nothing now (Knock Off, a berry it ate)
 //   possible  the icon of every item their remaining sets allow, side by side, until the item is known
-//   none      an empty row of the same height
+//   none      nothing
 const itemRow = ({held = '', lost = '', possible = []} = {}) =>
   held
     ? `<div class="matchup-item" data-state="held" role="img" aria-label="Item: ${escape(effectName('items', held) || held)}">${itemIcon(held, 'item-icon panel-item')}</div>`
@@ -100,16 +110,34 @@ const itemRow = ({held = '', lost = '', possible = []} = {}) =>
       : possible.length
         ? `<div class="matchup-item" data-state="possible" role="img" aria-label="Possible items: ${escape(possible.join(', '))}"><span class="item-icons">${possible.map(name => itemIcon(name, 'item-icon panel-item')).join('')}</span></div>`
         : '<div class="matchup-item" data-state="none"></div>';
-// The item row never grows or spills. Many possible items are drawn smaller together until they fit the row (seven for Klawf).
-function fitItemRow(panel) {
-  const row = panel?.querySelector('.matchup-item'),
-    icons = row?.querySelector('.item-icons');
+// A random battle's item and Tera type stand in one row, the item first, in the middle of the panel (v1.71.0; Martin,
+// 2026-12-21: "What if we put them on same row, item irst tera second?", "there should be no big gap between item and
+// tera"). The row is always 40px tall and its pictures are 34px, up from 24px and 22px ("Can we mk item sprite and tera
+// sprite larger?").
+const heldRow = (item, tera) => `<div class="matchup-held"><span class="held-icons">${item}${tera}</span></div>`;
+// The row never grows or spills. When their item or Tera type is not known and the pictures of every possible one are
+// wider than the row, they are drawn smaller together. They go on two lines, items over Tera types, when that leaves
+// them larger than one line would.
+function fitHeldRow(panel) {
+  const row = panel?.querySelector('.matchup-held'),
+    icons = row?.querySelector('.held-icons');
   if (!icons) return;
   icons.style.zoom = '';
-  const css = getComputedStyle(row),
-    room = row.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight),
+  row.dataset.lines = '1';
+  const room = row.clientWidth,
+    tall = row.clientHeight,
     wide = icons.getBoundingClientRect().width;
-  if (wide > room && room > 0) icons.style.zoom = String(Math.floor((room / wide) * 100) / 100);
+  if (!room || wide <= room) return;
+  const smaller = factor => String(Math.floor(factor * 100) / 100);
+  const oneLine = room / wide;
+  row.dataset.lines = '2';
+  const stacked = icons.getBoundingClientRect(),
+    twoLines = Math.min(1, room / stacked.width, tall / stacked.height);
+  if (twoLines > oneLine) icons.style.zoom = smaller(twoLines);
+  else {
+    row.dataset.lines = '1';
+    icons.style.zoom = smaller(oneLine);
+  }
 }
 // A panel is redrawn only when its content changes: the rosters re-render several times a second during animations,
 // and fitting the move list measures the layout.
@@ -121,7 +149,7 @@ function drawPanels(panels) {
     if (!panel || (shownPanels[side] === panels[side] && panel.firstChild)) continue;
     shownPanels[side] = panels[side];
     panel.innerHTML = panels[side];
-    fitItemRow(panel);
+    fitHeldRow(panel);
     fitMoveGroups(panel.querySelector('.matchup-moves'));
   }
 }
@@ -298,16 +326,22 @@ export function renderMatchup() {
               (foeInference?.sets || []).flatMap(set => set.roles.flatMap(role => Object.keys(role.items || {}))),
             ),
           ]);
+  // The order from the top (v1.71.0; Martin, 2026-12-21): the names, the moves, the item and the Tera type in one row
+  // right under the moves, then the Speed row. Your panel has four move rows at most, so its lower rows stay where
+  // they are. Their panel's lower rows move up or down when their list of moves changes; he chose that over an empty
+  // gap ("get rid of negative space here"), and over both panels at one height.
   const panels = {
-    own: `${role(!!pokemon, ownInference)}${names(name, foeName)}${cols('⚔️', '🛡️')}
-    <div class="stat-pair">${box('Atk', own.atk, false, ownAtk)}${box('Def', foe.def, true, foeDef)}</div>
-    <div class="stat-pair">${box('SpA', own.spa, false, ownSpa)}${box('SpD', foe.spd, true, foeSpd)}</div>
-    <div class="stat-pair">${box('Spe', own.spe)}${data ? badge('own') : box('Spe', null)}</div>${ownItem}${ownTera}${groups(ownEntries)}`,
+    own: `${role(!!pokemon, ownInference)}${names(name, foeName)}${cols('⚔️', '🛡️')}${groups(ownEntries, false, true)}${heldRow(ownItem, ownTera)}${attackRows(
+      `${box('Atk', own.atk, false, ownAtk)}${box('Def', foe.def, true, foeDef)}`,
+      `${box('SpA', own.spa, false, ownSpa)}${box('SpD', foe.spd, true, foeSpd)}`,
+    )}
+    <div class="stat-pair">${box('Spe', own.spe)}${data ? badge('own') : box('Spe', null)}</div>`,
     // The attacker is always the left column: their name, ⚔️ and attack stats; yours defend on the right.
-    foe: `${role(!!foeSlot, foeInference, true)}${names(foeName, name)}${cols('⚔️', '🛡️')}
-    <div class="stat-pair">${box('Atk', foe.atk, true, foeAtk)}${box('Def', own.def, false, ownDef)}</div>
-    <div class="stat-pair">${box('SpA', foe.spa, true, foeSpa)}${box('SpD', own.spd, false, ownSpd)}</div>
-    <div class="stat-pair">${box('Spe', foe.spe, true)}${data ? badge('foe') : box('Spe', null)}</div>${foeItem}${foeTera}${groups(foeEntries)}`,
+    foe: `${role(!!foeSlot, foeInference, true)}${names(foeName, name)}${cols('⚔️', '🛡️')}${groups(foeEntries, false, true)}${heldRow(foeItem, foeTera)}${attackRows(
+      `${box('Atk', foe.atk, true, foeAtk)}${box('Def', own.def, false, ownDef)}`,
+      `${box('SpA', foe.spa, true, foeSpa)}${box('SpD', own.spd, false, ownSpd)}`,
+    )}
+    <div class="stat-pair">${box('Spe', foe.spe, true)}${data ? badge('foe') : box('Spe', null)}</div>`,
   };
   drawPanels(panels);
 }
@@ -461,7 +495,7 @@ function fitMoveGroups(list) {
 // panel's list is fitted again whenever the panel's own size changes.
 export const panelSizes = new ResizeObserver(entries => {
   for (const entry of entries) {
-    fitItemRow(entry.target);
+    fitHeldRow(entry.target);
     fitMoveGroups(entry.target.querySelector('.matchup-moves'));
   }
 });
