@@ -39,11 +39,11 @@
 - `battle-screen.js` holds `redraw`, the one function that draws the battle view: the move row, the team rows, the side panels and the overlays over the field. It also holds the timer, the replay row, and `choose`, which sends a choice.
 - `move-row.js` holds the move row along the bottom, the previewed moves, their move row, and the Tera button.
 - `roster.js` holds the two team rows.
-- `side-panels.js` holds the two panels beside the field. A random battle's panel holds, from the top, the names, the moves, the item and the Tera type in one row, and the Speed row. Two feature flags at the file's top are `false`: `SHOW_ROLE_LINE` hides the role line at the top of each panel, and `SHOW_ATTACK_ROWS` hides a random battle's rows of Atk, Def, SpA and SpD.
+- `side-panels.js` holds the two panels beside the field. A panel holds, from the top, the names, the moves, one row with the item and the Tera type (a random battle) or the item and the nature (a VGC battle), and the Speed row. Two feature flags at the file's top are `false`: `SHOW_ROLE_LINE` hides the role line at the top of each panel, and `SHOW_ATTACK_ROWS` hides the rows of Atk, Def, SpA and SpD.
 - `pages.js` holds a Pokémon's page, its ability page, and a move's page.
 - `chat.js` holds the chat view (a turn's row of spots and the picked spot's lines), the unread mark, and sending a message.
 - `select-menu.js` holds the Select menu, Options, Controls, the type chart, Setup, and the Controller check.
-- `start-menu.js` holds the Start menu, an incoming challenge, the list of formats, Challenge a user, and Forfeit.
+- `start-menu.js` holds the Start menu, an incoming challenge, the list of formats, Challenge a user, and Forfeit. In VGC the menu has the Sheets button, a toggle between "Sheets: Open" and "Sheets: Closed".
 - `vgc-teams.js` holds the VGC team list and one team's six Pokémon.
 - `ladder-stats.js` holds the Ladder stats view.
 - `errors.js` holds the error view, the Errors view, the warning mark, and `safe`.
@@ -68,10 +68,10 @@
 
 ## The connection and the account
 
-- `src/session.mjs` is the connection to Showdown: signing in, searching, challenges, the battle's requests and choices, chat, and the account's teams.
+- `src/session.mjs` is the connection to Showdown: signing in, searching, challenges, the battle's requests and choices, chat, and the account's teams. At a VGC battle's team preview it answers the server's question about open team sheets with what the Sheets button says (`SHEETS_KEY`). When both players accept, the server sends one `|showteam|` line a side; `src/protocol.mjs` passes those to Showdown's own client code, which puts a sheet's item, ability, moves and nature on that side's Pokémon.
 - `src/protocol.mjs` reads and writes the lines of Showdown's protocol.
 - `src/auth.mjs` signs in with Showdown through a popup. `public/auth-callback.html` is the page the popup comes back to.
-- `src/teams.mjs` reads the VGC format and the account's teams from the server's messages, and puts the team list in order, the most recently used team first (`teamsByLastUse`).
+- `src/teams.mjs` reads the VGC format and the account's teams from the server's messages, and puts the team list in order, the most recently used team first (`teamsByLastUse`). `rememberNatures` keeps the natures of the team the app sends for a VGC battle, and `sentNatures` reads them back for your side panel.
 - `src/rating.mjs` reads the public ladder rating.
 - `src/record.mjs` keeps wins, losses and the peak Elo in the browser.
 - `src/recent-users.mjs` keeps the users last challenged.
@@ -80,7 +80,7 @@
 ## Rules of the game, with no screen in them
 
 - These files read no page and no socket, so the unit tests run them in Node.
-- `src/information.mjs` turns Showdown's data into what the pages and panels show: moves, abilities, stats, the order of a team. `foeSixState` says which of five looks one of their six Pokémon has in their side panel in a VGC battle, and `foeSixOrder` puts the ones they did not bring into the far right column; `battle-screen.js` draws the six into `#foe-six`.
+- `src/information.mjs` turns Showdown's data into what the pages and panels show: moves, abilities, stats, the order of a team. `foeSixState` says which of five looks one of their six Pokémon has in their side panel in a VGC battle, and `foeSixOrder` puts the ones they did not bring into the far right column; `battle-screen.js` draws the six into `#foe-six`. `natureEffect` says which stat a nature raises and lowers, and `championsStatRange` gives the lowest and highest value a stat can have in Pokémon Champions for a known nature and unknown stat points.
 - `src/info-components.mjs` turns those values into markup, and fits a page to its room: a move page's description, and the size of an opponent's page.
 - `src/immunity.mjs` works out what a move does to one Pokémon beyond the type chart.
 - `src/move-groups.mjs` groups moves by how effective they are.

@@ -328,6 +328,11 @@ test('chat and raw HTML never enter the renderer', () => {
   for (const line of ['|move|p1a: A|Tackle|p2a: B', '|-damage|p1a: A|50/100', '|win|A'])
     assert.equal(isBattleEvent(line), true);
 });
+// v1.72.0: a side's open team sheet is a packed team, read by Showdown's own client code. Without it the side panels
+// of a VGC battle would never learn a sheet's moves, item, ability and nature.
+test('an open team sheet enters the renderer', () => {
+  assert.equal(isBattleEvent('|showteam|p2|Inteleon||FocusSash|Torrent|HydroPump,IceBeam|Timid||M|||50|'), true);
+});
 test('holding confirm only triggers once until released', () => {
   assert.deepEqual(risingEdges([false, true], [false, false]), [1]);
   assert.deepEqual(risingEdges([false, true], [false, true]), []);
@@ -795,6 +800,16 @@ test("a VGC search reads the chosen team from the account, packs it, and searche
   assert.equal(f.session.state.searching, true);
   assert.equal(f.session.state.teamProblems, null);
 });
+// v1.72.0: the side panels of a VGC battle show your Pokémon's nature, which the server's request never tells.
+test('the natures of the team sent for a VGC battle are kept in this browser', () => {
+  const f = fixture({packTeam: () => 'packed'});
+  f.authenticate();
+  f.socket.receive(FORMATS);
+  f.session.searchVgc(7);
+  assert.equal(f.values.has('ps-mve-vgc-natures'), false, 'nothing is kept before the team has been read');
+  f.socket.receive(teamPage(7).replace('<br />- Round', '<br />Timid Nature  <br />- Round'));
+  assert.equal(f.values.get('ps-mve-vgc-natures'), JSON.stringify([['Greninja', 'Timid']]));
+});
 test("a team the server rejects ends the search and keeps the server's reasons", () => {
   const f = fixture({packTeam: () => 'packed'});
   f.authenticate();
@@ -858,6 +873,26 @@ test("the account's teams are listed from the server's page", () => {
   );
   assert.equal(f.session.state.teamsStatus, 'The teams database is currently disabled.');
   assert.equal(f.session.state.teams.length, 1, 'the last list read is kept');
+});
+// v1.72.0 (Martin, 2026-12-21): the Start menu's Sheets button says what the app answers. "Sheets: Open" keeps 'open'
+// under ps-mve-vgc-sheets, and the app then accepts, once per battle. Anything else declines, as before.
+test('open team sheets are accepted once when the Sheets button says Open, and declined when it says Closed', () => {
+  const question = room =>
+    `>${room}\n|init|battle\n|player|p1|mepc36363636|1|\n|player|p2|Opponent|2|\n|teampreview|4\n|uhtml|otsrequest|<button name="send" value="/acceptopenteamsheets">Accept</button><button name="send" value="/rejectopenteamsheets">Deny</button>`;
+  const open = fixture();
+  open.authenticate();
+  open.values.set('ps-mve-vgc-sheets', 'open');
+  open.socket.sent.length = 0;
+  open.socket.receive(question(vgcRoom));
+  assert.deepEqual(open.socket.sent, [`${vgcRoom}|/acceptopenteamsheets`]);
+  open.socket.receive(`>${vgcRoom}\n|uhtml|otsrequest|<button name="send" value="/rejectopenteamsheets">Deny</button>`);
+  assert.equal(open.socket.sent.length, 1, 'the same battle is not answered twice');
+  const closed = fixture();
+  closed.authenticate();
+  closed.values.set('ps-mve-vgc-sheets', 'closed');
+  closed.socket.sent.length = 0;
+  closed.socket.receive(question(vgcRoom));
+  assert.deepEqual(closed.socket.sent, [`${vgcRoom}|/rejectopenteamsheets`]);
 });
 test('a VGC battle is joined, its choices are sent as whole lines, and open team sheets are declined once', () => {
   const f = fixture();

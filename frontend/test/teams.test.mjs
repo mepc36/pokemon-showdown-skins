@@ -7,6 +7,9 @@ import {
   parseTeamPage,
   teamProblems,
   parseSets,
+  rememberNatures,
+  sentNatures,
+  NATURES_KEY,
   teamsByLastUse,
   lastUsedLabel,
 } from '../src/teams.mjs';
@@ -145,6 +148,28 @@ test("a team's export text becomes one entry per Pokémon, with nicknames and ge
   });
   assert.deepEqual(sets[2], {species: 'Ditto', item: '', ability: '', spread: '', nature: '', moves: []});
   assert.deepEqual(parseSets(''), []);
+});
+
+// v1.72.0: a VGC battle's side panel shows your Pokémon's nature. The server's request never tells it, so the natures of
+// the team the app sends are kept in this browser, where a reload during the battle still finds them.
+test('the natures of a sent team are kept by species and read back, and a Pokémon with no nature line is left out', () => {
+  const values = new Map(),
+    storage = {getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value)};
+  assert.deepEqual(sentNatures(storage), [], 'nothing is kept before a team was sent');
+  rememberNatures(
+    storage,
+    'Rillaboom @ Miracle Seed\nAbility: Grassy Surge\nAdamant Nature\n- Grassy Glide\n\nStar (Starmie) (F) @ Starminite\nTimid Nature\n- Protect\n\nDitto',
+  );
+  assert.deepEqual(sentNatures(storage), [
+    ['Rillaboom', 'Adamant'],
+    ['Starmie', 'Timid'],
+  ]);
+  rememberNatures(storage, 'Hawlucha\nJolly Nature');
+  assert.deepEqual(sentNatures(storage), [['Hawlucha', 'Jolly']], 'the next team replaces the one before');
+  values.set(NATURES_KEY, 'not json');
+  assert.deepEqual(sentNatures(storage), []);
+  values.set(NATURES_KEY, '{"a":1}');
+  assert.deepEqual(sentNatures(storage), []);
 });
 
 // v1.67.0 (Martin, 2026-12-14: "Relist it in terms of most recently used. Most recently used at top, least recently

@@ -1,4 +1,4 @@
-import {Dex} from '@pkmn/dex';
+import {Dex, toID} from '@pkmn/dex';
 
 const targets = {
   normal: 'One adjacent Pokémon',
@@ -295,6 +295,8 @@ export function opponentSlots(side) {
       previousItemEffect: pokemon.prevItemEffect || '',
       itemEffect: pokemon.itemEffect || '',
       teraType: pokemon.terastallized || pokemon.teraType || '',
+      // Its nature, known only from an open team sheet (a VGC battle in a Pokémon Champions format).
+      nature: pokemon.nature || '',
       // Set once this Pokémon has Terastallized, to the type it became.
       terastallized: pokemon.terastallized || '',
       // moveTrack contains publicly observed moves. A '*' marks a copied move. `used` is the PP the battle has shown
@@ -324,6 +326,33 @@ export const FOE_SIX_WORDS = {
   possible: 'not seen yet',
   out: 'not brought',
 };
+// A nature by its name: the stat it raises and the stat it lowers, both '' for a nature that changes nothing (Hardy).
+// null for a name that is no nature, the empty name included.
+export function natureEffect(name) {
+  const nature = Dex.natures.get(name || '');
+  return nature?.exists ? {name: nature.name, plus: nature.plus || '', minus: nature.minus || ''} : null;
+}
+// Pokémon Champions, level 50 (a VGC regulation): the lowest and the highest value one stat other than HP can have for a
+// Pokémon whose nature is known and whose stat points are not, which is what an open team sheet tells.
+//   stat = base + stat points + 20, with 0 to 32 stat points in one stat;
+//   a nature that raises the stat: trunc(stat * 110 / 100); one that lowers it: trunc(stat * 90 / 100).
+// That is statModify() in data/mods/champions/scripts.ts of Showdown's server, without the Level Clause Mod, and the
+// limit of 32 in sim/team-validator.ts, both read on 2026-12-21. Boosts, items and the field are not in it.
+// Returns [lowest, highest], or null when the base stat or the nature is not known.
+export function championsStatRange(base, natureName, stat) {
+  const nature = natureEffect(natureName);
+  if (!Number.isFinite(base) || !nature) return null;
+  const withNature = value =>
+    nature.plus === stat
+      ? Math.trunc(Math.trunc(value * 110) / 100)
+      : nature.minus === stat
+        ? Math.trunc(Math.trunc(value * 90) / 100)
+        : value;
+  return [withNature(base + 20), withNature(base + 32 + 20)];
+}
+// The id of the species a Pokémon's name belongs to, whatever its form: "Charizard-Mega-Y" is "charizard".
+export const baseSpeciesId = name => toID(Dex.species.get(name || '').baseSpecies || name);
+
 export function foeSixState(slot) {
   if (slot.fainted) return 'fainted';
   if (slot.home) return 'out';

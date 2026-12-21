@@ -1,5 +1,5 @@
 import {parsePacket, splitLine, toID, isBattleRoom, roomFormat, choiceCommand, userName} from './protocol.mjs';
-import {pickVgcFormat, parseTeamList, parseTeamPage, teamProblems} from './teams.mjs';
+import {pickVgcFormat, parseTeamList, parseTeamPage, teamProblems, rememberNatures} from './teams.mjs';
 import {recordResult, recordElo, ratingChange} from './record.mjs';
 import {useRecentUser, cleanUserName} from './recent-users.mjs';
 import {RANDOM} from './formats.mjs';
@@ -9,6 +9,10 @@ const FORMAT = RANDOM.id;
 const CHAT_LIMIT = 200;
 // The longest chat message the app sends. The server takes up to 1000 characters (MAX_MESSAGE_LENGTH in server/chat.ts).
 export const CHAT_MESSAGE_LIMIT = 300;
+// What the app answers when a VGC battle's server asks whether both players show each other their team sheets
+// (v1.72.0; the Sheets button of the Start menu sets it). 'open' accepts; anything else, also nothing, declines, as the
+// app always did before.
+export const SHEETS_KEY = 'ps-mve-vgc-sheets';
 // The server's reason for not posting a chat message, when it arrives as HTML and not as an |error| line: only the
 // text inside the marked element is read, and it is shown as plain text.
 //   |html|<div class="message-error">You must be registered to chat in temporary rooms (like battles).</div>…
@@ -430,15 +434,21 @@ export class ShowdownSession {
           value.includes('/rejectopenteamsheets') &&
           this.otsRoom !== room
         ) {
-          // VGC asks both players at team preview whether to show each other their team sheets. This app always
-          // says no, once per battle; reading the sheets is not built yet.
+          // VGC asks both players at team preview whether to show each other their team sheets. The app answers
+          // once per battle with what the Start menu's Sheets button says: "Sheets: Open" accepts, "Sheets: Closed"
+          // declines (v1.72.0; until then the app always declined). The sheets show only when both players accept;
+          // the server then sends one |showteam| line for each side, which Showdown's own client code reads.
           // After a reload the server repeats the battle's whole log, question included; the question is over once
-          // the battle has started, and the server answers a late "no" with an error.
+          // the battle has started, and the server answers a late answer with an error.
           this.otsRoom = room;
           const over = lines.some(
             other => other === '|start' || other.startsWith('|turn|') || other.startsWith('|uhtmlchange|otsrequest|'),
           );
-          if (this.state.authenticated && !over) this.send('/rejectopenteamsheets', room);
+          if (this.state.authenticated && !over)
+            this.send(
+              this.storage.getItem(SHEETS_KEY) === 'open' ? '/acceptopenteamsheets' : '/rejectopenteamsheets',
+              room,
+            );
         } else if (type === 'player') {
           // |player|p1|Name|avatar|rating; a player who leaves is sent again with an empty name, which changes nothing.
           const [, name] = value.split('|');
@@ -794,6 +804,8 @@ export class ShowdownSession {
       }
       return;
     }
+    // The team is about to be sent for a VGC battle. Its natures are kept for the side panels (teams.mjs).
+    rememberNatures(this.storage, page.text);
     if (search.kind === 'challenge') {
       this.send(`/utm ${packed}`);
       this.send(`/challenge ${search.user}, ${search.format}`);

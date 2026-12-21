@@ -10,6 +10,9 @@ import {
   foeSixState,
   foeSixOrder,
   FOE_SIX_WORDS,
+  natureEffect,
+  championsStatRange,
+  baseSpeciesId,
 } from '../src/information.mjs';
 import {Dex} from '@pkmn/dex';
 
@@ -839,4 +842,46 @@ test('the Pokémon they did not bring stand in the far right column of their six
     four.map(found => found.name),
     preview,
   );
+});
+
+// v1.72.0: an open team sheet tells a Pokémon's nature and never its stat points.
+test('a nature is the stat it raises and the stat it lowers, and a neutral one changes none', () => {
+  assert.deepEqual(natureEffect('Jolly'), {name: 'Jolly', plus: 'spe', minus: 'spa'});
+  assert.deepEqual(natureEffect('Adamant'), {name: 'Adamant', plus: 'atk', minus: 'spa'});
+  assert.deepEqual(natureEffect('Hardy'), {name: 'Hardy', plus: '', minus: ''});
+  assert.equal(natureEffect(''), null);
+  assert.equal(natureEffect(undefined), null);
+  assert.equal(natureEffect('Speedy'), null);
+});
+// Pokémon Champions: stat = base + stat points + 20, with 0 to 32 stat points, then the nature (statModify in
+// data/mods/champions/scripts.ts of Showdown's server, read 2026-12-21).
+test("a Pokémon Champions stat's range runs from no stat points to all 32, with the nature applied", () => {
+  // Sandaconda has 71 base Speed. Jolly raises Speed: trunc(91 * 1.1) and trunc(123 * 1.1).
+  assert.deepEqual(championsStatRange(71, 'Jolly', 'spe'), [100, 135]);
+  // Brave lowers Speed: trunc(91 * 0.9) and trunc(123 * 0.9).
+  assert.deepEqual(championsStatRange(71, 'Brave', 'spe'), [81, 110]);
+  // Adamant and Hardy leave Speed alone.
+  assert.deepEqual(championsStatRange(71, 'Adamant', 'spe'), [91, 123]);
+  assert.deepEqual(championsStatRange(71, 'Hardy', 'spe'), [91, 123]);
+  // Inteleon, 120 base Speed, Timid.
+  assert.deepEqual(championsStatRange(120, 'Timid', 'spe'), [154, 189]);
+  assert.equal(championsStatRange(71, '', 'spe'), null, 'no range without a nature (closed sheets)');
+  assert.equal(championsStatRange(undefined, 'Jolly', 'spe'), null, 'no range without a base stat');
+});
+test("a Pokémon's base species is the same for every one of its forms", () => {
+  assert.equal(baseSpeciesId('Charizard-Mega-Y'), 'charizard');
+  assert.equal(baseSpeciesId('Charizard'), 'charizard');
+  assert.equal(baseSpeciesId('Rotom-Wash'), 'rotom');
+  assert.equal(baseSpeciesId('Farfetch’d'), 'farfetchd');
+});
+test('a nature told by an open team sheet is part of what is known about their Pokémon', () => {
+  const slots = opponentSlots({
+    pokemon: [
+      {speciesForme: 'Sandaconda', level: 50, hp: 100, maxhp: 100, nature: 'Jolly', moveTrack: []},
+      {speciesForme: 'Inteleon', level: 50, hp: 100, maxhp: 100, moveTrack: []},
+    ],
+    active: [],
+  });
+  assert.equal(slots[0].nature, 'Jolly');
+  assert.equal(slots[1].nature, '');
 });

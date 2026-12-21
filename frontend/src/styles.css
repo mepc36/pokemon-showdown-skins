@@ -3125,6 +3125,41 @@ dialog[data-view='typechart'] #modal-body {
   max-height: none;
 }
 
+/* v1.72.0: a VGC battle's side panels have a random battle's order, with the nature where the Tera type stands. The stat a nature
+   raises stands in the green of a higher stat's box and the stat it lowers in the red of a lower one (the roster's green and red).
+   Their Speed can be a range ("101–133"), drawn smaller so both numbers fit the box. */
+.matchup-nature {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 14px;
+  line-height: 1;
+}
+.matchup-nature b {
+  padding: 5px 6px;
+  border: 1px solid #b8c4d0;
+  border-radius: 5px;
+  background: #fff;
+  white-space: nowrap;
+}
+.matchup-nature b[data-way='up'] {
+  background: #c9edd6;
+  border-color: #8fcfa8;
+  color: #14532d;
+}
+.matchup-nature b[data-way='down'] {
+  background: #f3c4c4;
+  border-color: #dc9a9a;
+  color: #7a2a2a;
+}
+.stat-box[data-range='true'] strong {
+  font-size: clamp(12px, 1.25vw, 16px);
+  /* The line is as tall as a plain box's, so a range never changes the row's height. */
+  line-height: calc(1.15 * clamp(14px, 1.5vw, 20px));
+  white-space: nowrap;
+}
+
 /* v1.36.0: challenge a user. The challenge overlays sit on the field like the
    searching overlay, so nothing around them resizes; the dots show only while a sent challenge waits. */
 #challenge-overlay,
