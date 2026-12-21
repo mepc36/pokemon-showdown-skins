@@ -1,5 +1,5 @@
 // The VGC team list, one team's six Pokémon, and the server's reasons for refusing a team.
-import {isVgcFormat} from '../protocol.mjs';
+import {isVgcTeamFormat} from '../protocol.mjs';
 import {shortFormatName, parseSets, teamsByLastUse, lastUsedLabel} from '../teams.mjs';
 import championsData from '../champions-moves.json';
 import {moveInformation} from '../information.mjs';
@@ -59,7 +59,7 @@ let teamsCursorPlaced = false;
 let teamsPage = 0; // the cursor goes to the chosen team once, when the list first shows
 const vgcTeams = () =>
   teamsByLastUse(
-    (app.state.teams || []).filter(team => isVgcFormat(team.format)),
+    (app.state.teams || []).filter(team => isVgcTeamFormat(team.format)),
     readUsed(),
     readVgcTeam()?.id ?? null,
   );

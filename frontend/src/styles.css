@@ -3160,6 +3160,71 @@ dialog[data-view='typechart'] #modal-body {
   white-space: nowrap;
 }
 
+/* v1.73.0: a best-of-three series. Between two games an overlay lies over the field, like the search's: the last game's result and
+   the series score on its first line, and under it the button "Ready for game N" with the seconds left. Once the button is pressed
+   its place reads "Waiting for NAME…" in a line of the button's height and width, so nothing in the overlay moves. */
+#series-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 0 18%;
+  text-align: center;
+  background: #1f2731cc;
+  color: #fff;
+  font-size: clamp(20px, 3vw, 34px);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  overflow-wrap: anywhere;
+}
+#series-overlay[hidden],
+#series-ready[hidden],
+#series-waiting[hidden] {
+  display: none;
+}
+.series-next {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  min-height: 52px;
+}
+#series-ready,
+#series-waiting {
+  box-sizing: border-box;
+  min-width: 280px;
+  min-height: 52px;
+  font-size: 20px;
+  font-weight: 700;
+}
+#series-waiting {
+  line-height: 52px;
+  white-space: nowrap;
+}
+#series-clock {
+  min-width: 2.6em;
+  text-align: left;
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+/* In a game of a series each name line ends with the games that player has won. A long name is cut with dots, and the number
+   always shows. */
+#foe-name .series-line {
+  display: flex;
+  gap: 8px;
+}
+#foe-name .series-name {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+#foe-name .series-wins {
+  flex: none;
+}
+
 /* v1.36.0: challenge a user. The challenge overlays sit on the field like the
    searching overlay, so nothing around them resizes; the dots show only while a sent challenge waits. */
 #challenge-overlay,

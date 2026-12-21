@@ -11,6 +11,7 @@
 //   ladderName    the name in the first line of Ladder stats; null when the server's own name is shown
 //   doubles       two Pokémon a side
 //   setsRulesPath where Showdown's server keeps the rules the random battle sets are made from; null without sets data
+//   series        how many games a battle of the format is made of at most: 3 for a best-of-three, 0 for one battle
 export const RANDOM = {
   key: 'random',
   id: 'gen9randombattle',
@@ -19,10 +20,11 @@ export const RANDOM = {
   ladderName: 'Gen 9 Random Battle',
   doubles: false,
   setsRulesPath: 'data/random-battles/gen9/sets.json',
+  series: 0,
 };
 // A Pokémon Champions VGC regulation, such as gen9championsvgc2026regmc. The id carries the year and the regulation's
 // letters, so the next regulation is this format too, and the server says which one is current (state.vgc in
-// session.mjs). Best-of-three formats end in "bo3" and are not played here.
+// session.mjs). The same regulation's best-of-three format ends in "bo3" and is the next entry.
 export const VGC = {
   key: 'vgc',
   id: null,
@@ -31,7 +33,22 @@ export const VGC = {
   ladderName: null,
   doubles: true,
   setsRulesPath: null,
+  series: 0,
 };
-export const FORMATS = [RANDOM, VGC];
+// The best-of-three format of a Pokémon Champions VGC regulation, such as gen9championsvgc2026regmdbo3 (v1.73.0).
+// On Showdown it is a format of its own, with its own ladder. A battle of it is a series: one room for the series,
+// "game-bestof3-ID-NUMBER", and one ordinary battle room for each game, "battle-ID-NUMBER", with the same team in
+// every game (server/room-battle-bestof.ts). Its team sheets are always open.
+export const VGC_BO3 = {
+  key: 'vgcbo3',
+  id: null,
+  matches: id => /^gen9championsvgc\d{4}reg[a-z]+bo3$/.test(id || ''),
+  label: null,
+  ladderName: null,
+  doubles: true,
+  setsRulesPath: null,
+  series: 3,
+};
+export const FORMATS = [RANDOM, VGC, VGC_BO3];
 // The format one of Showdown's ids belongs to, or null for a format this app does not play.
 export const formatOf = id => FORMATS.find(format => format.matches(id)) || null;

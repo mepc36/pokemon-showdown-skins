@@ -27,6 +27,7 @@ import {
   showChallenge,
 } from './start-menu.js';
 import {showTeams, showTeamDetail} from './vgc-teams.js';
+import {drawSeries, restoreAfterReady, nameLines} from './series.js';
 import {showInfo} from './pages.js';
 import {lockedMoves, replayMoves, focusFirstMove, teraMarkup, renderMovePreview} from './move-row.js';
 import {renderMatchup} from './side-panels.js';
@@ -75,6 +76,8 @@ function drawOverlays() {
   // show the same way. The incoming challenge covers the other two while it waits.
   const challenger = incomingChallenger();
   drawChallenge();
+  // Between two games of a best-of-three series: the last game's result and the Ready button (views/series.js).
+  drawSeries(!!challenger);
   const waitingFor = !app.fixture && app.state.challengeSent ? app.state.challengeTo : '';
   // The server's last answer about a challenge shows between battles only; it never covers a battle in progress.
   const challengeStatus = waitingFor
@@ -92,12 +95,7 @@ function drawOverlays() {
   const own = app.config?.username || '',
     name = app.arena?.foeName(own) || '',
     mark = $('foe-name');
-  setHtml(
-    mark,
-    name
-      ? `<span class="own-name">${escape(own)}</span><span>vs.</span><span class="their-name">${escape(name)}</span>`
-      : '',
-  );
+  setHtml(mark, name ? nameLines(own, name) : '');
   mark.setAttribute('aria-label', name ? `${own} against ${name}` : '');
   mark.hidden = !name;
   // VGC (v1.64.0; Martin, 2026-12-07): their six Pokémon from the team preview stand in their side panel, in two rows
@@ -187,6 +185,7 @@ function finishRedraw(focusId) {
     if (target && !target.disabled) target.focus({preventScroll: true});
   }
   restoreAfterChallenge();
+  restoreAfterReady();
 }
 // A doubles battle: the shared parts of redraw() around the controls doubles-view.js draws.
 function redrawDoubles(focusId) {

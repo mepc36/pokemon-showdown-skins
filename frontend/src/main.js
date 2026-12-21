@@ -33,6 +33,7 @@ import {updateTimer, replayRowHtml, wireReplayRow, redraw} from './views/battle-
 import {openChat, showChat, refreshChat, stepChatSpot} from './views/chat.js';
 import {showMenu} from './views/select-menu.js';
 import {incomingChallenger, pressChallenge, showBattleMenu} from './views/start-menu.js';
+import {readyAsked, pressReady, tickSeries} from './views/series.js';
 import {showTeams, turnTeamsPage, openTeamDetail, showTeamProblems} from './views/vgc-teams.js';
 import {showStats} from './views/ladder-stats.js';
 import {showInfo, navigateInfo, info} from './views/pages.js';
@@ -186,7 +187,10 @@ async function init() {
     redraw,
   });
   redraw();
-  setInterval(updateTimer, 1000);
+  setInterval(() => {
+    updateTimer();
+    tickSeries();
+  }, 1000);
   // Their move row lists moves from the sets data (foeMoveSlots), so the battle view is drawn again once that data has loaded.
   // The sets data: the copy shipped with the app, or a newer one this browser saved earlier. Then, in the background, the
   // look for a newer copy (once a day at most). The app never waits for that look.
@@ -206,6 +210,12 @@ async function init() {
         $(onSecond ? 'challenge-a' : 'challenge-b').focus({preventScroll: true});
       else if (action === 'confirm') pressChallenge(onSecond ? 'b' : 'a');
       else if (action === 'cancel' && app.challengeStep.choice) pressChallenge('b');
+      return;
+    }
+    // Between two games of a best-of-three series the cursor sits on the Ready button until it is pressed: A presses
+    // it, and the d-pad, B and Y do nothing. X, Start and Select still open the chat and the menus.
+    if (!modal.open && readyAsked() && !['chat', 'battle', 'tools'].includes(action)) {
+      if (action === 'confirm') pressReady();
       return;
     }
     if (['up', 'down', 'left', 'right'].includes(action)) {

@@ -188,13 +188,13 @@ export default async function () {
   check(
     (await doubles.locator('#modal-title').innerText()) === 'Format' &&
       (await doubles.locator('#format-list button:not(.recent-empty)').allInnerTexts()).join() ===
-        'Random Battle,VGC Reg M-C' &&
+        'Random Battle,VGC Reg M-C,VGC Reg M-C Bo3' &&
       (await doubles.locator('#format-list button').count()) === 10 &&
       (await doubles.evaluate(
         () => document.activeElement.id === 'format-1' && document.querySelector('#format-1').dataset.chosen === 'true',
       )) &&
       !(await fit(doubles)).length,
-    'A on Format opens the list of formats in ten fixed cells: Random Battle and the VGC regulation the server lists, with the cursor on the current one',
+    'A on Format opens the list of formats in ten fixed cells: Random Battle, the VGC regulation the server lists and its best-of-three, with the cursor on the current one',
   );
   await press('ArrowDown', 'Enter');
   check(

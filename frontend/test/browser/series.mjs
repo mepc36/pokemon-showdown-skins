@@ -1,0 +1,320 @@
+// Best-of-three VGC (v1.73.0): the format, the series score, the Ready button between two games, and the two Forfeit
+// buttons. The server is simulated (test/doubles.html): a series is a room of its own, and each game is the recorded
+// VGC battle in a battle room of its own.
+import {base, openPage, check, startLayout, gamepad} from './support.mjs';
+
+export default async function () {
+  const page = await openPage({viewport: {width: 1180, height: 820}});
+  await gamepad(page);
+  const errors = [];
+  page.on('pageerror', error => errors.push(String(error)));
+  const BO3 = 'gen9championsvgc2026regmcbo3',
+    SERIES = `game-bestof3-${BO3}-500`,
+    game = number => `battle-${BO3}-50${number}`;
+  const press = async (...keys) => {
+    for (const key of keys) await page.keyboard.press(key);
+  };
+  const stepIs = name =>
+    page.waitForFunction(wanted => document.querySelector('#choices .moves')?.dataset.step === wanted, name);
+  const sent = () => page.evaluate(() => document.querySelector('#test-commands').textContent.trim().split('\n'));
+  const focus = () => page.evaluate(() => document.activeElement?.id || '');
+  // The Start menu's buttons, in order, each with "(off)" when it cannot be pressed.
+  const startButtons = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll('.start-grid button')]
+        .map(button => `${button.id}:${button.textContent}${button.disabled ? '(off)' : ''}`)
+        .join(' | '),
+    );
+  const openStart = async () => {
+    await press('Space');
+    await page.waitForFunction(
+      () => document.querySelector('#modal').open && document.querySelector('#modal-title').textContent === 'Battle',
+    );
+  };
+  // The three name lines at the bottom of their side panel, and where they stand.
+  const names = () =>
+    page.evaluate(() => {
+      const mark = document.querySelector('#foe-name'),
+        box = mark.getBoundingClientRect();
+      return {
+        lines: [...mark.children].map(line => line.textContent).join(' / '),
+        wins: [...mark.querySelectorAll('.series-wins')].map(wins => wins.textContent).join('–'),
+        winsShown: [...mark.querySelectorAll('.series-wins')].every(wins => {
+          const found = wins.getBoundingClientRect();
+          return found.width > 0 && found.right <= box.right + 0.5;
+        }),
+        count: mark.children.length,
+        // Where the lines stand in the field: from its left edge and up from its bottom edge, and how tall they are.
+        // (After a game the replay row takes room from the field, so the place on the screen is not compared.)
+        place: (field => [box.left - field.left, field.bottom - box.bottom, box.height])(
+          document.querySelector('#arena-wrap').getBoundingClientRect(),
+        )
+          .map(value => Math.round(value))
+          .join(),
+      };
+    });
+  // The overlay over the field between two games.
+  const overlay = () =>
+    page.evaluate(() => {
+      const node = document.querySelector('#series-overlay');
+      if (!node || node.hidden) return {shown: false};
+      const box = element => element.getBoundingClientRect(),
+        field = box(document.querySelector('#arena-wrap')),
+        own = box(node),
+        ready = document.querySelector('#series-ready'),
+        waiting = document.querySelector('#series-waiting'),
+        next = box(document.querySelector('.series-next'));
+      return {
+        shown: true,
+        result: document.querySelector('#series-result').textContent,
+        button: ready.hidden ? '' : ready.textContent,
+        waiting: waiting.hidden ? '' : waiting.textContent,
+        clock: document.querySelector('#series-clock').textContent,
+        overField:
+          Math.abs(own.left - field.left) < 1 &&
+          Math.abs(own.top - field.top) < 1 &&
+          Math.abs(own.right - field.right) < 1 &&
+          Math.abs(own.bottom - field.bottom) < 1,
+        next: [next.left, next.top, next.width, next.height].map(value => Math.round(value)).join(),
+        clockAt: Math.round(box(document.querySelector('#series-clock')).left),
+        focus: document.activeElement?.id || '',
+      };
+    });
+  await page.goto(`${base}/test/doubles.html`);
+  await page.waitForSelector('#switch-1');
+  await page.evaluate(() => {
+    localStorage.setItem(
+      'ps-mve-vgc-team',
+      JSON.stringify({id: 2097516, title: "Rilla & Starmie's team", format: 'gen9championsvgc2026regmc'}),
+    );
+    localStorage.setItem('ps-mve-format', 'vgc');
+  });
+  await press('Space');
+  await page.locator('#primary').click();
+  await page.waitForFunction(
+    () => document.querySelector('#modal').open && document.querySelector('#primary')?.textContent === 'Find Battle',
+  );
+  const bestOfOne = await startButtons();
+  // The list of formats has the best-of-three format as an entry of its own, right after its regulation.
+  await page.locator('#format').click();
+  await page.waitForSelector('#format-1');
+  const formats = (await page.locator('#format-list button:not(.recent-empty)').allInnerTexts()).join();
+  await press('ArrowDown', 'Enter');
+  const chosen = await page.evaluate(() => document.querySelector('#format-list [data-chosen="true"]')?.textContent);
+  await press('Escape');
+  const bestOfThree = await startButtons();
+  check(
+    formats === 'Random Battle,VGC Reg M-C,VGC Reg M-C Bo3' &&
+      chosen === 'VGC Reg M-C Bo3' &&
+      (await page.evaluate(() => localStorage.getItem('ps-mve-format'))) === 'vgcbo3',
+    `The list of formats holds best-of-three as its own entry, "VGC Reg M-C Bo3", and A picks it: ${formats} / ${chosen}`,
+  );
+  check(
+    bestOfOne ===
+      "primary:Find Battle | challenge:Challenge User | format:Format: VGC Reg M-C | vgc-team:Rilla & Starmie's team | sheets:Sheets: Closed" &&
+      bestOfThree ===
+        "primary:Find Battle | challenge:Challenge User | format:Format: VGC Reg M-C Bo3 | vgc-team:Rilla & Starmie's team" &&
+      (await startLayout(page)),
+    `In best-of-three the Start menu has the team button and no Sheets button, because its sheets are always open; best-of-one keeps the Sheets button: ${bestOfOne} // ${bestOfThree}`,
+  );
+  // Find Battle searches in the best-of-three format. The series room opens, then game 1 with both team sheets.
+  await page.locator('#primary').click();
+  await stepIs('team');
+  await press('2');
+  await page.waitForFunction(() => document.querySelectorAll('#opponent-roster .roster-item').length === 6);
+  await press('1');
+  let commands = await sent();
+  let shown = await names();
+  const single = 'mepc36363636 / vs. / Opponent';
+  check(
+    commands.includes(`|/search ${BO3}`) &&
+      !commands.some(line => /openteamsheets/.test(line)) &&
+      (await page.evaluate(() => localStorage.getItem('ps-mve-room'))) === game(1),
+    `Find Battle searches in the best-of-three format, game 1 opens in a battle room of its own with both team sheets shown, and the app is never asked about sheets: ${commands.slice(-3).join(' ; ')}`,
+  );
+  check(
+    shown.lines === 'mepc363636360 / Game 1 / Opponent0' &&
+      shown.wins === '0–0' &&
+      shown.winsShown &&
+      shown.count === 3 &&
+      shown.lines !== single,
+    `In a game of a series the three name lines read each player's name and won games, with "Game 1" where a single battle reads "vs.": ${JSON.stringify(shown)}`,
+  );
+  const namesPlace = shown.place;
+  // The Start menu during a game of a series: two Forfeit buttons, and nothing else can be started.
+  await openStart();
+  const duringGame = await startButtons();
+  check(
+    duringGame ===
+      "primary:Find Battle(off) | challenge:Challenge User(off) | format:Format: VGC Reg M-C Bo3(off) | vgc-team:Rilla & Starmie's team(off) | forfeit-game:Forfeit game… | forfeit-series:Forfeit series…" &&
+      (await startLayout(page)) &&
+      (await focus()) === 'forfeit-game',
+    `During a game of a series the Start menu has "Forfeit game…" and "Forfeit series…" in its second row beside the team button, no single "Forfeit…", and the cursor on the first button that can be pressed: ${duringGame}`,
+  );
+  // Forfeit game asks once more, then gives up this game only.
+  await press('Enter');
+  const askGame = await page.evaluate(() => ({
+    title: document.querySelector('#modal-title').textContent,
+    words: document.querySelector('#modal-body p').textContent,
+    focus: document.activeElement?.id,
+  }));
+  await press('ArrowRight', 'Enter');
+  await page.waitForFunction(
+    () => document.querySelector('#series-overlay') && !document.querySelector('#series-overlay').hidden,
+  );
+  commands = await sent();
+  let between = await overlay();
+  shown = await names();
+  check(
+    askGame.title === 'Forfeit this game?' &&
+      /series goes on/.test(askGame.words) &&
+      askGame.focus === 'keep-playing' &&
+      commands.includes(`${game(1)}|/forfeit`) &&
+      !commands.includes(`${SERIES}|/forfeit`),
+    `"Forfeit game…" asks once more with the cursor on "Keep playing", and Forfeit then gives up the game in its own room and not the series: ${JSON.stringify(askGame)}`,
+  );
+  check(
+    between.shown &&
+      between.result === 'You lost game 1. Series 0–1.' &&
+      between.button === 'Ready for game 2' &&
+      between.waiting === '' &&
+      /^0:(40|3\d)$/.test(between.clock) &&
+      between.overField &&
+      between.focus === 'series-ready' &&
+      shown.wins === '0–1' &&
+      shown.place === namesPlace,
+    `After a game that does not end the series, an overlay over the field says how the game went and the series score, with the button "Ready for game 2" under the cursor and the seconds left; the name lines show the new score in the same place: ${JSON.stringify(between)} ${JSON.stringify(shown)}`,
+  );
+  // While the question waits the d-pad and B do nothing; the chat and the Start menu still open.
+  await press('ArrowDown', 'ArrowLeft', 'ArrowUp', 'ArrowRight', 'Escape');
+  const stayed = await focus();
+  await press('c');
+  await page.waitForFunction(
+    () => document.querySelector('#modal').open && document.querySelector('#modal').dataset.view === 'chat',
+  );
+  await press('Escape');
+  await page.waitForFunction(() => !document.querySelector('#modal').open);
+  const afterChat = await focus();
+  await openStart();
+  const betweenGames = await startButtons();
+  await press('Escape');
+  await page.waitForFunction(() => !document.querySelector('#modal').open);
+  check(
+    stayed === 'series-ready' &&
+      afterChat === 'series-ready' &&
+      (await focus()) === 'series-ready' &&
+      !(await sent()).some(line => line.endsWith('|/confirmready')),
+    `While the question waits, the d-pad and B leave the cursor on the Ready button; the chat and the Start menu open, and closing them puts the cursor back on it: ${stayed}, ${afterChat}`,
+  );
+  check(
+    betweenGames ===
+      "primary:Find Battle(off) | challenge:Challenge User(off) | format:Format: VGC Reg M-C Bo3(off) | vgc-team:Rilla & Starmie's team(off) | forfeit-series:Forfeit series…",
+    `Between two games the Start menu has "Forfeit series…" alone, with no game to give up and no Rematch: ${betweenGames}`,
+  );
+  // A on the button answers once. The opponent has not answered yet: the button's place reads "Waiting for Opponent…".
+  await page.evaluate(() => {
+    window.foeWaits = true;
+  });
+  await press('Enter');
+  await page.waitForFunction(() => document.querySelector('#series-ready').hidden);
+  await press('Enter');
+  const waitingFor = await overlay();
+  check(
+    (await sent()).filter(line => line === `${SERIES}|/confirmready`).length === 1 &&
+      waitingFor.shown &&
+      waitingFor.button === '' &&
+      waitingFor.waiting === 'Waiting for Opponent…' &&
+      waitingFor.result === between.result &&
+      waitingFor.next === between.next &&
+      waitingFor.clockAt === between.clockAt &&
+      waitingFor.focus !== 'series-ready' &&
+      waitingFor.focus !== '',
+    `A on the Ready button answers the server once; its place then reads "Waiting for Opponent…" in a line of the same size, the seconds stay where they were, and the cursor goes back to the controls: ${JSON.stringify(waitingFor)}`,
+  );
+  // The opponent answers: game 2 opens in a new battle room, and the overlay goes away.
+  await page.evaluate(() => window.nextGame());
+  await page.waitForFunction(() => document.querySelector('#series-overlay').hidden);
+  await stepIs('team');
+  await page.waitForFunction(() => document.querySelector('#foe-name')?.textContent.includes('Game 2'));
+  shown = await names();
+  check(
+    (await page.evaluate(() => localStorage.getItem('ps-mve-room'))) === game(2) &&
+      shown.lines === 'mepc363636360 / Game 2 / Opponent1' &&
+      shown.place === namesPlace &&
+      (await sent()).includes(`${game(1)}|/leave`),
+    `When both are ready, game 2 opens in its own battle room with a new team preview, the overlay goes away, the room of game 1 is left, and the name lines read "Game 2": ${JSON.stringify(shown)}`,
+  );
+  // Game 2 is won: the series stands at 1–1 and the question is about game 3. This time the opponent answers at once.
+  await page.evaluate(() => {
+    window.foeWaits = false;
+    window.endGame('mepc36363636');
+  });
+  await page.waitForFunction(() => document.querySelector('#series-result')?.textContent.includes('game 2'));
+  between = await overlay();
+  check(
+    between.result === 'You won game 2. Series 1–1.' &&
+      between.button === 'Ready for game 3' &&
+      between.focus === 'series-ready',
+    `A won game reads "You won game 2. Series 1–1." with the button for game 3: ${JSON.stringify(between)}`,
+  );
+  await press('Enter');
+  await page.waitForFunction(() => document.querySelector('#foe-name')?.textContent.includes('Game 3'));
+  await stepIs('team');
+  // Game 3 is won: the series is over at 2–1. No overlay shows, and the Start menu offers Rematch again.
+  await page.evaluate(() => window.endGame('mepc36363636'));
+  await page.waitForFunction(() => document.querySelector('#foe-name .series-wins')?.textContent === '2');
+  shown = await names();
+  await openStart();
+  const afterSeries = await startButtons();
+  await press('Escape');
+  check(
+    shown.lines === 'mepc363636362 / Game 3 / Opponent1' &&
+      !(await overlay()).shown &&
+      (await sent()).includes(`${SERIES}|/leave`) &&
+      (await page.evaluate(() => localStorage.getItem('ps-mve-series'))) === null &&
+      afterSeries ===
+        "primary:Find Battle | challenge:Challenge User | format:Format: VGC Reg M-C Bo3 | vgc-team:Rilla & Starmie's team | rematch:Rematch Opponent",
+    `When a player has two wins the series is over: the name lines keep the final score, no overlay shows, the series room is left, and the Start menu offers Find Battle and Rematch again: ${JSON.stringify(shown)} // ${afterSeries}`,
+  );
+  // A new series, given up as a whole with "Forfeit series…".
+  await openStart();
+  await page.locator('#primary').click();
+  await page.waitForFunction(() => document.querySelector('#foe-name')?.textContent.includes('Game 1'));
+  await stepIs('team');
+  const fresh = await names();
+  await openStart();
+  await page.locator('#forfeit-series').click();
+  const askSeries = await page.evaluate(() => ({
+    title: document.querySelector('#modal-title').textContent,
+    words: document.querySelector('#modal-body p').textContent,
+  }));
+  await press('ArrowRight', 'Enter');
+  await page.waitForFunction(() => document.querySelector('#foe-name .their-name .series-wins')?.textContent === '1');
+  commands = await sent();
+  await openStart();
+  const afterForfeit = await startButtons();
+  await press('Escape');
+  check(
+    fresh.wins === '0–0' &&
+      askSeries.title === 'Forfeit the series?' &&
+      /whole series/.test(askSeries.words) &&
+      commands.filter(line => line === `${SERIES}|/forfeit`).length === 1 &&
+      !(await overlay()).shown &&
+      /rematch:Rematch Opponent$/.test(afterForfeit) &&
+      !/forfeit/.test(afterForfeit),
+    `"Forfeit series…" asks once more and then gives up the whole series in the series room; no question about a next game follows, and the Forfeit buttons are gone: ${JSON.stringify(askSeries)} // ${afterForfeit}`,
+  );
+  // Ladder stats has the best-of-three format too, with its own numbers.
+  await press('Tab');
+  await page.waitForFunction(() => document.querySelector('#modal-title').textContent === 'Menu');
+  await page.locator('.menu-grid button', {hasText: 'Ladder stats'}).click();
+  await page.waitForSelector('#stats-format');
+  const statsFormat = await page.locator('#stats-format').innerText();
+  await press('Escape', 'Escape');
+  check(
+    statsFormat === 'Format: VGC Reg M-C Bo3',
+    `Ladder stats opens on the best-of-three format while it is the Start menu's format: ${statsFormat}`,
+  );
+  check(!errors.length, `A best-of-three series raises no error: ${errors.join(' ; ')}`);
+  await page.close();
+}
