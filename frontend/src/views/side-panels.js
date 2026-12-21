@@ -521,11 +521,15 @@ function renderDoublesMatchup() {
       defense: partner ? yours(app.arena.ownStats(partner.serverIndex)) : theirs(client, slot?.nature),
       speed: ownSpeed,
     });
-    // Their panel: every move of theirs the battle knows into your Pokémon, each with ✅ as in a random battle. With
-    // open team sheets that is all four from the first turn (Showdown's client code puts a sheet's moves, item,
-    // ability and nature on their Pokémon); with closed sheets it is the moves they have used. Then their item,
-    // held or lost, and their nature when a sheet told it.
-    const used = (slot?.moves || []).map(move => ({id: move.id, name: move.name, cue: '✅'}));
+    // Their panel: every move of theirs the battle knows into your Pokémon. With open team sheets that is all four
+    // from the first turn (Showdown's client code puts a sheet's moves, item, ability and nature on their Pokémon);
+    // with closed sheets it is the moves they have used. Then their item, held or lost, and their nature when a
+    // sheet told it.
+    // The moves carry no ✅ and no ❓ (v1.80.0; Martin, 2026-12-21: "we dont need question marka nd checkmark emojis
+    // gor moves in open sheet formats right? rm those"). A VGC battle has no sets data, so it never lists a move that
+    // is only possible: every move here is one they have, with a sheet or without, and a ✅ on each said nothing. A
+    // random battle keeps its marks, where ✅ and ❓ tell a known move from a possible one.
+    const used = (slot?.moves || []).map(move => ({id: move.id, name: move.name}));
     // Their Speed. A sheet tells the nature and never the stat points, so their Speed is a range: none of the 32
     // stat points to all of them (championsStatRange in information.mjs). Boosts, items and the field are not in it.
     // With closed sheets the nature is not known and the box stays a dash.

@@ -2202,6 +2202,9 @@ export default async function () {
                 )
                 .join('|'),
               marks: [...list.querySelectorAll('.row-cues')].map(cue => cue.textContent).join(''),
+              // v1.80.0 (Martin, 2026-12-21: "we dont need question marka nd checkmark emojis gor moves in open sheet
+              // formats right? rm those"): no mark stands anywhere in a VGC battle's panel.
+              noMarks: !/[✅❓]/u.test(panel.textContent),
               // Each damaging move's name with its type, its background and its border width, as
               // "name:type:background:border": plain text with no box (v1.79.0).
               nameBoxes: [...list.querySelectorAll('.panel-move')]
@@ -2283,13 +2286,14 @@ export default async function () {
     withSheets.foe.rows === '1x Rock Slide|.5x High Horsepower|🌀 Coil|🌀 Protect' &&
       withSheets.foe.nameBoxes === 'Rock Slide:Rock:rgba(0, 0, 0, 0):0px,High Horsepower:Ground:rgba(0, 0, 0, 0):0px' &&
       withSheets.foe.namesFit &&
-      withSheets.foe.marks === '✅✅✅✅' &&
+      withSheets.foe.marks === '' &&
+      withSheets.foe.noMarks &&
       withSheets.foe.item === 'Sitrus Berry' &&
       withSheets.foe.itemSize === '34x34' &&
       withSheets.foe.nature === '+Spe:up,−SpA:down' &&
       withSheets.foe.natureWords === 'Jolly nature: more Spe, less SpA' &&
       withSheets.foe.natureColors === `${GREEN_CHIP}|${RED_CHIP}`,
-    `With open sheets their panel lists all four of their Pokémon's moves into yours before it has used one, each by its name in black with no box and with ✅, then its item and its nature as the stat it raises in green and the stat it lowers in red: ${JSON.stringify(withSheets.foe)}`,
+    `With open sheets their panel lists all four of their Pokémon's moves into yours before it has used one, each by its name in black with no box, with no ✅ and no ❓ anywhere in the panel (v1.80.0), then its item and its nature as the stat it raises in green and the stat it lowers in red: ${JSON.stringify(withSheets.foe)}`,
   );
   // Sandaconda has 71 base Speed and a Jolly nature: 100 with no stat points in Speed, 135 with all 32.
   check(
@@ -2331,7 +2335,8 @@ export default async function () {
     withSheets.foe.item === 'Focus Sash' &&
       withSheets.foe.nature === '+Spe:up,−Atk:down' &&
       withSheets.foe.speed === '154–189,—' &&
-      withSheets.foe.marks === '✅✅✅✅' &&
+      withSheets.foe.marks === '' &&
+      withSheets.foe.noMarks &&
       withSheets.foe.rows.split('|').length >= 3 &&
       withSheets.foe.order === ORDER,
     `Moving the cursor to their other Pokémon shows that one's moves, item, nature and Speed range: ${JSON.stringify(withSheets.foe)}`,
