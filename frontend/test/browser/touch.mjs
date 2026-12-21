@@ -734,9 +734,9 @@ export default async function () {
     afterStray.shown &&
       afterStray.last === '|/search gen9randombattle' &&
       (await searchSent()).at(-1) === '|/cancelsearch' &&
-      (await view(searching)) === '' &&
+      (await view(searching)) === 'battle' &&
       searchErrors.length === 0,
-    `During a search a tap on the darkened field does nothing, and a tap on the words "Finding an opponent…" cancels the search: ${JSON.stringify(afterStray)}, then ${(await searchSent()).at(-1)}; errors: ${searchErrors.join(' | ')}`,
+    `During a search a tap on the darkened field does nothing, and a tap on the words "Finding an opponent…" cancels the search and opens the Start menu: ${JSON.stringify(afterStray)}, then ${(await searchSent()).at(-1)}; errors: ${searchErrors.join(' | ')}`,
   );
   await searching.close();
 }
