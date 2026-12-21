@@ -1,4 +1,4 @@
-import {RANDOM, VGC, formatOf} from './formats.mjs';
+import {RANDOM, VGC, VGC_BO3, formatOf} from './formats.mjs';
 
 export const toID = value =>
   String(value || '')
@@ -9,7 +9,20 @@ export const roomFormat = value => String(value || '').match(/^battle-([a-z0-9]+
 // The formats and what recognises each are in formats.mjs. These ask it about an id or about a battle room.
 // A Pokémon Champions VGC regulation, such as gen9championsvgc2026regmc.
 export const isVgcFormat = id => VGC.matches(id);
-// This app plays Gen 9 Random Battle (singles) and the Champions VGC regulations (doubles).
+// The same regulation's best-of-three format, such as gen9championsvgc2026regmdbo3.
+export const isVgcBo3Format = id => VGC_BO3.matches(id);
+// A team the account uploaded for either kind of VGC format can be played in both.
+export const isVgcTeamFormat = id => VGC.matches(id) || VGC_BO3.matches(id);
+// The room of a best-of-three series, "game-bestof3-FORMATID-NUMBER" (server/rooms.ts), in a format this app plays as
+// a series. Each game of the series is an ordinary battle room. seriesFormat is that room's format id, or ''.
+export const seriesFormat = value => {
+  const id = String(value || '').match(/^game-bestof\d+-([a-z0-9]+)-[a-z0-9-]+$/)?.[1] || '';
+  return formatOf(id)?.series ? id : '';
+};
+export const isSeriesRoom = value => !!seriesFormat(value);
+// Whether a battle room is one game of a series.
+export const isSeriesGameRoom = value => !!formatOf(roomFormat(value))?.series;
+// This app plays Gen 9 Random Battle (singles) and the Champions VGC regulations (doubles), best-of-three included.
 export const isBattleRoom = value => !!formatOf(roomFormat(value));
 export const isRandomRoom = value => formatOf(roomFormat(value)) === RANDOM;
 export const isDoublesRoom = value => !!formatOf(roomFormat(value))?.doubles;

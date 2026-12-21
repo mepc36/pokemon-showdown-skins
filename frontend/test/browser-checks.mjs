@@ -21,6 +21,7 @@ const parts = [
   ['challenges-and-chat', false],
   ['live-battle', false],
   ['doubles', false],
+  ['series', false],
   ['sign-in', false],
   ['touch', false],
   ['audio', true],

@@ -1,11 +1,11 @@
 // The Ladder stats view of the Select menu.
-import {RANDOM, VGC} from '../formats.mjs';
+import {RANDOM} from '../formats.mjs';
 import {PlayerRating} from '../rating.mjs';
 import {readRecord, recordElo, resetRecord, sinceLabel} from '../record.mjs';
 import {facts} from '../info-components.mjs';
 import {app} from '../app-state.js';
 import {$, escape, btn, modal, showModal} from '../ui.js';
-import {formatLabel, formatKeys, showFormats} from './start-menu.js';
+import {formatLabel, formatKeys, serverFormat, showFormats} from './start-menu.js';
 
 // Ladder stats: the ladder's own numbers from Showdown's public data (GXE, Elo, all-time wins and losses), and what
 // this browser keeps (the peak Elo it has seen, and the wins and losses since the last reset). Reset clears those
@@ -18,16 +18,16 @@ import {formatLabel, formatKeys, showFormats} from './start-menu.js';
 // format has its own rating, peak, wins, losses and last 10, and Reset clears only the shown format's.
 const ratings = new Map();
 function ratingFor(key) {
-  if (key !== VGC.key || !app.state.vgc) return app.rating;
-  if (!ratings.has(app.state.vgc.id))
-    ratings.set(app.state.vgc.id, new PlayerRating(app.config.username, {format: app.state.vgc.id}));
-  return ratings.get(app.state.vgc.id);
+  const format = serverFormat(key);
+  if (!format) return app.rating;
+  if (!ratings.has(format.id)) ratings.set(format.id, new PlayerRating(app.config.username, {format: format.id}));
+  return ratings.get(format.id);
 }
 export function showStats(load = true) {
-  const key = app.statsFormat === VGC.key && formatKeys().includes(VGC.key) ? VGC.key : RANDOM.key;
+  const key = formatKeys().includes(app.statsFormat) ? app.statsFormat : RANDOM.key;
   const shown = ratingFor(key),
-    format = key === VGC.key ? app.state.vgc.id : undefined,
-    name = key === VGC.key ? formatLabel(VGC.key) : RANDOM.ladderName;
+    format = serverFormat(key)?.id,
+    name = serverFormat(key) ? formatLabel(key) : RANDOM.ladderName;
   if (load)
     void shown.load().then(() => {
       if (shown.status === 'ready') recordElo(localStorage, Math.round(shown.value.elo), format);

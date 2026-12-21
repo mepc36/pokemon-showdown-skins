@@ -1,6 +1,6 @@
 // Reading the VGC format and the account's uploaded teams from messages the server sends to our app.
 // Nothing here draws server HTML: the pages are read as text and only names and team text are kept.
-import {toID, isVgcFormat} from './protocol.mjs';
+import {toID, isVgcFormat, isVgcBo3Format} from './protocol.mjs';
 
 // The server lists its formats once, right after the connection opens:
 //   |formats|,1|S/V Singles|[Gen 9] Random Battle,4f|…|,1|Champions|…|[Gen 9 Champions] VGC 2026 Reg M-C,5e|…
@@ -9,7 +9,8 @@ import {toID, isVgcFormat} from './protocol.mjs';
 // and 2 means the format can be searched for on the ladder (rooms.ts, where the server builds this list).
 // The VGC format this app plays is the first Champions VGC regulation in that list that can be searched for. The
 // server lists the current regulation first, so a new regulation is picked up without a new version of this app.
-export function pickVgcFormat(value) {
+// `wanted` says which kind of format is looked for: a VGC regulation, or (pickVgcBo3Format) its best-of-three.
+export function pickVgcFormat(value, wanted = isVgcFormat) {
   const parts = String(value || '').split('|');
   for (let at = 0; at < parts.length; at++) {
     if (parts[at].startsWith(',')) {
@@ -20,14 +21,19 @@ export function pickVgcFormat(value) {
     if (comma < 1) continue;
     const name = parts[at].slice(0, comma),
       code = parseInt(parts[at].slice(comma + 1), 16) || 0;
-    if (isVgcFormat(toID(name)) && code & 2 && !(code & 1)) return {id: toID(name), name};
+    if (wanted(toID(name)) && code & 2 && !(code & 1)) return {id: toID(name), name};
   }
   return null;
 }
+// The best-of-three format this app plays: the first Champions VGC best-of-three in the server's list that can be
+// searched for, picked the same way (v1.73.0). null when the server lists none.
+export const pickVgcBo3Format = value => pickVgcFormat(value, isVgcBo3Format);
 // "[Gen 9 Champions] VGC 2026 Reg M-C" reads "VGC Reg M-C" on a button.
+// The best-of-three format, "[Gen 9 Champions] VGC 2026 Reg M-C (Bo3)", reads "VGC Reg M-C Bo3".
 export const shortFormatName = name => {
-  const reg = String(name || '').match(/Reg(?:ulation)? ([A-Za-z-]+)/);
-  return reg ? `VGC Reg ${reg[1]}` : 'VGC';
+  const reg = String(name || '').match(/Reg(?:ulation)? ([A-Za-z-]+)/),
+    series = /\(Bo3\)/i.test(String(name || '')) ? ' Bo3' : '';
+  return reg ? `VGC Reg ${reg[1]}${series}` : `VGC${series}`;
 };
 
 const ENTITIES = {amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', laquo: '«', raquo: '»'};

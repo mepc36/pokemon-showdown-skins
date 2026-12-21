@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   pickVgcFormat,
+  pickVgcBo3Format,
   shortFormatName,
   parseTeamList,
   parseTeamPage,
@@ -13,7 +14,18 @@ import {
   teamsByLastUse,
   lastUsedLabel,
 } from '../src/teams.mjs';
-import {isBattleRoom, isRandomRoom, isDoublesRoom, isVgcFormat, roomFormat} from '../src/protocol.mjs';
+import {
+  isBattleRoom,
+  isRandomRoom,
+  isDoublesRoom,
+  isVgcFormat,
+  isVgcBo3Format,
+  isVgcTeamFormat,
+  isSeriesRoom,
+  isSeriesGameRoom,
+  seriesFormat,
+  roomFormat,
+} from '../src/protocol.mjs';
 
 // The Champions section of the list a Showdown server sent on 2026-11-29 (config/formats.ts at 118e8f7).
 const FORMATS =
@@ -35,26 +47,56 @@ test("the VGC format is the first searchable Champions VGC regulation in the ser
   assert.equal(pickVgcFormat(''), null);
   assert.equal(shortFormatName('[Gen 9 Champions] VGC 2026 Reg M-C'), 'VGC Reg M-C');
 });
-test('battle rooms: random battles, VGC regulations, and nothing else', () => {
+// v1.73.0: best-of-three is a format of its own on Showdown, listed right after its regulation.
+test("the best-of-three format is the first searchable Champions VGC best-of-three in the server's list", () => {
+  assert.deepEqual(pickVgcBo3Format(FORMATS), {
+    id: 'gen9championsvgc2026regmcbo3',
+    name: '[Gen 9 Champions] VGC 2026 Reg M-C (Bo3)',
+  });
+  assert.equal(
+    pickVgcBo3Format(FORMATS.replace('VGC 2026 Reg M-C (Bo3),1e', 'VGC 2026 Reg M-C (Bo3),1c')),
+    null,
+    'a best-of-three that cannot be searched for is not offered',
+  );
+  assert.equal(pickVgcBo3Format(''), null);
+  assert.equal(shortFormatName('[Gen 9 Champions] VGC 2026 Reg M-C (Bo3)'), 'VGC Reg M-C Bo3');
+});
+test('battle rooms: random battles, VGC regulations with their best-of-three, and nothing else', () => {
   assert.equal(roomFormat('battle-gen9championsvgc2026regmc-2472123'), 'gen9championsvgc2026regmc');
   for (const room of ['battle-gen9randombattle-12345', 'battle-gen9randombattle-2472123456-abcpw'])
     assert.ok(isBattleRoom(room) && isRandomRoom(room) && !isDoublesRoom(room), room);
   for (const room of ['battle-gen9championsvgc2026regmc-1', 'battle-gen9championsvgc2027regmd-88-pw'])
     assert.ok(isBattleRoom(room) && isDoublesRoom(room) && !isRandomRoom(room), room);
-  for (const room of [
-    'battle-gen9championsvgc2026regmcbo3-1',
-    'battle-gen9ou-1',
-    'battle-gen9championsrandomdoublesbattle-4',
-    'lobby',
-    '',
-    undefined,
-  ])
+  // A game of a best-of-three series is an ordinary battle room whose format id ends in "bo3".
+  for (const room of ['battle-gen9championsvgc2026regmcbo3-1', 'battle-gen9championsvgc2027regmdbo3-88-pw'])
+    assert.ok(isBattleRoom(room) && isDoublesRoom(room) && isSeriesGameRoom(room) && !isRandomRoom(room), room);
+  assert.equal(isSeriesGameRoom('battle-gen9championsvgc2026regmc-1'), false);
+  for (const room of ['battle-gen9ou-1', 'battle-gen9championsrandomdoublesbattle-4', 'lobby', '', undefined])
     assert.ok(!isBattleRoom(room) && !isDoublesRoom(room), String(room));
   assert.ok(
     isVgcFormat('gen9championsvgc2026regmc') &&
       !isVgcFormat('gen9championsvgc2026regmcbo3') &&
       !isVgcFormat('gen9vgc2026regi'),
   );
+  assert.ok(isVgcBo3Format('gen9championsvgc2026regmcbo3') && !isVgcBo3Format('gen9championsvgc2026regmc'));
+  assert.ok(isVgcTeamFormat('gen9championsvgc2026regmc') && isVgcTeamFormat('gen9championsvgc2026regmcbo3'));
+  assert.equal(isVgcTeamFormat('gen9ou'), false);
+});
+// The series has a room of its own: "game-bestof3-FORMATID-NUMBER" (server/rooms.ts).
+test('the room of a series is recognised by its name and its format', () => {
+  assert.equal(seriesFormat('game-bestof3-gen9championsvgc2026regmcbo3-2481632760'), 'gen9championsvgc2026regmcbo3');
+  assert.equal(isSeriesRoom('game-bestof3-gen9championsvgc2026regmcbo3-2481632760'), true);
+  assert.equal(isSeriesRoom('game-bestof3-gen9championsvgc2026regmcbo3-2481632760-abcpw'), true);
+  assert.equal(isBattleRoom('game-bestof3-gen9championsvgc2026regmcbo3-2481632760'), false);
+  for (const room of [
+    'game-bestof3-gen9ou-5',
+    'game-bestof3-gen9championsvgc2026regmc-5',
+    'battle-gen9championsvgc2026regmcbo3-1',
+    'lobby',
+    '',
+    undefined,
+  ])
+    assert.equal(isSeriesRoom(room), false, String(room));
 });
 
 // The two pages as server/chat-plugins/teams.ts builds them (preview() and renderTeam()), with a private team.

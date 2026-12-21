@@ -1054,3 +1054,215 @@ test('a team can be read to look at it, without starting a search or a challenge
   );
   assert.equal(f.session.state.teamView.status, 'No team with the ID 8 was found.');
 });
+
+// v1.73.0: best-of-three. The messages are written the way server/room-battle-bestof.ts builds them (read 2026-12-21).
+// A series has a room of its own, and each game is an ordinary battle room that the session follows one after the other.
+const seriesRoom = 'game-bestof3-gen9championsvgc2026regmcbo3-100',
+  gameRoom = number => `battle-gen9championsvgc2026regmcbo3-10${number}`,
+  BO3 = 'gen9championsvgc2026regmcbo3';
+const seriesControls = games =>
+  `|controlshtml|<center>${games.map((progress, at) => `<p>Game ${at + 1}: <a href="/${gameRoom(at + 1)}"><strong>${progress}</strong></a></p>`).join('')}</center>`;
+const readyLine = (game, answered = false) =>
+  `|c|~|/uhtml controls,<div class="infobox"><p style="margin:6px">Are you ready for game ${game}, mepc36363636?</p><p style="margin:6px">${answered ? '<button class="button" disabled><i class="fa fa-check"></i> I\'m ready!</button> &ndash; waiting for opponent...' : `<button class="button notifying" name="send" value="/msgroom ${seriesRoom},/confirmready">I'm ready!</button>`}</p></div>`;
+const startGame = (f, number, {rated = true} = {}) =>
+  f.socket.receive(
+    `>${gameRoom(number)}\n|init|battle\n|player|p1|mepc36363636|1|\n|player|p2|Opponent|2|${rated ? '\n|rated|Rated battle' : ''}\n|teampreview|4\n|request|${JSON.stringify({teamPreview: true, maxChosenTeamSize: 4, rqid: number, side: {id: 'p1', pokemon: []}})}`,
+  );
+const startSeries = (f, options) => {
+  f.socket.receive(
+    `>${seriesRoom}\n|init|battle\n|title|mepc36363636 vs. Opponent\n|cantleave|\n|html|<h2>Game 1</h2>\n${seriesControls(['being played'])}`,
+  );
+  startGame(f, 1, options);
+};
+test('a best-of-three search sends the team and searches in the best-of-three format', () => {
+  const f = fixture({packTeam: () => 'packed'});
+  f.authenticate();
+  f.socket.receive(FORMATS);
+  assert.deepEqual(f.session.state.vgcBo3, {id: BO3, name: '[Gen 9 Champions] VGC 2026 Reg M-C (Bo3)'});
+  f.socket.sent.length = 0;
+  f.session.searchVgc(7, true);
+  f.socket.receive(teamPage(7));
+  assert.deepEqual(f.socket.sent, ['|/join view-team-7', '|/noreply /blockbots', '|/utm packed', `|/search ${BO3}`]);
+});
+test('a series is followed from its own room, and each game is a battle room of its own', () => {
+  const f = fixture();
+  f.authenticate();
+  startSeries(f);
+  const series = () => f.session.state.series;
+  assert.equal(series().room, seriesRoom);
+  assert.equal(series().format, BO3);
+  assert.deepEqual([series().own, series().foe, series().game, series().ready, series().over], [0, 0, 1, null, false]);
+  assert.equal(f.session.state.room, gameRoom(1));
+  assert.equal(series().rated, true, 'a game that is rated makes the series a rated one');
+  assert.deepEqual(JSON.parse(f.values.get('ps-mve-series')), {room: seriesRoom, rated: true});
+  assert.equal(f.session.canStartBattle(), false);
+  // Game 1 is won. The game is not counted: the series is.
+  f.socket.sent.length = 0;
+  f.socket.receive(`>${gameRoom(1)}\n|win|mepc36363636`);
+  assert.equal(f.session.state.ended, true);
+  assert.equal(f.values.has(`ps-mve-record:${BO3}`), false, 'a game of a series is not a result of its own');
+  f.socket.receive(
+    `>${seriesRoom}\n|html|mepc36363636 won game 1!\n${seriesControls(['won by mepc36363636'])}\n${readyLine(2)}`,
+  );
+  assert.deepEqual([series().own, series().foe, series().game], [1, 0, 1]);
+  assert.deepEqual([series().ready, series().readyGame], [false, 2]);
+  assert.ok(series().readyUntil > Date.now() + 30000 && series().readyUntil <= Date.now() + 40000);
+  assert.equal(f.session.canStartBattle(), false, 'between two games the series is still running');
+  // The server repeats how long it still waits; the app follows the server's number.
+  f.socket.receive(`>${seriesRoom}\n|inactive|mepc36363636 has 20 seconds to confirm battle start!`);
+  assert.ok(series().readyUntil <= Date.now() + 20000 && series().readyUntil > Date.now() + 15000);
+  // "Ready for game 2" answers in the series room, once.
+  f.socket.sent.length = 0;
+  f.session.confirmReady();
+  f.session.confirmReady();
+  assert.deepEqual(f.socket.sent, [`${seriesRoom}|/confirmready`]);
+  assert.equal(series().ready, true);
+  f.socket.receive(`>${seriesRoom}\n${readyLine(2, true)}`);
+  assert.equal(series().ready, true);
+  // Both are ready: the question goes away and game 2 opens in a new battle room. The room of game 1 is left.
+  f.socket.sent.length = 0;
+  f.socket.receive(
+    `>${seriesRoom}\n|c|~|/uhtml controls,\n|html|<h2>Game 2</h2>\n${seriesControls(['won by mepc36363636', 'being played'])}`,
+  );
+  startGame(f, 2);
+  assert.deepEqual([series().ready, series().readyUntil, series().game], [null, null, 2]);
+  assert.equal(f.session.state.room, gameRoom(2));
+  assert.equal(f.session.state.ended, false);
+  assert.ok(f.socket.sent.includes(`${gameRoom(1)}|/leave`));
+  // Game 2 is won too. The series room names the winner: the series is over and counts once, under its own format.
+  f.socket.receive(`>${gameRoom(2)}\n|win|mepc36363636`);
+  f.socket.sent.length = 0;
+  f.socket.receive(
+    `>${seriesRoom}\n|html|mepc36363636 won game 2!\n|allowleave|\n|win|mepc36363636\n${seriesControls(['won by mepc36363636', 'won by mepc36363636'])}`,
+  );
+  assert.deepEqual([series().over, series().winner, series().own, series().foe], [true, 'mepc36363636', 2, 0]);
+  const record = JSON.parse(f.values.get(`ps-mve-record:${BO3}`));
+  assert.deepEqual([record.wins, record.losses], [1, 0]);
+  assert.equal(f.values.has('ps-mve-series'), false);
+  assert.deepEqual(f.socket.sent, [`${seriesRoom}|/leave`]);
+  assert.equal(f.session.canStartBattle(), true);
+  // The room's own line that it was left changes nothing.
+  f.socket.receive(`>${seriesRoom}\n|deinit`);
+  assert.equal(series().over, true);
+  // The next search puts the finished series away.
+  f.session.search();
+  assert.equal(series(), null);
+});
+test('a lost series counts as one loss, a tied one as nothing, and a series from a challenge is not counted', () => {
+  const lost = fixture();
+  lost.authenticate();
+  startSeries(lost);
+  lost.socket.receive(
+    `>${seriesRoom}\n|allowleave|\n|win|Opponent\n${seriesControls(['won by Opponent', 'won by Opponent'])}`,
+  );
+  const record = JSON.parse(lost.values.get(`ps-mve-record:${BO3}`));
+  assert.deepEqual([record.wins, record.losses], [0, 1]);
+  assert.deepEqual([lost.session.state.series.own, lost.session.state.series.foe], [0, 2]);
+  const tied = fixture();
+  tied.authenticate();
+  startSeries(tied);
+  tied.socket.receive(`>${seriesRoom}\n|allowleave|\n|tie`);
+  assert.equal(tied.session.state.series.over, true);
+  assert.equal(tied.session.state.series.winner, '');
+  assert.equal(tied.values.has(`ps-mve-record:${BO3}`), false);
+  const friendly = fixture();
+  friendly.authenticate();
+  startSeries(friendly, {rated: false});
+  assert.equal(friendly.session.state.series.rated, false);
+  friendly.socket.receive(`>${seriesRoom}\n|allowleave|\n|win|mepc36363636`);
+  assert.equal(friendly.values.has(`ps-mve-record:${BO3}`), false);
+});
+test('Forfeit game gives up the game in its own room, and Forfeit series gives up the series in the series room', () => {
+  const f = fixture();
+  f.authenticate();
+  startSeries(f);
+  f.socket.sent.length = 0;
+  f.session.roomCommand('/forfeit');
+  assert.deepEqual(f.socket.sent, [`${gameRoom(1)}|/forfeit`]);
+  f.socket.sent.length = 0;
+  f.session.forfeitSeries();
+  assert.deepEqual(f.socket.sent, [`${seriesRoom}|/forfeit`]);
+  // With no series there is nothing to give up.
+  const none = fixture();
+  none.authenticate();
+  none.socket.sent.length = 0;
+  none.session.forfeitSeries();
+  none.session.confirmReady();
+  assert.deepEqual(none.socket.sent, []);
+});
+test('a reload comes back into a running series, and a series the server no longer has is put away', () => {
+  const kept = JSON.stringify({room: seriesRoom, rated: true});
+  const f = fixture({});
+  f.values.set('ps-mve-series', kept);
+  // The session reads what the browser kept when it is made, so a second one stands in for the reloaded page.
+  const reloaded = new ShowdownSession({
+    url: 'wss://test.invalid',
+    username: 'mepc36363636',
+    Socket: f.socket.constructor,
+    auth: {hasToken: () => false, assertion: async () => ({assertion: 'signed', user: 'mepc36363636'})},
+    storage: {
+      getItem: key => f.values.get(key),
+      setItem: (key, value) => f.values.set(key, value),
+      removeItem: key => f.values.delete(key),
+    },
+    schedule: () => Symbol(),
+    cancel: () => {},
+    onState: () => {},
+  });
+  assert.equal(reloaded.state.series.room, seriesRoom);
+  assert.equal(reloaded.state.series.rated, true);
+  reloaded.connect();
+  const socket = reloaded.socket;
+  socket.open();
+  socket.receive('|challstr|4|challenge');
+  socket.receive('|updateuser|mepc36363636|1|1');
+  assert.ok(socket.sent.includes(`|/join ${seriesRoom}`), 'the series room is joined again');
+  assert.equal(reloaded.canStartBattle(), false);
+  // The room's log arrives again and fills the score in, with the question that is waiting.
+  socket.receive(`>${seriesRoom}\n|init|battle\n|cantleave|\n${seriesControls(['won by Opponent'])}\n${readyLine(2)}`);
+  assert.deepEqual([reloaded.state.series.own, reloaded.state.series.foe, reloaded.state.series.ready], [0, 1, false]);
+  assert.equal(reloaded.state.series.rated, true, 'what was kept about the rating is kept');
+  // A series that is gone: the server answers the join with |noinit|.
+  f.values.set('ps-mve-series', kept);
+  socket.receive(`>${seriesRoom}\n|noinit|nonexistent|The room "${seriesRoom}" does not exist.`);
+  assert.equal(reloaded.state.series, null);
+  assert.equal(f.values.has('ps-mve-series'), false);
+  assert.equal(reloaded.canStartBattle(), true);
+});
+test('a best-of-three challenge is sent and accepted with the chosen team, like a VGC one', () => {
+  const f = fixture({packTeam: () => 'packed'});
+  f.authenticate();
+  f.socket.receive(FORMATS);
+  withTeam(f);
+  f.socket.sent.length = 0;
+  f.session.challenge('Rival', 'bo3');
+  f.socket.receive(teamPage(7));
+  assert.deepEqual(f.socket.sent, ['|/join view-team-7', '|/utm packed', `|/challenge Rival, ${BO3}`]);
+  const g = fixture({packTeam: () => 'packed'});
+  g.authenticate();
+  g.socket.receive(FORMATS);
+  withTeam(g);
+  g.socket.receive(`|pm| Rival| mepc36363636|/challenge ${BO3}|${BO3}|||`);
+  assert.deepEqual(g.session.state.challengers, ['Rival']);
+  assert.equal(g.session.state.challengeFormats.rival, BO3);
+  g.socket.sent.length = 0;
+  g.session.acceptChallenge('Rival');
+  g.socket.receive(teamPage(7));
+  assert.deepEqual(g.socket.sent, ['|/join view-team-7', '|/utm packed', '|/accept Rival']);
+});
+test('accepting a challenge during a series gives the whole series up once the new battle has started', () => {
+  const f = fixture();
+  f.authenticate();
+  startSeries(f);
+  f.socket.receive('|pm| Rival| mepc36363636|/challenge gen9randombattle|gen9randombattle|||');
+  f.socket.sent.length = 0;
+  f.session.acceptChallenge('Rival');
+  assert.ok(!f.socket.sent.some(line => line.endsWith('|/forfeit')), 'nothing is given up before the battle starts');
+  f.battle('', {rated: false, id: 'battle-gen9randombattle-777'});
+  assert.ok(f.socket.sent.includes(`${seriesRoom}|/forfeit`));
+  assert.equal(f.session.state.room, 'battle-gen9randombattle-777');
+  // The series room then names the winner, and the loss counts once.
+  f.socket.receive(`>${seriesRoom}\n||mepc36363636 forfeited the series.\n|allowleave|\n|win|Opponent`);
+  const record = JSON.parse(f.values.get(`ps-mve-record:${BO3}`));
+  assert.deepEqual([record.wins, record.losses], [0, 1]);
+});

@@ -30,7 +30,7 @@
 - `src/app-state.js` holds the values that more than one file reads or changes, as fields of `app`. Search for `app.NAME` to find every use of one.
 - `src/ui.js` holds `$`, `escape`, `btn`, `nameTag`, `setHtml`, and the one dialog every view opens in (`showModal`, `closeModal`).
 - `src/battle-state.js` holds what the views ask about the battle: `doublesMode`, `ownTeam`, `foes`, `knownMoves`, the sets data, the music, and `startLive`.
-- `src/formats.mjs` lists the formats the app plays. It is the only file whose code writes a format's id.
+- `src/formats.mjs` lists the formats the app plays. It is the only file whose code writes a format's id. A VGC regulation's best-of-three format is an entry of its own there (`VGC_BO3`); `series` says how many games a battle of a format has at most.
 - `src/sets-watch.js` keeps the random battle sets data up to date while the app runs.
 
 ## The views
@@ -45,6 +45,7 @@
 - `select-menu.js` holds the Select menu, Options, Controls, the type chart, Setup, and the Controller check.
 - `start-menu.js` holds the Start menu, an incoming challenge, the list of formats, Challenge a user, and Forfeit. In VGC the menu has the Sheets button, a toggle between "Sheets: Open" and "Sheets: Closed".
 - `vgc-teams.js` holds the VGC team list and one team's six Pokémon.
+- `series.js` holds what a best-of-three series shows: the overlay over the field between two games, with the last game's result and the "Ready for game N" button, and the words of the three name lines (each player's won games, and "Game N" for "vs.").
 - `ladder-stats.js` holds the Ladder stats view.
 - `errors.js` holds the error view, the Errors view, the warning mark, and `safe`.
 - `src/doubles-view.js` holds the controls of a VGC doubles battle. The views hand a doubles battle to it.
@@ -72,6 +73,7 @@
 - `src/protocol.mjs` reads and writes the lines of Showdown's protocol.
 - `src/auth.mjs` signs in with Showdown through a popup. `public/auth-callback.html` is the page the popup comes back to.
 - `src/teams.mjs` reads the VGC format and the account's teams from the server's messages, and puts the team list in order, the most recently used team first (`teamsByLastUse`). `rememberNatures` keeps the natures of the team the app sends for a VGC battle, and `sentNatures` reads them back for your side panel.
+- `src/series.mjs` reads the lines of a best-of-three series' own room: the list of games and who won each, the question whether the player is ready for the next game, and the seconds until that game starts. `src/session.mjs` keeps the series in `state.series` and follows each game's battle room in `state.room`.
 - `src/rating.mjs` reads the public ladder rating.
 - `src/record.mjs` keeps wins, losses and the peak Elo in the browser.
 - `src/recent-users.mjs` keeps the users last challenged.
@@ -128,6 +130,7 @@
 - `challenges-and-chat` checks Find Battle, challenges, the chat, Options and Forfeit.
 - `live-battle` checks a whole battle: sounds, choices, Tera, waiting, Ladder stats, the replay.
 - `doubles` checks a VGC battle.
+- `series` plays best-of-three series against the same test page: the format, the name lines, the Ready button between games, and the two Forfeit buttons.
 - `sign-in` checks signing in, Setup and the Controller check.
 - `touch` checks the finger: taps, long presses and swipes in the offline preview, a live battle and a VGC battle, and the Select and Start buttons over the field.
 - `audio` checks the music loop and reads the 19 real tunes from the assets bucket. It runs in Chromium only.

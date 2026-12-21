@@ -1,5 +1,24 @@
-import {parsePacket, splitLine, toID, isBattleRoom, roomFormat, choiceCommand, userName} from './protocol.mjs';
-import {pickVgcFormat, parseTeamList, parseTeamPage, teamProblems, rememberNatures} from './teams.mjs';
+import {
+  parsePacket,
+  splitLine,
+  toID,
+  isBattleRoom,
+  roomFormat,
+  choiceCommand,
+  userName,
+  isSeriesRoom,
+  isSeriesGameRoom,
+  seriesFormat,
+} from './protocol.mjs';
+import {
+  pickVgcFormat,
+  pickVgcBo3Format,
+  parseTeamList,
+  parseTeamPage,
+  teamProblems,
+  rememberNatures,
+} from './teams.mjs';
+import {seriesGames, seriesScore, readyQuestion, readySeconds, READY_SECONDS} from './series.mjs';
 import {recordResult, recordElo, ratingChange} from './record.mjs';
 import {useRecentUser, cleanUserName} from './recent-users.mjs';
 import {RANDOM} from './formats.mjs';
@@ -88,6 +107,10 @@ export class ShowdownSession {
       chat: [],
       chatNotice: '',
       // vgc: the Champions VGC format the server offers now, as {id, name}; null until the server has listed its formats.
+      // vgcBo3: the same for its best-of-three format; null when the server lists none.
+      // series: the best-of-three series this account is in, or was in last; null when there is none (newSeries below).
+      vgcBo3: null,
+      series: null,
       // teams: the account's uploaded teams, as [{id, title, format, formatName, pokemon}]; null until they have been asked for.
       // teamsStatus: '' | 'loading' | 'ready' | the server's words when the teams could not be read.
       // teamView: one team being looked at, {id, status, title, text}; status is 'loading', 'ready' or the reason it could not be read.
@@ -110,6 +133,86 @@ export class ShowdownSession {
     this.rated = false; // whether the current battle is a rated (ladder) battle, from its |rated| line
     const room = storage.getItem('ps-mve-room');
     if (isBattleRoom(room)) this.state.room = room;
+    // A series that was running when the page was closed: its room is joined again once signed in, and the server's
+    // log of that room fills the rest in.
+    const series = this.keptSeries();
+    if (series) this.state.series = this.newSeries(series.room, series.rated);
+  }
+  // A best-of-three series (v1.73.0). The series has its own room; each game is an ordinary battle room, which
+  // state.room follows one after the other.
+  //   room, format   the series room and its format id
+  //   games          one entry per game, as the series room lists them (seriesGames in series.mjs)
+  //   own, foe       the games each player has won; game: the number of the game being played, or of the last one
+  //   ready          the question between two games: null none, false asked and not answered, true answered
+  //   readyGame      the number of the game the question is about
+  //   readyUntil     when the server starts that game whatever the answers, as a time of this device's clock
+  //   over, winner   the series has ended; winner is the name, or '' for a tie
+  //   rated          a ladder series; its result is counted once, when the series ends
+  newSeries(room, rated = false) {
+    return {
+      room,
+      format: seriesFormat(room),
+      games: [],
+      own: 0,
+      foe: 0,
+      game: 0,
+      ready: null,
+      readyGame: 0,
+      readyUntil: null,
+      over: false,
+      winner: '',
+      rated,
+    };
+  }
+  seriesLive() {
+    return !!this.state.series && !this.state.series.over;
+  }
+  // The series room and whether it is rated are kept in this browser, so a reload comes back into the series.
+  keptSeries() {
+    try {
+      const kept = JSON.parse(this.storage.getItem('ps-mve-series'));
+      return isSeriesRoom(kept?.room) ? {room: kept.room, rated: !!kept.rated} : null;
+    } catch {
+      return null;
+    }
+  }
+  keepSeries() {
+    const series = this.state.series;
+    if (series && !series.over)
+      this.storage.setItem('ps-mve-series', JSON.stringify({room: series.room, rated: series.rated}));
+    else this.storage.removeItem('ps-mve-series');
+  }
+  // One line of the series room.
+  receiveSeriesLine(type, value) {
+    const series = this.state.series;
+    if (type === 'controlshtml') {
+      series.games = seriesGames(value);
+      Object.assign(series, seriesScore(series.games, this.expectedUser));
+    } else if (type === 'c' && value.startsWith('~|')) {
+      const question = readyQuestion(value.slice(2));
+      if (!question) return;
+      if (!question.asked) Object.assign(series, {ready: null, readyUntil: null});
+      else
+        Object.assign(series, {
+          ready: question.ready,
+          readyGame: question.game,
+          readyUntil: series.readyUntil || Date.now() + READY_SECONDS * 1000,
+        });
+    } else if (type === 'inactive') {
+      const seconds = readySeconds(value);
+      if (seconds !== null && series.ready !== null) series.readyUntil = Date.now() + seconds * 1000;
+    } else if ((type === 'win' || type === 'tie') && !series.over) {
+      Object.assign(series, {over: true, winner: type === 'win' ? value : '', ready: null, readyUntil: null});
+      // A series counts once in the ladder stats, as one win or one loss under its own format; a tie counts as neither.
+      if (type === 'win' && series.rated)
+        recordResult(this.storage, series.room, toID(value) === toID(this.expectedUser), Date.now(), series.format);
+      this.keepSeries();
+      this.send('/leave', series.room);
+    } else if ((type === 'noinit' || type === 'deinit') && !series.over) {
+      // The series is not on the server any more.
+      this.state.series = null;
+      this.keepSeries();
+    }
   }
   timerRemaining(now = Date.now()) {
     if (this.state.timerSeconds == null) return null;
@@ -258,14 +361,26 @@ export class ShowdownSession {
     }
     const battleLines = [];
     const snapshot = lines.includes('|init|battle');
+    // The room of a best-of-three series. Its snapshot starts the series, or reads a running one again after a reload.
+    if (isSeriesRoom(room)) {
+      if (snapshot && this.state.series?.room !== room) this.state.series = this.newSeries(room);
+      else if (snapshot) Object.assign(this.state.series, {over: false, winner: ''});
+      if (this.state.series?.room === room) {
+        if (snapshot) this.keepSeries();
+        for (const line of lines) this.receiveSeriesLine(...splitLine(line));
+      }
+      this.emit();
+      return;
+    }
     if (snapshot && isBattleRoom(room)) {
       // A snapshot for another room is ignored only while the remembered room is still a live game on the server.
       // The one exception is the battle of a challenge accepted during that battle (see acceptChallenge).
+      // A series is given up as a whole: the forfeit goes to the series room, and that room's result line counts it.
+      const leavingSeries = this.seriesLive() && this.forfeitOnStart === this.state.series.room;
       const forfeiting =
         !!this.forfeitOnStart &&
-        this.forfeitOnStart === this.state.room &&
         this.state.room !== room &&
-        !this.state.ended;
+        (leavingSeries || (this.forfeitOnStart === this.state.room && !this.state.ended));
       if (
         !forfeiting &&
         this.state.room &&
@@ -274,7 +389,10 @@ export class ShowdownSession {
         this.games.includes(this.state.room)
       )
         return;
-      if (forfeiting) {
+      if (forfeiting && leavingSeries) {
+        this.send('/forfeit', this.state.series.room);
+        if (this.state.room) this.send('/leave', this.state.room);
+      } else if (forfeiting) {
         // The accepted challenge's battle has really started, so the battle that was running is given up now and not
         // a moment sooner. A forfeit is a loss; it is counted here because this room's result line is never read.
         this.send('/forfeit', this.state.room);
@@ -303,6 +421,8 @@ export class ShowdownSession {
         sent: '',
       });
       this.storage.setItem('ps-mve-room', room);
+      // A battle that is no game of a series puts a finished series away.
+      if (this.state.series?.over && !isSeriesGameRoom(room)) this.state.series = null;
       this.turn = 0;
       // The snapshot repeats the room's whole log, so the players, the rated line and the chat are read again from it.
       this.players = [];
@@ -328,10 +448,12 @@ export class ShowdownSession {
             this.attempt = 0;
             this.send('/noreply /blockbots');
             if (this.state.room && !this.state.ended) this.send(`/join ${this.state.room}`);
+            if (this.seriesLive()) this.send(`/join ${this.state.series.room}`);
           }
           if (!authenticated) this.state.authenticated = false;
         } else if (type === 'formats') {
           this.state.vgc = pickVgcFormat(value);
+          this.state.vgcBo3 = pickVgcBo3Format(value);
         } else if (type === 'popup' && this.awaitingTeamCheck) {
           // The server checks the team when a search starts and refuses an illegal one with its reasons. Any other
           // refusal of that search arrives the same way and is shown in the server's own words.
@@ -456,6 +578,11 @@ export class ShowdownSession {
           if (toID(name)) this.playerNames.set(toID(name), name);
         } else if (type === 'rated') {
           this.rated = true;
+          // Every game of a ladder series says so. The series is what counts, so the series remembers it.
+          if (this.seriesLive() && isSeriesGameRoom(room) && !this.state.series.rated) {
+            this.state.series.rated = true;
+            this.keepSeries();
+          }
         } else if (type === 'c' || type === 'c:') {
           // |c|USER|MESSAGE and |c:|TIMESTAMP|USER|MESSAGE. Only what the two players wrote is kept, as plain text;
           // commands (a leading "/") are not chat. A message that starts with "//" is text that starts with "/".
@@ -516,7 +643,8 @@ export class ShowdownSession {
           // Wins and losses are counted once per battle room; a tie counts as neither. Only rated battles count:
           // a battle from a challenge is not a ladder game, so it stays out of the ladder stats.
           // Each format keeps its own wins and losses (record.mjs).
-          if (type === 'win' && this.rated)
+          // A game of a series is not counted: the series is, once, when its own room names the winner.
+          if (type === 'win' && this.rated && !isSeriesGameRoom(room))
             recordResult(this.storage, room, toID(value) === toID(this.expectedUser), Date.now(), roomFormat(room));
           this.storage.removeItem('ps-mve-room');
           // Save the replay right away; the replay row's Open replay button enables once the upload finishes.
@@ -587,9 +715,12 @@ export class ShowdownSession {
         this.awaitingChallengeReply = false;
         Object.assign(this.state, {challengeTo: receiver, challengeSent: true, challengeNotice: ''});
         useRecentUser(this.storage, receiver);
-      } else if (toID(format) === FORMAT || (toID(format) === this.state.vgc?.id && this.vgcTeam())) {
-        // A Gen 9 Random Battle challenge, or one in the VGC format the server offers now while a VGC team is chosen
-        // to answer it with. Challenges in any other format are left unanswered.
+      } else if (
+        toID(format) === FORMAT ||
+        ([this.state.vgc?.id, this.state.vgcBo3?.id].includes(toID(format)) && this.vgcTeam())
+      ) {
+        // A Gen 9 Random Battle challenge, or one in the VGC format the server offers now, best-of-three included,
+        // while a VGC team is chosen to answer it with. Challenges in any other format are left unanswered.
         this.state.challengers = [...without(), sender];
         this.state.challengeFormats = {...this.state.challengeFormats, [toID(sender)]: toID(format)};
       }
@@ -604,8 +735,24 @@ export class ShowdownSession {
         this.state.challengeNotice = text;
     }
   }
+  // Between two games of a series no battle is running, and the series still is.
   canStartBattle() {
-    return this.state.authenticated && !this.state.searching && !(this.state.room && !this.state.ended);
+    return (
+      this.state.authenticated && !this.state.searching && !(this.state.room && !this.state.ended) && !this.seriesLive()
+    );
+  }
+  // "Ready for game N": the answer to the server's question between two games of a series.
+  confirmReady() {
+    const series = this.state.series;
+    if (!this.state.authenticated || !this.seriesLive() || series.ready !== false) return;
+    this.send('/confirmready', series.room);
+    series.ready = true;
+    this.emit();
+  }
+  // Gives the whole series up. "/forfeit" in a game's own room gives up that game only (roomCommand).
+  forfeitSeries() {
+    if (!this.state.authenticated || !this.seriesLive()) return;
+    this.send('/forfeit', this.state.series.room);
   }
   // The VGC team chosen in the Start menu, as {id, title}; null when none is chosen. views/vgc-teams.js saves it.
   vgcTeam() {
@@ -617,16 +764,18 @@ export class ShowdownSession {
     }
   }
   // With `vgc` false this is a Gen 9 Random Battle challenge, sent at once. A VGC challenge reads the chosen team
-  // from the account first and is sent when the team's page arrives (receiveTeamPage).
+  // from the account first and is sent when the team's page arrives (receiveTeamPage). `vgc` is true for the VGC
+  // format the server offers now, or 'bo3' for its best-of-three.
   challenge(name, vgc = false) {
     const user = cleanUserName(name);
     if (!toID(user)) throw new Error('Type a user name first.');
     if (!this.canStartBattle() || this.state.challengeTo)
       throw new Error('Finish the current battle, search or challenge before challenging a user.');
     if (vgc) {
-      if (!this.state.vgc) throw new Error('The server has not listed a VGC format.');
+      const format = vgc === 'bo3' ? this.state.vgcBo3 : this.state.vgc;
+      if (!format) throw new Error('The server has not listed a VGC format.');
       if (!this.vgcTeam()) throw new Error('Pick a team first.');
-      this.pendingSearch = {kind: 'challenge', format: this.state.vgc.id, team: this.vgcTeam().id, user};
+      this.pendingSearch = {kind: 'challenge', format: format.id, team: this.vgcTeam().id, user};
       this.send(`/join view-team-${this.pendingSearch.team}`);
     } else {
       this.send('/utm null');
@@ -650,7 +799,12 @@ export class ShowdownSession {
     if (!challenger || !this.state.authenticated) throw new Error('That challenge cannot be accepted right now.');
     // Accepting during a battle gives that battle up. The forfeit is sent when the new battle's room opens, not here:
     // if the challenger cancelled a moment ago, the server refuses the accept and the running battle goes on.
-    this.forfeitOnStart = this.state.room && !this.state.ended ? this.state.room : '';
+    // During a series it is the series that is given up, also between two of its games.
+    this.forfeitOnStart = this.seriesLive()
+      ? this.state.series.room
+      : this.state.room && !this.state.ended
+        ? this.state.room
+        : '';
     // One battle at a time: a running search and a challenge this account sent are both cancelled first.
     if (this.state.searching) {
       this.send('/cancelsearch');
@@ -702,6 +856,8 @@ export class ShowdownSession {
     this.state.ended = false;
     this.state.request = null;
     this.state.pending = false;
+    // A finished series is put away when the next battle is looked for.
+    this.state.series = null;
     Object.assign(this.state, {
       timer: '',
       timerOn: false,
@@ -743,13 +899,15 @@ export class ShowdownSession {
     this.emit();
   }
   // A VGC search reads the chosen team from the account first, so the battle uses the team as it is saved right now.
-  // The search itself starts when the team's page arrives (receiveTeamPage).
-  searchVgc(teamId) {
-    if (!this.state.vgc) throw new Error('The server has not listed a VGC format.');
+  // The search itself starts when the team's page arrives (receiveTeamPage). With `bestOfThree` the search is for the
+  // regulation's best-of-three format.
+  searchVgc(teamId, bestOfThree = false) {
+    const format = bestOfThree ? this.state.vgcBo3 : this.state.vgc;
+    if (!format) throw new Error('The server has not listed a VGC format.');
     if (!Number.isInteger(teamId)) throw new Error('Choose a team first.');
     if (!this.canStartBattle() || this.state.challengeTo)
       throw new Error('Finish the current battle or sign in before searching.');
-    this.pendingSearch = {kind: 'search', format: this.state.vgc.id, team: teamId};
+    this.pendingSearch = {kind: 'search', format: format.id, team: teamId};
     Object.assign(this.state, {searching: true, teamProblems: null, notice: ''});
     this.send(`/join view-team-${teamId}`);
     this.emit();
