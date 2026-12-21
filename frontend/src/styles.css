@@ -2978,8 +2978,8 @@ dialog[data-view='typechart'] #modal-body {
   height: 24px;
   line-height: 0;
 }
-/* v1.49.0, v1.49.1: the item shows icons only, never an item's name. Since v1.71.0 it stands in one row with the Tera type, which
-   sets its size and place (.matchup-held below). Yours shows your item's icon. Theirs shows the icon of every item the remaining sets allow, side by
+/* v1.49.0, v1.49.1: the item shows icons only, never an item's name. Since v1.71.0 it stands in a row under the moves, which
+   sets its size and place (.matchup-held below; the Tera type shared that row until v1.76.0). Yours shows your item's icon. Theirs shows the icon of every item the remaining sets allow, side by
    side; once the item is known (the battle showed it, or the sets allow only one), its icon alone, with no ✅. A Pokémon that lost its item shows
    🚫 and the item's icon in the gray of a spent Tera gem. Many icons are drawn smaller together (fitHeldRow in views/side-panels.js), so the row
    never grows. */
@@ -3014,7 +3014,7 @@ dialog[data-view='typechart'] #modal-body {
   filter: grayscale(1);
   opacity: 0.55;
 }
-/* v1.35.0: the Tera type. Since v1.71.0 it stands right after the item in the row the two share (.matchup-held below). open shows the gem in color; used tints the row in the
+/* v1.35.0: the Tera type. Since v1.76.0 it stands in a row of its own under the item's row (.matchup-held.tera-line; in v1.71.0 to v1.75.0 it shared the item's row). open shows the gem in color; used tints the row in the
    type's color and prints the type's name in bold after the gem; spent grays the gem. v1.49.1: the other states show gems only, never a type's name. */
 .matchup-tera {
   flex: none;
@@ -3062,8 +3062,8 @@ dialog[data-view='typechart'] #modal-body {
   opacity: 0.55;
 }
 
-/* v1.71.0 (Martin, 2026-12-21): a random battle's side panels from the top: the names, the moves, the item and the Tera type in one
-   row right under the moves, then the Speed row. The list of moves stands in the middle of the panel, as wide as its widest row, so
+/* v1.71.0 (Martin, 2026-12-21): a random battle's side panels from the top: the names, the moves, the item's row
+   right under the moves, the Tera type's row under that (v1.76.0; one row for both before), then the Speed row. The list of moves stands in the middle of the panel, as wide as its widest row, so
    its three columns still line up. When a wider row appears (a longer status move's name), the list is centered again, which moves
    its rows a little sideways; that is what "more centered" costs. A list in its compact form takes the panel's whole width.
    The item and the Tera type share one row of 40px in the middle of the panel, the item first, with

@@ -39,7 +39,7 @@
 - `battle-screen.js` holds `redraw`, the one function that draws the battle view: the move row, the team rows, the side panels and the overlays over the field. It also holds the timer, the replay row, and `choose`, which sends a choice.
 - `move-row.js` holds the move row along the bottom, the previewed moves, their move row, and the Tera button.
 - `roster.js` holds the two team rows.
-- `side-panels.js` holds the two panels beside the field. A panel holds, from the top, the names, the moves, one row with the item and the Tera type (a random battle) or the item and the nature (a VGC battle), and the Speed row. Two feature flags at the file's top are `false`: `SHOW_ROLE_LINE` hides the role line at the top of each panel, and `SHOW_ATTACK_ROWS` hides the rows of Atk, Def, SpA and SpD.
+- `side-panels.js` holds the two panels beside the field. A panel holds, from the top, the names, the moves, the item's row and the Tera type's row under it (a random battle) or one row with the item and the nature (a VGC battle), and the Speed row. Two feature flags at the file's top are `false`: `SHOW_ROLE_LINE` hides the role line at the top of each panel, and `SHOW_ATTACK_ROWS` hides the rows of Atk, Def, SpA and SpD.
 - `pages.js` holds a Pokémon's page, its ability page, and a move's page.
 - `chat.js` holds the chat view (a turn's row of spots and the picked spot's lines), the unread mark, and sending a message.
 - `select-menu.js` holds the Select menu, Options, Controls, the type chart, Setup, and the Controller check.
