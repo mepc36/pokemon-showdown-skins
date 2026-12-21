@@ -132,28 +132,37 @@ export default async function () {
                       part => box(part).right <= box(row.closest('.matchup-held')).right + 0.5,
                     ),
                   }))(panel.querySelector('.matchup-item')),
-                  // The row the item and the Tera type share (v1.71.0): where it is, how far under the list of moves it
-                  // starts, how far under it the Speed row starts, whether the item stands before the Tera type on one
-                  // line and how far apart, and how far the pair is from the middle of the panel's own room.
+                  // The item's row and, under it, the Tera type's row (v1.76.0; one row for both in v1.71.0 to v1.75.0):
+                  // where the item's row is, how far under the list of moves it starts, how far under it the Tera
+                  // type's row starts, how far under that the Speed row starts, and how far each row's pictures are
+                  // from the middle of the panel's own room.
                   held: (row => {
-                    const item = box(row.querySelector('.matchup-item')),
-                      tera = box(row.querySelector('.matchup-tera')),
-                      icons = box(row.querySelector('.held-icons')),
+                    const teraRow = panel.querySelector('.matchup-held.tera-line'),
                       speed = panel.querySelector('.stat-pair:last-child');
+                    const offCenter = line =>
+                      (icons =>
+                        Math.round(Math.abs((icons.left + icons.right) / 2 - (box(line).left + box(line).right) / 2)))(
+                        box(line.querySelector('.held-icons')),
+                      );
                     return {
                       spot: spot(row),
                       top: Math.round(box(row).top),
                       height: Math.round(box(row).height),
+                      teraHeight: Math.round(box(teraRow).height),
                       listGap: Math.round(box(row).top - box(list).bottom),
-                      speedGap: Math.round(box(speed).top - box(row).bottom),
+                      teraGap: Math.round(box(teraRow).top - box(row).bottom),
+                      speedGap: Math.round(box(speed).top - box(teraRow).bottom),
                       speedLast: speed === panel.lastElementChild && !!speed.querySelector('.speed-badge'),
-                      itemFirst: item.right <= tera.left && Math.abs(item.top - tera.top) < 1,
-                      between: Math.round(tera.left - item.right),
-                      offCenter: Math.round(
-                        Math.abs((icons.left + icons.right) / 2 - (box(row).left + box(row).right) / 2),
-                      ),
+                      itemAlone: !!row.querySelector('.matchup-item') && !row.querySelector('.matchup-tera'),
+                      teraAlone: !!teraRow.querySelector('.matchup-tera') && !teraRow.querySelector('.matchup-item'),
+                      offCenter: offCenter(row),
+                      teraOffCenter: offCenter(teraRow),
                       lines: row.dataset.lines,
-                      order: [...panel.children].map(part => part.className.split(' ')[0]).join(),
+                      order: [...panel.children]
+                        .map(part =>
+                          part.classList.contains('tera-line') ? 'tera-line' : part.className.split(' ')[0],
+                        )
+                        .join(),
                     };
                   })(panel.querySelector('.matchup-held')),
                   font: getComputedStyle(list).fontSize,
@@ -381,15 +390,17 @@ export default async function () {
           panels.foe.tera.gemsInside,
         `While their Tera type is not known, their Tera row holds the gem of every type their remaining sets allow, side by side, with no rainbow gem and no words: ${JSON.stringify(panels.foe.tera.gems)}`,
       );
-      // The most types any Pokémon's sets allow is nine (Gothitelle), and the most items seven (Klawf). Nine gems and
-      // seven items still fit the row they share: the app draws them smaller together, on two lines.
+      // The most types any Pokémon's sets allow is nine (Gothitelle), and the most items seven (Klawf). Nine gems still
+      // fit the Tera type's row and seven items the item's row: the app draws the pictures of a row smaller together,
+      // on one line. (Until v1.76.0 the two shared one row, on two lines.)
       const crowded = await settled(page, () => {
         const panel = document.querySelector('#matchup-foe'),
-          row = panel.querySelector('.matchup-held'),
-          tera = row.querySelector('.matchup-tera'),
-          item = row.querySelector('.matchup-item'),
-          kept = row.innerHTML,
-          outer = row.getBoundingClientRect();
+          itemRow = panel.querySelector('.matchup-held:not(.tera-line)'),
+          teraRow = panel.querySelector('.matchup-held.tera-line'),
+          tera = teraRow.querySelector('.matchup-tera'),
+          item = itemRow.querySelector('.matchup-item'),
+          kept = [itemRow.innerHTML, teraRow.innerHTML],
+          outer = [itemRow, teraRow].map(row => row.getBoundingClientRect());
         const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         // The panel's own size has to change for the row to be fitted again: a pixel narrower, then back.
         const refit = async () => {
@@ -406,30 +417,52 @@ export default async function () {
           item.dataset.state = 'possible';
           item.innerHTML = `<span class="item-icons">${'<span class="item-icon panel-item"></span>'.repeat(7)}</span>`;
           await refit();
-          const boxes = [...row.querySelectorAll('img.tera-gem, .item-icon')].map(part => part.getBoundingClientRect()),
-            after = row.getBoundingClientRect();
+          const rows = [itemRow, teraRow];
           const result = {
-            fits: boxes.every(
-              box =>
-                box.left >= after.left - 0.5 &&
-                box.right <= after.right + 0.5 &&
-                box.top >= after.top - 0.5 &&
-                box.bottom <= after.bottom + 0.5 &&
-                box.width >= 10,
-            ),
-            sameRow:
-              Math.round(after.height) === Math.round(outer.height) && Math.round(after.top) === Math.round(outer.top),
-            lines: row.dataset.lines,
-            width: Math.round(boxes[0].width),
+            fits: rows.every(row => {
+              const after = row.getBoundingClientRect();
+              return [...row.querySelectorAll('img.tera-gem, .item-icon')]
+                .map(part => part.getBoundingClientRect())
+                .every(
+                  box =>
+                    box.left >= after.left - 0.5 &&
+                    box.right <= after.right + 0.5 &&
+                    box.top >= after.top - 0.5 &&
+                    box.bottom <= after.bottom + 0.5 &&
+                    box.width >= 10,
+                );
+            }),
+            sameRow: rows.every((row, at) => {
+              const after = row.getBoundingClientRect();
+              return (
+                Math.round(after.height) === Math.round(outer[at].height) &&
+                Math.round(after.top) === Math.round(outer[at].top)
+              );
+            }),
+            lines: rows.map(row => row.dataset.lines).join(),
+            smaller: rows.every(row => Number(row.querySelector('.held-icons').style.zoom) < 1),
+            widths: rows
+              .map(row => Math.round(row.querySelector('img.tera-gem, .item-icon').getBoundingClientRect().width))
+              .join(),
           };
-          row.innerHTML = kept;
+          itemRow.innerHTML = kept[0];
+          teraRow.innerHTML = kept[1];
           await refit();
-          return {...result, back: row.dataset.lines, zoom: row.querySelector('.held-icons').style.zoom};
+          return {
+            ...result,
+            back: rows.map(row => row.dataset.lines).join(),
+            zoom: rows.map(row => row.querySelector('.held-icons').style.zoom).join(),
+          };
         })();
       });
       check(
-        crowded.fits && crowded.sameRow && crowded.lines === '2' && crowded.back === '1' && crowded.zoom === '',
-        `Nine possible Tera types and seven possible items still fit the row they share, drawn smaller on two lines, the row keeps its size and place, and it is one line at full size again afterwards: ${JSON.stringify(crowded)}`,
+        crowded.fits &&
+          crowded.sameRow &&
+          crowded.smaller &&
+          crowded.lines === '1,1' &&
+          crowded.back === '1,1' &&
+          crowded.zoom === ',',
+        `Nine possible Tera types still fit the Tera type's row and seven possible items the item's row, each drawn smaller on one line; both rows keep their size and place and are at full size again afterwards: ${JSON.stringify(crowded)}`,
       );
       // The smallest screen leaves less room, so its lists may already have stepped down; the other two show the full 14px.
       const fullSize = viewport.height > 540;
@@ -443,47 +476,52 @@ export default async function () {
         ) && panels.own.clear,
         `The move lists fit their boxes${fullSize ? ' at 14px with one move per line on their side' : ', stepped down where needed'}, and yours stays clear of the version badge and the timer at ${viewport.width}×${viewport.height}: ${panels.own.font} / ${panels.foe.font}`,
       );
-      // v1.71.0 (Martin, 2026-12-21): from the top a panel holds the names, the moves, the item and the Tera type in one
-      // row right under the moves, and the Speed row right under that. The two rows of Atk, Def, SpA and SpD are hidden
-      // behind a feature flag (SHOW_ATTACK_ROWS in src/views/side-panels.js).
+      // v1.71.0 (Martin, 2026-12-21): from the top a panel holds the names, the moves, the item and the Tera type right
+      // under the moves, and the Speed row right under that. The two rows of Atk, Def, SpA and SpD are hidden behind a
+      // feature flag (SHOW_ATTACK_ROWS in src/views/side-panels.js).
+      // v1.76.0 (Martin, 2026-12-21: "put tera types on new row underneath items row but above the speed row"): the
+      // Tera type has a row of its own under the item's row. Until then the two shared one row.
       check(
         ['own', 'foe'].every(
           side =>
-            panels[side].held.order === 'matchup-names,matchup-cols,matchup-moves,matchup-held,stat-pair' &&
+            panels[side].held.order === 'matchup-names,matchup-cols,matchup-moves,matchup-held,tera-line,stat-pair' &&
             panels[side].stats.split('|').length === 1 &&
-            panels[side].held.speedLast,
+            panels[side].held.speedLast &&
+            panels[side].held.itemAlone &&
+            panels[side].held.teraAlone,
         ),
-        `Each panel holds, from the top, the names, the moves, the row of the item and the Tera type, and the Speed row, and no row of Atk, Def, SpA or SpD: ${panels.own.held.order} / ${panels.foe.held.order}`,
+        `Each panel holds, from the top, the names, the moves, the item's row, the Tera type's row, and the Speed row, and no row of Atk, Def, SpA or SpD: ${panels.own.held.order} / ${panels.foe.held.order}`,
       );
       check(
         ['own', 'foe'].every(
           side =>
             panels[side].held.listGap >= 0 &&
             panels[side].held.listGap <= 8 &&
+            panels[side].held.teraGap >= 0 &&
+            panels[side].held.teraGap <= 8 &&
             panels[side].held.speedGap >= 0 &&
             panels[side].held.speedGap <= 8 &&
-            panels[side].held.height === 40,
+            panels[side].held.height === 40 &&
+            panels[side].held.teraHeight === 40,
         ),
-        `In both panels the row of the item and the Tera type starts right under the last move row and the Speed row right under it, with no empty space between them: ${panels.own.held.listGap}px, ${panels.own.held.speedGap}px / ${panels.foe.held.listGap}px, ${panels.foe.held.speedGap}px`,
+        `In both panels the item's row starts right under the last move row, the Tera type's row right under it, and the Speed row right under that, with no empty space between them: ${panels.own.held.listGap}px, ${panels.own.held.teraGap}px, ${panels.own.held.speedGap}px / ${panels.foe.held.listGap}px, ${panels.foe.held.teraGap}px, ${panels.foe.held.speedGap}px`,
       );
-      // The item stands first and the Tera type right beside it, in the middle of the panel, with pictures of 34px.
+      // The item and the Tera type each stand in the middle of the panel, with pictures of 34px.
       check(
         ['own', 'foe'].every(
           side =>
-            panels[side].held.itemFirst &&
-            panels[side].held.between >= 0 &&
-            panels[side].held.between <= 10 &&
             panels[side].held.offCenter <= 1 &&
+            panels[side].held.teraOffCenter <= 1 &&
             panels[side].held.lines === '1' &&
             panels[side].item.iconSize === '34x34' &&
             panels[side].tera.gemSize.split(',').every(size => size === '34x34'),
         ),
-        `The item stands first and the Tera type right beside it on one line, in the middle of the panel, each picture 34px: ${JSON.stringify(panels.own.held)} / ${JSON.stringify(panels.foe.held)}`,
+        `The item and the Tera type each stand in the middle of their own row, each picture 34px: ${JSON.stringify(panels.own.held)} / ${JSON.stringify(panels.foe.held)}`,
       );
       // Each panel's lower rows follow its own list of moves: their list is longer here, so their rows stand lower.
       check(
         panels.own.groups.length < panels.foe.groups.length && panels.own.held.top < panels.foe.held.top,
-        `Each panel's row of the item and the Tera type stands under its own moves, so with ${panels.own.groups.length} move rows on your side and ${panels.foe.groups.length} on theirs, theirs is lower: ${panels.own.held.top} / ${panels.foe.held.top}`,
+        `Each panel's rows of the item and the Tera type stand under its own moves, so with ${panels.own.groups.length} move rows on your side and ${panels.foe.groups.length} on theirs, theirs are lower: ${panels.own.held.top} / ${panels.foe.held.top}`,
       );
       // Items (v1.49.0, v1.49.1): the row is the item's icon alone on both sides, with no name and no ✅.
       check(
@@ -525,8 +563,10 @@ export default async function () {
           side =>
             benchPanels[side].list.split(',')[1] === panels[side].list.split(',')[1] &&
             benchPanels[side].held.listGap === panels[side].held.listGap &&
+            benchPanels[side].held.teraGap === panels[side].held.teraGap &&
             benchPanels[side].held.speedGap === panels[side].held.speedGap &&
             benchPanels[side].held.height === 40 &&
+            benchPanels[side].held.teraHeight === 40 &&
             benchPanels[side].tera.insidePanel,
         ) && benchPanels.own.html !== panels.own.html,
         `Rows that appear or disappear leave the top of each list where it was, and the item, the Tera type and the Speed row still start right under the last move row, when the cursor goes to the bench: ${benchPanels.own.groups.join(' / ')}`,
