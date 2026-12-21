@@ -375,9 +375,8 @@ export function renderMatchup() {
 }
 // Side panels in a doubles (VGC) battle. They show both panels at the size a random battle gives them. `matchup` in
 // doubles-view.js says what they compare; at team preview that is nothing, and both panels hold dashes.
-// Since v1.74.0 the panels are filled outside the target buttons too, in the first shape below: the Pokémon that is
-// choosing, or the one under the cursor in your team row, against their left Pokémon, or the one under the cursor in
-// their team row.
+// Since v1.74.0 the panels are filled outside the target buttons too, in the first shape below. Since v1.78.0 the
+// pair is your ringed Pokémon against their ringed Pokémon (the two rings in doubles-view.js).
 // While a target is being picked, the cursor's target button decides what they compare (Martin, 2026-11-30):
 //   one of their Pokémon   left: all of your Pokémon's moves into it; right: every move of it the battle knows into
 //                          your Pokémon

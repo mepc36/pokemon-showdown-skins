@@ -104,12 +104,15 @@ function drawOverlays() {
   // v1.67.0: once all four they brought have been seen, the two they left behind stand in the far right column
   // (foeSixOrder).
   const six = foeSixOrder(doublesMode() && app.arena ? app.arena.opponentsPlain().filter(slot => slot.revealed) : []);
+  // Their ring (v1.78.0): the one of their six that the side panels compare with has the cursor's ring round it, so
+  // it shows while the cursor is on your own side (doubles-view.js, the two rings).
+  const ringed = six.length ? app.doublesView?.rings().foe || 0 : 0;
   setHtml(
     $('foe-six'),
     six
       .map(slot => {
         const state = foeSixState(slot);
-        return `<span class="six-cell" data-state="${state}" role="img" aria-label="${escape(slot.name)}, ${FOE_SIX_WORDS[state]}"><span class="picon" aria-hidden="true" style="${escape(app.arena.icon(slot.name))}"></span></span>`;
+        return `<span class="six-cell" data-state="${state}" data-ring="${slot.index === ringed}" role="img" aria-label="${escape(slot.name)}, ${FOE_SIX_WORDS[state]}"><span class="picon" aria-hidden="true" style="${escape(app.arena.icon(slot.name))}"></span></span>`;
       })
       .join(''),
   );
