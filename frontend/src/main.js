@@ -37,7 +37,14 @@ import {readyAsked, pressReady, tickSeries} from './views/series.js';
 import {showTeams, turnTeamsPage, openTeamDetail, showTeamProblems} from './views/vgc-teams.js';
 import {showStats} from './views/ladder-stats.js';
 import {showInfo, navigateInfo, info} from './views/pages.js';
-import {focusFirstMove, setFoeMovePreview, slideFoeMoves, setFoePreview, setPreview} from './views/move-row.js';
+import {
+  focusFirstMove,
+  setFoeMovePreview,
+  slideFoeMoves,
+  setFoeRing,
+  setOwnRing,
+  setPreview,
+} from './views/move-row.js';
 import {panelSizes} from './views/side-panels.js';
 import {showTeam} from './views/roster.js';
 
@@ -62,13 +69,16 @@ document.addEventListener('focusin', event => {
   const move = currentRequest()?.active?.[0]?.moves?.[index - 1];
   if (move) app.selectedMoveId = move.id;
   // The cursor on a bench Pokémon previews it; anywhere in the move row or header returns to the active one.
+  // The cursor on a team button also puts that side's ring there (v1.79.0): the side panels compare the two ringed
+  // Pokémon. A ring stays where it was left when the cursor goes anywhere else.
   const own = id.match(/^switch-(\d+)$/);
-  if (own) setPreview(Number(own[1]));
-  else if (move || (event.target.closest('.moves') && !event.target.classList.contains('move-preview')))
+  if (own) {
+    setPreview(Number(own[1]));
+    setOwnRing(Number(own[1]));
+  } else if (move || (event.target.closest('.moves') && !event.target.classList.contains('move-preview')))
     setPreview(null);
-  // The cursor on an opponent roster button swaps that Pokémon into the side panels and the move row.
   const foe = id.match(/^opponent-(\d+)$/);
-  setFoePreview(foe ? Number(foe[1]) : null);
+  if (foe) setFoeRing(Number(foe[1]));
   // Their slid move row returns to its first four moves once the cursor is anywhere else on the battle screen.
   if (app.foeMoveOffset && !event.target.classList.contains('move-preview') && !event.target.closest('dialog')) {
     app.foeMoveOffset = 0;
@@ -139,10 +149,16 @@ async function init() {
       // lands on the first move instead of on the roster slot it was left on.
       if (next.room !== app.state.room) {
         app.previewIndex = null;
-        app.foePreviewIndex = null;
+        app.ownRing = null;
+        app.foeRing = null;
         app.foeMoveIndex = null;
         app.landOnFirstMove = !!next.room;
       }
+      // Your ring goes back to your Pokémon on the field when a choice is sent and when a new turn asks for one. A
+      // new turn also takes their ring off a Pokémon that has fainted. (A VGC battle does the same in doubles-view.js.)
+      const newTurn = next.request?.rqid !== app.state.request?.rqid;
+      if (newTurn || (next.pending && !app.state.pending)) app.ownRing = null;
+      if (newTurn && app.foeRing && app.arena?.opponents()[app.foeRing - 1]?.fainted) app.foeRing = null;
       // A battle that starts while the Start menu or the challenge view is open closes it.
       if (
         next.room &&

@@ -151,7 +151,11 @@ export default async function () {
                       teraHeight: Math.round(box(teraRow).height),
                       listGap: Math.round(box(row).top - box(list).bottom),
                       teraGap: Math.round(box(teraRow).top - box(row).bottom),
-                      speedGap: Math.round(box(speed).top - box(teraRow).bottom),
+                      // From the Tera type's row down to the first row of stats, and between the rows of stats.
+                      speedGap: Math.round(box(panel.querySelector('.stat-pair')).top - box(teraRow).bottom),
+                      statGaps: [...panel.querySelectorAll('.stat-pair')]
+                        .slice(1)
+                        .map(pair => Math.round(box(pair).top - box(pair.previousElementSibling).bottom)),
                       speedLast: speed === panel.lastElementChild && !!speed.querySelector('.speed-badge'),
                       itemAlone: !!row.querySelector('.matchup-item') && !row.querySelector('.matchup-tera'),
                       teraAlone: !!teraRow.querySelector('.matchup-tera') && !teraRow.querySelector('.matchup-item'),
@@ -216,14 +220,16 @@ export default async function () {
       // v1.49.0: the item row takes 30px of your panel. On the short test screen (540px tall) that left your four rows 50px, so your
       // list was in its compact form there, two rows to a line. v1.70.0: the hidden role line gives the list 16px more, and
       // your four rows fit one to a line on every test screen. The checks of one row per line still skip a compact side.
-      const rowSides = panels.own.compact === 'true' ? ['foe'] : ['own', 'foe'];
+      // v1.79.0: the rows of Atk, Def, SpA and SpD are back, so on the short test screen (540px tall) both lists are in
+      // their compact form again. The iPad's screen is taller, and neither list is compact from 650px up.
+      const rowSides = ['own', 'foe'].filter(side => panels[side].compact !== 'true');
       check(
-        panels.foe.compact === 'false' && panels.own.compact === 'false',
-        `Neither list is in its compact form on any test screen: ${panels.own.compact} / ${panels.foe.compact} at ${viewport.width}×${viewport.height}`,
+        viewport.height <= 540 || (panels.foe.compact === 'false' && panels.own.compact === 'false'),
+        `Neither list is in its compact form on a test screen taller than 540px: ${panels.own.compact} / ${panels.foe.compact} at ${viewport.width}×${viewport.height}`,
       );
       check(
-        panels.foe.lineTops.length >= 5 &&
-          panels.own.lineTops.length === 4 &&
+        (!rowSides.includes('foe') || panels.foe.lineTops.length >= 5) &&
+          (!rowSides.includes('own') || panels.own.lineTops.length === 4) &&
           rowSides.every(side => new Set(panels[side].lineTops).size === panels[side].lineTops.length),
         `Every row takes a line of its own (${rowSides.join(' and ')}): ${panels.own.lineTops} / ${panels.foe.lineTops}`,
       );
@@ -355,19 +361,23 @@ export default async function () {
           return {before, long, back: look()};
         })();
       });
+      // A list in its compact form (your list on the 540px screen, since v1.79.0) puts several moves on a line and
+      // fits its font to all of them, so a longer name may step the whole list down a pixel there. The name still
+      // fits and comes back to its size afterwards.
       check(
         longName.before.fits &&
           longName.long.fits &&
-          (longName.long.tooWide
-            ? longName.long.font < longName.before.font
-            : longName.long.font === longName.before.font) &&
-          longName.long.font >= 9 &&
-          (rowSides.length === 1 ||
-            (longName.long.lined &&
+          longName.back.font === longName.before.font &&
+          (panels.own.compact === 'true'
+            ? longName.long.font >= 8
+            : (longName.long.tooWide
+                ? longName.long.font < longName.before.font
+                : longName.long.font === longName.before.font) &&
+              longName.long.font >= 9 &&
+              longName.long.lined &&
               longName.long.rowTop === longName.before.rowTop &&
-              longName.back.left === longName.before.left)) &&
-          longName.long.list === longName.before.list &&
-          longName.back.font === longName.before.font,
+              longName.back.left === longName.before.left &&
+              longName.long.list === longName.before.list),
         `A status move's name too wide for its row (Clangorous Soul, where the panel is narrow enough) shrinks by itself until it fits, still starts where the type labels start, stays on its line, leaves the list's font alone, and returns to full size and to its place: ${JSON.stringify(longName)}`,
       );
       check(
@@ -464,8 +474,9 @@ export default async function () {
           crowded.zoom === ',',
         `Nine possible Tera types still fit the Tera type's row and seven possible items the item's row, each drawn smaller on one line; both rows keep their size and place and are at full size again afterwards: ${JSON.stringify(crowded)}`,
       );
-      // The smallest screen leaves less room, so its lists may already have stepped down; the other two show the full 14px.
-      const fullSize = viewport.height > 540;
+      // The two shorter screens leave less room, so their lists may have stepped down; the tallest shows the full 14px.
+      // (The iPad's own size, 1080×672, shows 14px too with seven rows on their side; v1.79.0 measured it.)
+      const fullSize = viewport.height > 650;
       check(
         ['own', 'foe'].every(
           side =>
@@ -484,13 +495,14 @@ export default async function () {
       check(
         ['own', 'foe'].every(
           side =>
-            panels[side].held.order === 'matchup-names,matchup-cols,matchup-moves,matchup-held,tera-line,stat-pair' &&
-            panels[side].stats.split('|').length === 1 &&
+            panels[side].held.order ===
+              'matchup-names,matchup-cols,matchup-moves,matchup-held,tera-line,stat-pair,stat-pair,stat-pair' &&
+            panels[side].stats.split('|').length === 3 &&
             panels[side].held.speedLast &&
             panels[side].held.itemAlone &&
             panels[side].held.teraAlone,
         ),
-        `Each panel holds, from the top, the names, the moves, the item's row, the Tera type's row, and the Speed row, and no row of Atk, Def, SpA or SpD: ${panels.own.held.order} / ${panels.foe.held.order}`,
+        `Each panel holds, from the top, the names, the moves, the item's row, the Tera type's row, the row of Atk and Def, the row of SpA and SpD, and the Speed row (v1.79.0: the two stat rows are back): ${panels.own.held.order} / ${panels.foe.held.order}`,
       );
       check(
         ['own', 'foe'].every(
@@ -501,10 +513,11 @@ export default async function () {
             panels[side].held.teraGap <= 8 &&
             panels[side].held.speedGap >= 0 &&
             panels[side].held.speedGap <= 8 &&
+            panels[side].held.statGaps.every(gap => gap >= 0 && gap <= 8) &&
             panels[side].held.height === 40 &&
             panels[side].held.teraHeight === 40,
         ),
-        `In both panels the item's row starts right under the last move row, the Tera type's row right under it, and the Speed row right under that, with no empty space between them: ${panels.own.held.listGap}px, ${panels.own.held.teraGap}px, ${panels.own.held.speedGap}px / ${panels.foe.held.listGap}px, ${panels.foe.held.teraGap}px, ${panels.foe.held.speedGap}px`,
+        `In both panels the item's row starts right under the last move row, the Tera type's row right under it, the two stat rows right under that and the Speed row last, with no empty space between them: ${panels.own.held.listGap}px, ${panels.own.held.teraGap}px, ${panels.own.held.speedGap}px, ${panels.own.held.statGaps} / ${panels.foe.held.listGap}px, ${panels.foe.held.teraGap}px, ${panels.foe.held.speedGap}px, ${panels.foe.held.statGaps}`,
       );
       // The item and the Tera type each stand in the middle of the panel, with pictures of 34px.
       check(
@@ -871,12 +884,67 @@ export default async function () {
           (await page.evaluate(() => document.activeElement.id)) === 'move-1',
         "F flips back to your row and focuses your active Pokémon's first move",
       );
+      // The two rings (v1.79.0; Martin, 2026-12-21: "do we now have double cursors in random battles too?"). Their
+      // ring stays on the Pokémon it was left on when the cursor goes back to your side, and the bumper to their row
+      // lands the cursor on it again. The cursor on their Pokémon on the field brings the ring back to rest.
+      const theirRingKept = await page.evaluate(() =>
+        ['own', 'foe']
+          .map(side =>
+            document.querySelector(`#matchup-${side} .matchup-names`).textContent.replace(/\s+/g, ' ').trim(),
+          )
+          .join(' | '),
+      );
+      await flip(page);
+      const landedOnRing = await page.evaluate(
+        () => `${document.activeElement.id}:${document.activeElement.dataset.ring}`,
+      );
+      await page.locator('#opponent-roster [data-active="true"]').focus();
+      const ringAtRest = await page.evaluate(
+        () => `${document.activeElement.dataset.ring},${document.querySelector('#opponent-3').dataset.ring}`,
+      );
+      await flip(page);
       await page.waitForFunction(
         () => document.querySelector('#matchup-own .matchup-names > span:last-child')?.textContent === 'Landorus',
         null,
         {timeout: 20000},
       );
-      check(true, 'Leaving the opponent row returns the panels to their active Pokémon');
+      check(
+        /Rotom-Wash$/.test(theirRingKept.split(' | ')[0]) &&
+          /^Rotom-Wash/.test(theirRingKept.split(' | ')[1]) &&
+          landedOnRing === 'opponent-3:true' &&
+          ringAtRest === 'true,false',
+        `Their ring stays on the Pokémon it was left on after the bumper back to your side; the bumper to their row lands on it, and the cursor on their Pokémon on the field brings the ring back there: ${theirRingKept} / ${landedOnRing} / ${ringAtRest}`,
+      );
+      // Your ring: the cursor on a Pokémon of your bench puts it there. It stays while their row shows and after the
+      // bumper back, when the cursor stands on your active Pokémon's moves; its team button then shows the ring. The
+      // cursor on your Pokémon on the field brings it back.
+      const ownNames = () =>
+        page.evaluate(() => document.querySelector('#matchup-own .matchup-names > span')?.textContent || '');
+      await page.locator('#roster [data-active="true"]').focus();
+      const activeName = await ownNames();
+      await page.locator('#switch-2').focus();
+      const benchName = await ownNames();
+      await flip(page);
+      const benchOverTheirs = await ownNames();
+      await flip(page);
+      const benchKept = await page.evaluate(() => ({
+        focus: document.activeElement.id,
+        name: document.querySelector('#matchup-own .matchup-names > span')?.textContent || '',
+        ring: document.querySelector('#switch-2').dataset.ring,
+      }));
+      await page.locator('#roster [data-active="true"]').focus();
+      const ownRingHome = {name: await ownNames(), ring: await page.locator('#switch-2').getAttribute('data-ring')};
+      await page.locator('#move-1').focus();
+      check(
+        benchName !== activeName &&
+          benchOverTheirs === benchName &&
+          benchKept.focus === 'move-1' &&
+          benchKept.name === benchName &&
+          benchKept.ring === 'true' &&
+          ownRingHome.name === activeName &&
+          ownRingHome.ring === 'false',
+        `Your ring stays on a bench Pokémon while their row shows and after the bumper back, with the ring on its team button, and the cursor on your Pokémon on the field brings it back: ${activeName} / ${benchName} / ${JSON.stringify(benchKept)} / ${JSON.stringify(ownRingHome)}`,
+      );
       check(
         (await page.evaluate(() =>
           parseFloat(getComputedStyle(document.querySelector('#switch-1 strong')).fontSize),
@@ -1054,8 +1122,9 @@ export default async function () {
         }),
         'Panel names clip with an ellipsis',
       );
-      // v1.71.0: the rows of Atk, Def, SpA and SpD are hidden behind a feature flag, so the one row of stats is Speed:
-      // your Speed in your panel, their estimated Speed in theirs.
+      // v1.71.0 hid the rows of Atk, Def, SpA and SpD behind a feature flag. v1.79.0 shows them again (Martin,
+      // 2026-12-21: "put the 2 atk and def and sp atk and sp def panels back in on both sides", "right above the
+      // speed, same colorizing for low/hiogh stats"). Yours are exact and theirs estimated.
       const speedRows = await page.evaluate(() =>
         ['own', 'foe'].map(side =>
           [...document.querySelectorAll(`#matchup-${side} .stat-box`)]
@@ -1064,8 +1133,42 @@ export default async function () {
         ),
       );
       check(
-        speedRows[0] === 'Spe:150' && /^Spe:~\d+$/.test(speedRows[1]),
-        `Each panel's one row of stats is Speed, yours exact and theirs estimated: ${speedRows.join(' / ')}`,
+        /^Atk:150,Def:~\d+,SpA:150,SpD:~\d+,Spe:150$/.test(speedRows[0]) &&
+          /^Atk:~\d+,Def:150,SpA:~\d+,SpD:150,Spe:~\d+$/.test(speedRows[1]),
+        `Each panel shows Atk and Def, SpA and SpD, and Speed, yours exact and theirs estimated: ${speedRows.join(' / ')}`,
+      );
+      const cues = async id =>
+        page.evaluate(
+          sel =>
+            [...document.querySelectorAll(`${sel} .stat-box`)].map(
+              el => `${el.querySelector('small').textContent}:${el.dataset.stat}`,
+            ),
+          id,
+        );
+      check(
+        JSON.stringify(await cues('#matchup-own')) === '["Atk:tie","Def:high","SpA:tie","SpD:low","Spe:"]',
+        `Left panel marks their higher defense green and lower red, your tied attack stats yellow: ${await cues('#matchup-own')}`,
+      );
+      check(
+        JSON.stringify(await cues('#matchup-foe')) === '["Atk:high","Def:tie","SpA:low","SpD:tie","Spe:"]',
+        `Right panel puts their attack stats left, higher green and lower red, your tied defenses yellow: ${await cues('#matchup-foe')}`,
+      );
+      check(
+        await page.evaluate(() => {
+          const style = el => getComputedStyle(el);
+          const high = document.querySelector('.stat-box[data-stat=high]'),
+            low = document.querySelector('.stat-box[data-stat=low]'),
+            plain = document.querySelector('.stat-box[data-stat=""]');
+          const key = el => style(el).borderTopColor + style(el).backgroundColor;
+          return (
+            key(high) !== key(plain) &&
+            key(low) !== key(plain) &&
+            key(high) !== key(low) &&
+            key(high) === 'rgb(143, 207, 168)rgb(201, 237, 214)' &&
+            key(low) === 'rgb(220, 154, 154)rgb(243, 196, 196)'
+          );
+        }),
+        'Cued stat boxes look different from plain ones and from each other, in the roster green and the roster red',
       );
       check(
         (await page.locator('#matchup-own .speed-badge').count()) === 1 &&
@@ -1363,6 +1466,12 @@ export default async function () {
           (await page.evaluate(() => document.activeElement.id)) === 'switch-1',
         'B closes the menu and returns to the battle choices',
       );
+      // Both rings at rest (v1.79.0): earlier steps left them on Pokémon of the bench.
+      await settled(page, async () => {
+        const {app} = await import('/src/app-state.js');
+        app.ownRing = null;
+        app.foeRing = null;
+      });
       await page.locator('#move-1').focus();
       await pad(page, 5);
       check(
@@ -1988,6 +2097,12 @@ export default async function () {
           (await page.evaluate(() => document.activeElement.id)) === 'switch-1',
         'I opens the page under the cursor and closes it again',
       );
+      // Both rings at rest (v1.79.0): earlier steps left them on Pokémon of the bench.
+      await settled(page, async () => {
+        const {app} = await import('/src/app-state.js');
+        app.ownRing = null;
+        app.foeRing = null;
+      });
       await page.keyboard.press('2');
       const theirSide =
         (await page.locator('#opponent-roster').isVisible()) &&

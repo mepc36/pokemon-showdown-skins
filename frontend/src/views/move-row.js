@@ -131,11 +131,21 @@ export function slideFoeMovesBy(step) {
   redraw();
   return true;
 }
-export function setFoePreview(index) {
+// Their ring (app-state.js): the cursor on one of their team buttons puts it on that Pokémon. Their Pokémon on the
+// field is the ring's place of rest, null. So is the Pokémon that just fainted on the field and stands in the first
+// cell until its replacement comes in: the bumper lands the cursor there by itself, and that must not move the ring.
+export function setFoeRing(index) {
   const slot = index ? app.arena?.opponents()[index - 1] : null;
-  const next = slot?.revealed && !slot.active ? index : null;
-  if (next === app.foePreviewIndex) return;
-  app.foePreviewIndex = next;
+  const next = slot?.revealed && !slot.active && !slot.faintedOnField ? index : null;
+  if (next === app.foeRing) return;
+  app.foeRing = next;
+  redraw();
+}
+// Your ring: the cursor on one of your team buttons puts it on that Pokémon. null is your Pokémon on the field.
+export function setOwnRing(index) {
+  const next = index && !ownTeam()[index - 1]?.active ? index : null;
+  if (next === app.ownRing) return;
+  app.ownRing = next;
   redraw();
 }
 // Preview: which own Pokémon the move row and side panels describe. null = the active one.

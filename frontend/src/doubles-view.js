@@ -66,8 +66,10 @@ export function createDoublesView(ctx) {
   //             first Pokémon on the field when nobody is choosing. It goes back to 0 when the Pokémon that is
   //             choosing changes: after a move, a target or a switch is picked, and when a new turn asks for a choice.
   //   foeRing   the number of their ringed Pokémon among their six; 0 is their left Pokémon, or their right one
-  //             when the left place is empty. It stays across turns until the cursor moves it, or until that
-  //             Pokémon has fainted (ringedFoe).
+  //             when the left place is empty. It stays across turns until the cursor moves it. A new turn takes it
+  //             off a Pokémon that has fainted or that they did not bring (restRings).
+  // At team preview both rings work the same way (v1.79.0); at rest they are on the first Pokémon of each team.
+  // A random battle has the same two rings (app.ownRing and app.foeRing in app-state.js).
   let ownRing = 0,
     foeRing = 0;
   let rowMoves = []; // the moves the move row shows right now, for the move page
@@ -94,8 +96,8 @@ export function createDoublesView(ctx) {
       return;
     }
     if (builder?.request !== current) {
+      restRings(!!builder?.request?.teamPreview && !current.teamPreview);
       builder = startChoice(current);
-      ownRing = 0;
     }
     for (const [slot, active] of (current.active || []).entries()) {
       const ident = current.side?.pokemon?.[slot]?.ident;
@@ -343,19 +345,33 @@ export function createDoublesView(ctx) {
     }
   }
   // Their ringed Pokémon, as a target of the side panels: {name, side, index, client}. null when they have nobody
-  // to compare with. A ring on a Pokémon that has fainted, or that they did not bring, goes back to their left one.
+  // to compare with. With the ring at rest that is their left Pokémon, or their right one when the left place is
+  // empty; at team preview, where nobody is on the field yet, it is the first of their six (v1.79.0).
+  // The cursor can put the ring on any of their six, a fainted one too. A new turn takes it off a Pokémon that has
+  // fainted or that they did not bring (restRings).
   function ringedFoe() {
+    const asTarget = slot => ({
+      name: slot.name,
+      side: 'opponent',
+      index: slot.index,
+      client: arena.battle.farSide.pokemon[slot.index - 1],
+    });
     const slot = foeRing ? arena.opponentsPlain().find(found => found.index === foeRing) : null;
-    if (slot?.revealed && !slot.fainted && !slot.home)
-      return {
-        name: slot.name,
-        side: 'opponent',
-        index: slot.index,
-        client: arena.battle.farSide.pokemon[slot.index - 1],
-      };
+    if (slot?.revealed) return asTarget(slot);
     foeRing = 0;
+    if (atPreview()) {
+      const first = arena.opponentsPlain().find(found => found.revealed);
+      return first ? asTarget(first) : null;
+    }
     const who = field(0);
     return who.foeLeft || who.foeRight;
+  }
+  // A new turn: your ring goes back to the Pokémon that is choosing, and their ring leaves a Pokémon that has fainted
+  // or that they did not bring. The battle's first turn also takes their ring off whatever it was on at team preview.
+  function restRings(afterPreview) {
+    ownRing = 0;
+    const slot = foeRing ? arena.opponentsPlain().find(found => found.index === foeRing) : null;
+    if (afterPreview || !slot || slot.fainted || slot.home) foeRing = 0;
   }
   // Your ringed Pokémon, as the entry of your team.
   function ringedOwn() {
@@ -369,15 +385,17 @@ export function createDoublesView(ctx) {
       ((now.kind === 'move' || now.kind === 'target') && ownAt(now.slot)) ||
       onField(0) ||
       onField(1) ||
+      // Team preview: nobody is choosing a move and nobody is on the field, so the ring rests on your first Pokémon.
+      (atPreview() ? ctx.ownTeam()[0] : null) ||
       null
     );
   }
   // Where the two rings are, for what draws them: the place in your team of your ringed Pokémon when it is not the
-  // one that is choosing (that one has the pressed look already), and the number of their ringed Pokémon. Both are
-  // 0 at team preview, when nobody is compared.
+  // one that is choosing (that one has the pressed look already), and the number of their ringed Pokémon. At team
+  // preview nobody is choosing, so your ring is drawn wherever it is, on your first Pokémon when it is at rest.
   function rings() {
-    if (step().kind === 'team' || atPreview() || !arena.battle) return {own: 0, foe: 0};
-    return {own: ownRing, foe: ringedFoe()?.index || 0};
+    if (!arena.battle) return {own: 0, foe: 0};
+    return {own: ownRing || (atPreview() ? 1 : 0), foe: ringedFoe()?.index || 0};
   }
   // The target button of their ringed Pokémon, when the picked move can land on it: the cursor starts there among
   // a move's targets, so opening the targets changes nothing in the side panels.
@@ -389,16 +407,16 @@ export function createDoublesView(ctx) {
   //   a target is picked   the Pokémon that is choosing, the picked move, and the Pokémon under the cursor's ring
   //                        (one, or every Pokémon a move that hits several lands on). The cursor on one of their
   //                        Pokémon there has put their ring on it.
-  //   team preview         null: nobody is on the field yet
   //   any other time       your ringed Pokémon and their ringed Pokémon (the two rings above). v1.74.0 and v1.75.0
   //                        read the pair from where the cursor was and from who was choosing; since v1.78.0 the rings
-  //                        alone decide it.
+  //                        alone decide it. Team preview is such a time too since v1.79.0 (Martin, 2026-12-21: "i
+  //                        should be able to review both their and my own pokemon's moves items etc. info in the side
+  //                        panels during team preview too"); until then both panels held dashes there.
   // On the move row the comparison does not follow the cursor: the panels list all of the Pokémon's moves, so they
   // read the same on every move, and nothing changes when A opens the targets of a move with one target.
   function matchup() {
     const now = step();
     if (now.kind !== 'target' || lookingAway(now)) {
-      if (now.kind === 'team' || atPreview()) return null;
       const mine = ringedOwn(),
         theirs = ringedFoe();
       const first = mine?.moves?.[0];
@@ -643,8 +661,11 @@ export function createDoublesView(ctx) {
   function showTeam(side) {
     // The team rows lie under the target buttons. A bumper to their row while a target is being picked puts the
     // target buttons away and keeps the picked move (lookingAway); the bumper back shows the target buttons again.
+    // The bumper pressed while their row already shows goes to their first Pokémon on the field, and their ring
+    // with it, as in a random battle.
+    const fromOtherRow = shownSide !== side;
     shownSide = side;
-    if (side === 'opponent') wish = 'foe';
+    if (side === 'opponent') wish = fromOtherRow ? 'foe' : 'foeOnField';
     else if (!modal.open) {
       preview = null;
       wish = 'home';
@@ -757,11 +778,9 @@ export function createDoublesView(ctx) {
         ownAt(now.slot) &&
         stableIndex(now.slot + 1) === index;
       next = choosing || now.kind === 'team' ? null : {side, index};
-      // The cursor on a team button puts that side's ring on its Pokémon. At team preview there are no rings.
-      if (now.kind !== 'team' && !atPreview()) {
-        if (side === 'own') ownRing = choosing ? 0 : index;
-        else foeRing = index;
-      }
+      // The cursor on a team button puts that side's ring on its Pokémon, at team preview too.
+      if (side === 'own') ownRing = choosing ? 0 : index;
+      else foeRing = index;
     } else if (event.target.closest('#choices .moves') && !event.target.classList.contains('move-preview')) next = null;
     if (JSON.stringify(next) === JSON.stringify(preview) && ringsBefore === `${ownRing},${foeRing}`) return;
     preview = next;
@@ -829,9 +848,9 @@ export function createDoublesView(ctx) {
     if (want === 'home' && inTeamRow) placeHome();
     // The bumper to their row: the cursor lands on their ringed Pokémon, so the ring stays where it was left. Before
     // v1.78.0 it landed on their first Pokémon on the field.
-    if (want === 'foe')
+    if (want === 'foe' || want === 'foeOnField')
       (
-        $(`opponent-${rings().foe}`) ||
+        (want === 'foe' ? $(`opponent-${rings().foe}`) : null) ||
         document.querySelector('#opponent-roster [data-active="true"]') ||
         document.querySelector('#opponent-roster button')
       )?.focus({preventScroll: true});
