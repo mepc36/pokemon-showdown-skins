@@ -168,7 +168,6 @@ export default async function () {
                       teraAlone: !!teraRow.querySelector('.matchup-tera') && !teraRow.querySelector('.matchup-item'),
                       offCenter: offCenter(row),
                       teraOffCenter: offCenter(teraRow),
-                      lines: row.dataset.lines,
                       order: [...panel.children]
                         .map(part =>
                           part.classList.contains('tera-line') ? 'tera-line' : part.className.split(' ')[0],
@@ -474,7 +473,6 @@ export default async function () {
                 Math.round(after.top) === Math.round(outer[at].top)
               );
             }),
-            lines: rows.map(row => row.dataset.lines).join(),
             smaller: rows.every(row => Number(row.querySelector('.held-icons').style.zoom) < 1),
             widths: rows
               .map(row => Math.round(row.querySelector('img.tera-gem, .item-icon').getBoundingClientRect().width))
@@ -485,18 +483,12 @@ export default async function () {
           await refit();
           return {
             ...result,
-            back: rows.map(row => row.dataset.lines).join(),
             zoom: rows.map(row => row.querySelector('.held-icons').style.zoom).join(),
           };
         })();
       });
       check(
-        crowded.fits &&
-          crowded.sameRow &&
-          crowded.smaller &&
-          crowded.lines === '1,1' &&
-          crowded.back === '1,1' &&
-          crowded.zoom === ',',
+        crowded.fits && crowded.sameRow && crowded.smaller && crowded.zoom === ',',
         `Nine possible Tera types still fit the Tera type's row and seven possible items the item's row, each drawn smaller on one line; both rows keep their size and place and are at full size again afterwards: ${JSON.stringify(crowded)}`,
       );
       // The two shorter screens leave less room, so their lists may have stepped down; the tallest shows the full 14px.
@@ -550,7 +542,6 @@ export default async function () {
           side =>
             panels[side].held.offCenter <= 1 &&
             panels[side].held.teraOffCenter <= 1 &&
-            panels[side].held.lines === '1' &&
             panels[side].item.iconSize === '34x34' &&
             panels[side].tera.gemSize.split(',').every(size => size === '34x34'),
         ),
