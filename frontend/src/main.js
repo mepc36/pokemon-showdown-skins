@@ -263,6 +263,10 @@ async function init() {
         if (app.formatsFor === 'stats') showStats();
         else showBattleMenu();
       } else if (modal.open) closeModal();
+      // While the app is finding an opponent, B on the battle view cancels the search (v1.75.0; Martin, 2026-12-21:
+      // "pressing b when searching for an opponent should cancel the search. i shouldnt have to press start and
+      // opress cancel search. get rid of that button"). Before, the Start menu's first button read "Cancel search".
+      else if (app.state.searching && !app.fixture) app.session.cancelSearch();
       // A doubles battle has its own B: take back the sent choice, or one step of the choice being made.
       else if (doublesMode()) app.doublesView.cancel();
       else {

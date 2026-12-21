@@ -1940,6 +1940,31 @@ export default async function () {
       fieldAfter.width === fieldBefore.width,
     `Searching after a battle shows an overlay on the field, which returns to its battle size: ${fieldBattle.height}, ${fieldBefore.height}, ${fieldAfter.height}`,
   );
+  // v1.75.0 (Martin, 2026-12-21: "pressing b when searching for an opponent should cancel the search. i shouldnt have
+  // to press start and opress cancel search. get rid of that button"). During a search the Start menu's first button
+  // still reads "Find Battle" and cannot be pressed; B on the battle view cancels the search.
+  await cancel.keyboard.press('Space');
+  await cancel.waitForFunction(() => document.querySelector('#modal').open && !!document.querySelector('#primary'));
+  const whileSearching = await cancel.evaluate(() => ({
+    first: `${document.querySelector('#primary').textContent}${document.querySelector('#primary').disabled ? '(off)' : ''}`,
+    all: [...document.querySelectorAll('.start-grid button')].map(button => button.textContent).join(' | '),
+  }));
+  await cancel.keyboard.press('Escape');
+  await cancel.waitForFunction(() => !document.querySelector('#modal').open);
+  const stillSearching = await cancel.locator('#search-overlay').isVisible();
+  await cancel.keyboard.press('Escape');
+  await cancel.waitForFunction(() => document.querySelector('#search-overlay').hidden);
+  const afterCancel = (await cancel.locator('#test-commands').innerText()).trim().split('\n');
+  check(
+    whileSearching.first === 'Find Battle(off)' &&
+      !/Cancel search/.test(whileSearching.all) &&
+      stillSearching &&
+      afterCancel.at(-1) === '|/cancelsearch',
+    `During a search the Start menu has no "Cancel search" button and its first button is off; B closes the menu and leaves the search running, and B on the battle view then cancels it: ${JSON.stringify(whileSearching)}, last command ${afterCancel.at(-1)}`,
+  );
+  await cancel.keyboard.press('Space');
+  await cancel.locator('#primary').click();
+  await cancel.waitForFunction(() => !document.querySelector('#search-overlay').hidden);
   const battleTunes = tunes.length,
     firstTune = tunes.at(-1);
   await settled(cancel, async () => {
@@ -2110,4 +2135,42 @@ export default async function () {
     `In a replay the move row shows the moves as they were at the turn on screen: four on the turn the Pokémon used the move it is then locked into, that move alone from the next turn: ${JSON.stringify(rows)}`,
   );
   await replayed.close();
+
+  // The server's whole log of the battle arrives again while a message is starting on the field (v1.73.1; Martin,
+  // 2026-12-21, on the iPad: "TypeError: null is not an object (evaluating 'this.battle.messageFadeTime')"). The app
+  // builds the battle again from that log and destroys the old one. Showdown's message bar finishes showing a message
+  // one moment after it starts, and that step read the old battle, which was gone by then. Both lines below are handed
+  // over in one go, as the iPad does with two lines that reach it together, so no moment passes between them.
+  const rebuilt = await openPage();
+  const rebuiltErrors = [];
+  rebuilt.on('pageerror', error => rebuiltErrors.push(error.message));
+  await gamepad(rebuilt);
+  await rebuilt.goto(`${base}/test/cancel.html`);
+  await rebuilt.waitForSelector('#switch-1');
+  await rebuilt.keyboard.press('Space');
+  await rebuilt.locator('#primary').click();
+  await rebuilt.waitForFunction(() => document.querySelector('#arena-wrap').dataset.room.includes('12345'));
+  await rebuilt.waitForFunction(() => document.querySelector('#test-commands').textContent.includes('/timer on'));
+  const messageShown = await settled(rebuilt, async () => {
+    const {demoLines, demoRequest} = await import('/src/demo.mjs');
+    const {app} = await import('/src/app-state.js');
+    // Once the battle's first lines have finished playing, the next line starts its message at once.
+    while (!app.arena.battle.atQueueEnd) await new Promise(done => setTimeout(done, 50));
+    const room = '>battle-gen9randombattle-12345\n';
+    const old = app.arena.battle;
+    window.testSocket.onmessage({data: `${room}|-message|The sunlight is strong.`});
+    const started = old.scene.$hiddenMessage.children().length;
+    window.testSocket.onmessage({
+      data: `${room}|init|battle\n|rated|Rated battle\n${demoLines.join('\n')}\n|request|${JSON.stringify(demoRequest)}`,
+    });
+    return {started, replaced: app.arena.battle !== old};
+  });
+  // Long enough for the message bar's next step, which comes with the first animation frame.
+  await rebuilt.waitForTimeout(400);
+  const rebuiltBars = await rebuilt.evaluate(() => document.querySelectorAll('#arena .statbar').length);
+  check(
+    messageShown.started === 1 && messageShown.replaced && rebuiltErrors.length === 0 && rebuiltBars === 2,
+    `A battle that is built again while a message is starting on the field raises no error, and the field shows both Pokémon: message started ${messageShown.started}, battle replaced ${messageShown.replaced}, bars ${rebuiltBars}, errors ${JSON.stringify(rebuiltErrors)}`,
+  );
+  await rebuilt.close();
 }

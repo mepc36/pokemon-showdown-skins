@@ -78,6 +78,7 @@ export class Arena {
     this.resize();
   }
   reset(room) {
+    this.stopField();
     this.battle?.destroy();
     this.room = room;
     this.finished = false;
@@ -100,6 +101,18 @@ export class Arena {
     this.battle.scene.tooltips.unlisten(this.frame);
     this.battle.messageShownTime = 700;
     this.resize();
+  }
+  // Stops everything the battle on the field is animating, just before that battle is destroyed (v1.73.1).
+  // Showdown's field runs some steps a moment after an animation ends, and those steps read the battle: the message
+  // bar shows a message in two steps, one animation frame apart. A battle destroyed between the two left the second
+  // step reading a battle that was gone ("null is not an object (evaluating 'this.battle.messageFadeTime')").
+  //   interruptionCount   Showdown's own mark that playing was interrupted: no later step of this battle starts
+  //   stop(true)          ends each running animation where it is and drops the steps queued after it, without
+  //                       running them (jQuery runs them only for an animation that reaches its end)
+  stopField() {
+    if (!this.battle) return;
+    this.battle.scene.interruptionCount++;
+    window.$(this.frame).find(':animated').stop(true);
   }
   resize() {
     const parent = this.frame.parentElement;

@@ -698,4 +698,45 @@ export default async function () {
   await doubles.evaluate(() => window.releaseAnswer());
   check(doublesErrors.length === 0, `The finger raises no error in a VGC battle: ${doublesErrors.join(' | ')}`);
   await doubles.close();
+
+  // A search for an opponent (v1.75.0; Martin, 2026-12-21, yes to "a tap on the words 'Finding an opponent…' over the
+  // field cancels the search for a finger"). The Start menu has no "Cancel search" button any more, and B has no
+  // other gesture on the battle view. The page signs in with no battle, and its server is kept from answering the
+  // search, so the search stays open.
+  const searching = await openPage({viewport: {width: 1180, height: 700}, hasTouch: true});
+  await likeTheIpad(searching);
+  const searchErrors = [];
+  searching.on('pageerror', error => searchErrors.push(error.message));
+  await searching.goto(`${base}/test/cancel.html?lobby`);
+  await searching.waitForSelector('#switch-1');
+  await searching.locator('#finger-start').tap();
+  await searching.locator('#primary').tap();
+  await searching.waitForFunction(
+    () => document.querySelector('#modal').open && document.querySelector('#primary')?.textContent === 'Find Battle',
+  );
+  await searching.evaluate(() => {
+    window.testSocket.send = message => {
+      document.querySelector('#test-commands').textContent += `${message}\n`;
+    };
+  });
+  await searching.locator('#primary').tap();
+  await searching.waitForFunction(() => !document.querySelector('#search-overlay').hidden);
+  const searchSent = async () => (await searching.locator('#test-commands').innerText()).split('\n').filter(Boolean);
+  const overlay = await boxOf(searching, '#search-overlay'),
+    words = await boxOf(searching, '#search-overlay > div:first-child');
+  // A tap on the darkened field, away from the words, does nothing.
+  await searching.touchscreen.tap(overlay.x + overlay.width / 2, overlay.y + overlay.height / 6);
+  await searching.waitForTimeout(200);
+  const afterStray = {shown: await searching.locator('#search-overlay').isVisible(), last: (await searchSent()).at(-1)};
+  await searching.touchscreen.tap(words.x + words.width / 2, words.y + words.height / 2);
+  await searching.waitForFunction(() => document.querySelector('#search-overlay').hidden);
+  check(
+    afterStray.shown &&
+      afterStray.last === '|/search gen9randombattle' &&
+      (await searchSent()).at(-1) === '|/cancelsearch' &&
+      (await view(searching)) === '' &&
+      searchErrors.length === 0,
+    `During a search a tap on the darkened field does nothing, and a tap on the words "Finding an opponent…" cancels the search: ${JSON.stringify(afterStray)}, then ${(await searchSent()).at(-1)}; errors: ${searchErrors.join(' | ')}`,
+  );
+  await searching.close();
 }

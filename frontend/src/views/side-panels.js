@@ -182,7 +182,7 @@ export function renderMatchup() {
   const left = $('matchup-own'),
     right = $('matchup-foe');
   if (!left || !right || !app.arena) return;
-  // A doubles battle fills the panels only while a target is being picked (renderDoublesMatchup).
+  // A doubles battle fills the panels while a move or a target is being picked (renderDoublesMatchup).
   if (doublesMode()) {
     renderDoublesMatchup();
     return;
@@ -367,8 +367,12 @@ export function renderMatchup() {
   };
   drawPanels(panels);
 }
-// Side panels in a doubles (VGC) battle. They show both panels at the size a random battle gives them, with dashes,
-// until a target is being picked. Then the cursor's target button decides what they compare (Martin, 2026-11-30):
+// Side panels in a doubles (VGC) battle. They show both panels at the size a random battle gives them. `matchup` in
+// doubles-view.js says what they compare; at team preview that is nothing, and both panels hold dashes.
+// Since v1.74.0 the panels are filled outside the target buttons too, in the first shape below: the Pokémon that is
+// choosing, or the one under the cursor in your team row, against their left Pokémon, or the one under the cursor in
+// their team row.
+// While a target is being picked, the cursor's target button decides what they compare (Martin, 2026-11-30):
 //   one of their Pokémon   left: all of your Pokémon's moves into it; right: every move of it the battle knows into
 //                          your Pokémon
 //   your partner           left: all of your Pokémon's moves into your partner; right: dashes

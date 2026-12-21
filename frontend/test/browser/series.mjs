@@ -39,7 +39,7 @@ export default async function () {
       return {
         lines: [...mark.children].map(line => line.textContent).join(' / '),
         wins: [...mark.querySelectorAll('.series-wins')].map(wins => wins.textContent).join('–'),
-        winsShown: [...mark.querySelectorAll('.series-wins')].every(wins => {
+        winsShown: [...mark.querySelectorAll('.series-wins, .series-vs')].every(wins => {
           const found = wins.getBoundingClientRect();
           return found.width > 0 && found.right <= box.right + 0.5;
         }),
@@ -133,12 +133,12 @@ export default async function () {
     `Find Battle searches in the best-of-three format, game 1 opens in a battle room of its own with both team sheets shown, and the app is never asked about sheets: ${commands.slice(-3).join(' ; ')}`,
   );
   check(
-    shown.lines === 'mepc363636360 / Game 1 / Opponent0' &&
+    shown.lines === 'Game 1 / mepc363636360vs. / Opponent0' &&
       shown.wins === '0–0' &&
       shown.winsShown &&
       shown.count === 3 &&
       shown.lines !== single,
-    `In a game of a series the three name lines read each player's name and won games, with "Game 1" where a single battle reads "vs.": ${JSON.stringify(shown)}`,
+    `In a game of a series the three name lines read "Game 1", then your name, your won games and "vs.", then their name and won games; the numbers and "vs." show whole: ${JSON.stringify(shown)}`,
   );
   const namesPlace = shown.place;
   // The Start menu during a game of a series: two Forfeit buttons, and nothing else can be started.
@@ -239,7 +239,7 @@ export default async function () {
   shown = await names();
   check(
     (await page.evaluate(() => localStorage.getItem('ps-mve-room'))) === game(2) &&
-      shown.lines === 'mepc363636360 / Game 2 / Opponent1' &&
+      shown.lines === 'Game 2 / mepc363636360vs. / Opponent1' &&
       shown.place === namesPlace &&
       (await sent()).includes(`${game(1)}|/leave`),
     `When both are ready, game 2 opens in its own battle room with a new team preview, the overlay goes away, the room of game 1 is left, and the name lines read "Game 2": ${JSON.stringify(shown)}`,
@@ -268,7 +268,7 @@ export default async function () {
   const afterSeries = await startButtons();
   await press('Escape');
   check(
-    shown.lines === 'mepc363636362 / Game 3 / Opponent1' &&
+    shown.lines === 'Game 3 / mepc363636362vs. / Opponent1' &&
       !(await overlay()).shown &&
       (await sent()).includes(`${SERIES}|/leave`) &&
       (await page.evaluate(() => localStorage.getItem('ps-mve-series'))) === null &&

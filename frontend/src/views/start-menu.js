@@ -91,9 +91,7 @@ export function showBattleMenu() {
       ? 'Connect to Showdown'
       : !app.state.authenticated
         ? 'Sign in with Showdown'
-        : app.state.searching
-          ? 'Cancel search'
-          : 'Find Battle';
+        : 'Find Battle';
   const live = !app.fixture && !app.session?.stopped && app.state.authenticated;
   // A battle this account is in and could give up. Forfeit shows only then.
   const inBattle = live && !!app.state.room && !app.state.ended;
@@ -105,7 +103,7 @@ export function showBattleMenu() {
     !app.session?.stopped &&
     (!app.state.authenticated
       ? !app.state.challenge
-      : (!!app.state.room && !app.state.ended) || !!app.state.challengeTo || inSeries);
+      : (!!app.state.room && !app.state.ended) || !!app.state.challengeTo || inSeries || app.state.searching);
   // The second button challenges a named user. While a challenge is waiting for its answer, it cancels that challenge.
   const challenging = live && !!app.state.challengeTo;
   // The Format button says which format Find Battle and Challenge User are for, and opens the list of formats.
@@ -132,9 +130,7 @@ export function showBattleMenu() {
   // Format, the team (VGC only), then Forfeit during a battle or Rematch after one. So only the last row can hold
   // fewer than three buttons, and those sit in the middle of their row (styles.css).
   // Every button is the size of a Select menu button.
-  const buttons = [
-    ['primary', primaryLabel, primaryDisabled || (live && !app.state.searching && needsTeam), 'class="primary"'],
-  ];
+  const buttons = [['primary', primaryLabel, primaryDisabled || (live && needsTeam), 'class="primary"']];
   if (live) {
     buttons.push([
       'challenge',
@@ -208,8 +204,7 @@ export function showBattleMenu() {
           app.menuAfterLogin = true;
           void app.session.login(true);
         }
-      } else if (app.state.searching) app.session.cancelSearch();
-      else if (playFormat() !== RANDOM.key) app.session.searchVgc(readVgcTeam()?.id, playFormat() === VGC_BO3.key);
+      } else if (playFormat() !== RANDOM.key) app.session.searchVgc(readVgcTeam()?.id, playFormat() === VGC_BO3.key);
       else app.session.search();
     });
   if (live)
