@@ -27,7 +27,17 @@ export const app = {
   previewIndex: null,
   // Set when a battle room opens; the first render that has moves puts the cursor on the first move.
   landOnFirstMove: false,
-  foePreviewIndex: null, // opponent roster slot under the cursor; the panels compare against it instead of their active Pokémon
+  // The two rings of a random battle (v1.79.0): the one Pokémon of each side that the side panels compare. A VGC
+  // battle keeps its own in doubles-view.js, and both formats follow the same rules.
+  //   ownRing   the place in your team (1 to 6) of your ringed Pokémon; null is your Pokémon on the field. The cursor
+  //             on one of your team buttons puts it there. It goes back to null when a choice is sent and when a new
+  //             turn asks for one.
+  //   foeRing   the place in their team of their ringed Pokémon; null is their Pokémon on the field. The cursor on
+  //             one of their team buttons puts it there, and it stays when the cursor leaves their row, across turns,
+  //             until the cursor moves it. A new turn takes it off a Pokémon that has fainted.
+  // Until v1.79.0 `foePreviewIndex` held their previewed Pokémon only while the cursor was on its button.
+  ownRing: null,
+  foeRing: null,
   teraLabel: null, // Tera button text for the active Pokémon, restored after a bench preview
   modalReturnFocus: '',
   selectedMoveId: '',

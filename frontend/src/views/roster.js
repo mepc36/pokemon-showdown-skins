@@ -6,7 +6,7 @@ import {app} from '../app-state.js';
 import {$, escape, nameTag, btn, modal, setHtml} from '../ui.js';
 import {doublesMode, currentRequest, inferSets, ownTeam} from '../battle-state.js';
 import {checkSetsData} from '../sets-watch.js';
-import {focusFirstMove, setFoeMovePreview, setFoePreview} from './move-row.js';
+import {focusFirstMove, setFoeMovePreview, setFoeRing} from './move-row.js';
 import {choose, redraw} from './battle-screen.js';
 
 // Nothing can be chosen while signed out, recovering, after the battle, or without a request.
@@ -136,6 +136,18 @@ export function renderRoster() {
       .join('');
     // A row is written only when it changed, so the cursor on one of its buttons stays there while the field animates.
     setHtml(roster, html);
+    // The two rings (app-state.js), drawn like the cursor (styles.css): their ringed Pokémon's team button, or their
+    // Pokémon on the field with the ring at rest; and your ringed Pokémon's button when it is not the one on the field.
+    for (const button of roster.querySelectorAll('button[id]')) {
+      const place = Number(button.id.match(/-(\d+)$/)?.[1]);
+      button.dataset.ring = String(
+        rosterSide === 'own'
+          ? !!app.ownRing && place === app.ownRing
+          : app.foeRing
+            ? place === app.foeRing
+            : button.dataset.active === 'true',
+      );
+    }
     // A on a roster button only switches. The Pokémon's page opens with R3 alone, so A does nothing on the active
     // Pokémon, a fainted one, or an opponent.
     for (const p of team)
@@ -152,20 +164,25 @@ export function showTeam(side) {
     app.doublesView.showTeam(side);
     return;
   }
+  // The bumper pressed while their row already shows goes to their Pokémon on the field, and their ring with it.
+  const fromOtherRow = app.shownTeam !== side;
   app.shownTeam = side;
   const focused = document.activeElement?.id.match(/^(switch|opponent)-(\d+)$/);
   redraw();
   // Their active Pokémon just fainted and no replacement is in yet: nobody is active, so the cursor lands on the fainted one in the first cell.
   const justFainted =
     side === 'opponent' ? document.querySelector('#opponent-roster button:first-child[data-fainted="true"]') : null;
+  // The bumper to their row lands the cursor on their ringed Pokémon, so the ring stays where it was left (v1.79.0);
+  // with the ring at rest that is their Pokémon on the field, as before.
   const active =
+    (side === 'opponent' && fromOtherRow && app.foeRing ? $(`opponent-${app.foeRing}`) : null) ||
     document.querySelector(`.team-row[data-side="${side}"] [data-active="true"]`) ||
     justFainted ||
     $(`${side === 'own' ? 'switch' : 'opponent'}-${focused?.[2] || 1}`);
   // Flipping to the opponent lands on their active Pokémon's roster button; the move row shows that Pokémon's moves.
   const foeIndex = Number(active?.id.match(/^opponent-(\d+)$/)?.[1]);
   if (foeIndex) {
-    setFoePreview(foeIndex);
+    setFoeRing(foeIndex);
     setFoeMovePreview(foeIndex);
   }
   // Flipping back to the own side lands on the active Pokémon's first move, like B does.

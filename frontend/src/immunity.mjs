@@ -230,7 +230,14 @@ export function factorLabel(factor) {
 // Crash). The ✅ already says the threat is certain; their Pokémon's page lists the moves. A row is uncertain when
 // its moves are. Status moves follow, one row each, with their names and their own cue; `blocked` marks a
 // status move the target is immune to or that fails against it.
-export function panelRows(entries) {
+// named (v1.79.0; Martin, 2026-12-21: "instead of type pngs showing GROUND PSYCHIC etc we print the name of the
+// move"): a damaging move that is named gets a row of its own that carries the move's name, and shares it with no
+// other move. `named` is true for every move, or a function that says it for one entry: a move that is only
+// possible (❓) cannot be named, because nobody knows which of the possible moves they have, so such moves keep
+// sharing a row for their multiplier and type. The order is the same: from the highest multiplier down, and rows
+// with one multiplier in the order their first move came.
+export function panelRows(entries, {named = false} = {}) {
+  const isNamed = typeof named === 'function' ? named : () => !!named;
   const damaging = new Map(),
     status = [];
   for (const entry of entries) {
@@ -246,7 +253,8 @@ export function panelRows(entries) {
       });
       continue;
     }
-    const key = `${entry.factor}|${entry.type}|${entry.uncertain ? '?' : ''}`;
+    const byName = !!entry.name && isNamed(entry);
+    const key = byName ? `move|${entry.id}` : `${entry.factor}|${entry.type}|${entry.uncertain ? '?' : ''}`;
     if (!damaging.has(key))
       damaging.set(key, {
         kind: 'type',
@@ -257,6 +265,7 @@ export function panelRows(entries) {
         out: true,
         cues: [],
         moves: [],
+        ...(byName ? {name: entry.name} : {}),
       });
     const row = damaging.get(key);
     row.moves.push(entry.id);

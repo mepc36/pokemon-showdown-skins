@@ -34,11 +34,17 @@ const SHOW_ROLE_LINE = false;
 // Feature flag (v1.71.0; Martin, 2026-12-21: "hide the atk def spa and spd squares. dont delete just hide"; he asked
 // for the flag on 2026-12-17: "Im doing this bc i might want them back. For now though Im trying to free up space to
 // make these side panels more readable."). false: the side panels have no Atk and Def row and no SpA and SpD row, in a
-// random battle and, since v1.72.0, in a VGC battle. Set it to true to show both rows again, right above the Speed
-// row; nothing else has to change.
-const SHOW_ATTACK_ROWS = false;
+// random battle and, since v1.72.0, in a VGC battle. true: both rows show, right above the Speed row; nothing else
+// has to change.
+// v1.79.0 (Martin, 2026-12-21: "put the 2 atk and def and sp atk and sp def panels back in on both sides", "right
+// above the speed, same colorizing for low/hiogh stats"): the flag is true again, in both formats.
+const SHOW_ATTACK_ROWS = true;
 const attackRows = (first, second) =>
   !SHOW_ATTACK_ROWS ? '' : `<div class="stat-pair">${first}</div><div class="stat-pair">${second}</div>`;
+// The colors of a pair of stat boxes: the higher of the two green and the lower red; a tie turns both yellow. A value
+// that is not known gets no color, and neither does its partner.
+const higher = (a, b) =>
+  a == null || b == null ? ['', ''] : a === b ? ['tie', 'tie'] : a > b ? ['high', 'low'] : ['low', 'high'];
 // Their label starts with a mark that shows at a glance whether the role is known: ❓ until it is, ✅ once it is.
 const role = (present, inference, marked = false) =>
   !SHOW_ROLE_LINE
@@ -82,11 +88,20 @@ const typeLabel = type =>
     : `<span class="type-label type-label-text">${escape(type)}</span>`;
 // centered: the list stands in the middle of the panel, as wide as its widest row, so the rows still line up
 // (a random battle, v1.71.0; Martin, 2026-12-21: "the elements in picture should be more centered").
+// A damaging move that is known prints its name where the type's picture stands, in plain black text like a status
+// move's name, and has a row of its own (v1.79.0; Martin, 2026-12-21: "instead of type pngs showing GROUND PSYCHIC
+// etc we print the name of the move"; he first asked for the names in their types' colors and took that back: "Keep
+// all the move names black"). Every move that is known is named, in both formats: all of your own moves, and theirs
+// that they have shown, that a sheet lists or that every remaining set has (✅). A move that is only possible (❓, a
+// random battle's sets data) keeps its type's picture, because nobody knows which of the possible moves they have.
+const moveName = row =>
+  `<span class="panel-move" data-type="${escape(row.type)}" title="${escape(row.type)}">${escape(row.name)}</span>`;
+const KNOWN_MOVES = entry => entry.cue !== '❓';
 const groups = (entries, ally = false, centered = false) =>
-  `<div class="matchup-moves${centered ? ' centered' : ''}">${panelRows(entries)
+  `<div class="matchup-moves${centered ? ' centered' : ''}">${panelRows(entries, {named: KNOWN_MOVES})
     .map(row =>
       row.kind === 'type'
-        ? `<p class="move-line type-row"${ally ? ' data-ally="true"' : ''} data-factor="${row.label}" data-uncertain="${row.uncertain}" data-type="${escape(row.type)}" data-out="${row.out}"><b class="factor">${row.label}${row.uncertain ? '?' : ''}</b>${typeLabel(row.type)}<span class="row-cues">${row.cues.join('')}</span></p>`
+        ? `<p class="move-line type-row${row.name ? ' name-row' : ''}"${ally ? ' data-ally="true"' : ''} data-factor="${row.label}" data-uncertain="${row.uncertain}" data-type="${escape(row.type)}" data-out="${row.out}"><b class="factor">${row.label}${row.uncertain ? '?' : ''}</b>${row.name ? moveName(row) : typeLabel(row.type)}<span class="row-cues">${row.cues.join('')}</span></p>`
         : `<p class="move-line status-row"${ally ? ' data-ally="true"' : ''} data-blocked="${row.blocked}"${row.blocked ? ' data-factor="0x"' : ''} data-move="${escape(row.id)}" data-out="${row.out}"><b class="factor">${row.blocked ? '0x' : '<span class="status-icon" aria-hidden="true">🌀</span>'}</b><span class="status-name">${escape(row.name)}</span>${row.cue ? `<span class="row-cues">${row.cue}</span>` : ''}</p>`,
     )
     .join('')}</div>`;
@@ -195,14 +210,14 @@ export function renderMatchup() {
   }
   const team = ownTeam();
   // After the battle the left panel follows the replay: your Pokémon on the field at the point the screen shows.
-  const index = app.previewIndex || team.findIndex(p => app.arena.ownActive(p)) + 1;
+  // The pair is your ringed Pokémon against their ringed Pokémon (app-state.js; v1.79.0). With a ring at rest that
+  // is the side's Pokémon on the field. Until then the pair followed the cursor's previews.
+  const index = app.ownRing || team.findIndex(p => app.arena.ownActive(p)) + 1;
   const pokemon = team[index - 1];
-  const data = pokemon ? app.arena.matchup(pokemon.serverIndex, sets.snapshot, app.foePreviewIndex) : null;
+  const data = pokemon ? app.arena.matchup(pokemon.serverIndex, sets.snapshot, app.foeRing) : null;
   const own = data?.own || app.arena.ownStats?.(pokemon?.serverIndex) || {};
   const foe = data?.foe || {};
   // Every column shows the higher of its pair green and the lower red; a tie turns both yellow. Unknowns get no cue.
-  const higher = (a, b) =>
-    a == null || b == null ? ['', ''] : a === b ? ['tie', 'tie'] : a > b ? ['high', 'low'] : ['low', 'high'];
   const lower = higher;
   const [ownAtk, ownSpa] = higher(own.atk, own.spa),
     [foeDef, foeSpd] = lower(foe.def, foe.spd);
@@ -218,8 +233,8 @@ export function renderMatchup() {
     foeName = data?.foeName || '—';
   // The Pokémon each panel's attacker is: yours on the left, theirs on the right.
   const foeSlot = data
-    ? app.foePreviewIndex
-      ? app.arena.opponents()[app.foePreviewIndex - 1]
+    ? app.foeRing
+      ? app.arena.opponents()[app.foeRing - 1]
       : app.arena.opponents().find(slot => slot.active)
     : null;
   const foeInference = foeSlot?.revealed && sets.snapshot ? inferSets(foeSlot) : null;
@@ -394,8 +409,25 @@ function renderDoublesMatchup() {
   const aim = app.doublesView.matchup();
   const speedRow = (attacker, defender) =>
     `<div class="stat-pair">${attacker || box('Spe', null)}${defender || box('Spe', null)}</div>`;
+  // One stat of a panel: {text, sort, range}. `sort` is the number its color is decided by.
+  //   yours    the exact number from the server's request
+  //   theirs   the range their nature allows, from none of the 32 stat points to all of them, as for their Speed
+  //            (championsStatRange in information.mjs); sorted by its lower end. null when no sheet told the nature.
+  const exact = value => (Number.isFinite(value) ? {text: value, sort: value, range: false} : null);
+  const ranged = (client, nature, key) => {
+    const range = client ? championsStatRange(client.getSpecies?.().baseStats?.[key], nature, key) : null;
+    return range
+      ? {
+          text: range[0] === range[1] ? range[0] : `${range[0]}–${range[1]}`,
+          sort: range[0],
+          range: range[0] !== range[1],
+        }
+      : null;
+  };
+  const statBox = (label, stat, cue) => box(label, stat ? stat.text : null, false, cue, !!stat?.range);
   // One panel, in a random battle's order (v1.72.0): the names, the list, the item and the nature in one row, the
-  // rows of Atk, Def, SpA and SpD when their flag shows them, and the Speed row.
+  // rows of Atk, Def, SpA and SpD when their flag shows them, and the Speed row. The attacker's Atk and SpA are one
+  // colored pair and the defender's Def and SpD the other, as in a random battle (v1.79.0).
   const panel = ({
     attacker = '—',
     defender = '—',
@@ -404,11 +436,14 @@ function renderDoublesMatchup() {
     attack = {},
     defense = {},
     speed = '',
-  }) =>
-    `${role(false)}${names(attacker, defender)}${cols('⚔️', '🛡️')}${list}${held}${attackRows(
-      `${box('Atk', attack.atk)}${box('Def', defense.def)}`,
-      `${box('SpA', attack.spa)}${box('SpD', defense.spd)}`,
+  }) => {
+    const [atk, spa] = higher(attack.atk?.sort ?? null, attack.spa?.sort ?? null),
+      [def, spd] = higher(defense.def?.sort ?? null, defense.spd?.sort ?? null);
+    return `${role(false)}${names(attacker, defender)}${cols('⚔️', '🛡️')}${list}${held}${attackRows(
+      `${statBox('Atk', attack.atk, atk)}${statBox('Def', defense.def, def)}`,
+      `${statBox('SpA', attack.spa, spa)}${statBox('SpD', defense.spd, spd)}`,
     )}${speedRow(speed)}`;
+  };
   if (!aim) {
     drawPanels({own: panel({}), foe: panel({})});
     return;
@@ -416,6 +451,15 @@ function renderDoublesMatchup() {
   const user = aim.user,
     userName = user.details.split(',')[0],
     own = app.arena.ownStats(user.serverIndex) || {};
+  // The four stats of one of yours, and of one of theirs, for the two stat rows.
+  const yours = stats => ({
+    atk: exact(stats?.atk),
+    def: exact(stats?.def),
+    spa: exact(stats?.spa),
+    spd: exact(stats?.spd),
+  });
+  const theirs = (client, nature) =>
+    Object.fromEntries(['atk', 'def', 'spa', 'spd'].map(key => [key, ranged(client, nature, key)]));
   const typeOf = id => championsData.moves[id]?.type || '';
   const picked = [{id: aim.move.id, name: moveInformation(aim.move.id).name}];
   // Every move of the Pokémon that is choosing (v1.72.0; Martin, 2026-12-21: "dont forget to render all my moves").
@@ -476,25 +520,25 @@ function renderDoublesMatchup() {
         : partner
           ? app.arena.allyEntries(user.serverIndex, partner.serverIndex, every, typeOf)
           : null;
+    const slot = client ? app.arena.opponentsPlain().find(found => found.index === target.index) : null;
     const ownPanel = panel({
       attacker: userName,
       defender: hit ? hit.name : '—',
       list: groups(ownList || [], !!hit?.ally, true),
       held: ownHeld,
-      attack: own,
-      defense: partner ? app.arena.ownStats(partner.serverIndex) || {} : {},
+      attack: yours(own),
+      defense: partner ? yours(app.arena.ownStats(partner.serverIndex)) : theirs(client, slot?.nature),
       speed: ownSpeed,
     });
     // Their panel: every move of theirs the battle knows into your Pokémon, each with ✅ as in a random battle. With
     // open team sheets that is all four from the first turn (Showdown's client code puts a sheet's moves, item,
     // ability and nature on their Pokémon); with closed sheets it is the moves they have used. Then their item,
     // held or lost, and their nature when a sheet told it.
-    const slot = client ? app.arena.opponentsPlain().find(found => found.index === target.index) : null;
     const used = (slot?.moves || []).map(move => ({id: move.id, name: move.name, cue: '✅'}));
     // Their Speed. A sheet tells the nature and never the stat points, so their Speed is a range: none of the 32
     // stat points to all of them (championsStatRange in information.mjs). Boosts, items and the field are not in it.
     // With closed sheets the nature is not known and the box stays a dash.
-    const range = client ? championsStatRange(client.getSpecies?.().baseStats?.spe, slot?.nature, 'spe') : null;
+    const speed = ranged(client, slot?.nature, 'spe');
     const foePanel = client
       ? panel({
           attacker: hit.name,
@@ -513,8 +557,9 @@ function renderDoublesMatchup() {
                 : itemRow(),
             natureMarks(slot?.nature),
           ),
-          defense: own,
-          speed: range ? box('Spe', range[0] === range[1] ? range[0] : `${range[0]}–${range[1]}`, false, '', true) : '',
+          attack: theirs(client, slot?.nature),
+          defense: yours(own),
+          speed: speed ? statBox('Spe', speed, '') : '',
         })
       : panel({});
     drawPanels({own: ownPanel, foe: foePanel});
@@ -528,7 +573,10 @@ function renderDoublesMatchup() {
   const list = hits
     ? targetRows(hits)
     : groups(app.arena.allyEntries(user.serverIndex, user.serverIndex, picked, typeOf) || [], false, true);
-  drawPanels({own: panel({attacker: userName, list, held: ownHeld, attack: own, speed: ownSpeed}), foe: panel({})});
+  drawPanels({
+    own: panel({attacker: userName, list, held: ownHeld, attack: yours(own), speed: ownSpeed}),
+    foe: panel({}),
+  });
 }
 // The rows of a move that hits several Pokémon: the multiplier, then the Pokémon's name where a type label would be.
 // A status move has 🌀 for the multiplier, or 0x when that Pokémon is immune to it.
@@ -546,6 +594,11 @@ const targetRows = hits =>
 const shownPanels = {own: '', foe: ''};
 function fitMoveGroups(list) {
   if (!list) return;
+  // Every name starts at the list's own size. A name that an earlier fit shrank would make its row shorter, and the
+  // same list would then come out at another size than the first time it was fitted (v1.79.0: seen at 1024 by 650,
+  // where the first fit gave 13px and the next one 14px).
+  const names = [...list.querySelectorAll('.status-name, .panel-move')];
+  for (const name of names) name.style.fontSize = '';
   const step = lowest => {
     list.style.fontSize = '';
     for (let size = 13; size >= lowest && list.scrollHeight > list.clientHeight; size--)
@@ -560,8 +613,7 @@ function fitMoveGroups(list) {
   // A status move's name too wide for its row (Clangorous Soul, Burning Bulwark) steps its own font down a pixel at a
   // time, to 9px at the lowest, so the whole name stays readable. Only that name shrinks; the rest of the list keeps
   // its size. A name that still does not fit at 9px is cut with dots by the stylesheet.
-  for (const name of list.querySelectorAll('.status-name')) {
-    name.style.fontSize = '';
+  for (const name of names) {
     for (
       let size = Math.floor(parseFloat(getComputedStyle(name).fontSize)) - 1;
       size >= 9 && name.scrollWidth > name.clientWidth;
