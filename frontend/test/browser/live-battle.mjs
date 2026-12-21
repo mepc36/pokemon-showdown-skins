@@ -1940,6 +1940,31 @@ export default async function () {
       fieldAfter.width === fieldBefore.width,
     `Searching after a battle shows an overlay on the field, which returns to its battle size: ${fieldBattle.height}, ${fieldBefore.height}, ${fieldAfter.height}`,
   );
+  // v1.75.0 (Martin, 2026-12-21: "pressing b when searching for an opponent should cancel the search. i shouldnt have
+  // to press start and opress cancel search. get rid of that button"). During a search the Start menu's first button
+  // still reads "Find Battle" and cannot be pressed; B on the battle view cancels the search.
+  await cancel.keyboard.press('Space');
+  await cancel.waitForFunction(() => document.querySelector('#modal').open && !!document.querySelector('#primary'));
+  const whileSearching = await cancel.evaluate(() => ({
+    first: `${document.querySelector('#primary').textContent}${document.querySelector('#primary').disabled ? '(off)' : ''}`,
+    all: [...document.querySelectorAll('.start-grid button')].map(button => button.textContent).join(' | '),
+  }));
+  await cancel.keyboard.press('Escape');
+  await cancel.waitForFunction(() => !document.querySelector('#modal').open);
+  const stillSearching = await cancel.locator('#search-overlay').isVisible();
+  await cancel.keyboard.press('Escape');
+  await cancel.waitForFunction(() => document.querySelector('#search-overlay').hidden);
+  const afterCancel = (await cancel.locator('#test-commands').innerText()).trim().split('\n');
+  check(
+    whileSearching.first === 'Find Battle(off)' &&
+      !/Cancel search/.test(whileSearching.all) &&
+      stillSearching &&
+      afterCancel.at(-1) === '|/cancelsearch',
+    `During a search the Start menu has no "Cancel search" button and its first button is off; B closes the menu and leaves the search running, and B on the battle view then cancels it: ${JSON.stringify(whileSearching)}, last command ${afterCancel.at(-1)}`,
+  );
+  await cancel.keyboard.press('Space');
+  await cancel.locator('#primary').click();
+  await cancel.waitForFunction(() => !document.querySelector('#search-overlay').hidden);
   const battleTunes = tunes.length,
     firstTune = tunes.at(-1);
   await settled(cancel, async () => {

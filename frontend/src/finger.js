@@ -10,6 +10,7 @@
 //   B, to take a sent choice back       a tap on the pressed move or Pokémon that was sent, once the cursor is on it
 //   B, to take a picked move back       in a VGC battle, a tap on the pressed "Using" cell among the targets
 //   B, to close a view                  the × every view has
+//   B, to cancel a search               a tap on the words "Finding an opponent…" over the field
 //   Y                                   a long press on a move, a Pokémon, or a team in the VGC team list
 //   top bumpers                         a swipe left or right anywhere in the battle view shows the other team's row
 //   Left and Right past their 4th move  a swipe on their move row, while it has moves hidden on the side the swipe uncovers
@@ -80,6 +81,12 @@ export function startFinger(act) {
       landed = {id: button?.id || '', hadCursor: !!button?.id && document.activeElement?.id === button.id};
     },
     tap(target, point) {
+      // While the app is finding an opponent, a tap on the words "Finding an opponent…" cancels the search, as B
+      // does (v1.75.0; Martin, 2026-12-21, yes to it). A tap anywhere else on the darkened field does nothing.
+      if (!modal.open && app.state.searching && inside($('search-overlay').firstElementChild, point)) {
+        act('cancel');
+        return false;
+      }
       // Among a VGC battle's targets, the pressed cell that names the Pokémon and its picked move takes the move back.
       if (!modal.open && inside($('target-user'), point)) {
         act('cancel');
