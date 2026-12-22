@@ -491,9 +491,9 @@ export default async function () {
         crowded.fits && crowded.sameRow && crowded.smaller && crowded.zoom === ',',
         `Nine possible Tera types still fit the Tera type's row and seven possible items the item's row, each drawn smaller on one line; both rows keep their size and place and are at full size again afterwards: ${JSON.stringify(crowded)}`,
       );
-      // v1.81.0 (Martin, 2026-12-21: "Also make speed/atk/def/etc. boxes smaller", "hide the speed row for now, but ONLY
-      // in doubles formats, not randbats"): a random battle keeps its three rows of stat boxes, the Speed row last, and
-      // each row is one line tall (40px before). Nothing in a box is larger than 14px, and a multiplier and a type's
+      // v1.81.0 (Martin, 2026-12-21: "Also make speed/atk/def/etc. boxes smaller"; then "I rather have kept speed row
+      // and lost the atk/def and sp atk/spdef ones"): a random battle's one row of stat boxes is the Speed row, and it
+      // is one line tall (40px before). Nothing in a box is larger than 14px, and a multiplier and a type's
       // picture keep the size they had while the names grew: 14px and 21px tall.
       const smallBoxes = await page.evaluate(() =>
         Object.fromEntries(
@@ -524,14 +524,14 @@ export default async function () {
       check(
         ['own', 'foe'].every(
           side =>
-            smallBoxes[side].labels === 'Atk,SpA,Spe' &&
+            smallBoxes[side].labels === 'Spe' &&
             smallBoxes[side].heights.split(',').every(height => Number(height) > 0 && Number(height) < 26) &&
             smallBoxes[side].largest <= 14 &&
             smallBoxes[side].factor === Math.min(14, smallBoxes[side].listFont),
         ) &&
           (smallBoxes.foe.picture === null ||
             smallBoxes.foe.picture === Math.round(Math.min(21, 1.5 * smallBoxes.foe.listFont))),
-        `A random battle keeps its Speed row under the rows of Atk and SpA, each row of boxes one line tall with numbers of 14px at most, and the multipliers and type pictures keep their size beside the larger names: ${JSON.stringify(smallBoxes)}`,
+        `A random battle's one row of stat boxes is the Speed row, one line tall with numbers of 14px at most, and the multipliers and type pictures keep their size beside the larger names: ${JSON.stringify(smallBoxes)}`,
       );
       // v1.81.0 (Martin, 2026-12-21: "make the move names in side panels bigger ... The mvoes are most important thing so
       // they should be biggest and easiest to read"): the list's full size is 18px (14px before). The shortest screen
@@ -550,20 +550,20 @@ export default async function () {
       );
       // v1.71.0 (Martin, 2026-12-21): from the top a panel holds the names, the moves, the item and the Tera type right
       // under the moves, and the Speed row right under that. The two rows of Atk, Def, SpA and SpD are hidden behind a
-      // feature flag (SHOW_ATTACK_ROWS in src/views/side-panels.js).
+      // feature flag (SHOW_ATTACK_ROWS in src/views/side-panels.js). v1.79.0 showed them again, and v1.81.0 hides
+      // them again (Martin, 2026-12-21: "I rather have kept speed row and lost the atk/def and sp atk/spdef ones").
       // v1.76.0 (Martin, 2026-12-21: "put tera types on new row underneath items row but above the speed row"): the
       // Tera type has a row of its own under the item's row. Until then the two shared one row.
       check(
         ['own', 'foe'].every(
           side =>
-            panels[side].held.order ===
-              'matchup-names,matchup-cols,matchup-moves,matchup-held,tera-line,stat-pair,stat-pair,stat-pair' &&
-            panels[side].stats.split('|').length === 3 &&
+            panels[side].held.order === 'matchup-names,matchup-cols,matchup-moves,matchup-held,tera-line,stat-pair' &&
+            panels[side].stats.split('|').length === 1 &&
             panels[side].held.speedLast &&
             panels[side].held.itemAlone &&
             panels[side].held.teraAlone,
         ),
-        `Each panel holds, from the top, the names, the moves, the item's row, the Tera type's row, the row of Atk and Def, the row of SpA and SpD, and the Speed row (v1.79.0: the two stat rows are back): ${panels.own.held.order} / ${panels.foe.held.order}`,
+        `Each panel holds, from the top, the names, the moves, the item's row, the Tera type's row, and the Speed row, and no row of Atk, Def, SpA or SpD (v1.81.0: hidden again): ${panels.own.held.order} / ${panels.foe.held.order}`,
       );
       check(
         ['own', 'foe'].every(
@@ -578,7 +578,7 @@ export default async function () {
             panels[side].held.height === 40 &&
             panels[side].held.teraHeight === 40,
         ),
-        `In both panels the item's row starts right under the last move row, the Tera type's row right under it, the two stat rows right under that and the Speed row last, with no empty space between them: ${panels.own.held.listGap}px, ${panels.own.held.teraGap}px, ${panels.own.held.speedGap}px, ${panels.own.held.statGaps} / ${panels.foe.held.listGap}px, ${panels.foe.held.teraGap}px, ${panels.foe.held.speedGap}px, ${panels.foe.held.statGaps}`,
+        `In both panels the item's row starts right under the last move row, the Tera type's row right under it, and the Speed row right under that, with no empty space between them: ${panels.own.held.listGap}px, ${panels.own.held.teraGap}px, ${panels.own.held.speedGap}px, ${panels.own.held.statGaps} / ${panels.foe.held.listGap}px, ${panels.foe.held.teraGap}px, ${panels.foe.held.speedGap}px, ${panels.foe.held.statGaps}`,
       );
       // The item and the Tera type each stand in the middle of the panel, with pictures of 34px.
       check(
@@ -1196,9 +1196,9 @@ export default async function () {
         }),
         'Panel names clip with an ellipsis',
       );
-      // v1.71.0 hid the rows of Atk, Def, SpA and SpD behind a feature flag. v1.79.0 shows them again (Martin,
-      // 2026-12-21: "put the 2 atk and def and sp atk and sp def panels back in on both sides", "right above the
-      // speed, same colorizing for low/hiogh stats"). Yours are exact and theirs estimated.
+      // v1.71.0 hid the rows of Atk, Def, SpA and SpD behind a feature flag, v1.79.0 showed them again, and v1.81.0
+      // hides them again (Martin, 2026-12-21: "I rather have kept speed row and lost the atk/def and sp atk/spdef
+      // ones"). So the one row of stats is Speed: your Speed in your panel, their estimated Speed in theirs.
       const speedRows = await page.evaluate(() =>
         ['own', 'foe'].map(side =>
           [...document.querySelectorAll(`#matchup-${side} .stat-box`)]
@@ -1207,42 +1207,8 @@ export default async function () {
         ),
       );
       check(
-        /^Atk:150,Def:~\d+,SpA:150,SpD:~\d+,Spe:150$/.test(speedRows[0]) &&
-          /^Atk:~\d+,Def:150,SpA:~\d+,SpD:150,Spe:~\d+$/.test(speedRows[1]),
-        `Each panel shows Atk and Def, SpA and SpD, and Speed, yours exact and theirs estimated: ${speedRows.join(' / ')}`,
-      );
-      const cues = async id =>
-        page.evaluate(
-          sel =>
-            [...document.querySelectorAll(`${sel} .stat-box`)].map(
-              el => `${el.querySelector('small').textContent}:${el.dataset.stat}`,
-            ),
-          id,
-        );
-      check(
-        JSON.stringify(await cues('#matchup-own')) === '["Atk:tie","Def:high","SpA:tie","SpD:low","Spe:"]',
-        `Left panel marks their higher defense green and lower red, your tied attack stats yellow: ${await cues('#matchup-own')}`,
-      );
-      check(
-        JSON.stringify(await cues('#matchup-foe')) === '["Atk:high","Def:tie","SpA:low","SpD:tie","Spe:"]',
-        `Right panel puts their attack stats left, higher green and lower red, your tied defenses yellow: ${await cues('#matchup-foe')}`,
-      );
-      check(
-        await page.evaluate(() => {
-          const style = el => getComputedStyle(el);
-          const high = document.querySelector('.stat-box[data-stat=high]'),
-            low = document.querySelector('.stat-box[data-stat=low]'),
-            plain = document.querySelector('.stat-box[data-stat=""]');
-          const key = el => style(el).borderTopColor + style(el).backgroundColor;
-          return (
-            key(high) !== key(plain) &&
-            key(low) !== key(plain) &&
-            key(high) !== key(low) &&
-            key(high) === 'rgb(143, 207, 168)rgb(201, 237, 214)' &&
-            key(low) === 'rgb(220, 154, 154)rgb(243, 196, 196)'
-          );
-        }),
-        'Cued stat boxes look different from plain ones and from each other, in the roster green and the roster red',
+        speedRows[0] === 'Spe:150' && /^Spe:~\d+$/.test(speedRows[1]),
+        `Each panel's one row of stats is Speed, yours exact and theirs estimated: ${speedRows.join(' / ')}`,
       );
       check(
         (await page.locator('#matchup-own .speed-badge').count()) === 1 &&

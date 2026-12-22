@@ -39,16 +39,17 @@ const SHOW_ROLE_LINE = false;
 // v1.79.0 (Martin, 2026-12-21: "put the 2 atk and def and sp atk and sp def panels back in on both sides", "right
 // above the speed, same colorizing for low/hiogh stats"): the flag is true again, in both formats.
 // v1.81.0 (Martin, the same evening: "make the move names in side panels bigger. hide the attack sp atk and def sp
-// def rows if necessary. Probably it is ... Also make speed/atk/def/etc. boxes smaller"): the flag stays true,
-// because hiding the rows was not necessary. A box is one line now, about 22px tall (40px before), and a VGC battle
-// has no Speed row (SHOW_DOUBLES_SPEED). With that, four moves keep the list's full 18px above both rows at the
-// iPad's size (1080 by 672), also once the battle is over and the replay's row takes 50px from the panels. Set it to
-// false if the moves need the room after all.
-const SHOW_ATTACK_ROWS = true;
-// Feature flag (v1.81.0; Martin, 2026-12-21: "hide the speed row for now, but ONLY in doubles formats, not
-// randbats"). false: a VGC battle's side panels have no Speed row. A random battle's Speed row does not read this
-// flag and always shows. true: the row shows again under the nature's row; nothing else has to change.
-const SHOW_DOUBLES_SPEED = false;
+// def rows if necessary. Probably it is ... The mvoes are most important thing so they should be biggest and easiest
+// to read"): false again, in both formats. Claude first kept the rows and hid a VGC battle's Speed row instead,
+// because both rows fitted at the smaller box size; he answered "no, I rather have kept speed row and lost the
+// atk/def and sp atk/spdef ones. This is why u have to ask me before u make calls like that on your own". So the two
+// rows are hidden and every format has its Speed row. Do not turn this back on without asking him.
+const SHOW_ATTACK_ROWS = false;
+// Feature flag (v1.81.0). true: a VGC battle's side panels have their Speed row, as a random battle's always do.
+// Martin asked on 2026-12-21 to "hide the speed row for now, but ONLY in doubles formats, not randbats", and took
+// that back the same evening once he saw it built beside the rows of Atk and SpA: "I rather have kept speed row". A
+// random battle's Speed row does not read this flag. false hides the row in a VGC battle; nothing else has to change.
+const SHOW_DOUBLES_SPEED = true;
 const attackRows = (first, second) =>
   !SHOW_ATTACK_ROWS ? '' : `<div class="stat-pair">${first}</div><div class="stat-pair">${second}</div>`;
 // The colors of a pair of stat boxes: the higher of the two green and the lower red; a tie turns both yellow. A value
@@ -431,9 +432,9 @@ function renderDoublesMatchup() {
   };
   const statBox = (label, stat, cue) => box(label, stat ? stat.text : null, false, cue, !!stat?.range);
   // One panel, in a random battle's order (v1.72.0): the names, the list, the item's row, the nature's row, the
-  // rows of Atk, Def, SpA and SpD when their flag shows them, and the Speed row when its flag shows it (both are
-  // hidden since v1.81.0). The attacker's Atk and SpA are one colored pair and the defender's Def and SpD the other,
-  // as in a random battle (v1.79.0).
+  // rows of Atk, Def, SpA and SpD when their flag shows them (hidden since v1.81.0), and the Speed row when its flag
+  // shows it (it does). The attacker's Atk and SpA are one colored pair and the defender's Def and SpD the other, as
+  // in a random battle (v1.79.0).
   const panel = ({
     attacker = '—',
     defender = '—',

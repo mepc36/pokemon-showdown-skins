@@ -543,8 +543,8 @@ export default async function () {
   check(
     JSON.stringify(await panels()) === JSON.stringify(randomPanels) &&
       panelText ===
-        'Rillaboom Sandaconda ⚔️ 🛡️ 2x Grassy Glide 2x Wood Hammer 1x Fake Out 1x U-turn Nature: Neutral Atk 156 Def — SpA 91 SpD — | Sandaconda Rillaboom ⚔️ 🛡️ Atk — Def 121 SpA — SpD 101',
-    `In a doubles battle both side panels show at the size a random battle gives them; on the move row they compare the Pokémon that is choosing with their left Pokémon, with the word "Nature:" before your nature, the rows of Atk and Def and of SpA and SpD, and no Speed row (v1.81.0: "hide the speed row for now, but ONLY in doubles formats"): ${panelText}`,
+        'Rillaboom Sandaconda ⚔️ 🛡️ 2x Grassy Glide 2x Wood Hammer 1x Fake Out 1x U-turn Nature: Neutral Spe 116 Spe — | Sandaconda Rillaboom ⚔️ 🛡️ Spe — Spe —',
+    `In a doubles battle both side panels show at the size a random battle gives them; on the move row they compare the Pokémon that is choosing with their left Pokémon, with the word "Nature:" before your nature, then the Speed row alone (v1.81.0: the rows of Atk and Def and of SpA and SpD are hidden again; "I rather have kept speed row and lost the atk/def and sp atk/spdef ones"): ${panelText}`,
   );
   check(
     sharedPlaces(JSON.parse(battlePlaces)) === sharedPlaces(randomPlaces) &&
@@ -662,10 +662,10 @@ export default async function () {
       said.own.chips === `${RED_CHIP}|${GREEN_CHIP}|${RED_CHIP}` &&
       said.foe.names === '—>—' &&
       said.foe.rows === '' &&
-      /^\d+,—,\d+,—$/.test(said.own.stats) &&
+      /^\d+,—$/.test(said.own.stats) &&
       !/\d/.test(said.foe.stats) &&
       (await doubles.evaluate(() => !!document.querySelector('#target-user'))),
-    `A move that hits everyone next to the user lists each Pokémon it hits in the left panel, with your partner's row colored the other way round, your own Atk and SpA as numbers, and nothing in the right panel: ${JSON.stringify(said)}`,
+    `A move that hits everyone next to the user lists each Pokémon it hits in the left panel, with your partner's row colored the other way round, your own Speed as a number, and nothing in the right panel: ${JSON.stringify(said)}`,
   );
   // v1.64.0 (Martin, 2026-12-07): every Pokémon has a target button of its own with its icon, also for a move that
   // hits several ("still render 4 separate buttons. Just select more of them with the cursor"). The cursor stands on
@@ -754,7 +754,7 @@ export default async function () {
   check(
     said.own.names === 'Rillaboom>Sandaconda' &&
       said.own.rows === '2x Grassy Glide|2x Wood Hammer|1x Fake Out|1x U-turn' &&
-      said.own.stats === '156,—,91,—' &&
+      said.own.stats === '116,—' &&
       said.foe.names === 'Sandaconda>Rillaboom',
     `Back among the moves the panels compare the Pokémon that is choosing with their left Pokémon, with all of its moves: ${JSON.stringify(said.own)} ${said.foe.names}`,
   );
@@ -1013,11 +1013,11 @@ export default async function () {
     said.own.names === 'Rillaboom>Sandaconda' &&
       said.own.rows === '2x Grassy Glide|2x Wood Hammer|1x Fake Out|1x U-turn' &&
       said.own.chips === `${GREEN_CHIP}|${GREEN_CHIP}|${NO_CHIP}|${NO_CHIP}` &&
-      said.own.stats === '156,—,91,—' &&
+      said.own.stats === '116,—' &&
       said.foe.names === 'Sandaconda>Rillaboom' &&
-      said.foe.stats === '—,121,—,101' &&
+      said.foe.stats === '—,—' &&
       said.foe.rows === '',
-    `With the cursor on one of their Pokémon the left panel shows all of your Pokémon's moves into it, with your Atk and SpA as numbers, and the right panel shows that Pokémon against yours, with no moves while it has used none and dashes for its Atk and SpA while its sheet is closed: ${JSON.stringify(said)}`,
+    `With the cursor on one of their Pokémon the left panel shows all of your Pokémon's moves into it, with your Speed as a number, and the right panel shows that Pokémon against yours, with no moves while it has used none and no Speed while its sheet is closed: ${JSON.stringify(said)}`,
   );
   await press('ArrowRight');
   await doubles.waitForFunction(() =>
@@ -1039,7 +1039,7 @@ export default async function () {
       onPartner.own.names === 'Rillaboom>Starmie' &&
       onPartner.own.rows === '2x Grassy Glide|2x Wood Hammer|2x U-turn|1x Fake Out' &&
       onPartner.own.ally === 'true,true,true,true' &&
-      /^\d+,\d+,\d+,\d+$/.test(onPartner.own.stats) &&
+      /^\d+,—$/.test(onPartner.own.stats) &&
       onPartner.foe.names === '—>—' &&
       onPartner.foe.rows === '',
     `Moving the cursor to their other Pokémon flips both panels to it; on your own partner the left panel shows your moves into your partner, and the right panel is empty: ${JSON.stringify([onSecond.own, onPartner])}`,
@@ -2319,13 +2319,13 @@ export default async function () {
       ),
     );
   let withSheets = await sheetPanels();
-  const ORDER = 'matchup-names,matchup-cols,matchup-moves,matchup-held,nature-line,stat-pair,stat-pair';
+  const ORDER = 'matchup-names,matchup-cols,matchup-moves,matchup-held,nature-line,stat-pair';
   check(
     ['own', 'foe'].every(
       side =>
         withSheets[side].order === ORDER &&
-        withSheets[side].stats === 2 &&
-        withSheets[side].statLabels === 'Atk,Def,SpA,SpD' &&
+        withSheets[side].stats === 1 &&
+        withSheets[side].statLabels === 'Spe,Spe' &&
         withSheets[side].heldHeight === 40 &&
         withSheets[side].natureHeight === 30 &&
         withSheets[side].listGap >= 0 &&
@@ -2337,7 +2337,7 @@ export default async function () {
         withSheets[side].itemAlone &&
         withSheets[side].inside,
     ),
-    `A VGC battle's side panels hold, from the top, the names, the moves, the item's row right under the moves, the nature's row right under that, then the row of Atk and Def and the row of SpA and SpD, with no Speed row (v1.81.0: "hide the speed row for now, but ONLY in doubles formats"): ${withSheets.own.order} / ${withSheets.foe.order}`,
+    `A VGC battle's side panels hold, from the top, the names, the moves, the item's row right under the moves, the nature's row right under that, then the Speed row, and no row of Atk, Def, SpA or SpD (v1.81.0: the rows of Atk and Def and of SpA and SpD are hidden again; "I rather have kept speed row and lost the atk/def and sp atk/spdef ones"): ${withSheets.own.order} / ${withSheets.foe.order}`,
   );
   check(
     withSheets.foe.rows === '1x Rock Slide|.5x High Horsepower|🌀 Coil|🌀 Protect' &&
@@ -2355,7 +2355,7 @@ export default async function () {
   // v1.81.0 (Martin, 2026-12-21: "make the move names in side panels bigger ... Also make speed/atk/def/etc. boxes
   // smaller. The mvoes are most important thing so they should be biggest and easiest to read"). The list's letters
   // are 18px (14px before) and nothing else in the panel under the names is as large: a multiplier, the nature's
-  // marks and a stat box's number are 14px at most, and a row of stat boxes is one line, under 26px tall (40px
+  // marks and a stat box's number are 14px at most, and the Speed row's boxes are one line, under 26px tall (40px
   // before). A name too wide for the panel still steps its own letters down (High Horsepower).
   check(
     ['own', 'foe'].every(
@@ -2419,16 +2419,16 @@ export default async function () {
     ['own', 'foe'].every(side => withSheets[side].natureLabel === 'Nature:' && withSheets[side].labelFirst),
     `The nature's row starts with the word "Nature:" in both panels, on the marks' own line: ${withSheets.own.natureLabel} / ${withSheets.foe.natureLabel}`,
   );
-  // v1.79.0 (Martin, 2026-12-21: "put the 2 atk and def and sp atk and sp def panels back in on both sides", "same
-  // colorizing for low/hiogh stats"): yours are exact; theirs are the range their nature allows.
-  // In each panel the attacker's Atk and SpA are one pair and the defender's Def and SpD the other: the higher of a
-  // pair is green and the lower red. Sandaconda (Jolly: less SpA) has 107 Atk, 125 Def, 65 SpA and 70 SpD at base.
+  // Sandaconda has 71 base Speed and a Jolly nature: 100 with no stat points in Speed, 135 with all 32.
+  // v1.81.0: a VGC battle keeps its Speed row. Martin asked to hide it "for now" and took that back the same evening,
+  // once he saw it built: "I rather have kept speed row and lost the atk/def and sp atk/spdef ones".
   check(
-    withSheets.own.statBoxes === 'Atk:156:high,Def:145–177:high,SpA:91:low,SpD:90–122:low' &&
-      withSheets.foe.statBoxes === 'Atk:127–159:high,Def:121:high,SpA:76–105:low,SpD:101:low' &&
+    withSheets.foe.statBoxes === 'Spe:100–135:,Spe:—:' &&
+      withSheets.own.statBoxes === 'Spe:116:,Spe:—:' &&
       withSheets.own.statsFit &&
-      withSheets.foe.statsFit,
-    `The rows of Atk and Def and of SpA and SpD show your exact stats and, with open sheets, theirs as the range their nature allows; the higher of each pair is green and the lower red, and every number fits its box: ${withSheets.own.statBoxes} / ${withSheets.foe.statBoxes}`,
+      withSheets.foe.statsFit &&
+      withSheets.foe.statHeights === withSheets.own.statHeights,
+    `Their Speed box shows the range their nature allows, from no stat points to all of them, in a box as tall as yours, and yours shows your exact Speed; every number fits its box: ${withSheets.foe.statBoxes} / ${withSheets.own.statBoxes}`,
   );
   // The team's own text says "Serious Nature" for Rillaboom, a nature that changes no stat.
   check(
@@ -2446,15 +2446,16 @@ export default async function () {
     document.querySelector('#matchup-foe .matchup-names')?.textContent.startsWith('Inteleon'),
   );
   withSheets = await sheetPanels();
-  // Inteleon has a Timid nature (more Speed, less Attack).
+  // Inteleon: 120 base Speed, Timid (more Speed, less Attack): 154 to 189.
   check(
     withSheets.foe.item === 'Focus Sash' &&
       withSheets.foe.nature === '+Spe:up,−Atk:down' &&
+      withSheets.foe.statBoxes === 'Spe:154–189:,Spe:—:' &&
       withSheets.foe.marks === '' &&
       withSheets.foe.noMarks &&
       withSheets.foe.rows.split('|').length >= 3 &&
       withSheets.foe.order === ORDER,
-    `Moving the cursor to their other Pokémon shows that one's moves, item and nature: ${JSON.stringify(withSheets.foe)}`,
+    `Moving the cursor to their other Pokémon shows that one's moves, item, nature and Speed range: ${JSON.stringify(withSheets.foe)}`,
   );
   // The opponent declines: the app still accepts, no sheet arrives, and their panel shows what closed sheets show.
   // The battle above is still running; the page must not come back into it.
@@ -2479,12 +2480,12 @@ export default async function () {
       declined.foe.item === '' &&
       declined.foe.nature === '' &&
       declined.foe.natureLabel === '' &&
-      declined.foe.statBoxes === 'Atk:—:,Def:121:high,SpA:—:,SpD:101:low' &&
+      declined.foe.statBoxes === 'Spe:—:,Spe:—:' &&
       declined.foe.heldHeight === 40 &&
       declined.foe.natureHeight === 30 &&
       declined.own.nature === 'Neutral:none' &&
       declined.own.item === 'Miracle Seed',
-    `When the opponent declines, no sheet arrives: their panel has no moves, no item, no nature and no word "Nature:", and dashes for their Atk and SpA, in rows of the same size, and yours still shows your own item and nature: ${JSON.stringify(declined.foe)}`,
+    `When the opponent declines, no sheet arrives: their panel has no moves, no item, no nature, no word "Nature:" and no Speed, in rows of the same size, and yours still shows your own item and nature: ${JSON.stringify(declined.foe)}`,
   );
   check(!doublesErrors.length, `Open team sheets raise no error: ${doublesErrors.join(' ; ')}`);
   await doubles.close();
