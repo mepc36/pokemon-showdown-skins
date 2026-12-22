@@ -38,7 +38,18 @@ const SHOW_ROLE_LINE = false;
 // has to change.
 // v1.79.0 (Martin, 2026-12-21: "put the 2 atk and def and sp atk and sp def panels back in on both sides", "right
 // above the speed, same colorizing for low/hiogh stats"): the flag is true again, in both formats.
-const SHOW_ATTACK_ROWS = true;
+// v1.81.0 (Martin, the same evening: "make the move names in side panels bigger. hide the attack sp atk and def sp
+// def rows if necessary. Probably it is ... The mvoes are most important thing so they should be biggest and easiest
+// to read"): false again, in both formats. Claude first kept the rows and hid a VGC battle's Speed row instead,
+// because both rows fitted at the smaller box size; he answered "no, I rather have kept speed row and lost the
+// atk/def and sp atk/spdef ones. This is why u have to ask me before u make calls like that on your own". So the two
+// rows are hidden and every format has its Speed row. Do not turn this back on without asking him.
+const SHOW_ATTACK_ROWS = false;
+// Feature flag (v1.81.0). true: a VGC battle's side panels have their Speed row, as a random battle's always do.
+// Martin asked on 2026-12-21 to "hide the speed row for now, but ONLY in doubles formats, not randbats", and took
+// that back the same evening once he saw it built beside the rows of Atk and SpA: "I rather have kept speed row". A
+// random battle's Speed row does not read this flag. false hides the row in a VGC battle; nothing else has to change.
+const SHOW_DOUBLES_SPEED = true;
 const attackRows = (first, second) =>
   !SHOW_ATTACK_ROWS ? '' : `<div class="stat-pair">${first}</div><div class="stat-pair">${second}</div>`;
 // The colors of a pair of stat boxes: the higher of the two green and the lower red; a tie turns both yellow. A value
@@ -139,13 +150,16 @@ const itemRow = ({held = '', lost = '', possible = []} = {}) =>
 // the Tera type's row; in v1.72.0 to v1.79.0 it stood beside the item. The stat it raises stands in a green box and
 // the stat it lowers in a red one. A nature that changes no stat reads "Neutral" in a plain box, so a known nature
 // never looks like an unknown one. '' when the nature is not known.
+// The row starts with the word "Nature:" (v1.81.0; Martin, 2026-12-21: "add Nature: label to start of nature row
+// (i.e., +def -spe in this one)"). A nature that is not known shows nothing, the word neither.
 const STAT_WORDS = {atk: 'Atk', def: 'Def', spa: 'SpA', spd: 'SpD', spe: 'Spe'};
+const NATURE_LABEL = '<span class="nature-label" aria-hidden="true">Nature:</span>';
 const natureMarks = name => {
   const nature = natureEffect(name);
   if (!nature) return '';
   return nature.plus && nature.minus
-    ? `<span class="matchup-nature" role="img" aria-label="${escape(nature.name)} nature: more ${STAT_WORDS[nature.plus]}, less ${STAT_WORDS[nature.minus]}"><b data-way="up">+${STAT_WORDS[nature.plus]}</b><b data-way="down">−${STAT_WORDS[nature.minus]}</b></span>`
-    : `<span class="matchup-nature" role="img" aria-label="${escape(nature.name)} nature: no stat changed"><b data-way="none">Neutral</b></span>`;
+    ? `<span class="matchup-nature" role="img" aria-label="${escape(nature.name)} nature: more ${STAT_WORDS[nature.plus]}, less ${STAT_WORDS[nature.minus]}">${NATURE_LABEL}<b data-way="up">+${STAT_WORDS[nature.plus]}</b><b data-way="down">−${STAT_WORDS[nature.minus]}</b></span>`
+    : `<span class="matchup-nature" role="img" aria-label="${escape(nature.name)} nature: no stat changed">${NATURE_LABEL}<b data-way="none">Neutral</b></span>`;
 };
 // The item's row, in the middle of the panel. It is always 40px tall and its pictures are 34px, up from 24px and 22px
 // (v1.71.0; Martin, 2026-12-21: "Can we mk item sprite and tera sprite larger?"). The item stands alone in it.
@@ -417,9 +431,10 @@ function renderDoublesMatchup() {
       : null;
   };
   const statBox = (label, stat, cue) => box(label, stat ? stat.text : null, false, cue, !!stat?.range);
-  // One panel, in a random battle's order (v1.72.0): the names, the list, the item and the nature in one row, the
-  // rows of Atk, Def, SpA and SpD when their flag shows them, and the Speed row. The attacker's Atk and SpA are one
-  // colored pair and the defender's Def and SpD the other, as in a random battle (v1.79.0).
+  // One panel, in a random battle's order (v1.72.0): the names, the list, the item's row, the nature's row, the
+  // rows of Atk, Def, SpA and SpD when their flag shows them (hidden since v1.81.0), and the Speed row when its flag
+  // shows it (it does). The attacker's Atk and SpA are one colored pair and the defender's Def and SpD the other, as
+  // in a random battle (v1.79.0).
   const panel = ({
     attacker = '—',
     defender = '—',
@@ -434,7 +449,7 @@ function renderDoublesMatchup() {
     return `${role(false)}${names(attacker, defender)}${cols('⚔️', '🛡️')}${list}${held}${attackRows(
       `${statBox('Atk', attack.atk, atk)}${statBox('Def', defense.def, def)}`,
       `${statBox('SpA', attack.spa, spa)}${statBox('SpD', defense.spd, spd)}`,
-    )}${speedRow(speed)}`;
+    )}${SHOW_DOUBLES_SPEED ? speedRow(speed) : ''}`;
   };
   if (!aim) {
     drawPanels({own: panel({}), foe: panel({})});
@@ -582,9 +597,10 @@ const targetRows = hits =>
       return `<p class="move-line target-row"${label ? ` data-factor="${label}"` : ''}${ally ? ' data-ally="true"' : ''}><b class="factor">${!entry ? '—' : status && !entry.blocked ? '<span class="status-icon" aria-hidden="true">🌀</span>' : `${label}${entry.uncertain ? '?' : ''}`}</b><span class="status-name">${nameTag(name, 'form-tag panel-form-tag')}</span></p>`;
     })
     .join('')}</div>`;
-// A move list is never cut off. It starts at 14px and steps down a pixel at a time to 10px until it fits its box, which
-// never changes size. A list that still does not fit goes compact: its moves share lines, separated by commas, under
-// their label, and the font steps down again from 14px, to 8px at the lowest.
+// A move list is never cut off. It starts at the size the stylesheet gives it (18px since v1.81.0; 14px before) and
+// steps down a pixel at a time to 10px until it fits its box, which never changes size. A list that still does not
+// fit goes compact: its moves share lines, separated by commas, under their label, and the font steps down again
+// from the full size, to 8px at the lowest.
 const shownPanels = {own: '', foe: ''};
 function fitMoveGroups(list) {
   if (!list) return;
@@ -593,9 +609,11 @@ function fitMoveGroups(list) {
   // where the first fit gave 13px and the next one 14px).
   const names = [...list.querySelectorAll('.status-name, .panel-move')];
   for (const name of names) name.style.fontSize = '';
+  list.style.fontSize = '';
+  const full = Math.floor(parseFloat(getComputedStyle(list).fontSize));
   const step = lowest => {
     list.style.fontSize = '';
-    for (let size = 13; size >= lowest && list.scrollHeight > list.clientHeight; size--)
+    for (let size = full - 1; size >= lowest && list.scrollHeight > list.clientHeight; size--)
       list.style.fontSize = `${size}px`;
   };
   list.dataset.compact = 'false';

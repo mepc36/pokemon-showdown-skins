@@ -164,18 +164,23 @@ export function showTeam(side) {
     app.doublesView.showTeam(side);
     return;
   }
-  // The bumper pressed while their row already shows goes to their Pokémon on the field, and their ring with it.
-  const fromOtherRow = app.shownTeam !== side;
+  // Back to your own row, by the bumper or by B: both rings go back to rest, yours on your Pokémon on the field and
+  // theirs on their Pokémon on the field (v1.81.0; Martin, 2026-12-21: "whenever we flip from their side back to
+  // our side, reset their side's cursor to their active pokemon, even if their cursor is on a diff one. Also reset
+  // our side's cursor back to our active pokemon. Otherwise there's no easy way to reset that. Do this for random
+  // battles too"). So their ring is off rest only while their row shows, and the bumper to their row always lands
+  // on their Pokémon on the field. (v1.79.0 kept their ring across the flip and landed the cursor on it.)
+  if (side === 'own') {
+    app.ownRing = null;
+    app.foeRing = null;
+  }
   app.shownTeam = side;
   const focused = document.activeElement?.id.match(/^(switch|opponent)-(\d+)$/);
   redraw();
   // Their active Pokémon just fainted and no replacement is in yet: nobody is active, so the cursor lands on the fainted one in the first cell.
   const justFainted =
     side === 'opponent' ? document.querySelector('#opponent-roster button:first-child[data-fainted="true"]') : null;
-  // The bumper to their row lands the cursor on their ringed Pokémon, so the ring stays where it was left (v1.79.0);
-  // with the ring at rest that is their Pokémon on the field, as before.
   const active =
-    (side === 'opponent' && fromOtherRow && app.foeRing ? $(`opponent-${app.foeRing}`) : null) ||
     document.querySelector(`.team-row[data-side="${side}"] [data-active="true"]`) ||
     justFainted ||
     $(`${side === 'own' ? 'switch' : 'opponent'}-${focused?.[2] || 1}`);

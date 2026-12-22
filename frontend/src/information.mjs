@@ -318,13 +318,12 @@ export function opponentSlots(side) {
 //   inactive  revealed and not on the field    in color, yellow
 //   fainted   fainted                          gray picture, red
 //   possible  possibly brought, not seen yet   gray picture, gray (all six at the start of the battle)
-//   out       not brought                      faint picture, dashed edge, ✕
+//   out       not brought                      not shown (foeSixShown, v1.81.0; a faint picture with a ✕ before)
 export const FOE_SIX_WORDS = {
   active: 'on the field',
   inactive: 'seen, not on the field',
   fainted: 'fainted',
   possible: 'not seen yet',
-  out: 'not brought',
 };
 // A nature by its name: the stat it raises and the stat it lowers, both '' for a nature that changes nothing (Hardy).
 // null for a name that is no nature, the empty name included.
@@ -360,19 +359,14 @@ export function foeSixState(slot) {
   return slot.active ? 'active' : 'inactive';
 }
 
-// The order their six stand in, in two rows of three (v1.67.0; Martin, 2026-12-10: "the opponent pokemon are always
-// rearragned to show the 2 pokemon who werent brought at all on the far right column"). `slots` are their Pokémon in
-// the team preview's order. The ones they did not bring go into the far right column, the top cell first, and the
-// others fill the first two columns in the team preview's order, row by row. Who was not brought is known only once
-// all four brought have been seen, so until then, and whenever the far right column cannot hold them all, the order
-// is the team preview's.
-export function foeSixOrder(slots) {
-  const out = slots.filter(slot => foeSixState(slot) === 'out'),
-    rest = slots.filter(slot => foeSixState(slot) !== 'out');
-  const farRight = slots.map((_slot, at) => at).filter(at => at % 3 === 2);
-  if (!out.length || out.length !== farRight.length) return slots;
-  return slots.map((_slot, at) => (at % 3 === 2 ? out.shift() : rest.shift()));
-}
+// Which of their six show in their side panel, in the team preview's order. `slots` are their Pokémon in the team
+// preview's order. Until all four they brought have been seen, that is all of them, in two rows of three. From then
+// on it is the four they brought alone, in two rows of two (v1.81.0; Martin, 2026-12-21: "As soon as we know all 4,
+// rm the 2 squares of the gray boxes sio that there are only 4 total squares"). In v1.67.0 to v1.80.0 the ones they
+// did not bring stayed, in the far right column, each with a ✕.
+// Who was not brought is known only once all four brought have been seen (opponentsPlain in renderer.js sets `home`
+// on the others at that moment), so no Pokémon is ever left out before that.
+export const foeSixShown = slots => slots.filter(slot => foeSixState(slot) !== 'out');
 
 // Their roster during a replay (Martin, 2026-11-30): everything the whole battle showed about their Pokémon is on screen
 // from the first turn, and only what changes during a battle follows the replay.

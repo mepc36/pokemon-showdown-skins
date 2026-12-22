@@ -31,7 +31,7 @@ export default async function () {
       () => document.querySelector('#modal').open && document.querySelector('#modal-title').textContent === 'Battle',
     );
   };
-  // The three name lines at the bottom of their side panel, and where they stand.
+  // The name lines at the bottom of their side panel, and where they stand.
   const names = () =>
     page.evaluate(() => {
       const mark = document.querySelector('#foe-name'),
@@ -39,7 +39,7 @@ export default async function () {
       return {
         lines: [...mark.children].map(line => line.textContent).join(' / '),
         wins: [...mark.querySelectorAll('.series-wins')].map(wins => wins.textContent).join('–'),
-        winsShown: [...mark.querySelectorAll('.series-wins, .series-vs')].every(wins => {
+        winsShown: [...mark.querySelectorAll('.series-wins, .series-colon')].every(wins => {
           const found = wins.getBoundingClientRect();
           return found.width > 0 && found.right <= box.right + 0.5;
         }),
@@ -125,7 +125,7 @@ export default async function () {
   await press('1');
   let commands = await sent();
   let shown = await names();
-  const single = 'mepc36363636 / vs. / Opponent';
+  const single = 'mepc36363636 / Opponent';
   check(
     commands.includes(`|/search ${BO3}`) &&
       !commands.some(line => /openteamsheets/.test(line)) &&
@@ -133,12 +133,13 @@ export default async function () {
     `Find Battle searches in the best-of-three format, game 1 opens in a battle room of its own with both team sheets shown, and the app is never asked about sheets: ${commands.slice(-3).join(' ; ')}`,
   );
   check(
-    shown.lines === 'Game 1 / mepc363636360vs. / Opponent0' &&
+    shown.lines === 'Set: / mepc36363636:0 / Opponent:0' &&
+      !/vs\.|Game/.test(shown.lines) &&
       shown.wins === '0–0' &&
       shown.winsShown &&
       shown.count === 3 &&
       shown.lines !== single,
-    `In a game of a series the three name lines read "Game 1", then your name, your won games and "vs.", then their name and won games; the numbers and "vs." show whole: ${JSON.stringify(shown)}`,
+    `In a game of a series the three name lines read "Set:", then your name, a colon and your won games, then their name, a colon and their won games, with no "vs." and no game number (v1.81.0); the colons and the numbers show whole: ${JSON.stringify(shown)}`,
   );
   const namesPlace = shown.place;
   // The Start menu during a game of a series: two Forfeit buttons, and nothing else can be started.
@@ -235,14 +236,15 @@ export default async function () {
   await page.evaluate(() => window.nextGame());
   await page.waitForFunction(() => document.querySelector('#series-overlay').hidden);
   await stepIs('team');
-  await page.waitForFunction(() => document.querySelector('#foe-name')?.textContent.includes('Game 2'));
+  await page.waitForFunction(room => localStorage.getItem('ps-mve-room') === room, game(2));
+  await page.waitForFunction(() => document.querySelector('#foe-name')?.textContent.includes('Opponent:1'));
   shown = await names();
   check(
     (await page.evaluate(() => localStorage.getItem('ps-mve-room'))) === game(2) &&
-      shown.lines === 'Game 2 / mepc363636360vs. / Opponent1' &&
+      shown.lines === 'Set: / mepc36363636:0 / Opponent:1' &&
       shown.place === namesPlace &&
       (await sent()).includes(`${game(1)}|/leave`),
-    `When both are ready, game 2 opens in its own battle room with a new team preview, the overlay goes away, the room of game 1 is left, and the name lines read "Game 2": ${JSON.stringify(shown)}`,
+    `When both are ready, game 2 opens in its own battle room with a new team preview, the overlay goes away, the room of game 1 is left, and the name lines show the series score under "Set:": ${JSON.stringify(shown)}`,
   );
   // Game 2 is won: the series stands at 1–1 and the question is about game 3. This time the opponent answers at once.
   await page.evaluate(() => {
@@ -258,7 +260,7 @@ export default async function () {
     `A won game reads "You won game 2. Series 1–1." with the button for game 3: ${JSON.stringify(between)}`,
   );
   await press('Enter');
-  await page.waitForFunction(() => document.querySelector('#foe-name')?.textContent.includes('Game 3'));
+  await page.waitForFunction(room => localStorage.getItem('ps-mve-room') === room, game(3));
   await stepIs('team');
   // Game 3 is won: the series is over at 2–1. No overlay shows, and the Start menu offers Rematch again.
   await page.evaluate(() => window.endGame('mepc36363636'));
@@ -268,7 +270,7 @@ export default async function () {
   const afterSeries = await startButtons();
   await press('Escape');
   check(
-    shown.lines === 'Game 3 / mepc363636362vs. / Opponent1' &&
+    shown.lines === 'Set: / mepc36363636:2 / Opponent:1' &&
       !(await overlay()).shown &&
       (await sent()).includes(`${SERIES}|/leave`) &&
       (await page.evaluate(() => localStorage.getItem('ps-mve-series'))) === null &&
@@ -279,7 +281,7 @@ export default async function () {
   // A new series, given up as a whole with "Forfeit series…".
   await openStart();
   await page.locator('#primary').click();
-  await page.waitForFunction(() => document.querySelector('#foe-name')?.textContent.includes('Game 1'));
+  await page.waitForFunction(() => /mepc36363636:0.*Opponent:0/.test(document.querySelector('#foe-name')?.textContent));
   await stepIs('team');
   const fresh = await names();
   await openStart();
