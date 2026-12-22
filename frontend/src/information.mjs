@@ -115,6 +115,20 @@ export function holdsMegaStone(itemId, speciesName) {
     ? Dex.species.get(stone).baseSpecies === species.baseSpecies
     : species.name in stone || species.baseSpecies in stone;
 }
+// The Mega Evolved form a Pokémon becomes with that item: "Altaria-Mega" for Altaria holding Altarianite. '' when the
+// item is not that species' Mega Stone.
+export function megaFormOf(itemId, speciesName) {
+  const stone = itemId ? Dex.items.get(itemId).megaStone : null,
+    species = Dex.species.get(speciesName);
+  if (!stone || !species.exists) return '';
+  if (typeof stone === 'string') return Dex.species.get(stone).baseSpecies === species.baseSpecies ? stone : '';
+  return stone[species.name] || stone[species.baseSpecies] || '';
+}
+// The name of the species a form belongs to: "Charizard" for Charizard-Mega-Y. A name that is no Pokémon comes back as it is.
+export const baseSpeciesName = name => {
+  const species = Dex.species.get(name || '');
+  return species.exists ? species.baseSpecies : name || '';
+};
 // True for a Mega Evolved form, such as Altaria-Mega.
 export const isMegaForm = speciesName => !!Dex.species.get(speciesName).isMega;
 

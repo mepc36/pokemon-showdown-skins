@@ -4,6 +4,7 @@ import {isDoublesRoom} from './protocol.mjs';
 import {RANDOM} from './formats.mjs';
 import {Music, musicActive, replayMusicOver} from './music.js';
 import {PossibleSets, narrowSets} from './possible-sets.mjs';
+import {VgcSets} from './vgc-sets.mjs';
 import {demoRequest} from './demo.mjs';
 import {knownOwnMoves, stableOwnOrder, isChoiceItem} from './information.mjs';
 import {createRequestHistory} from './request-history.mjs';
@@ -28,6 +29,8 @@ export const music = new Music(undefined, {
   onMissing: address => reportWarning('asset-sound', missingAssetWarning(assetPath(address) || address)),
 });
 export const sets = new PossibleSets();
+// The VGC sets data, for the set buttons of the damage calc view in a VGC battle (vgc-sets.mjs, views/calc.js).
+export const vgcSets = new VgcSets();
 // The room the offline preview's test battle plays in, before any real battle.
 export const DEMO_ROOM = `battle-${RANDOM.id}-0`;
 export const currentRequest = () => (app.fixture ? demoRequest : app.state.request);

@@ -17,6 +17,7 @@ import {
 } from '../battle-state.js';
 import {safe} from './errors.js';
 import {chatStamp, updateChatUnread, showChat} from './chat.js';
+import {refreshCalc} from './calc.js';
 import {showMenu} from './select-menu.js';
 import {
   incomingChallenger,
@@ -179,6 +180,8 @@ function finishRedraw(focusId) {
   }
   // A chat message that arrives while the chat is open joins the shown turn; the shown turn never moves.
   if (modal.open && modal.dataset.view === 'chat' && app.chatShown !== chatStamp()) showChat();
+  // The damage calc follows the battle while it is open.
+  if (modal.open && modal.dataset.view === 'calc') refreshCalc();
   if (app.landOnFirstMove && !modal.open && document.querySelector('#choices .moves > button[id^="move-"]')) {
     app.landOnFirstMove = false;
     if (app.shownTeam !== 'own') showTeam('own');

@@ -2,8 +2,9 @@
 import {isRandomRoom} from './protocol.mjs';
 import {newToSets} from './possible-sets.mjs';
 import {checkForNewerSets} from './sets-update.mjs';
+import {checkForNewerVgcSets} from './vgc-sets.mjs';
 import {app} from './app-state.js';
-import {sets, ownTeam} from './battle-state.js';
+import {sets, vgcSets, ownTeam} from './battle-state.js';
 import {reportWarning} from './views/errors.js';
 import {redraw} from './views/battle-screen.js';
 
@@ -27,6 +28,20 @@ export async function lookForNewerSets(missing = '') {
   } else if (missing)
     reportWarning('sets-missing', `Sets data is out of date: ${missing} is missing. Could not update.`);
   else if (result.status === 'failed') reportWarning('sets-look-failed', 'Could not check for a sets data update.');
+}
+// The VGC sets data keeps itself up to date the same way (vgc-sets.mjs; v1.82.0): once a day at most, after the app
+// has opened. A newer copy is used from then on, and the damage calc view reads it the next time it is drawn. Its
+// lines, each with the ⚠️ mark:
+//   a newer copy was downloaded and is in use   "VGC sets data updated."
+//   the daily look failed                       "Could not check for a VGC sets data update."
+export async function lookForNewerVgcSets() {
+  if (!vgcSets.snapshot) return;
+  const result = await checkForNewerVgcSets({current: vgcSets.snapshot, storage: localStorage});
+  if (result.status === 'updated') {
+    vgcSets.use(result.snapshot);
+    reportWarning(`vgc-sets-updated-${result.snapshot.source.commit}`, 'VGC sets data updated.');
+  } else if (result.status === 'failed')
+    reportWarning('vgc-sets-look-failed', 'Could not check for a VGC sets data update.');
 }
 // A Pokémon of a random battle that is new to the sets data (newToSets) makes the app look for a newer copy at once,
 // whatever the day's look found. That happens once per page load. A Pokémon that has Transformed shows another

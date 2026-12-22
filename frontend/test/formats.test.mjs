@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readdir, readFile} from 'node:fs/promises';
-import {FORMATS, RANDOM, VGC, VGC_BO3, formatOf} from '../src/formats.mjs';
+import {FORMATS, RANDOM, VGC, VGC_BO3, formatOf, vgcRegulation} from '../src/formats.mjs';
 import {isBattleRoom, isDoublesRoom, isRandomRoom, isVgcFormat} from '../src/protocol.mjs';
 
 test('every format has its own key, and an id belongs to one format at most', () => {
@@ -65,6 +65,13 @@ test('the facts the app asks for are filled in', () => {
   assert.equal(VGC_BO3.doubles, true);
   // Only a best-of-three is played as a series of games.
   assert.deepEqual([RANDOM.series, VGC.series, VGC_BO3.series], [0, 0, 3]);
+});
+
+test('a VGC format tells its regulation: the year and the letters, in best-of-one and in best-of-three', () => {
+  assert.deepEqual(vgcRegulation('gen9championsvgc2026regmd'), {year: 2026, letters: 'md'});
+  assert.deepEqual(vgcRegulation('gen9championsvgc2026regmdbo3'), {year: 2026, letters: 'md'});
+  assert.deepEqual(vgcRegulation('gen9championsvgc2027regb'), {year: 2027, letters: 'b'});
+  for (const id of ['gen9randombattle', 'gen9vgc2026regf', '', null, undefined]) assert.equal(vgcRegulation(id), null);
 });
 
 test('formats.mjs is the only source file whose code writes a format id', async () => {

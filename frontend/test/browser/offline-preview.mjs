@@ -2189,11 +2189,14 @@ export default async function () {
       check(
         (await page.locator('#modal-title').innerText()) === 'Controls' &&
           (await page.locator('.controls-table thead th').allInnerTexts()).join('|') === '|Controller|Keyboard' &&
-          (await page.locator('.controls-table tbody tr').count()) === 10 &&
+          (await page.locator('.controls-table tbody tr').count()) === 11 &&
           !(await page.locator('.controls-table').innerText()).includes('Flip') &&
           (await page.locator('.controls-table tbody tr').allInnerTexts())
             .map(row => row.replace(/\s+/g, ' '))
             .includes("Go to your active Pokémon's first move Top left bumper 1") &&
+          (await page.locator('.controls-table tbody tr').allInnerTexts())
+            .map(row => row.replace(/\s+/g, ' '))
+            .includes('Open or close the damage calc of the move under the cursor ZR or ZL D') &&
           (await page.locator('#modal-body button').count()) === 0,
         `Controls lists each action with its controller button and keyboard key: ${(await page.locator('.controls-table tbody td').allInnerTexts()).join(',')}`,
       );

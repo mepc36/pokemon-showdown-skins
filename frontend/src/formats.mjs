@@ -50,5 +50,12 @@ export const VGC_BO3 = {
   series: 3,
 };
 export const FORMATS = [RANDOM, VGC, VGC_BO3];
+// The regulation of a Pokémon Champions VGC format, read from its id: {year: 2026, letters: 'md'} for Reg M-D, in
+// best-of-one and in best-of-three. null for any other format. The VGC sets data names its sets after a regulation
+// the same way (src/vgc-sets.mjs).
+export const vgcRegulation = id => {
+  const found = String(id || '').match(/^gen9championsvgc(\d{4})reg([a-z]+?)(?:bo3)?$/);
+  return found ? {year: Number(found[1]), letters: found[2]} : null;
+};
 // The format one of Showdown's ids belongs to, or null for a format this app does not play.
 export const formatOf = id => FORMATS.find(format => format.matches(id)) || null;

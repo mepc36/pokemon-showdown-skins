@@ -19,6 +19,7 @@
 //   Left and Right in the chat          a swipe left or right picks the next spot of the turn's row; a tap on a
 //                                       spot picks it
 //   Left and Right in the team list     a swipe left or right turns the VGC team list's page
+//   Left and Right in the damage calc   a swipe left or right picks the next set button; a tap on one picks it
 //   Start, Select, X                    the Select, Start and Chat buttons, in one row at the bottom of his own side
 //                                       panel; a tap on the 💬 mark of an unread message opens the chat too
 //
@@ -39,6 +40,7 @@ import {incomingChallenger} from './views/start-menu.js';
 import {slideFoeMovesBy} from './views/move-row.js';
 import {turnTeamsPageBy} from './views/vgc-teams.js';
 import {stepChatSpot} from './views/chat.js';
+import {stepCalcSet} from './views/calc.js';
 
 let touches = null;
 // The controller or a key was used (main.js): the finger's buttons go away again, and nothing of the last touch is
@@ -124,6 +126,7 @@ export function startFinger(act) {
         if (sideways) {
           if (modal.dataset.view === 'chat') stepChatSpot(direction === 'left' ? 1 : -1);
           else if (modal.dataset.view === 'teams') turnTeamsPageBy(direction === 'left' ? 1 : -1);
+          else if (modal.dataset.view === 'calc') stepCalcSet(direction === 'left' ? 1 : -1);
           return;
         }
         if (modal.dataset.view === 'chat' || app.infoPage) act(direction === 'up' ? 'down' : 'up');

@@ -13,6 +13,8 @@ import {
   natureEffect,
   championsStatRange,
   baseSpeciesId,
+  baseSpeciesName,
+  megaFormOf,
 } from '../src/information.mjs';
 import {Dex} from '@pkmn/dex';
 
@@ -882,4 +884,21 @@ test('a nature told by an open team sheet is part of what is known about their P
   });
   assert.equal(slots[0].nature, 'Jolly');
   assert.equal(slots[1].nature, '');
+});
+
+test('a Mega Stone names the Mega its Pokémon becomes, and a form names its species', () => {
+  // v1.82.0: the damage calc reads a Pokémon that holds its Mega Stone as its Mega.
+  assert.equal(megaFormOf('charizarditey', 'Charizard'), 'Charizard-Mega-Y');
+  assert.equal(megaFormOf('Charizardite X', 'Charizard'), 'Charizard-Mega-X');
+  assert.equal(megaFormOf('altarianite', 'Altaria'), 'Altaria-Mega');
+  // Not that species' stone, not a stone, or nothing held.
+  assert.equal(megaFormOf('altarianite', 'Charizard'), '');
+  assert.equal(megaFormOf('lifeorb', 'Charizard'), '');
+  assert.equal(megaFormOf('', 'Charizard'), '');
+  assert.equal(megaFormOf('charizarditey', 'Notapokemon'), '');
+  assert.equal(baseSpeciesName('Charizard-Mega-Y'), 'Charizard');
+  assert.equal(baseSpeciesName('Ninetales-Alola'), 'Ninetales');
+  assert.equal(baseSpeciesName('Incineroar'), 'Incineroar');
+  assert.equal(baseSpeciesName('Brandnewmon'), 'Brandnewmon');
+  assert.equal(baseSpeciesName(''), '');
 });
