@@ -1467,22 +1467,32 @@ footer {
   grid-template-columns: 1fr 1fr;
   gap: 4px;
 }
+/* v1.81.0 (Martin, 2026-12-21: "make speed/atk/def/etc. boxes smaller. The mvoes are most important thing so they should
+   be biggest"): a box is one line, its label at the left and its number at the right, about 22px tall. Before, the label
+   stood over a number of up to 20px and the box was 40px tall. */
 .stat-box {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px;
   background: #fff;
   border: 1px solid #c4cdd5;
   border-radius: 6px;
-  padding: 4px 6px;
+  padding: 2px 6px;
   min-width: 0;
 }
 .stat-box small {
+  flex: none;
   display: block;
   font-size: 10px;
   color: var(--muted);
 }
 .stat-box strong {
   display: block;
-  font-size: clamp(14px, 1.5vw, 20px);
+  min-width: 0;
+  font-size: 14px;
   line-height: 1.15;
+  white-space: nowrap;
 }
 #matchup-own .stat-pair > .stat-box:first-child,
 #matchup-foe .stat-pair > .stat-box:last-child {
@@ -1495,7 +1505,8 @@ footer {
   justify-content: center;
   gap: 4px;
   border-radius: 6px;
-  font-size: clamp(16px, 1.9vw, 26px);
+  font-size: 14px;
+  line-height: 1.15;
   font-weight: 800;
   border: 2px solid;
 }
@@ -1552,7 +1563,7 @@ footer {
     gap: 4px;
   }
   .stat-box {
-    padding: 3px 5px;
+    padding: 2px 5px;
   }
 }
 
@@ -2871,8 +2882,22 @@ dialog[data-view='typechart'] #modal-body {
   flex: 0 1 auto;
   min-height: 0;
   overflow: hidden;
-  font-size: 14px;
+  /* v1.81.0 (Martin, 2026-12-21: "make the move names in side panels bigger ... The mvoes are most important thing so
+     they should be biggest and easiest to read"): 18px, up from 14px. Only the names grow: the multiplier, the type's
+     picture and the marks keep the size they had at 14px, so a name has the room they would have taken. */
+  font-size: 18px;
   line-height: 1.2;
+  /* The list is one grid of three columns, and every row takes its columns from it (subgrid): the multipliers, then
+     the names or type pictures, then the marks. The first column is as wide as ".25x" or ".5x?" with the gap after
+     it, whatever the list holds, so a multiplier that changes (1x to .5x, 🌀 to 0x) moves no name. Only ".25x?",
+     the widest multiplier there is, makes it wider. (Before v1.81.0 it was a fixed 3.4em, the room of ".25x?"; the
+     narrower column leaves a name about 10px more before it has to shrink.) */
+  display: grid;
+  grid-template-columns:
+    minmax(calc(2.7 * min(14px, 1em) + min(0.4em, 6px)), max-content)
+    minmax(0, max-content)
+    max-content;
+  align-content: start;
   text-align: left;
   overflow-wrap: anywhere;
 }
@@ -2898,28 +2923,27 @@ dialog[data-view='typechart'] #modal-body {
    it is cut with dots. A status row carries its move's mark after the name. */
 .move-line {
   display: grid;
-  grid-template-columns: 3.4em max-content minmax(0, 1fr);
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: center;
-  column-gap: 0.4em;
   margin: 0 0 2px;
   min-height: 1.2em;
 }
 .move-line .factor {
   justify-self: start;
+  font-size: min(14px, 1em);
+  margin-right: min(0.4em, 6px);
   padding: 0 0.3em;
   border-radius: 4px;
   font-weight: 700;
   white-space: nowrap;
 }
 .type-label {
+  --label-height: min(21px, 1.5em);
   display: block;
-  width: calc(1.5em * 32 / 14);
-  height: 1.5em;
+  width: calc(var(--label-height) * 32 / 14);
+  height: var(--label-height);
   image-rendering: pixelated;
-}
-.status-row,
-.name-row {
-  grid-template-columns: 3.4em minmax(0, max-content) max-content;
 }
 /* v1.79.0 (Martin, 2026-12-21: "instead of type pngs showing GROUND PSYCHIC etc we print the name of the move"): a damaging
    move's name, where the type's picture stands in a row without names. It is plain text like a status move's name. He first
@@ -2933,8 +2957,12 @@ dialog[data-view='typechart'] #modal-body {
   text-overflow: ellipsis;
 }
 .row-cues {
+  font-size: min(14px, 1em);
   white-space: nowrap;
   line-height: 1;
+}
+.row-cues:not(:empty) {
+  margin-left: 4px;
 }
 .type-label-text {
   width: auto;
@@ -2951,6 +2979,9 @@ dialog[data-view='typechart'] #modal-body {
   font-size: 0.9em;
   line-height: 1;
 }
+.move-line .type-label-text {
+  font-size: min(14px, 1em);
+}
 #matchup-own .move-line:is([data-factor='4x'], [data-factor='2x']) .factor,
 #matchup-foe .move-line:is([data-factor='.5x'], [data-factor='.25x'], [data-factor='0x']) .factor {
   color: #146b36;
@@ -2962,12 +2993,19 @@ dialog[data-view='typechart'] #modal-body {
   background: #f3c4c4;
 }
 /* A list too tall for one row per line goes compact: the rows share lines, each keeping its own three parts together. */
+.matchup-moves[data-compact='true'] {
+  display: block;
+}
 .matchup-moves[data-compact='true'] .move-line {
   display: inline-grid;
   grid-template-columns: max-content max-content max-content;
   column-gap: 0.25em;
   margin-right: 0.7em;
   vertical-align: middle;
+}
+.matchup-moves[data-compact='true'] .move-line .factor,
+.matchup-moves[data-compact='true'] .row-cues:not(:empty) {
+  margin: 0;
 }
 /* v1.47.0: roster marks for the held item. 🚫 takes the item icon's 24px square when the Pokémon lost its item, so nothing else in the
    button moves. An item that came from another Pokémon shows its icon with no mark. */
@@ -3169,10 +3207,15 @@ dialog[data-view='typechart'] #modal-body {
   color: #7a2a2a;
 }
 .stat-box[data-range='true'] strong {
-  font-size: clamp(12px, 1.25vw, 16px);
+  font-size: 11px;
   /* The line is as tall as a plain box's, so a range never changes the row's height. */
-  line-height: calc(1.15 * clamp(14px, 1.5vw, 20px));
+  line-height: calc(1.15 * 14px);
   white-space: nowrap;
+}
+/* v1.81.0 (Martin, 2026-12-21: "add Nature: label to start of nature row"): the word stands before the two marks. */
+.matchup-nature .nature-label {
+  font-size: 13px;
+  font-weight: 700;
 }
 
 /* v1.73.0: a best-of-three series. Between two games an overlay lies over the field, like the search's: the last game's result and
@@ -3226,19 +3269,21 @@ dialog[data-view='typechart'] #modal-body {
   font-size: 20px;
   font-variant-numeric: tabular-nums;
 }
-/* In a game of a series each name is followed by the games that player has won, and your own line ends with "vs.". A long
-   name is cut with dots, and the number and "vs." always show. */
+/* In a game of a series each name is followed by a colon and the games that player has won, under a line that reads
+   "Set:" (v1.81.0). A long name is cut with dots, and the colon and the number always show. */
 #foe-name .series-line {
   display: flex;
-  gap: 8px;
 }
 #foe-name .series-name {
   flex: 0 1 auto;
   min-width: 0;
 }
-#foe-name .series-wins,
-#foe-name .series-vs {
+#foe-name .series-colon,
+#foe-name .series-wins {
   flex: none;
+}
+#foe-name .series-wins {
+  margin-left: 0.3em;
 }
 
 /* v1.36.0: challenge a user. The challenge overlays sit on the field like the
@@ -3901,9 +3946,11 @@ dialog[data-view='typechart'] #modal-body {
    which is where Showdown writes the weather, the terrain and the screens, so "Sun (2 or 5 turns)" was under it.
    v1.58.0 (Martin, 2026-12-05): three lines, each starting at the panel's left edge like everything else in the panel:
    your own name, "vs.", their name. (He first asked for them at the right edge, then for the left.)
-       mepc36363636
-       vs.
-       Gasp6
+   v1.81.0 (Martin, 2026-12-21: "get rid of the "vs." part"): no line reads "vs." any more. A single battle has two
+   lines, and a game of a series has three (nameLines in views/series.js):
+       mepc36363636          Set:
+       Gasp6                 mepc36363636: 1
+                             Gasp6: 0
    Their panel always keeps the room for the three lines (padding-bottom below), with or without a battle, so the
    names appearing or changing move nothing. They are in the version badge's blue and size. A name too long for the
    panel is cut with dots. */
@@ -3932,7 +3979,8 @@ dialog[data-view='typechart'] #modal-body {
   padding-bottom: 60px;
 }
 /* A screen under 600px tall (the smallest one the tests cover; the iPad's is taller) has no room for three lines
-   under their list of seven rows. There "vs." and their name share one lower line, and your own name is left out. */
+   under their list of seven rows. There your own name is left out, and what is left shares one lower line: their name
+   alone in a single battle, and "Set:" with their name and won games in a game of a series. */
 @media (max-height: 600px) {
   #foe-name {
     bottom: 3px;
@@ -3954,7 +4002,7 @@ dialog[data-view='typechart'] #modal-body {
 /* VGC (v1.64.0; Martin, 2026-12-07): their six Pokémon in their side panel, in two rows of three, right above the
    names. Each cell is one Pokémon's icon, and its look says where the Pokémon is (foeSixState in information.mjs):
    on the field (in color, green, blue edge), seen and not on the field (in color, yellow), fainted (gray picture,
-   red), not seen yet (gray picture, gray; all six at the start), not brought (faint picture, dashed edge, ✕). The
+   red), not seen yet (gray picture, gray; all six at the start). One they did not bring is not shown (v1.81.0). The
    colors are the ones the team rows already use. The six have a fixed place, and their side panel ends its rows
    above them for the whole VGC battle, so nothing moves when they change or when a target is picked. */
 #foe-six {
@@ -4010,20 +4058,13 @@ dialog[data-view='typechart'] #modal-body {
   outline: 4px solid var(--accent);
   outline-offset: -2px;
 }
-#foe-six .six-cell[data-state='out'] {
-  border-style: dashed;
-  background: transparent;
-}
-#foe-six .six-cell[data-state='out'] .picon {
-  opacity: 0.2;
-}
-#foe-six .six-cell[data-state='out']::after {
-  content: '✕';
-  position: absolute;
-  color: #7b838d;
-  font-size: 22px;
-  font-weight: 700;
-  line-height: 1;
+/* v1.81.0 (Martin, 2026-12-21: "As soon as we know all 4, rm the 2 squares of the gray boxes sio that there are only 4
+   total squares"): once all four they brought have been seen, only those four show, in two rows of two in the middle
+   of the panel. A cell keeps the size it has among six. (In v1.67.0 to v1.80.0 the ones they did not bring stood in
+   the far right column, faint, with a dashed edge and a ✕.) */
+#foe-six[data-brought='true'] {
+  grid-template-columns: repeat(2, calc((100% - 10px) / 3));
+  justify-content: center;
 }
 #arena-wrap:has(#foe-six:not([hidden])) #matchup-foe {
   padding-bottom: 165px;

@@ -60,14 +60,14 @@ export function createDoublesView(ctx) {
   // their side, to really make comparisons easier?"). The side panels compare your ringed Pokémon with their ringed
   // Pokémon, and nothing else decides the pair (matchup). The d-pad moves one ring at a time: the cursor on a button
   // of your team row puts your ring there, and the cursor on a button of their team row, or on one of their
-  // Pokémon among a move's targets, puts their ring there. Each ring stays where it was left when the other team's
-  // row shows.
+  // Pokémon among a move's targets, puts their ring there. Your ring stays where it was left while their row shows.
   //   ownRing   the place in your team (1 to 6) of your ringed Pokémon; 0 is the Pokémon that is choosing, or your
   //             first Pokémon on the field when nobody is choosing. It goes back to 0 when the Pokémon that is
   //             choosing changes: after a move, a target or a switch is picked, and when a new turn asks for a choice.
   //   foeRing   the number of their ringed Pokémon among their six; 0 is their left Pokémon, or their right one
   //             when the left place is empty. It stays across turns until the cursor moves it. A new turn takes it
   //             off a Pokémon that has fainted or that they did not bring (restRings).
+  // Going back to your own row, by the bumper or by B, puts both rings back to 0 (restBothRings, v1.81.0).
   // At team preview both rings work the same way (v1.79.0); at rest they are on the first Pokémon of each team.
   // A random battle has the same two rings (app.ownRing and app.foeRing in app-state.js).
   let ownRing = 0,
@@ -666,11 +666,24 @@ export function createDoublesView(ctx) {
     const fromOtherRow = shownSide !== side;
     shownSide = side;
     if (side === 'opponent') wish = fromOtherRow ? 'foe' : 'foeOnField';
-    else if (!modal.open) {
-      preview = null;
-      wish = 'home';
+    else {
+      restBothRings();
+      if (!modal.open) {
+        preview = null;
+        wish = 'home';
+      }
     }
     ctx.redraw();
+  }
+  // Back to your own row, by the bumper or by B: both rings go back to rest (v1.81.0; Martin, 2026-12-21: "whenever
+  // we flip from their side back to our side, reset their side's cursor to their active pokemon, even if their cursor
+  // is on a diff one. Also reset our side's cursor back to our active pokemon. Otherwise there's no easy way to reset
+  // that"). Rest is the Pokémon that is choosing on your side and their left Pokémon on theirs; at team preview it is
+  // the first Pokémon of each team. A random battle does the same (showTeam in views/roster.js).
+  // Among a move's targets the cursor then puts their ring on the target it stands on, as always.
+  function restBothRings() {
+    ownRing = 0;
+    foeRing = 0;
   }
   // Home is the first thing that can be pressed in the move row; at team preview it is your first Pokémon, or Start
   // once enough are picked; while a fainted Pokémon is replaced it is the first Pokémon that can come in; among
@@ -716,6 +729,7 @@ export function createDoublesView(ctx) {
       (document.activeElement?.closest?.('#choices .moves, #targets') || atPreview())
     )
       builder = stepBack(builder);
+    if (shownSide !== 'own') restBothRings();
     shownSide = 'own';
     preview = null;
     wish = 'home';
@@ -759,9 +773,11 @@ export function createDoublesView(ctx) {
     // The cursor on a target button: the side panels compare with that Pokémon. On one of their Pokémon it puts
     // their ring there, so the ring stays on it once the target is picked.
     if (event.target.matches?.('#targets .target-cell[data-nav]')) {
-      if (aimedId === id) return;
-      aimedId = id;
       const aimed = event.target.dataset.foe === 'true' ? rowTargets?.who[event.target.dataset.cells] : null;
+      // The same button again changes nothing, unless their ring went back to rest meanwhile (the bumper to their row
+      // and back, v1.81.0): then the cursor puts it on this target again.
+      if (aimedId === id && (!aimed?.index || foeRing === aimed.index)) return;
+      aimedId = id;
       if (aimed?.index) foeRing = aimed.index;
       ctx.redraw();
       return;

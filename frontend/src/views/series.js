@@ -105,17 +105,20 @@ export function tickSeries() {
   const series = running();
   if (series && $('series-overlay') && !$('series-overlay').hidden) $('series-clock').textContent = clockWords(series);
 }
-// The three name lines at the bottom of their side panel. A single battle reads your name, "vs.", their name.
-// In a game of a series the lines read the game's number, your name with "vs." at its end, and their name; each name
-// is followed by the games that player has won (v1.75.0; Martin, 2026-12-21: "dont put 'Game 1 game 2' etc between
-// the names, put it above them. 3 lines. Game number, my name vs., their name. include vs. at end of my name").
-// Until then the game's number stood between the two names, where "vs." stands in a single battle.
-// The lines keep their number and their place, so nothing moves. The final score stays after the series.
+// The name lines at the bottom of their side panel (v1.81.0; Martin, 2026-12-21: "get rid of the "vs." part in the
+// bototm of opponent side panel. Also get rid of "Game 1" row. Just say Set: where it says Game Row. Also put colons
+// after my user name and their username, so all in all Set: / mepc363636: 1 / toastifiedbread: 0").
+//   a single battle     two lines: your name, their name. No line reads "vs." in any format.
+//   a game of a series  three lines: "Set:", your name with a colon and the games you have won, and their name with a
+//                       colon and the games they have won. The final score stays after the series.
+// A long name is cut with dots, and its colon and number always show. The lines stand at the bottom of the panel, and
+// the panel keeps the room of three lines, so nothing moves.
+// Before: a single battle read your name, "vs.", their name; a game of a series read "Game 2", "NAME 1 vs.", "NAME 0"
+// (v1.75.0).
 export function nameLines(own, name) {
   const series = !app.fixture && isSeriesGameRoom(app.state.room) && app.state.series?.game ? app.state.series : null;
-  if (!series)
-    return `<span class="own-name">${escape(own)}</span><span>vs.</span><span class="their-name">${escape(name)}</span>`;
-  const line = (kind, text, wins, after = '') =>
-    `<span class="${kind} series-line"><span class="series-name">${escape(text)}</span><b class="series-wins">${wins}</b>${after}</span>`;
-  return `<span class="series-game">Game ${series.game}</span>${line('own-name', own, series.own, '<span class="series-vs">vs.</span>')}${line('their-name', name, series.foe)}`;
+  if (!series) return `<span class="own-name">${escape(own)}</span><span class="their-name">${escape(name)}</span>`;
+  const line = (kind, text, wins) =>
+    `<span class="${kind} series-line"><span class="series-name">${escape(text)}</span><span class="series-colon">:</span><b class="series-wins">${wins}</b></span>`;
+  return `<span class="series-set">Set:</span>${line('own-name', own, series.own)}${line('their-name', name, series.foe)}`;
 }

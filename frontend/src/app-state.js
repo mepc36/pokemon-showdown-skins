@@ -33,8 +33,10 @@ export const app = {
   //             on one of your team buttons puts it there. It goes back to null when a choice is sent and when a new
   //             turn asks for one.
   //   foeRing   the place in their team of their ringed Pokémon; null is their Pokémon on the field. The cursor on
-  //             one of their team buttons puts it there, and it stays when the cursor leaves their row, across turns,
-  //             until the cursor moves it. A new turn takes it off a Pokémon that has fainted.
+  //             one of their team buttons puts it there, and it stays there while their row shows, across turns. A
+  //             new turn takes it off a Pokémon that has fainted.
+  // Going back to your own row, by the bumper or by B, puts both rings back to null (v1.81.0; showTeam in
+  // views/roster.js). So your ring can be off rest while their row shows, and their ring only then.
   // Until v1.79.0 `foePreviewIndex` held their previewed Pokémon only while the cursor was on its button.
   ownRing: null,
   foeRing: null,

@@ -491,18 +491,62 @@ export default async function () {
         crowded.fits && crowded.sameRow && crowded.smaller && crowded.zoom === ',',
         `Nine possible Tera types still fit the Tera type's row and seven possible items the item's row, each drawn smaller on one line; both rows keep their size and place and are at full size again afterwards: ${JSON.stringify(crowded)}`,
       );
-      // The two shorter screens leave less room, so their lists may have stepped down; the tallest shows the full 14px.
-      // (The iPad's own size, 1080×672, shows 14px too with seven rows on their side; v1.79.0 measured it.)
-      const fullSize = viewport.height > 650;
+      // v1.81.0 (Martin, 2026-12-21: "Also make speed/atk/def/etc. boxes smaller", "hide the speed row for now, but ONLY
+      // in doubles formats, not randbats"): a random battle keeps its three rows of stat boxes, the Speed row last, and
+      // each row is one line tall (40px before). Nothing in a box is larger than 14px, and a multiplier and a type's
+      // picture keep the size they had while the names grew: 14px and 21px tall.
+      const smallBoxes = await page.evaluate(() =>
+        Object.fromEntries(
+          ['own', 'foe'].map(side => {
+            const panel = document.querySelector(`#matchup-${side}`),
+              list = panel.querySelector('.matchup-moves'),
+              size = part => parseFloat(getComputedStyle(part).fontSize);
+            return [
+              side,
+              {
+                labels: [...panel.querySelectorAll('.stat-pair')]
+                  .map(pair => pair.querySelector('small')?.textContent || '')
+                  .join(),
+                heights: [...panel.querySelectorAll('.stat-pair')]
+                  .map(pair => Math.round(pair.getBoundingClientRect().height))
+                  .join(),
+                largest: Math.max(...[...panel.querySelectorAll('.stat-pair strong, .speed-badge')].map(size)),
+                listFont: size(list),
+                factor: size(list.querySelector('.factor')),
+                picture: (label => (label ? Math.round(label.getBoundingClientRect().height) : null))(
+                  list.querySelector('img.type-label'),
+                ),
+              },
+            ];
+          }),
+        ),
+      );
+      check(
+        ['own', 'foe'].every(
+          side =>
+            smallBoxes[side].labels === 'Atk,SpA,Spe' &&
+            smallBoxes[side].heights.split(',').every(height => Number(height) > 0 && Number(height) < 26) &&
+            smallBoxes[side].largest <= 14 &&
+            smallBoxes[side].factor === Math.min(14, smallBoxes[side].listFont),
+        ) &&
+          (smallBoxes.foe.picture === null ||
+            smallBoxes.foe.picture === Math.round(Math.min(21, 1.5 * smallBoxes.foe.listFont))),
+        `A random battle keeps its Speed row under the rows of Atk and SpA, each row of boxes one line tall with numbers of 14px at most, and the multipliers and type pictures keep their size beside the larger names: ${JSON.stringify(smallBoxes)}`,
+      );
+      // v1.81.0 (Martin, 2026-12-21: "make the move names in side panels bigger ... The mvoes are most important thing so
+      // they should be biggest and easiest to read"): the list's full size is 18px (14px before). The shortest screen
+      // leaves less room, so its lists may have stepped down; the two taller ones show the full 18px, with seven rows
+      // on their side. (The iPad's own size, 1080×672, shows 18px too; v1.81.0 measured it.)
+      const fullSize = viewport.height > 600;
       check(
         ['own', 'foe'].every(
           side =>
             panels[side].fits &&
             (fullSize
-              ? panels[side].font === '14px' && panels[side].compact === 'false'
-              : parseFloat(panels[side].font) >= 8 && parseFloat(panels[side].font) <= 14),
+              ? panels[side].font === '18px' && panels[side].compact === 'false'
+              : parseFloat(panels[side].font) >= 8 && parseFloat(panels[side].font) <= 18),
         ) && panels.own.clear,
-        `The move lists fit their boxes${fullSize ? ' at 14px with one move per line on their side' : ', stepped down where needed'}, and yours stays clear of the version badge and the timer at ${viewport.width}×${viewport.height}: ${panels.own.font} / ${panels.foe.font}`,
+        `The move lists fit their boxes${fullSize ? ' at 18px with one move per line on their side' : ', stepped down where needed'}, and yours stays clear of the version badge and the timer at ${viewport.width}×${viewport.height}: ${panels.own.font} / ${panels.foe.font}`,
       );
       // v1.71.0 (Martin, 2026-12-21): from the top a panel holds the names, the moves, the item and the Tera type right
       // under the moves, and the Speed row right under that. The two rows of Atk, Def, SpA and SpD are hidden behind a
@@ -903,40 +947,53 @@ export default async function () {
           (await page.evaluate(() => document.activeElement.id)) === 'move-1',
         "F flips back to your row and focuses your active Pokémon's first move",
       );
-      // The two rings (v1.79.0; Martin, 2026-12-21: "do we now have double cursors in random battles too?"). Their
-      // ring stays on the Pokémon it was left on when the cursor goes back to your side, and the bumper to their row
-      // lands the cursor on it again. The cursor on their Pokémon on the field brings the ring back to rest.
-      const theirRingKept = await page.evaluate(() =>
-        ['own', 'foe']
-          .map(side =>
-            document.querySelector(`#matchup-${side} .matchup-names`).textContent.replace(/\s+/g, ' ').trim(),
-          )
-          .join(' | '),
-      );
+      // The two rings (v1.79.0; Martin, 2026-12-21: "do we now have double cursors in random battles too?").
+      // v1.81.0 (Martin, the same day: "whenever we flip from their side back to our side, reset their side's cursor to
+      // their active pokemon, even if their cursor is on a diff one. Also reset our side's cursor back to our active
+      // pokemon. Otherwise there's no easy way to reset that. Do this for random battles too"): the bumper back to your
+      // row, just pressed above, put their ring back on their Pokémon on the field, and the bumper to their row lands
+      // the cursor there. B on their row does the same. (In v1.79.0 and v1.80.0 their ring stayed on Rotom-Wash.)
+      const bothNames = () =>
+        page.evaluate(() =>
+          ['own', 'foe']
+            .map(side =>
+              document.querySelector(`#matchup-${side} .matchup-names`).textContent.replace(/\s+/g, ' ').trim(),
+            )
+            .join(' | '),
+        );
+      const ringOf = id => page.locator(id).getAttribute('data-ring');
+      const theirRingReset = `${await bothNames()} / ${await ringOf('#opponent-3')}`;
       await flip(page);
-      const landedOnRing = await page.evaluate(
-        () => `${document.activeElement.id}:${document.activeElement.dataset.ring}`,
+      const landedOnActive = await page.evaluate(
+        () =>
+          `${document.activeElement.id === document.querySelector('#opponent-roster [data-active="true"]').id}:${document.activeElement.dataset.ring}`,
       );
-      await page.locator('#opponent-roster [data-active="true"]').focus();
-      const ringAtRest = await page.evaluate(
-        () => `${document.activeElement.dataset.ring},${document.querySelector('#opponent-3').dataset.ring}`,
-      );
-      await flip(page);
+      await page.locator('#opponent-3').focus();
       await page.waitForFunction(
-        () => document.querySelector('#matchup-own .matchup-names > span:last-child')?.textContent === 'Landorus',
+        () => document.querySelector('#matchup-own .matchup-names > span:last-child')?.textContent === 'Rotom-Wash',
         null,
         {timeout: 20000},
       );
-      check(
-        /Rotom-Wash$/.test(theirRingKept.split(' | ')[0]) &&
-          /^Rotom-Wash/.test(theirRingKept.split(' | ')[1]) &&
-          landedOnRing === 'opponent-3:true' &&
-          ringAtRest === 'true,false',
-        `Their ring stays on the Pokémon it was left on after the bumper back to your side; the bumper to their row lands on it, and the cursor on their Pokémon on the field brings the ring back there: ${theirRingKept} / ${landedOnRing} / ${ringAtRest}`,
+      const ringMoved = await ringOf('#opponent-3');
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(
+        () =>
+          document.activeElement?.id === 'move-1' &&
+          document.querySelector('#matchup-own .matchup-names > span:last-child')?.textContent === 'Landorus',
+        null,
+        {timeout: 20000},
       );
-      // Your ring: the cursor on a Pokémon of your bench puts it there. It stays while their row shows and after the
-      // bumper back, when the cursor stands on your active Pokémon's moves; its team button then shows the ring. The
-      // cursor on your Pokémon on the field brings it back.
+      const afterB = `${await bothNames()} / ${await ringOf('#opponent-3')}`;
+      check(
+        /Landorus \| Landorus.* \/ false$/.test(theirRingReset) &&
+          landedOnActive === 'true:true' &&
+          ringMoved === 'true' &&
+          /Landorus \| Landorus.* \/ false$/.test(afterB),
+        `The bumper back to your row puts their ring back on their Pokémon on the field, the bumper to their row then lands on that Pokémon, and B on their row does the same as the bumper back: ${theirRingReset} // ${landedOnActive} // ${ringMoved} // ${afterB}`,
+      );
+      // Your ring: the cursor on a Pokémon of your bench puts it there. It stays while their row shows, so that
+      // Pokémon can be compared with any of theirs. The bumper back puts it back on your Pokémon on the field too
+      // (v1.81.0), with the cursor on that Pokémon's first move.
       const ownNames = () =>
         page.evaluate(() => document.querySelector('#matchup-own .matchup-names > span')?.textContent || '');
       await page.locator('#roster [data-active="true"]').focus();
@@ -944,25 +1001,21 @@ export default async function () {
       await page.locator('#switch-2').focus();
       const benchName = await ownNames();
       await flip(page);
-      const benchOverTheirs = await ownNames();
+      const benchOverTheirs = {name: await ownNames(), ring: await ringOf('#switch-2')};
       await flip(page);
-      const benchKept = await page.evaluate(() => ({
+      const benchReset = await page.evaluate(() => ({
         focus: document.activeElement.id,
         name: document.querySelector('#matchup-own .matchup-names > span')?.textContent || '',
         ring: document.querySelector('#switch-2').dataset.ring,
       }));
-      await page.locator('#roster [data-active="true"]').focus();
-      const ownRingHome = {name: await ownNames(), ring: await page.locator('#switch-2').getAttribute('data-ring')};
-      await page.locator('#move-1').focus();
       check(
         benchName !== activeName &&
-          benchOverTheirs === benchName &&
-          benchKept.focus === 'move-1' &&
-          benchKept.name === benchName &&
-          benchKept.ring === 'true' &&
-          ownRingHome.name === activeName &&
-          ownRingHome.ring === 'false',
-        `Your ring stays on a bench Pokémon while their row shows and after the bumper back, with the ring on its team button, and the cursor on your Pokémon on the field brings it back: ${activeName} / ${benchName} / ${JSON.stringify(benchKept)} / ${JSON.stringify(ownRingHome)}`,
+          benchOverTheirs.name === benchName &&
+          benchOverTheirs.ring === 'true' &&
+          benchReset.focus === 'move-1' &&
+          benchReset.name === activeName &&
+          benchReset.ring === 'false',
+        `Your ring stays on a bench Pokémon while their row shows, and the bumper back puts it back on your Pokémon on the field: ${activeName} / ${benchName} / ${JSON.stringify(benchOverTheirs)} / ${JSON.stringify(benchReset)}`,
       );
       check(
         (await page.evaluate(() =>
@@ -991,6 +1044,8 @@ export default async function () {
       // bottom of their side panel, right above the Tera button of the move row, whatever the panel lists. v1.58.0 (Martin, 2026-12-05):
       // three lines that each start at the panel's left edge: your own name, "vs.", their name. On a screen under 600px tall "vs." and
       // their name share one line and your own name is left out, because three lines do not fit under their list there.
+      // v1.81.0 (Martin, 2026-12-21: "get rid of the "vs." part in the bototm of opponent side panel"): no line reads "vs.". A
+      // single battle has two lines, your name and their name; under 600px tall only their name shows.
       await page.waitForSelector('#arena .turn');
       const foeName = await page.evaluate(() => {
         const name = document.querySelector('#foe-name'),
@@ -1024,8 +1079,8 @@ export default async function () {
       });
       const short = viewport.height < 600;
       check(
-        foeName.lines.join('|') === (short ? 'vs.|Offline preview' : 'mepc36363636|vs.|Offline preview') &&
-          foeName.rows === (short ? 1 : 3) &&
+        foeName.lines.join('|') === (short ? 'Offline preview' : 'mepc36363636|Offline preview') &&
+          foeName.rows === (short ? 1 : 2) &&
           foeName.lefts[0] >= 4 &&
           foeName.lefts[0] <= 10 &&
           (short || new Set(foeName.lefts).size === 1) &&
@@ -1040,7 +1095,7 @@ export default async function () {
           foeName.blue &&
           foeName.clear &&
           parseFloat(foeName.room) >= (short ? 20 : 60),
-        `Your name, "vs." and their name stand on three lines at the very bottom of their side panel, each starting at the panel's left edge, right above the Tera button, level with the timer box, in the version badge's blue, under everything the panel lists and off the field's Turn badge, weather lines and HP bars (one line, "vs." and their name, on a screen under 600px tall) at ${viewport.width}×${viewport.height}: ${JSON.stringify(foeName)}`,
+        `Your name and their name stand on two lines, with no "vs.", at the very bottom of their side panel, each starting at the panel's left edge, right above the Tera button, level with the timer box, in the version badge's blue, under everything the panel lists and off the field's Turn badge, weather lines and HP bars (one line, "vs." and their name, on a screen under 600px tall) at ${viewport.width}×${viewport.height}: ${JSON.stringify(foeName)}`,
       );
       // A name of 18 wide letters, the longest Showdown allows, is cut with dots and stays inside the panel.
       const longFoeName = await page.evaluate(() => {
