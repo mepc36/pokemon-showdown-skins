@@ -73,6 +73,7 @@ const CONTROLS = [
   ['Go to their active Pokémon', 'Top right bumper', '2'],
   ['Open or close a move or Pokémon page', 'Y', 'I'],
   ['Open or close the chat', 'X', 'C'],
+  ['Open or close the damage calc of the move under the cursor', 'ZR or ZL', 'D'],
   ['Open the Select menu', 'Select', 'Tab'],
   ['Open the Start menu', 'Start', 'Space'],
 ];

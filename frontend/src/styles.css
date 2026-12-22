@@ -4329,3 +4329,174 @@ button {
 #targets button.target-user {
   pointer-events: none;
 }
+
+/* v1.82.0 (Martin, 2026-12-22): the damage calc view (views/calc.js), as the mockup he approved. From the top: the
+   pair, the result, the two tables, Showdown's own line, and the set buttons.
+   Nothing in the view moves when the cursor goes from one set button to the next: the knockout words, the tables and
+   Showdown's line each keep the room of their longest form, whichever button's calc they hold. */
+.calc {
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+  text-align: center;
+  padding-top: 4px;
+}
+.calc-pair {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.calc-mon {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.calc-mon .picon {
+  flex: none;
+}
+.calc-hp {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.calc-move {
+  padding: 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+}
+#calc-shown {
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+  width: 100%;
+}
+.calc-result {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+}
+.calc-result strong {
+  font-size: 44px;
+  line-height: 1.05;
+}
+/* The knockout: one line in a VGC battle; a random battle's role can have two, its lowest result and its highest. */
+.calc-kos {
+  display: grid;
+  align-content: start;
+  height: 50px;
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 25px;
+  color: #3e5063;
+}
+.calc[data-format='vgc'] .calc-kos {
+  height: 25px;
+}
+/* The two tables are always the same shape: seven columns of fixed width and three rows of fixed height. The columns
+   of the stats the calc reads are white with dark letters; the rest of the spread is gray. A nature's "+" stands in
+   the green of a raised stat and its "−" in the red of a lowered one, the side panels' own colors. */
+.calc-tables {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 36px;
+  width: 100%;
+}
+.calc-side h4 {
+  margin: 0 0 4px;
+  font-size: 15px;
+  line-height: 1.2;
+  color: #3e5063;
+}
+.calc-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  background: #eef2f5;
+}
+.calc-table th,
+.calc-table td {
+  height: 34px;
+  padding: 0 4px;
+  border: 1px solid #b8c4d0;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1;
+  text-align: center;
+  color: #8b96a3;
+}
+.calc-table thead th {
+  font-size: 14px;
+}
+.calc-table tr > :first-child {
+  width: 80px;
+  padding-left: 8px;
+  font-size: 14px;
+  text-align: left;
+  color: #3e5063;
+}
+.calc-table [data-read='true'] {
+  background: #fff;
+  color: #27303b;
+}
+.calc-table thead th[data-read='true'] {
+  font-size: 16px;
+}
+.calc-table td[data-way='up'] {
+  background: #c9edd6;
+  color: #14532d;
+}
+.calc-table td[data-way='down'] {
+  background: #f3c4c4;
+  color: #7a2a2a;
+}
+/* Showdown's own line. A VGC battle has one line, with room for two rows. A random battle's role can have two lines,
+   each two rows long, so there it has room for four. */
+.calc-lines {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  width: 100%;
+  height: 78px;
+  overflow: hidden;
+}
+.calc[data-format='vgc'] .calc-lines {
+  height: 38px;
+}
+#modal-body .calc-line {
+  margin: 0;
+  font-size: 14px;
+  line-height: 19px;
+  color: #27303b;
+}
+/* The set buttons stand in the middle as a group, with clear gray space between them, and go on to a second row when
+   one row cannot hold them. */
+.calc-sets {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px 24px;
+}
+.calc-sets button {
+  min-height: 46px;
+  padding: 8px 18px;
+  font-size: 18px;
+}
+.calc-note {
+  padding: 18px 0 8px;
+  text-align: center;
+  font-size: 20px;
+  font-weight: 600;
+}
+#modal-body .calc-note p {
+  margin: 0 0 8px;
+}
+#modal-body .calc-note .small {
+  font-size: 16px;
+  font-weight: 400;
+  color: var(--muted);
+}

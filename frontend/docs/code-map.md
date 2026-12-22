@@ -31,7 +31,7 @@
 - `src/ui.js` holds `$`, `escape`, `btn`, `nameTag`, `setHtml`, and the one dialog every view opens in (`showModal`, `closeModal`).
 - `src/battle-state.js` holds what the views ask about the battle: `doublesMode`, `ownTeam`, `foes`, `knownMoves`, the sets data, the music, and `startLive`.
 - `src/formats.mjs` lists the formats the app plays. It is the only file whose code writes a format's id. A VGC regulation's best-of-three format is an entry of its own there (`VGC_BO3`); `series` says how many games a battle of a format has at most.
-- `src/sets-watch.js` keeps the random battle sets data up to date while the app runs.
+- `src/sets-watch.js` keeps the random battle sets data up to date while the app runs, and the VGC sets data (`lookForNewerVgcSets`).
 
 ## The views
 
@@ -41,6 +41,7 @@
 - `roster.js` holds the two team rows.
 - `side-panels.js` holds the two panels beside the field. A panel holds, from the top, the names, the moves (a known move by its name on a row of its own, possible moves under their type's picture), the item's row, the row under it (the Tera type in a random battle, the nature in a VGC battle; separate elements stand on separate rows), and the Speed row. The move names are the largest letters of a panel (18px since v1.81.0), and a stat box is one line. Three feature flags stand at the file's top: `SHOW_ROLE_LINE` is `false` and hides the role line at the top of each panel; `SHOW_ATTACK_ROWS` is `false` since v1.81.0 and hides the rows of Atk and Def and of SpA and SpD; `SHOW_DOUBLES_SPEED` is `true` and shows a VGC battle's Speed row (a random battle's always shows). Martin decides these flags: ask him before changing one. The pair a panel compares is the two rings: your ringed Pokémon against their ringed Pokémon (`app.ownRing` and `app.foeRing` in a random battle, `rings()` of `doubles-view.js` in a VGC battle). Going back to your own team row, by the bumper or by B, puts both rings back to rest (`showTeam` in `roster.js`, `restBothRings` in `doubles-view.js`).
 - `pages.js` holds a Pokémon's page, its ability page, and a move's page.
+- `calc.js` holds the damage calc view: the bottom right trigger (ZR), the bottom left one (ZL) or the key D opens it for the move under the cursor, into the Pokémon the other side's ring is on. From the top it shows the pair, the damage as a share of the defender's full HP with the knockout under it, a table for each Pokémon (six stats across; "Points" and "Nature" in a VGC battle, "EVs" and "IVs" in a random battle; the stats the calc reads are white), Showdown's own line, and one set button for each spread their Pokémon can have. The calc is the one of the set button the cursor is on; Left and Right move the cursor along the buttons, and it never leaves them. `randomPick` says what the cursor is on in a random battle, and `calcPick` of `doubles-view.js` in a VGC battle. `refreshCalc` works the calc out again whenever the battle view is redrawn. The calculator itself (`src/damage-calc.mjs`) is loaded apart from the app's own code, in the background after the app has started.
 - `chat.js` holds the chat view (a turn's row of spots and the picked spot's lines), the unread mark, and sending a message.
 - `select-menu.js` holds the Select menu, Options, Controls, the type chart, Setup, and the Controller check.
 - `start-menu.js` holds the Start menu, an incoming challenge, the list of formats, Challenge a user, and Forfeit. In VGC the menu has the Sheets button, a toggle between "Sheets: Open" and "Sheets: Closed".
@@ -90,6 +91,8 @@
 - `src/possible-sets.mjs` narrows a random battle Pokémon's possible roles, moves and items from the sets data: by the moves, ability and Tera type the battle has shown, and by the item clues.
 - `src/item-clues.mjs` reads what the battle's lines say about the item of each of their Pokémon without naming it: two different moves in one stay rule every Choice item out, a status move rules the Assault Vest out, and so on. Its top comment lists every rule and what else explains the same lines. `Arena.itemClues` in `src/renderer.js` hands it the lines played so far, and `currentOpponents` puts each Pokémon's clues on its slot as `itemClues`; `narrowSets` reads them from there, so the item row, the team buttons, a Pokémon's page, the Speed badges and the Choice lock all follow. The Choice Scarf rule needs two Speeds from the moment of a move, which `Arena.noteSpeeds` writes down as the battle plays each of their move lines.
 - `src/sets-update.mjs` downloads newer sets data and saves it in the browser.
+- `src/damage-calc.mjs` is the damage calc's own logic, around the package `@smogon/calc` (the one behind Showdown's own calculator). `damageCalc` takes one move, your Pokémon with its exact spread, their Pokémon, the field, and the variants of their Pokémon, and returns what each set button shows. `championsSpread` and `randomSpread` work your spread out from your exact stats. `randomVariants` makes one variant for each role their Pokémon can still have, and `vgcVariants` one for each of Smogon's sets and then "0 points" and "32 points". The facts come from `Arena.calcMon` and `Arena.calcField` in `src/renderer.js`.
+- `src/vgc-sets.mjs` holds the VGC sets data: Smogon's sets for each Pokémon of a Pokémon Champions VGC regulation, read from the sets file of Showdown's damage calculator (`parseSetsFile`). `setsFor` picks a Pokémon's sets for the battle's regulation, or the newest regulation's before it. `checkForNewerVgcSets` looks on GitHub for a newer sets file once a day at most and saves it in the browser, as `sets-update.mjs` does for the random battle sets.
 - `src/doubles.mjs` builds a doubles choice one step at a time.
 - `src/chat-lines.mjs` holds what the chat view does to Showdown's battle log without reading what a line says: which names are bold (`boldNames`), which lines stand indented under a move (`lineLevels`), and how small the letters get for a spot with many lines (`chatFontSize`). Every line is shown, in Showdown's own words.
 - `src/turn-spots.mjs` says which spot of the chat's row each line of a turn belongs to: one spot for each Pokémon that stood on the field when the turn started, and one for the end of the turn. `turnSpotter` reads the battle's lines by their command and the Pokémon they name; `spotPieces` sorts a turn's lines under their spots. `markTurns` in `src/renderer.js` writes the marks onto the log's nodes, and `showChat` in `src/views/chat.js` draws the row and the picked spot's lines.
@@ -102,6 +105,7 @@
 ## Data
 
 - `public/data/gen9randombattle.json` and `src/set-rules.json` are the random battle sets and their rules. `npm run refresh:sets` refreshes both.
+- `public/data/champions-vgc-sets.json` is the copy of the VGC sets data shipped with the app. `node scripts/refresh-vgc-sets.mjs` makes a newer one; the app also keeps the data up to date by itself in the browser.
 - `src/champions-moves.json` holds the moves that Pokémon Champions changes. `scripts/refresh-champions.cjs` makes it.
 - `src/showdown-ui-data.json` holds item icon positions and type chart data taken from Showdown's server files at a pinned commit.
 - `src/sprite-stand-ins.json` lists the Pokémon whose only picture on Showdown's server is a still GIF in `sprites/ani`, with its size. `src/battle-data.ts` hands the list to the renderer.
@@ -132,6 +136,7 @@
 - `doubles` checks a VGC battle.
 - `series` plays best-of-three series against the same test page: the format, the name lines, the Ready button between games, and the two Forfeit buttons.
 - `sign-in` checks signing in, Setup and the Controller check.
+- `damage-calc` checks the damage calc view in the offline preview's random battle and in a VGC battle with open and with closed sheets.
 - `touch` checks the finger: taps, long presses and swipes in the offline preview, a live battle and a VGC battle, and the Select and Start buttons over the field.
 - `audio` checks the music loop and reads the 19 real tunes from the assets bucket. It runs in Chromium only.
 - `test/cancel.html`, `test/doubles.html` and `test/sign-in.html` are test pages that stand in for Showdown's server.

@@ -8,6 +8,11 @@ export const BUTTONS = {
   3: 'chat',
   4: 'home',
   5: 'foe',
+  // The two triggers open and close the damage calc view (v1.82.0). Martin's iPad reports the bottom right one (ZR)
+  // as 7 and nothing at all for the bottom left one, so ZR is the one he presses; 6 is mapped for a controller that
+  // does report it.
+  6: 'calc',
+  7: 'calc',
   8: 'tools',
   9: 'battle',
   12: 'up',
@@ -18,9 +23,9 @@ export const BUTTONS = {
 export const risingEdges = (current, previous) =>
   current.flatMap((pressed, index) => (pressed && !previous[index] ? [index] : []));
 
-// The keyboard has these keys and no others: the arrows, Enter (A), Escape (B), 1, 2, I, C, Tab and Space.
-// Every key that opens a view also closes it: Tab the Select menu, Space the Start menu, C the chat, and I the page
-// of the move or Pokémon under the cursor. 1 goes to the own side and 2 to the opponent's,
+// The keyboard has these keys and no others: the arrows, Enter (A), Escape (B), 1, 2, I, C, D, Tab and Space.
+// Every key that opens a view also closes it: Tab the Select menu, Space the Start menu, C the chat, D the damage
+// calc, and I the page of the move or Pokémon under the cursor. 1 goes to the own side and 2 to the opponent's,
 // like the top bumpers. The Controls view in the Select menu (CONTROLS in views/select-menu.js) lists all of this; keep it in step. Y on the controller only opens that page; B closes it.
 export function startController({action, diagnostic, ignored = () => new Set()}) {
   let previous = [],
@@ -40,6 +45,7 @@ export function startController({action, diagnostic, ignored = () => new Set()})
     1: 'home',
     2: 'foe',
     c: 'chat',
+    d: 'calc',
   };
   document.addEventListener('keydown', event => {
     if (/INPUT|TEXTAREA|SELECT/.test(event.target.tagName)) return;

@@ -15,8 +15,14 @@ export default async function () {
   );
   newerRules.landorus.sets[0].movepool.push('Surf');
   const githubAsked = [];
+  // The app also asks GitHub about the VGC sets data (v1.82.0). Up to the last part of this file that look is answered
+  // with "nothing newer", so every check before it is about the random battle sets alone.
+  const aboutVgcSets = route => route.request().url().includes('/repos/smogon/damage-calc/');
+  const noNewerVgcSets = route =>
+    route.fulfill(fromGitHub([{sha: '0'.repeat(40), commit: {committer: {date: '2020-01-01T00:00:00Z'}}}]));
   const hasNewer = route => {
     const url = route.request().url();
+    if (aboutVgcSets(route)) return noNewerVgcSets(route);
     githubAsked.push(url);
     if (url.includes('/commits?'))
       return route.fulfill(fromGitHub([{sha: 'a'.repeat(40), commit: {committer: {date: '2030-01-01T00:00:00Z'}}}]));
@@ -131,7 +137,9 @@ export default async function () {
   );
   await updates.close();
   // GitHub cannot be reached: the app carries on with the sets data it has and says so.
-  const unreachable = await openPage({viewport: {width: 1000, height: 622}}, route => route.abort());
+  const unreachable = await openPage({viewport: {width: 1000, height: 622}}, route =>
+    aboutVgcSets(route) ? noNewerVgcSets(route) : route.abort(),
+  );
   await unreachable.goto(base);
   await unreachable.waitForSelector('#switch-1');
   await markShows(unreachable);
@@ -152,4 +160,97 @@ export default async function () {
     `It carries on with the sets data shipped with the app: their Landorus lists its moves, without Surf: ${failedMoves}`,
   );
   await unreachable.close();
+
+  // v1.82.0 (Martin, 2026-12-22): the VGC sets data, which the damage calc view's set buttons come from, keeps itself
+  // up to date the same way. Here Smogon's sets file on GitHub is newer than the copy shipped with the app: it is
+  // downloaded, saved in the browser, and the app says "VGC sets data updated." with the ⚠️ mark.
+  const newerFile = `var SETDEX_CHAMPIONS = ${JSON.stringify({
+    Sandaconda: {
+      'VGC 2030 Reg Z-A Coil Sweeper': {
+        level: 50,
+        ability: 'Sand Spit',
+        item: 'Lum Berry',
+        nature: 'Adamant',
+        sps: {hp: 2, at: 32, sp: 32},
+        moves: ['Coil', 'High Horsepower', 'Rock Slide', 'Protect'],
+      },
+    },
+  })};`;
+  const vgcAsked = [];
+  const newerVgc = await openPage({viewport: {width: 1000, height: 622}}, route => {
+    if (!aboutVgcSets(route))
+      return route.fulfill(fromGitHub([{sha: '0'.repeat(40), commit: {committer: {date: '2020-01-01T00:00:00Z'}}}]));
+    vgcAsked.push(route.request().url());
+    return route.fulfill(fromGitHub([{sha: 'c'.repeat(40), commit: {committer: {date: '2030-01-01T00:00:00Z'}}}]));
+  });
+  await newerVgc.route('https://raw.githubusercontent.com/**', route => {
+    vgcAsked.push(route.request().url());
+    return route.fulfill({
+      contentType: 'text/plain',
+      headers: {'access-control-allow-origin': '*'},
+      body: route
+        .request()
+        .url()
+        .includes(`/smogon/damage-calc/${'c'.repeat(40)}/src/js/data/sets/champions.js`)
+        ? newerFile
+        : '',
+    });
+  });
+  const savedVgc = opened =>
+    opened.evaluate(() => {
+      const saved = JSON.parse(localStorage.getItem('ps-mve-vgc-sets') || 'null');
+      return {
+        commit: saved?.source?.commit || '',
+        pokemon: Object.keys(saved?.pokemon || {}).join(),
+        label: saved?.pokemon?.Sandaconda?.[0]?.label || '',
+        looked: !!localStorage.getItem('ps-mve-vgc-sets-check'),
+      };
+    });
+  await newerVgc.goto(base);
+  await newerVgc.waitForSelector('#switch-1');
+  await markShows(newerVgc);
+  const vgcUpdate = {mark: await markOf(newerVgc), asked: vgcAsked.length, saved: await savedVgc(newerVgc)};
+  const vgcLines = await errorLines(newerVgc);
+  check(
+    vgcUpdate.mark === '⚠️1' &&
+      vgcUpdate.asked === 2 &&
+      vgcUpdate.saved.commit === 'c'.repeat(40) &&
+      vgcUpdate.saved.pokemon === 'Sandaconda' &&
+      vgcUpdate.saved.label === 'Coil Sweeper' &&
+      vgcUpdate.saved.looked &&
+      vgcLines.length === 1 &&
+      vgcLines[0] === 'warning|VGC sets data updated.',
+    `A newer VGC sets file on GitHub: the app asks once, downloads the file, saves its sets in the browser, and says "VGC sets data updated." with the ⚠️ mark: ${JSON.stringify([vgcUpdate, vgcLines])}`,
+  );
+  // The next page load on the same day uses the saved copy and asks GitHub nothing about it.
+  vgcAsked.length = 0;
+  await newerVgc.reload();
+  await newerVgc.waitForSelector('#switch-1');
+  await newerVgc.waitForFunction(() => !!document.querySelector('#opponent-1 .mon-name'));
+  check(
+    vgcAsked.length === 0 && (await markOf(newerVgc)) === '' && (await savedVgc(newerVgc)).commit === 'c'.repeat(40),
+    `After a reload the same day, the saved VGC sets are kept and GitHub is not asked again: asked ${vgcAsked.length} times`,
+  );
+  await newerVgc.close();
+  // GitHub cannot be reached for the VGC sets: the app carries on with the copy it has and says so.
+  const vgcUnreachable = await openPage({viewport: {width: 1000, height: 622}}, route =>
+    aboutVgcSets(route)
+      ? route.abort()
+      : route.fulfill(fromGitHub([{sha: '0'.repeat(40), commit: {committer: {date: '2020-01-01T00:00:00Z'}}}])),
+  );
+  await vgcUnreachable.goto(base);
+  await vgcUnreachable.waitForSelector('#switch-1');
+  await markShows(vgcUnreachable);
+  const vgcFailedMark = await markOf(vgcUnreachable),
+    vgcFailedSaved = await savedVgc(vgcUnreachable),
+    vgcFailedLines = await errorLines(vgcUnreachable);
+  check(
+    vgcFailedMark === '⚠️1' &&
+      vgcFailedLines.length === 1 &&
+      vgcFailedLines[0] === 'warning|Could not check for a VGC sets data update.' &&
+      !vgcFailedSaved.commit &&
+      !vgcFailedSaved.looked,
+    `When GitHub cannot be reached for the VGC sets the app says "Could not check for a VGC sets data update.", saves nothing, and will look again on the next page load: ${JSON.stringify([vgcFailedLines, vgcFailedSaved])}`,
+  );
+  await vgcUnreachable.close();
 }

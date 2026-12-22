@@ -74,6 +74,7 @@ export function createDoublesView(ctx) {
     foeRing = 0;
   let rowMoves = []; // the moves the move row shows right now, for the move page
   let rowOwner = null; // {side, index}: whose moves those are when the row previews a roster Pokémon, for the PP on the move page
+  let rowSlot = -1; // the request's slot (0 = left, 1 = right) of your Pokémon whose moves the row shows; -1 for a previewed Pokémon
   let rowTargets = null; // the target cells the move row shows right now
   let aimedId = ''; // the target button the cursor was last on, for the side panels while a view is open over it
   // Where the cursor goes at the next draw, as a button asked: 'home' (see placeHome), 'foe' (their Pokémon on the
@@ -441,6 +442,7 @@ export function createDoublesView(ctx) {
     rowMoves = [];
     rowTargets = null;
     rowOwner = null;
+    rowSlot = -1;
     const current = state(),
       team = request()?.side?.pokemon || [];
     if (preview && now.kind !== 'team' && !atPreview()) {
@@ -468,6 +470,7 @@ export function createDoublesView(ctx) {
     // Pokémon's moves instead (the preview above).
     if (lookingAway(now)) {
       rowMoves = slotMoves(builder, now.slot);
+      rowSlot = now.slot;
       return {
         kind: 'locked',
         slot: now.slot,
@@ -487,6 +490,7 @@ export function createDoublesView(ctx) {
       };
     if (now.kind === 'move') {
       rowMoves = slotMoves(builder, now.slot);
+      rowSlot = now.slot;
       return {
         kind: 'move',
         html: fourCells(
@@ -506,6 +510,7 @@ export function createDoublesView(ctx) {
           );
     const pokemon = team[slot] || ownAt(slot) || ctx.ownTeam().find(entry => entry.active);
     rowMoves = knownMoves(pokemon);
+    rowSlot = slot;
     const chosen = Number(sent[slot]?.match(/^move (\d+)/)?.[1]) || 0;
     return {
       kind: 'locked',
@@ -761,6 +766,51 @@ export function createDoublesView(ctx) {
       return;
     }
   }
+  // The damage calc (views/calc.js; v1.82.0). What the cursor is on, as the calc reads it:
+  //   {attacks, own, foe, moveId, megaSlots}
+  //   attacks     'own' when the move is one of yours, 'foe' when it is one of theirs
+  //   own, foe    the place in your team of your Pokémon in the calc, and the number of theirs among their six
+  //   megaSlots   the places in the request of your Pokémon that Mega Evolve this turn, as chosen so far
+  // null when the cursor is on no move. The pair follows the two rings, as the side panels do:
+  //   one of your moves in the move row     that Pokémon into their ringed Pokémon
+  //   one of their moves in the move row    their Pokémon into your ringed Pokémon
+  //   a target button                       the picked move into the Pokémon under the cursor when that is one of
+  //                                         theirs. A move that hits several Pokémon, and the button of your own
+  //                                         Pokémon or its partner, is calculated into their ringed Pokémon alone
+  //                                         (Martin, 2026-12-22: yes to "Should a spread move calc against their
+  //                                         ringed Pokémon only, with the spread cut applied?").
+  function calcPick() {
+    const id = document.activeElement?.id || '',
+      now = step();
+    const place = pokemon => (pokemon ? ctx.ownTeam().findIndex(found => found.ident === pokemon.ident) + 1 : 0);
+    const parts = state().pending ? sentParts(state().sent) : builder?.parts || [];
+    const megaSlots = [0, 1]
+      .filter(
+        slot =>
+          / mega$/.test(parts[slot] || '') ||
+          ((now.kind === 'move' || now.kind === 'target') && now.slot === slot && !!now.mega),
+      )
+      .map(slot => slot + 1);
+    const moveAt = Number(id.match(/^(?:preview-)?move-(\d+)$/)?.[1]);
+    const move = rowMoves[moveAt - 1];
+    if (move?.id) {
+      if (rowOwner?.side === 'opponent')
+        return {attacks: 'foe', own: place(ringedOwn()), foe: rowOwner.index, moveId: move.id, megaSlots};
+      const user = rowOwner ? ctx.ownTeam()[rowOwner.index - 1] : rowSlot >= 0 ? ownAt(rowSlot) : null;
+      return user ? {attacks: 'own', own: place(user), foe: ringedFoe()?.index || 0, moveId: move.id, megaSlots} : null;
+    }
+    if (/^target-\d$/.test(id) && rowTargets && now.kind === 'target') {
+      const who = rowTargets.targets.group ? null : rowTargets.who[document.activeElement.dataset.cells];
+      return {
+        attacks: 'own',
+        own: place(ownAt(now.slot)),
+        foe: (who?.side === 'opponent' && who.index) || ringedFoe()?.index || 0,
+        moveId: rowTargets.move.id,
+        megaSlots,
+      };
+    }
+    return null;
+  }
   // The request's own entry for a move of an active own Pokémon, for the PP on the move page.
   const moveEntry = id => (request()?.active || []).flatMap(active => active?.moves || []).find(move => move.id === id);
 
@@ -884,5 +934,5 @@ export function createDoublesView(ctx) {
     foeRing = 0;
     lastMoves.clear();
   }
-  return {draw, reset, showTeam, focusHome, cancel, info, moveEntry, matchup, rings};
+  return {draw, reset, showTeam, focusHome, cancel, info, moveEntry, matchup, rings, calcPick};
 }

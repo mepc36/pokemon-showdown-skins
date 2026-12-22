@@ -11,6 +11,7 @@ import {startFinger, controllerUsed} from './finger.js';
 import {PlayerRating} from './rating.mjs';
 import {cryFile} from './music.js';
 import {readSavedSets} from './sets-update.mjs';
+import {readSavedVgcSets} from './vgc-sets.mjs';
 import {assetPath, missingAssetWarning} from './assets.mjs';
 import {fitMoveDescription, fitFoePage} from './info-components.mjs';
 import {demoLines, demoRequest} from './demo.mjs';
@@ -22,15 +23,17 @@ import {
   doublesMode,
   music,
   sets,
+  vgcSets,
   DEMO_ROOM,
   currentRequest,
   ownTeam,
   updateMusic,
 } from './battle-state.js';
 import {reportError, reportWarning, safe} from './views/errors.js';
-import {lookForNewerSets} from './sets-watch.js';
+import {lookForNewerSets, lookForNewerVgcSets} from './sets-watch.js';
 import {updateTimer, replayRowHtml, wireReplayRow, redraw} from './views/battle-screen.js';
 import {openChat, showChat, refreshChat, stepChatSpot} from './views/chat.js';
+import {openCalc, stepCalcSet, loadCalc} from './views/calc.js';
 import {showMenu} from './views/select-menu.js';
 import {incomingChallenger, pressChallenge, showBattleMenu} from './views/start-menu.js';
 import {readyAsked, pressReady, tickSeries} from './views/series.js';
@@ -216,6 +219,15 @@ async function init() {
     redraw();
     if (shipped) void lookForNewerSets();
   });
+  // The VGC sets data, for the damage calc view's set buttons in a VGC battle: the copy shipped with the app, or a
+  // newer one this browser saved, and then the same daily look in the background. The calculator itself is loaded
+  // in the background too, so the view opens at once.
+  void vgcSets.load().then(shipped => {
+    const saved = shipped ? readSavedVgcSets(localStorage, shipped) : null;
+    if (saved) vgcSets.use(saved);
+    if (shipped) void lookForNewerVgcSets();
+  });
+  void loadCalc().catch(() => {});
   // What a button of the controller or a key does. A finger's gestures go through this same function (finger.js).
   const act = action => {
     // An incoming challenge takes every button until it is answered: A and B answer it and the rest do nothing.
@@ -253,6 +265,11 @@ async function init() {
         return;
       }
       if (modal.open && modal.dataset.view === 'teams' && turnTeamsPage(action)) return;
+      // The damage calc: Left and Right move the cursor along the set buttons, and it never leaves them.
+      if (modal.open && modal.dataset.view === 'calc') {
+        if (action === 'left' || action === 'right') stepCalcSet(action === 'right' ? 1 : -1);
+        return;
+      }
       if (!modal.open && slideFoeMoves(action)) return;
       navigate(action);
       return;
@@ -324,6 +341,12 @@ async function init() {
       closeModal();
       return;
     }
+    // A trigger (or D) opens the damage calc from the battle screen and closes it again; with anything else open it
+    // does nothing.
+    if (action === 'calc' && modal.open && modal.dataset.view === 'calc') {
+      closeModal();
+      return;
+    }
     // Y and the keyboard key I close the Pokémon or move page they opened, from any of its pages.
     if (action === 'infoToggle') action = 'info';
     if (action === 'info' && modal.open && app.infoPage) {
@@ -353,6 +376,7 @@ async function init() {
       tools: showMenu,
       battle: showBattleMenu,
       chat: openChat,
+      calc: () => void openCalc().catch(error => reportError(error, 'damage calc')),
     })[action]?.();
   };
   startController({

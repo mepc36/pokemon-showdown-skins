@@ -24,6 +24,7 @@ const parts = [
   ['series', false],
   ['sign-in', false],
   ['touch', false],
+  ['damage-calc', false],
   ['audio', true],
 ];
 const wanted = process.argv.slice(2);

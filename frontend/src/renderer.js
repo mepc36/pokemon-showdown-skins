@@ -923,6 +923,155 @@ export class Arena {
     const server = this.own()?.[index - 1];
     return server?.stats ? {...server.stats} : null;
   }
+  // The damage calc (views/calc.js, damage-calc.mjs; v1.82.0). One Pokémon as the battle shows it right now, as plain
+  // facts for the calc. side 'own': one of yours, by its place in the request; side 'foe': one of theirs, by its
+  // place in their team. null when there is no such Pokémon.
+  //   name, level       the form it has now, and its level
+  //   species           {types, baseStats, weightkg} of that form, from the app's own data
+  //   types             the types it has now when a move or its ability changed them; [] when Terastallized (the
+  //                     Tera type is `teraType`, and the calc still needs the species' own types)
+  //   ability, item     their names, '' when not known or none; abilityOff: the ability is switched off (Gastro Acid)
+  //   lostItem          theirs only: the battle showed it lose its item, so it holds nothing
+  //   status, boosts    as the field shows them; a Pokémon on the bench has no boosts
+  //   teraType          the type it has Terastallized into, or ''
+  //   hp                yours: {current, max}, exact; theirs: {percent}
+  //   stats             yours only: the six exact stats, hp being the full HP; null when the request has none
+  //   teraOption        yours only: the type it can Terastallize into
+  //   nature            theirs only: the nature an open team sheet told, or ''
+  //   ident, onField, fainted
+  calcMon(side, index) {
+    const battle = this.battle;
+    if (!battle) return null;
+    const dex = battle.dex;
+    const species = name => {
+      const found = dex.species.get(name);
+      return {types: [...found.types], baseStats: {...found.baseStats}, weightkg: found.weightkg};
+    };
+    const boosts = pokemon =>
+      Object.fromEntries(
+        ['atk', 'def', 'spa', 'spd', 'spe']
+          .filter(stat => pokemon?.boosts?.[stat])
+          .map(stat => [stat, pokemon.boosts[stat]]),
+      );
+    const nameOf = (kind, value) => (value ? dex[kind].get(value).name || '' : '');
+    if (side === 'own') {
+      const own = this.panelView(index);
+      if (!own) return null;
+      const {view, server} = own;
+      const client = battle.mySide.pokemon.find(pokemon => pokemon.ident === server.ident);
+      const onField = !!client && battle.mySide.active.includes(client);
+      const name = String(server.details || '').split(',')[0];
+      const health = this.ownHealth(server),
+        shown = health.condition.match(/^(\d+)\/(\d+)/);
+      const full = shown ? Number(shown[2]) : client?.maxhp > 0 && client.maxhp !== 100 ? client.maxhp : 0;
+      const tera = view.terastallized || '';
+      return {
+        side,
+        ident: server.ident,
+        name,
+        level: Number(String(server.details || '').match(/, L(\d+)/)?.[1] || 100),
+        species: species(name),
+        types: tera || !onField ? [] : client.getTypeList(),
+        ability: nameOf('abilities', server.ability || server.baseAbility),
+        abilityOff: onField && !!client.volatiles?.gastroacid,
+        item: nameOf('items', server.item),
+        status: view.status || '',
+        boosts: onField ? boosts(client) : {},
+        teraType: tera,
+        teraOption: server.teraType || '',
+        hp: shown ? {current: Number(shown[1]), max: Number(shown[2])} : {percent: health.percent},
+        stats: server.stats && full ? {hp: full, ...server.stats} : null,
+        onField,
+        fainted: !!health.fainted,
+      };
+    }
+    const client = battle.farSide.pokemon?.[index - 1];
+    if (!client?.speciesForme) return null;
+    const onField = battle.farSide.active.includes(client);
+    const name = client.getSpeciesForme();
+    return {
+      side,
+      ident: client.ident,
+      name,
+      level: client.level,
+      species: species(name),
+      types: client.terastallized ? [] : client.getTypeList(),
+      ability: nameOf('abilities', client.ability || client.baseAbility),
+      abilityOff: !!client.volatiles?.gastroacid,
+      item: nameOf('items', client.item),
+      lostItem: !client.item && !!client.prevItem,
+      status: client.status || '',
+      boosts: onField ? boosts(client) : {},
+      teraType: client.terastallized || '',
+      hp: {
+        percent: client.fainted
+          ? 0
+          : Number.isFinite(client.hp) && client.maxhp > 0
+            ? Math.max(0, Math.min(100, (client.hp / client.maxhp) * 100))
+            : 100,
+      },
+      nature: client.nature || '',
+      onField,
+      fainted: !!client.fainted,
+    };
+  }
+  // The damage calc. A form by its name, for a Pokémon that is calculated as its Mega before it Mega Evolves:
+  // {types, baseStats, weightkg, ability}, the ability being the form's own.
+  calcSpecies(name) {
+    const found = this.battle.dex.species.get(name);
+    return {
+      types: [...found.types],
+      baseStats: {...found.baseStats},
+      weightkg: found.weightkg,
+      ability: found.abilities?.['0'] || '',
+    };
+  }
+  // The damage calc. The field as the battle shows it right now: what both sides share, and for each side its
+  // screens and the abilities of its Pokémon on the field other than the one in the calc (Friend Guard, Battery).
+  // ownIdent and foeIdent name the two Pokémon in the calc. `abilities` lists every known ability on the field, for
+  // the ones that change every Pokémon's damage (the auras, the four Ruin abilities).
+  calcField(ownIdent, foeIdent) {
+    const battle = this.battle;
+    const WEATHER = {
+      raindance: 'Rain',
+      primordialsea: 'Heavy Rain',
+      sunnyday: 'Sun',
+      desolateland: 'Harsh Sunshine',
+      sandstorm: 'Sand',
+      hail: 'Hail',
+      snow: 'Snow',
+      snowscape: 'Snow',
+      deltastream: 'Strong Winds',
+    };
+    const terrain = ['Electric', 'Grassy', 'Misty', 'Psychic'].find(name => battle.hasPseudoWeather(`${name} Terrain`));
+    const abilityOf = value => (value ? battle.dex.abilities.get(value).name || '' : '');
+    const mine = (this.own() || [])
+      .filter(server => this.ownActive(server))
+      .map(server => ({ident: server.ident, ability: abilityOf(server.ability || server.baseAbility)}));
+    const theirs = (battle.farSide.active || [])
+      .filter(pokemon => pokemon && !pokemon.fainted)
+      .map(pokemon => ({ident: pokemon.ident, ability: abilityOf(pokemon.ability || pokemon.baseAbility)}));
+    const side = (showdownSide, standing, subject) => ({
+      reflect: !!showdownSide?.sideConditions?.reflect,
+      lightScreen: !!showdownSide?.sideConditions?.lightscreen,
+      auroraVeil: !!showdownSide?.sideConditions?.auroraveil,
+      tailwind: !!showdownSide?.sideConditions?.tailwind,
+      allyAbilities: standing.filter(found => found.ident !== subject && found.ability).map(found => found.ability),
+    });
+    return {
+      doubles: battle.gameType === 'doubles',
+      weather: WEATHER[battle.weather] || '',
+      terrain: terrain || '',
+      gravity: battle.hasPseudoWeather('Gravity'),
+      magicRoom: battle.hasPseudoWeather('Magic Room'),
+      wonderRoom: battle.hasPseudoWeather('Wonder Room'),
+      abilities: [...mine, ...theirs].map(found => found.ability).filter(Boolean),
+      own: side(battle.mySide, mine, ownIdent),
+      foe: side(battle.farSide, theirs, foeIdent),
+      // How many Pokémon stand on each side, for a move that hits several of them.
+      standing: {own: mine.length, foe: theirs.length},
+    };
+  }
   replay() {
     if (this.battle) {
       this.rememberEnd();

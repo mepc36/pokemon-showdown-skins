@@ -72,5 +72,8 @@ export default defineConfig({
   // changes, and it loads itself again when the connection is lost and comes back. A test page must never be loaded
   // again under a test: CI run #288 failed three WebKit tests that way on 2026-12-05 (v1.55.6).
   server: {allowedHosts: ['terminal.local'], ...(process.env.TEST_SERVER ? {ws: false} : {})},
+  // The damage calculator is loaded on its own while the app runs (views/calc.js). Named here, the dev server gets it
+  // ready when it starts, and never has to stop a page that asks for it later.
+  optimizeDeps: {include: ['@smogon/calc']},
   build: {target: 'es2020'},
 });
