@@ -134,8 +134,9 @@ const itemRow = ({held = '', lost = '', possible = []} = {}) =>
       : possible.length
         ? `<div class="matchup-item" data-state="possible" role="img" aria-label="Possible items: ${escape(possible.join(', '))}"><span class="item-icons">${possible.map(name => itemIcon(name, 'item-icon panel-item')).join('')}</span></div>`
         : '<div class="matchup-item" data-state="none"></div>';
-// A VGC battle's nature, beside the item in the row a random battle gives the Tera type (v1.72.0; Martin, 2026-12-21:
-// "yes" to the nature as the two stats it changes, like "+Spe −SpA"). The stat it raises stands in a green box and
+// A VGC battle's nature (v1.72.0; Martin, 2026-12-21: "yes" to the nature as the two stats it changes, like
+// "+Spe −SpA"). It stands in a row of its own under the item's row (natureLine, v1.80.0), where a random battle has
+// the Tera type's row; in v1.72.0 to v1.79.0 it stood beside the item. The stat it raises stands in a green box and
 // the stat it lowers in a red one. A nature that changes no stat reads "Neutral" in a plain box, so a known nature
 // never looks like an unknown one. '' when the nature is not known.
 const STAT_WORDS = {atk: 'Atk', def: 'Def', spa: 'SpA', spd: 'SpD', spe: 'Spe'};
@@ -147,18 +148,21 @@ const natureMarks = name => {
     : `<span class="matchup-nature" role="img" aria-label="${escape(nature.name)} nature: no stat changed"><b data-way="none">Neutral</b></span>`;
 };
 // The item's row, in the middle of the panel. It is always 40px tall and its pictures are 34px, up from 24px and 22px
-// (v1.71.0; Martin, 2026-12-21: "Can we mk item sprite and tera sprite larger?"). `second` stands right after the
-// item in the same row: a VGC battle's nature (Pokémon Champions has no Tera types). In v1.71.0 to v1.75.0 a random
-// battle's Tera type stood there ("What if we put them on same row, item irst tera second?"); it has its own row now.
-const heldRow = (item, second) => `<div class="matchup-held"><span class="held-icons">${item}${second}</span></div>`;
-// Since v1.76.0 a random battle's Tera type has a row of its own, right under the item's row and above the Speed row
-// (Martin, 2026-12-21: "put tera types on new row underneath items row but above the speed row"). It is a row like
-// the item's: 40px tall, 34px pictures, in the middle of the panel. From v1.71.0 until then the two shared one row.
-// A VGC battle is not changed: its item and nature share one row.
+// (v1.71.0; Martin, 2026-12-21: "Can we mk item sprite and tera sprite larger?"). The item stands alone in it.
+// His rule since v1.80.0: separate elements of a side panel stand on separate rows ("separate elements on side panels
+// should always be on separate rows"). So what once stood beside the item has a row of its own, right under the
+// item's row and of the same kind, 40px tall, in the middle of the panel:
+//   teraLine     a random battle's Tera type (v1.76.0: "put tera types on new row underneath items row but above the
+//                speed row"; in v1.71.0 to v1.75.0 it shared the item's row)
+//   natureLine   a VGC battle's nature (v1.80.0: "nature is on row after item, not on same row"; in v1.72.0 to v1.79.0
+//                it shared the item's row). Pokémon Champions has no Tera types, so this row stands where a random
+//                battle's Tera row stands. The row keeps its room while the nature is not known.
+const heldRow = item => `<div class="matchup-held"><span class="held-icons">${item}</span></div>`;
 const teraLine = tera => `<div class="matchup-held tera-line"><span class="held-icons">${tera}</span></div>`;
+const natureLine = nature => `<div class="matchup-held nature-line"><span class="held-icons">${nature}</span></div>`;
 // A row never grows or spills. When their item or Tera type is not known and the pictures of every possible one are
-// wider than the row, they are drawn smaller together. A row that holds two things (a VGC battle's item and nature)
-// puts them on two lines when that leaves them larger than one line would.
+// wider than the row, they are drawn smaller together, on one line. (Until v1.80.0 a row could hold two things and
+// put them on two lines; no row holds two things any more.)
 function fitHeldRows(panel) {
   for (const row of panel?.querySelectorAll('.matchup-held') || []) fitHeldRow(row);
 }
@@ -166,21 +170,9 @@ function fitHeldRow(row) {
   const icons = row.querySelector('.held-icons');
   if (!icons) return;
   icons.style.zoom = '';
-  row.dataset.lines = '1';
   const room = row.clientWidth,
-    tall = row.clientHeight,
     wide = icons.getBoundingClientRect().width;
-  if (!room || wide <= room) return;
-  const smaller = factor => String(Math.floor(factor * 100) / 100);
-  const oneLine = room / wide;
-  row.dataset.lines = '2';
-  const stacked = icons.getBoundingClientRect(),
-    twoLines = Math.min(1, room / stacked.width, tall / stacked.height);
-  if (twoLines > oneLine) icons.style.zoom = smaller(twoLines);
-  else {
-    row.dataset.lines = '1';
-    icons.style.zoom = smaller(oneLine);
-  }
+  if (room && wide > room) icons.style.zoom = String(Math.floor((room / wide) * 100) / 100);
 }
 // A panel is redrawn only when its content changes: the rosters re-render several times a second during animations,
 // and fitting the move list measures the layout.
@@ -374,13 +366,13 @@ export function renderMatchup() {
   // they are. Their panel's lower rows move up or down when their list of moves changes; he chose that over an empty
   // gap ("get rid of negative space here"), and over both panels at one height.
   const panels = {
-    own: `${role(!!pokemon, ownInference)}${names(name, foeName)}${cols('⚔️', '🛡️')}${groups(ownEntries, false, true)}${heldRow(ownItem, '')}${teraLine(ownTera)}${attackRows(
+    own: `${role(!!pokemon, ownInference)}${names(name, foeName)}${cols('⚔️', '🛡️')}${groups(ownEntries, false, true)}${heldRow(ownItem)}${teraLine(ownTera)}${attackRows(
       `${box('Atk', own.atk, false, ownAtk)}${box('Def', foe.def, true, foeDef)}`,
       `${box('SpA', own.spa, false, ownSpa)}${box('SpD', foe.spd, true, foeSpd)}`,
     )}
     <div class="stat-pair">${box('Spe', own.spe)}${data ? badge('own') : box('Spe', null)}</div>`,
     // The attacker is always the left column: their name, ⚔️ and attack stats; yours defend on the right.
-    foe: `${role(!!foeSlot, foeInference, true)}${names(foeName, name)}${cols('⚔️', '🛡️')}${groups(foeEntries, false, true)}${heldRow(foeItem, '')}${teraLine(foeTera)}${attackRows(
+    foe: `${role(!!foeSlot, foeInference, true)}${names(foeName, name)}${cols('⚔️', '🛡️')}${groups(foeEntries, false, true)}${heldRow(foeItem)}${teraLine(foeTera)}${attackRows(
       `${box('Atk', foe.atk, true, foeAtk)}${box('Def', own.def, false, ownDef)}`,
       `${box('SpA', foe.spa, true, foeSpa)}${box('SpD', own.spd, false, ownSpd)}`,
     )}
@@ -432,7 +424,7 @@ function renderDoublesMatchup() {
     attacker = '—',
     defender = '—',
     list = groups([], false, true),
-    held = heldRow(itemRow(), ''),
+    held = `${heldRow(itemRow())}${natureLine('')}`,
     attack = {},
     defense = {},
     speed = '',
@@ -476,10 +468,9 @@ function renderDoublesMatchup() {
   const ownItemNow = app.arena.ownItemNow(user);
   const ownNature =
     sentNatures(localStorage).find(([species]) => baseSpeciesId(species) === baseSpeciesId(userName))?.[1] || '';
-  const ownHeld = heldRow(
+  const ownHeld = `${heldRow(
     ownItemNow.item ? itemRow({held: ownItemNow.item}) : itemRow({lost: ownItemNow.previous}),
-    natureMarks(ownNature),
-  );
+  )}${natureLine(natureMarks(ownNature))}`;
   const ownSpeed = box('Spe', own.spe);
   // One Pokémon the picked move can hit: {entry, name, ally}. entry is null when the calculation has nothing to read.
   const against = target => {
@@ -530,11 +521,15 @@ function renderDoublesMatchup() {
       defense: partner ? yours(app.arena.ownStats(partner.serverIndex)) : theirs(client, slot?.nature),
       speed: ownSpeed,
     });
-    // Their panel: every move of theirs the battle knows into your Pokémon, each with ✅ as in a random battle. With
-    // open team sheets that is all four from the first turn (Showdown's client code puts a sheet's moves, item,
-    // ability and nature on their Pokémon); with closed sheets it is the moves they have used. Then their item,
-    // held or lost, and their nature when a sheet told it.
-    const used = (slot?.moves || []).map(move => ({id: move.id, name: move.name, cue: '✅'}));
+    // Their panel: every move of theirs the battle knows into your Pokémon. With open team sheets that is all four
+    // from the first turn (Showdown's client code puts a sheet's moves, item, ability and nature on their Pokémon);
+    // with closed sheets it is the moves they have used. Then their item, held or lost, and their nature when a
+    // sheet told it.
+    // The moves carry no ✅ and no ❓ (v1.80.0; Martin, 2026-12-21: "we dont need question marka nd checkmark emojis
+    // gor moves in open sheet formats right? rm those"). A VGC battle has no sets data, so it never lists a move that
+    // is only possible: every move here is one they have, with a sheet or without, and a ✅ on each said nothing. A
+    // random battle keeps its marks, where ✅ and ❓ tell a known move from a possible one.
+    const used = (slot?.moves || []).map(move => ({id: move.id, name: move.name}));
     // Their Speed. A sheet tells the nature and never the stat points, so their Speed is a range: none of the 32
     // stat points to all of them (championsStatRange in information.mjs). Boosts, items and the field are not in it.
     // With closed sheets the nature is not known and the box stays a dash.
@@ -549,14 +544,13 @@ function renderDoublesMatchup() {
             false,
             true,
           ),
-          held: heldRow(
+          held: `${heldRow(
             slot?.item
               ? itemRow({held: slot.item})
               : slot?.previousItem
                 ? itemRow({lost: slot.previousItem})
                 : itemRow(),
-            natureMarks(slot?.nature),
-          ),
+          )}${natureLine(natureMarks(slot?.nature))}`,
           attack: theirs(client, slot?.nature),
           defense: yours(own),
           speed: speed ? statBox('Spe', speed, '') : '',

@@ -2186,19 +2186,25 @@ export default async function () {
         ['own', 'foe'].map(side => {
           const panel = document.querySelector(`#matchup-${side}`),
             held = panel.querySelector('.matchup-held'),
+            natureRow = panel.querySelector('.matchup-held.nature-line'),
             list = panel.querySelector('.matchup-moves'),
             speed = panel.querySelector('.stat-pair:last-child'),
             box = element => element.getBoundingClientRect();
           return [
             side,
             {
-              order: [...panel.children].map(part => part.className.split(' ')[0]).join(),
+              order: [...panel.children]
+                .map(part => (part.classList.contains('nature-line') ? 'nature-line' : part.className.split(' ')[0]))
+                .join(),
               rows: [...list.querySelectorAll('.move-line')]
                 .map(line =>
                   `${line.querySelector('.factor').textContent} ${line.querySelector('.type-label')?.alt || line.querySelector('.panel-move, .status-name')?.textContent || ''}`.trim(),
                 )
                 .join('|'),
               marks: [...list.querySelectorAll('.row-cues')].map(cue => cue.textContent).join(''),
+              // v1.80.0 (Martin, 2026-12-21: "we dont need question marka nd checkmark emojis gor moves in open sheet
+              // formats right? rm those"): no mark stands anywhere in a VGC battle's panel.
+              noMarks: !/[✅❓]/u.test(panel.textContent),
               // Each damaging move's name with its type, its background and its border width, as
               // "name:type:background:border": plain text with no box (v1.79.0).
               nameBoxes: [...list.querySelectorAll('.panel-move')]
@@ -2215,18 +2221,21 @@ export default async function () {
               itemSize: (icon => (icon ? `${Math.round(box(icon).width)}x${Math.round(box(icon).height)}` : ''))(
                 held.querySelector('.item-icon'),
               ),
-              nature: [...held.querySelectorAll('.matchup-nature b')]
+              // The nature has a row of its own under the item's row (v1.80.0; Martin, 2026-12-21: "nature is on row
+              // after item, not on same row"). Until then it stood beside the item.
+              nature: [...natureRow.querySelectorAll('.matchup-nature b')]
                 .map(mark => `${mark.textContent}:${mark.dataset.way}`)
                 .join(),
-              natureWords: held.querySelector('.matchup-nature')?.getAttribute('aria-label') || '',
-              natureColors: [...held.querySelectorAll('.matchup-nature b')]
+              natureWords: natureRow.querySelector('.matchup-nature')?.getAttribute('aria-label') || '',
+              natureColors: [...natureRow.querySelectorAll('.matchup-nature b')]
                 .map(mark => getComputedStyle(mark).backgroundColor)
                 .join('|'),
-              itemFirst:
-                !held.querySelector('.matchup-nature') ||
-                box(held.querySelector('.matchup-item')).right <= box(held.querySelector('.matchup-nature')).left,
-              inside: [...held.querySelectorAll('.item-icon, .matchup-nature b')].every(
-                part => box(part).left >= box(held).left - 0.5 && box(part).right <= box(held).right + 0.5,
+              // The item's row holds the item alone, and the nature's row stands right under it.
+              itemAlone: !held.querySelector('.matchup-nature') && !natureRow.querySelector('.matchup-item'),
+              natureGap: Math.round(box(natureRow).top - box(held).bottom),
+              natureHeight: Math.round(box(natureRow).height),
+              inside: [...panel.querySelectorAll('.item-icon, .matchup-nature b')].every(
+                part => box(part).left >= box(panel).left - 0.5 && box(part).right <= box(panel).right + 0.5,
               ),
               speed: [...speed.querySelectorAll('strong')].map(strong => strong.textContent).join(),
               speedFits: [...speed.querySelectorAll('strong')].every(
@@ -2235,9 +2244,9 @@ export default async function () {
               speedHeight: Math.round(box(speed).height),
               heldHeight: Math.round(box(held).height),
               listGap: Math.round(box(held).top - box(list).bottom),
-              // From the item's row down to the first row of stats; the rows of stats themselves; and the boxes of
+              // From the nature's row down to the first row of stats; the rows of stats themselves; and the boxes of
               // Atk, Def, SpA and SpD as "label:value:color".
-              speedGap: Math.round(box(panel.querySelector('.stat-pair')).top - box(held).bottom),
+              speedGap: Math.round(box(panel.querySelector('.stat-pair')).top - box(natureRow).bottom),
               stats: panel.querySelectorAll('.stat-pair').length,
               statBoxes: [...panel.querySelectorAll('.stat-pair:not(:last-child) .stat-box')]
                 .map(
@@ -2254,33 +2263,37 @@ export default async function () {
       ),
     );
   let withSheets = await sheetPanels();
-  const ORDER = 'matchup-names,matchup-cols,matchup-moves,matchup-held,stat-pair,stat-pair,stat-pair';
+  const ORDER = 'matchup-names,matchup-cols,matchup-moves,matchup-held,nature-line,stat-pair,stat-pair,stat-pair';
   check(
     ['own', 'foe'].every(
       side =>
         withSheets[side].order === ORDER &&
         withSheets[side].stats === 3 &&
         withSheets[side].heldHeight === 40 &&
+        withSheets[side].natureHeight === 30 &&
         withSheets[side].listGap >= 0 &&
         withSheets[side].listGap <= 8 &&
+        withSheets[side].natureGap >= 0 &&
+        withSheets[side].natureGap <= 8 &&
         withSheets[side].speedGap >= 0 &&
         withSheets[side].speedGap <= 8 &&
-        withSheets[side].itemFirst &&
+        withSheets[side].itemAlone &&
         withSheets[side].inside,
     ),
-    `A VGC battle's side panels hold, from the top, the names, the moves, the item and the nature in one row right under the moves, then the row of Atk and Def, the row of SpA and SpD and the Speed row: ${withSheets.own.order} / ${withSheets.foe.order}`,
+    `A VGC battle's side panels hold, from the top, the names, the moves, the item's row right under the moves, the nature's row right under that, then the row of Atk and Def, the row of SpA and SpD and the Speed row: ${withSheets.own.order} / ${withSheets.foe.order}`,
   );
   check(
     withSheets.foe.rows === '1x Rock Slide|.5x High Horsepower|🌀 Coil|🌀 Protect' &&
       withSheets.foe.nameBoxes === 'Rock Slide:Rock:rgba(0, 0, 0, 0):0px,High Horsepower:Ground:rgba(0, 0, 0, 0):0px' &&
       withSheets.foe.namesFit &&
-      withSheets.foe.marks === '✅✅✅✅' &&
+      withSheets.foe.marks === '' &&
+      withSheets.foe.noMarks &&
       withSheets.foe.item === 'Sitrus Berry' &&
       withSheets.foe.itemSize === '34x34' &&
       withSheets.foe.nature === '+Spe:up,−SpA:down' &&
       withSheets.foe.natureWords === 'Jolly nature: more Spe, less SpA' &&
       withSheets.foe.natureColors === `${GREEN_CHIP}|${RED_CHIP}`,
-    `With open sheets their panel lists all four of their Pokémon's moves into yours before it has used one, each by its name in black with no box and with ✅, then its item and its nature as the stat it raises in green and the stat it lowers in red: ${JSON.stringify(withSheets.foe)}`,
+    `With open sheets their panel lists all four of their Pokémon's moves into yours before it has used one, each by its name in black with no box, with no ✅ and no ❓ anywhere in the panel (v1.80.0), then its item and its nature as the stat it raises in green and the stat it lowers in red: ${JSON.stringify(withSheets.foe)}`,
   );
   // Sandaconda has 71 base Speed and a Jolly nature: 100 with no stat points in Speed, 135 with all 32.
   check(
@@ -2322,7 +2335,8 @@ export default async function () {
     withSheets.foe.item === 'Focus Sash' &&
       withSheets.foe.nature === '+Spe:up,−Atk:down' &&
       withSheets.foe.speed === '154–189,—' &&
-      withSheets.foe.marks === '✅✅✅✅' &&
+      withSheets.foe.marks === '' &&
+      withSheets.foe.noMarks &&
       withSheets.foe.rows.split('|').length >= 3 &&
       withSheets.foe.order === ORDER,
     `Moving the cursor to their other Pokémon shows that one's moves, item, nature and Speed range: ${JSON.stringify(withSheets.foe)}`,
@@ -2352,6 +2366,7 @@ export default async function () {
       declined.foe.speed === '—,—' &&
       declined.foe.statBoxes === 'Atk:—:,Def:121:high,SpA:—:,SpD:101:low' &&
       declined.foe.heldHeight === 40 &&
+      declined.foe.natureHeight === 30 &&
       declined.own.nature === 'Neutral:none' &&
       declined.own.item === 'Miracle Seed',
     `When the opponent declines, no sheet arrives: their panel has no moves, no item, no nature, no Speed and dashes for their Atk and SpA, in rows of the same size, and yours still shows your own item and nature: ${JSON.stringify(declined.foe)}`,
