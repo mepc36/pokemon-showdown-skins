@@ -2437,7 +2437,7 @@ export default async function () {
       startSizes.length === 3 &&
       longSizes.length === 3 &&
       menuSizes.length === 3 &&
-      selectSizes.length === 8 &&
+      selectSizes.length === 9 &&
       new Set([...startSizes, ...longSizes, ...menuSizes, ...selectSizes]).size === 1,
     `Every button of the Format view and of the Start menu is exactly the size of a Select menu button and stands in its own fixed place, and a long team name is cut and never widens its button: ${[...new Set([...startSizes, ...longSizes, ...menuSizes, ...selectSizes])].join(' / ')}`,
   );
@@ -2759,9 +2759,17 @@ export default async function () {
   // less those 50px is 1080 by 622. With one-line boxes and no Speed row both lists keep their full 18px there.
   const before = doubles.viewportSize();
   const panelsAt = async (height, ownSixShown) => {
-    // Once a battle is over your own six are not shown (v1.92.0). This battle is still under way, so the test hides
-    // them the way the app does.
-    await doubles.evaluate(shown => (document.querySelector('#own-six').hidden = !shown), ownSixShown);
+    // Once a battle is over your own six are not shown (v1.92.0), which the check at the battle's end reads. This
+    // battle is still under way and draws its view again by itself, so here a rule of the test's own takes the six
+    // and the room they keep away, as the stylesheet does for six that are not shown.
+    await doubles.evaluate(shown => {
+      document.querySelector('#test-no-own-six')?.remove();
+      if (shown) return;
+      const rule = document.createElement('style');
+      rule.id = 'test-no-own-six';
+      rule.textContent = '#own-six { display: none !important; } #matchup-own { padding-bottom: 88px !important; }';
+      document.head.append(rule);
+    }, ownSixShown);
     await doubles.setViewportSize({width: 1080, height});
     await doubles.waitForFunction(
       wanted => Math.abs(document.querySelector('#matchup-foe').getBoundingClientRect().height - wanted) < 60,
@@ -2782,7 +2790,7 @@ export default async function () {
               compact: list.dataset.compact,
               whole: list.scrollHeight <= list.clientHeight,
               rows: list.querySelectorAll('.move-line').length,
-              clearOfSix: six.hidden || last.bottom <= six.getBoundingClientRect().top,
+              clearOfSix: !six.getClientRects().length || last.bottom <= six.getBoundingClientRect().top,
             },
           ];
         }),
@@ -2806,7 +2814,7 @@ export default async function () {
     `At the iPad's size during a battle (1080 by 672), with your own six under your moves, both lists of four moves keep their full 18px, one move a line, whole, and each panel's rows end above its six: ${JSON.stringify(duringBattleSize)}`,
   );
   const afterBattleSize = await panelsAt(622, false);
-  await doubles.evaluate(() => (document.querySelector('#own-six').hidden = false));
+  await doubles.evaluate(() => document.querySelector('#test-no-own-six')?.remove());
   await doubles.setViewportSize(before);
   await settled(doubles, () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
   check(

@@ -7,6 +7,7 @@ import {$, escape, btn, modal, showModal, closeModal} from '../ui.js';
 import {showErrors} from './errors.js';
 import {playFormat} from './start-menu.js';
 import {showStats} from './ladder-stats.js';
+import {showReplays} from './replays.js';
 import {redraw} from './battle-screen.js';
 
 // Menu: Select (or H) opens the secondary controls in a modal. There is no header row.
@@ -15,14 +16,15 @@ import {redraw} from './battle-screen.js';
 // cursor goes to the button that opened that view. Each of those buttons has its view's name as its id.
 export function showMenu(back = '') {
   const reopen = modal.open && modal.dataset.view === 'menu';
-  // Three buttons on each of the first two rows, so the d-pad moves between rows instead of jumping to the close
-  // button. Type chart and Options share the third row, the pair in the middle of it.
+  // Three buttons on each row, so the d-pad moves between rows instead of jumping to the close button. Replays is
+  // the third button of the third row since v1.92.0; before, Type chart and Options stood there as a pair in the
+  // middle.
   // Chat is not here: X on the controller and C on the keyboard open it.
   showModal(
     'Menu',
     `<div class="menu-grid">${btn('stats', 'Ladder stats', 'menu-1')}${btn('controls', 'Controls', 'menu-1')}${btn('errors', 'Errors', 'menu-1')}
     ${btn('setup', 'Setup', 'menu-2')}${btn('diagnostics', 'Controller check', 'menu-2')}${btn('github', 'GitHub', 'menu-2')}
-    ${btn('typechart', 'Type chart', 'menu-3')}${btn('options', 'Options', 'menu-3')}</div>`,
+    ${btn('typechart', 'Type chart', 'menu-3')}${btn('options', 'Options', 'menu-3')}${btn('replays', 'Replays', 'menu-3')}</div>`,
     'menu',
   );
   // Ladder stats opens on the format the Start menu is set to.
@@ -34,6 +36,7 @@ export function showMenu(back = '') {
   $('errors').onclick = showErrors;
   $('typechart').onclick = showTypeChart;
   $('options').onclick = () => showOptions();
+  $('replays').onclick = showReplays;
   $('setup').onclick = setup;
   $('diagnostics').onclick = diagnostics;
   // GitHub opens the repository in a new tab. The source archive the build still makes is no longer linked from here.

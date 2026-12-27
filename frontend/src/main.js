@@ -44,6 +44,7 @@ import {
 import {readyAsked, moveFromReady, confirmAtReady, tickSeries} from './views/series.js';
 import {showTeams, turnTeamsPage, openTeamDetail, showTeamProblems} from './views/vgc-teams.js';
 import {showStats} from './views/ladder-stats.js';
+import {replaysEnd} from './views/replays.js';
 import {showInfo, navigateInfo, info} from './views/pages.js';
 import {
   focusFirstMove,
@@ -273,6 +274,7 @@ async function init() {
         return;
       }
       if (modal.open && modal.dataset.view === 'teams' && turnTeamsPage(action)) return;
+      if (modal.open && modal.dataset.view === 'replays' && replaysEnd(action)) return;
       // The Errors view: Up and Down turn its page, and the cursor never leaves Clear, its one button.
       if (modal.open && modal.dataset.view === 'errors') {
         if (action === 'up' || action === 'down') turnErrorsPage(action === 'down' ? 1 : -1);
@@ -299,7 +301,7 @@ async function init() {
       // A view opened from the Select menu goes back to that menu; a second B closes the menu.
       else if (
         modal.open &&
-        ['stats', 'controls', 'errors', 'setup', 'typechart', 'options'].includes(modal.dataset.view)
+        ['stats', 'controls', 'errors', 'setup', 'typechart', 'options', 'replays'].includes(modal.dataset.view)
       )
         // The cursor lands on the button that opened the view B just left (v1.83.0).
         showMenu(modal.dataset.view);

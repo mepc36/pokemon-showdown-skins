@@ -8,6 +8,7 @@ import {
   userName,
   isSeriesRoom,
   isSeriesGameRoom,
+  isRandomRoom,
   seriesFormat,
 } from './protocol.mjs';
 import {
@@ -18,10 +19,12 @@ import {
   parseTeamPage,
   teamProblems,
   rememberNatures,
+  shortFormatName,
 } from './teams.mjs';
 import {seriesGames, seriesScore, readyQuestion, readySeconds, READY_SECONDS} from './series.mjs';
 import {recordResult, recordElo, ratingChange} from './record.mjs';
 import {useRecentUser, cleanUserName} from './recent-users.mjs';
+import {rememberReplay} from './replays.mjs';
 import {RANDOM} from './formats.mjs';
 
 const FORMAT = RANDOM.id;
@@ -138,6 +141,7 @@ export class ShowdownSession {
     // A VGC search, a VGC challenge and the answer to one all send the team as it is saved right now.
     this.pendingSearch = null;
     this.players = []; // ids of the two players of the current battle, from its |player| lines
+    this.endedBattle = null; // what the saved replays say about the battle that just ended, until its link arrives
     this.playerNames = new Map(); // each player's name as the |player| line wrote it, by id
     this.rated = false; // whether the current battle is a rated (ladder) battle, from its |rated| line
     const room = storage.getItem('ps-mve-room');
@@ -485,6 +489,7 @@ export class ShowdownSession {
         } else if (type === 'popup' && /replay\.pokemonshowdown\.com\//.test(value)) {
           // The server uploads the replay itself and answers /savereplay with a popup holding the link.
           this.state.replayUrl = value.match(/https:\/\/replay\.pokemonshowdown\.com\/[\w-]+/)[0];
+          this.keepReplay();
         } else if (type === 'popup' && this.awaitingChallengeReply) {
           // The server refuses a challenge or an accept with a popup: the user was not found, is not accepting
           // challenges, cancelled first, and so on. Its text is shown as it is.
@@ -667,6 +672,17 @@ export class ShowdownSession {
           if (type === 'win' && this.rated && !isSeriesGameRoom(room))
             recordResult(this.storage, room, toID(value) === toID(this.expectedUser), Date.now(), roomFormat(room));
           this.storage.removeItem('ps-mve-room');
+          // What the list of saved replays says about this battle (replays.mjs), read now: the next battle of a
+          // series can start before the replay's link arrives, and it resets the players.
+          const foe = this.players.find(id => id !== toID(this.expectedUser));
+          this.endedBattle = {
+            own: this.playerNames.get(toID(this.expectedUser)) || this.expectedUser,
+            foe: this.playerNames.get(foe) || '',
+            game: this.state.series?.games?.find(game => game.room === room)?.number || 0,
+            format: isRandomRoom(room) ? RANDOM.label : shortFormatName(this.formatNames[roomFormat(room)] || ''),
+            result: type === 'tie' ? 'tied' : toID(value) === toID(this.expectedUser) ? 'won' : 'lost',
+            time: Date.now(),
+          };
           // Save the replay right away; the replay row's Open replay button enables once the upload finishes.
           this.state.replayUrl = '';
           this.roomCommand('/savereplay');
@@ -1088,6 +1104,12 @@ export class ShowdownSession {
     this.state.notice = 'Undo requested. Choose again; the server decides whether it was in time.';
     this.emit();
   }
+  // The link of the replay of the battle that just ended goes into the list of saved replays, once (v1.92.0).
+  keepReplay() {
+    if (!this.endedBattle || !this.state.replayUrl) return;
+    rememberReplay(this.storage, {url: this.state.replayUrl, ...this.endedBattle});
+    this.endedBattle = null;
+  }
   // The server answers /savereplay with the log; the client uploads it, as the official client does.
   async uploadReplay(json) {
     try {
@@ -1098,6 +1120,7 @@ export class ShowdownSession {
       if (!response.ok || /^error|^\]?\{"actionerror/i.test(text))
         throw new Error(text.slice(0, 120) || `HTTP ${response.status}`);
       this.state.replayUrl = `https://replay.pokemonshowdown.com/${data.id}${data.password ? `-${data.password}pw` : ''}`;
+      this.keepReplay();
       this.emit();
     } catch {}
   }
