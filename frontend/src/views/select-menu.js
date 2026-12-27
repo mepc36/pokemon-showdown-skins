@@ -10,7 +10,10 @@ import {showStats} from './ladder-stats.js';
 import {redraw} from './battle-screen.js';
 
 // Menu: Select (or H) opens the secondary controls in a modal. There is no header row.
-export function showMenu() {
+// `back` is the view B just left (v1.83.0; Martin, 2026-12-26: "Pressing b to return to select menu from one of its
+// submenus puts cursor back on first button (ladder stats), not on the submenu button we were just looking at"): the
+// cursor goes to the button that opened that view. Each of those buttons has its view's name as its id.
+export function showMenu(back = '') {
   const reopen = modal.open && modal.dataset.view === 'menu';
   // Three buttons on each of the first two rows, so the d-pad moves between rows instead of jumping to the close
   // button. Type chart and Options share the third row, the pair in the middle of it.
@@ -35,7 +38,7 @@ export function showMenu() {
   $('diagnostics').onclick = diagnostics;
   // GitHub opens the repository in a new tab. The source archive the build still makes is no longer linked from here.
   $('github').onclick = () => window.open('https://github.com/mepc36/pokemon-showdown-skins', '_blank', 'noopener');
-  if (!reopen) $('stats').focus({preventScroll: true});
+  if (!reopen) ((back && $(back)) || $('stats')).focus({preventScroll: true});
 }
 // Options: one row per choice. Each row is a button that A switches on or off; a check mark shows which it is, and the
 // button's words never change, so nothing in the view moves. A choice is saved at once and read again on the next visit.
@@ -73,7 +76,8 @@ const CONTROLS = [
   ['Go to their active Pokémon', 'Top right bumper', '2'],
   ['Open or close a move or Pokémon page', 'Y', 'I'],
   ['Open or close the chat', 'X', 'C'],
-  ['Open or close the damage calc of the move under the cursor', 'ZR or ZL', 'D'],
+  ['Open or close the damage calc of the move under the cursor', 'ZL', 'D'],
+  ["Reset both sides' cursors to the active Pokémon", 'ZR', 'R'],
   ['Open the Select menu', 'Select', 'Tab'],
   ['Open the Start menu', 'Start', 'Space'],
 ];

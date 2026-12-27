@@ -2,8 +2,9 @@
 // calc for the move that the cursor is currently on against the mon that the other cursor is currently on? And show
 // warnign modal saying "Move not selected" etc etc. if not possible bc cursor is not over move slot or sth.").
 //
-// What opens it: the bottom right trigger of the controller (ZR; ZL is mapped the same, though his iPad reports
-// nothing for it), and the key D. The same button closes it, and so does B.
+// What opens it: the bottom left trigger of the controller (ZL), and the key D. The same button closes it, and so
+// does B. (In v1.82.0 the bottom right trigger, ZR, opened it too; since v1.83.0 ZR puts both rings back on the
+// active Pokémon. Martin, 2026-12-26: "Change damage Calc button to ZL".)
 // What it calculates: the move under the cursor, into the Pokémon the other side's ring is on.
 //   one of your moves       your Pokémon into their ringed Pokémon
 //   one of their moves      their Pokémon into your ringed Pokémon (Martin, 2026-12-22: yes)

@@ -49,7 +49,7 @@ import {
   setPreview,
 } from './views/move-row.js';
 import {panelSizes} from './views/side-panels.js';
-import {showTeam} from './views/roster.js';
+import {showTeam, restRings} from './views/roster.js';
 
 $('modal-close').onclick = closeModal;
 modal.addEventListener('cancel', event => {
@@ -286,7 +286,8 @@ async function init() {
         modal.open &&
         ['stats', 'controls', 'errors', 'setup', 'typechart', 'options'].includes(modal.dataset.view)
       )
-        showMenu();
+        // The cursor lands on the button that opened the view B just left (v1.83.0).
+        showMenu(modal.dataset.view);
       // The challenge view goes back to the Start menu the same way.
       else if (modal.open && ['challenge', 'teams'].includes(modal.dataset.view)) showBattleMenu();
       // The format list goes back to the view it was opened from, which now shows the picked format.
@@ -303,6 +304,14 @@ async function init() {
       // during find an opponent should bring u back to start menu not to empty battle screen").
       else if (app.state.searching && !app.fixture) {
         app.session.cancelSearch();
+        showBattleMenu();
+      }
+      // A challenge this account sent, by Challenge User or by Rematch, that still waits for its answer: B on the
+      // battle view cancels it and opens the Start menu, as it does for a search (v1.83.0; Martin, 2026-12-26:
+      // "Pressing b during rematch or challenge does not cancel search and bring you back to start menu like doing
+      // so on initial find battle button does"). The Start menu's "Cancel challenge" button still does the same.
+      else if (app.state.challengeTo && !app.fixture) {
+        app.session.cancelChallenge();
         showBattleMenu();
       }
       // A doubles battle has its own B: take back the sent choice, or one step of the choice being made.
@@ -341,8 +350,8 @@ async function init() {
       closeModal();
       return;
     }
-    // A trigger (or D) opens the damage calc from the battle screen and closes it again; with anything else open it
-    // does nothing.
+    // The bottom left trigger (or D) opens the damage calc from the battle screen and closes it again; with anything
+    // else open it does nothing.
     if (action === 'calc' && modal.open && modal.dataset.view === 'calc') {
       closeModal();
       return;
@@ -377,6 +386,8 @@ async function init() {
       battle: showBattleMenu,
       chat: openChat,
       calc: () => void openCalc().catch(error => reportError(error, 'damage calc')),
+      // The bottom right trigger (or R) puts both rings back on the active Pokémon (restRings in views/roster.js).
+      rest: restRings,
     })[action]?.();
   };
   startController({

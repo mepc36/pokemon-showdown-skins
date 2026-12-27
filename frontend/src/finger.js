@@ -12,6 +12,8 @@
 //   B, to close a view                  the × every view has
 //   B, to cancel a search               a tap on the words "Finding an opponent…" over the field; the Start menu
 //                                       then opens, as it does for B
+//   B, to cancel a sent challenge       a tap on the words "Waiting for NAME" over the field; the Start menu then
+//                                       opens, as it does for B (v1.83.0)
 //   Y                                   a long press on a move, a Pokémon, or a team in the VGC team list
 //   top bumpers                         a swipe left or right anywhere in the battle view shows the other team's row
 //   Left and Right past their 4th move  a swipe on their move row, while it has moves hidden on the side the swipe uncovers
@@ -88,6 +90,18 @@ export function startFinger(act) {
       // the Start menu, as B does (v1.75.0; Martin, 2026-12-21, yes to it). A tap anywhere else on the darkened field
       // does nothing.
       if (!modal.open && app.state.searching && inside($('search-overlay').firstElementChild, point)) {
+        act('cancel');
+        return false;
+      }
+      // While a challenge this account sent waits for its answer, a tap on the words "Waiting for NAME" cancels it
+      // and opens the Start menu, as B does (v1.83.0). A tap anywhere else on the field does nothing more than before.
+      if (
+        !modal.open &&
+        app.state.challengeTo &&
+        $('challenge-overlay').dataset.waiting === 'true' &&
+        !$('challenge-overlay').hidden &&
+        inside($('challenge-status'), point)
+      ) {
         act('cancel');
         return false;
       }

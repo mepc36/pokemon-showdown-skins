@@ -3693,8 +3693,15 @@ dialog[data-view='typechart'] #modal-body {
   text-overflow: ellipsis;
 }
 /* Start menu: every button is exactly a Select menu button (a third of the menu's row, same padding and height, same
-   gap). The buttons fill rows of three from the top, so only the last row can hold fewer, and that row sits in the
-   middle of the menu. A long team name or a long name after "Rematch" is cut with dots and never widens its button. */
+   gap). Each button has one fixed place in three columns and two rows (start-menu.js writes the place onto it), a
+   place whose button does not show stays empty, and no row is centered (v1.83.0; Martin, 2026-12-26: "Keep the buttons
+   in the same place as much as possible ... this is the only menu I want to make that exception for"). Before, the
+   buttons filled rows of three and a shorter last row sat in the middle.
+   A long team name or a long name after "Rematch" is cut with dots and never widens its button. */
+.start-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
 .start-grid > button {
   overflow: hidden;
   text-overflow: ellipsis;

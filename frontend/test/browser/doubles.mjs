@@ -1,5 +1,5 @@
 // VGC doubles.
-import {base, openPage, appVersion, check, settled, startLayout, rowCentered, fit, gamepad} from './support.mjs';
+import {base, openPage, appVersion, check, settled, startLayout, rowCentered, fit, gamepad, pad} from './support.mjs';
 
 export default async function () {
   // VGC doubles (v1.40.0). The server is simulated with messages a real Showdown server sent (test/doubles-fixture.json).
@@ -798,25 +798,22 @@ export default async function () {
     `Their ring starts on their left Pokémon, drawn round it among their six like the cursor; the bumper to their row lands the cursor on it, and the cursor on each of their six puts the ring there, on the field or not: ${JSON.stringify(ringsAtStart)} ${overTheirs.join()}`,
   );
   // Their ring is left on Inteleon, their right Pokémon, and the bumper goes back to your moves.
-  // v1.81.0 (Martin, 2026-12-21: "whenever we flip from their side back to our side, reset their side's cursor to their
-  // active pokemon, even if their cursor is on a diff one. Also reset our side's cursor back to our active pokemon.
-  // Otherwise there's no easy way to reset that"): back on your row both rings are at rest again, theirs on their left
-  // Pokémon. (In v1.78.0 to v1.80.0 their ring stayed on Inteleon.)
+  // v1.83.0 (Martin, 2026-12-26: "undo feature where flipping from their side to my side resets cursors to active mons;
+  // make ZR reset both side's cursor to active mons"): a ring stays where it was left when the bumper or B goes back
+  // to your row, as in v1.78.0 to v1.80.0, and the bottom right trigger (button 7) or the key R puts both rings back
+  // to rest. (In v1.81.0 and v1.82.0 the way back to your row did that.)
   await doubles.locator('#opponent-1').focus();
-  const ringOnRight = await ringsNow();
   await press('1');
   await doubles.waitForFunction(() => document.activeElement?.id === 'move-1');
   const ringLeft = {names: await namesNow(), rings: await ringsNow()};
   check(
-    ringOnRight.six === 'Inteleon' &&
-      ringLeft.names === 'move-1=Rillaboom>Sandaconda/Sandaconda>Rillaboom' &&
-      ringLeft.rings.six === 'Sandaconda' &&
-      ringLeft.rings.buttons === 'opponent-2',
-    `Their ring left on their right Pokémon goes back to their left Pokémon when the bumper goes back to your moves, and the panels compare with it again: ${JSON.stringify(ringOnRight)} ${JSON.stringify(ringLeft)}`,
+    ringLeft.names === 'move-1=Rillaboom>Inteleon/Inteleon>Rillaboom' &&
+      ringLeft.rings.six === 'Inteleon' &&
+      ringLeft.rings.buttons === 'opponent-1',
+    `Back on your moves their ring stays on the Pokémon it was left on, and the panels keep comparing with it: ${JSON.stringify(ringLeft)}`,
   );
   // Your ring: the cursor on each of your four. Then, from a Pokémon on your bench, the bumper to their row and back:
-  // your ring stays on the bench Pokémon while their row shows and their ring moves, and the bumper back puts both
-  // rings to rest (v1.81.0).
+  // your ring stays on the bench Pokémon while their ring moves, and its team button shows the ring afterwards.
   await press('ArrowDown');
   const overMine = [];
   for (let at = 0; at < 3; at++) {
@@ -826,28 +823,25 @@ export default async function () {
   overMine.push(await namesNow());
   const benchId = await doubles.evaluate(() => document.activeElement.id);
   await press('2');
-  await doubles.waitForFunction(() => document.activeElement?.id === 'opponent-2');
+  await doubles.waitForFunction(() => document.activeElement?.id === 'opponent-1');
   const benchOverTheirs = [await namesNow()];
-  await doubles.locator('#opponent-1').focus();
+  await doubles.locator('#opponent-2').focus();
   benchOverTheirs.push(await namesNow());
-  const benchRings = await ringsNow();
   await press('1');
   await doubles.waitForFunction(() => document.activeElement?.id === 'move-1');
   const benchKept = {names: await namesNow(), rings: await ringsNow()};
   check(
     overMine.join() ===
-      'switch-1=Rillaboom>Sandaconda/Sandaconda>Rillaboom,switch-4=Starmie>Sandaconda/Sandaconda>Starmie,switch-2=Wyrdeer>Sandaconda/Sandaconda>Wyrdeer,switch-3=Feraligatr>Sandaconda/Sandaconda>Feraligatr' &&
+      'switch-1=Rillaboom>Inteleon/Inteleon>Rillaboom,switch-4=Starmie>Inteleon/Inteleon>Starmie,switch-2=Wyrdeer>Inteleon/Inteleon>Wyrdeer,switch-3=Feraligatr>Inteleon/Inteleon>Feraligatr' &&
       benchId === 'switch-3' &&
       benchOverTheirs.join() ===
-        'opponent-2=Feraligatr>Sandaconda/Sandaconda>Feraligatr,opponent-1=Feraligatr>Inteleon/Inteleon>Feraligatr' &&
-      benchRings.six === 'Inteleon' &&
-      benchRings.buttons === 'switch-3,opponent-1' &&
-      benchKept.names === 'move-1=Rillaboom>Sandaconda/Sandaconda>Rillaboom' &&
+        'opponent-1=Feraligatr>Inteleon/Inteleon>Feraligatr,opponent-2=Feraligatr>Sandaconda/Sandaconda>Feraligatr' &&
+      benchKept.names === 'move-1=Feraligatr>Sandaconda/Sandaconda>Feraligatr' &&
       benchKept.rings.six === 'Sandaconda' &&
-      benchKept.rings.buttons === 'opponent-2',
-    `The cursor on one of your Pokémon puts your ring there; your ring stays on a bench Pokémon while their row shows and their ring moves; back on your moves both rings are at rest again, yours on the Pokémon that is choosing and theirs on their left Pokémon (v1.81.0): ${overMine.join()} | ${benchOverTheirs.join()} | ${JSON.stringify(benchKept)}`,
+      benchKept.rings.buttons === 'switch-3,opponent-2',
+    `The cursor on one of your Pokémon puts your ring there; your ring stays on a bench Pokémon while their row shows and their ring moves, and back on your moves both rings are where they were left: ${overMine.join()} | ${benchOverTheirs.join()} | ${JSON.stringify(benchKept)}`,
   );
-  // B on their row goes back to your row as the bumper does, and puts both rings to rest the same way (v1.81.0).
+  // B on their row goes back to your moves as the bumper does, and leaves both rings where they are too.
   await press('2');
   await doubles.waitForFunction(() => document.activeElement?.id === 'opponent-2');
   await doubles.locator('#opponent-1').focus();
@@ -857,11 +851,69 @@ export default async function () {
   const afterB = {names: await namesNow(), rings: await ringsNow()};
   check(
     beforeB.six === 'Inteleon' &&
-      afterB.names === 'move-1=Rillaboom>Sandaconda/Sandaconda>Rillaboom' &&
-      afterB.rings.six === 'Sandaconda' &&
-      afterB.rings.buttons === 'opponent-2',
-    `B on their row goes back to your moves and puts their ring back on their left Pokémon, as the bumper does: ${JSON.stringify(beforeB)} ${JSON.stringify(afterB)}`,
+      afterB.names === 'move-1=Feraligatr>Inteleon/Inteleon>Feraligatr' &&
+      afterB.rings.six === 'Inteleon' &&
+      afterB.rings.buttons === 'switch-3,opponent-1',
+    `B on their row goes back to your moves and leaves both rings where they were, as the bumper does: ${JSON.stringify(beforeB)} ${JSON.stringify(afterB)}`,
   );
+  // The bottom right trigger (button 7) with the cursor on a move: both rings go back to rest, yours on the Pokémon
+  // that is choosing and theirs on their left Pokémon, and the cursor stays on the move.
+  await press('ArrowRight');
+  const moveBeforeRest = await doubles.evaluate(() => document.activeElement.id);
+  await pad(doubles, 7);
+  await doubles.waitForFunction(
+    () => document.querySelector('#matchup-own .matchup-names > span')?.textContent === 'Rillaboom',
+  );
+  const restOnMove = {
+    names: await namesNow(),
+    rings: await ringsNow(),
+    open: await doubles.locator('dialog[open]').count(),
+  };
+  check(
+    moveBeforeRest === 'move-2' &&
+      restOnMove.names === 'move-2=Rillaboom>Sandaconda/Sandaconda>Rillaboom' &&
+      restOnMove.rings.six === 'Sandaconda' &&
+      restOnMove.rings.buttons === 'opponent-2' &&
+      restOnMove.open === 0,
+    `The bottom right trigger puts both rings back to rest, yours on the Pokémon that is choosing and theirs on their left Pokémon, opens nothing, and leaves the cursor on the move it stood on: ${JSON.stringify(restOnMove)}`,
+  );
+  // From a Pokémon of your bench the key R, the trigger's key, also takes the cursor home, to the first move.
+  await doubles.locator('#switch-3').focus();
+  const onBench = await namesNow();
+  await press('r');
+  await doubles.waitForFunction(() => document.activeElement?.id === 'move-1');
+  const restFromBench = {names: await namesNow(), rings: await ringsNow()};
+  check(
+    onBench === 'switch-3=Feraligatr>Sandaconda/Sandaconda>Feraligatr' &&
+      restFromBench.names === 'move-1=Rillaboom>Sandaconda/Sandaconda>Rillaboom' &&
+      restFromBench.rings.buttons === 'opponent-2',
+    `From a Pokémon of your bench the key R puts your ring back on the Pokémon that is choosing and takes the cursor to its first move: ${onBench} / ${JSON.stringify(restFromBench)}`,
+  );
+  // While their row shows, from their right Pokémon the trigger takes the cursor to their left Pokémon's team button,
+  // and their row still shows. Pressed again there, it changes nothing.
+  await press('2');
+  await doubles.waitForFunction(() => document.activeElement?.id === 'opponent-2');
+  await doubles.locator('#opponent-1').focus();
+  const onTheirRight = await namesNow();
+  await pad(doubles, 7);
+  await doubles.waitForFunction(() => document.activeElement?.id === 'opponent-2');
+  const restOnTheirRow = {
+    names: await namesNow(),
+    rings: await ringsNow(),
+    theirRow: await doubles.locator('#opponent-roster').isVisible(),
+  };
+  await pad(doubles, 7);
+  const restAgain = await namesNow();
+  check(
+    onTheirRight === 'opponent-1=Rillaboom>Inteleon/Inteleon>Rillaboom' &&
+      restOnTheirRow.names === 'opponent-2=Rillaboom>Sandaconda/Sandaconda>Rillaboom' &&
+      restOnTheirRow.rings.six === 'Sandaconda' &&
+      restOnTheirRow.theirRow &&
+      restAgain === restOnTheirRow.names,
+    `While their row shows, the trigger pressed on their right Pokémon puts their ring back on their left Pokémon and the cursor on its team button, their row still shows, and a second press changes nothing: ${onTheirRight} / ${JSON.stringify(restOnTheirRow)} / ${restAgain}`,
+  );
+  await press('1');
+  await doubles.waitForFunction(() => document.activeElement?.id === 'move-1');
   // The cursor on the team button of the Pokémon that is choosing brings your ring back to it.
   await press('ArrowDown');
   await doubles.waitForFunction(() => document.activeElement?.id === 'switch-1');
@@ -1215,13 +1267,18 @@ export default async function () {
     shown.step === 'move' && shown.cells[0] === 'move-1:Grassy Glide' && shown.own[0] === 'Rillaboom:AT',
     "B again goes back to the left Pokémon's moves",
   );
-  // The left Pokémon's target is their left Pokémon. The cursor starts on it among the targets: the bumper to your own
-  // row above put their ring back to rest, which is their left Pokémon (v1.81.0; in v1.78.0 to v1.80.0 their ring was
-  // still on Inteleon here, and Left went to Sandaconda from there).
+  // The left Pokémon's target is their left Pokémon. Their ring is still on Inteleon here, where the cursor left it
+  // among the targets above (v1.83.0: a ring stays where it was left), so the targets open with the cursor on it. The
+  // key R puts both rings back to rest, and among a move's targets the cursor goes with their ring, to their left
+  // Pokémon's target button.
   await press('Enter');
+  const targetBeforeRest = await doubles.evaluate(() => document.activeElement?.id);
+  await press('r');
+  await doubles.waitForFunction(() => document.activeElement?.id === 'target-1');
+  said = await panelSays();
   check(
-    (await doubles.evaluate(() => document.activeElement?.id)) === 'target-1',
-    "After the bumper to your own row put their ring to rest, a move's targets open with the cursor on their left Pokémon",
+    targetBeforeRest === 'target-2' && said.own.names === 'Rillaboom>Sandaconda',
+    `A move's targets open with the cursor on their ringed Pokémon, and the key R there takes the cursor to their left Pokémon's target button, where their ring rests: ${targetBeforeRest} / ${said.own.names}`,
   );
   await press('Enter');
   await press('ArrowLeft', 'Enter', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'Enter');
@@ -2086,7 +2143,7 @@ export default async function () {
       startSizes.length === 4 &&
       selectSizes.length === 8 &&
       new Set([...startSizes, ...longSizes, ...selectSizes]).size === 1,
-    `Every Start menu button is exactly the size of a Select menu button, three to a row with a shorter last row centered, and a long team name is cut and never widens its button: ${[...new Set([...startSizes, ...longSizes, ...selectSizes])].join(' / ')}`,
+    `Every Start menu button is exactly the size of a Select menu button and stands in its own fixed place of three columns (v1.83.0), and a long team name is cut and never widens its button: ${[...new Set([...startSizes, ...longSizes, ...selectSizes])].join(' / ')}`,
   );
   await press('Escape');
   check(!doublesErrors.length, `The team list and the team view raise no error: ${doublesErrors.join(' ; ')}`);
@@ -2139,16 +2196,19 @@ export default async function () {
       sheets.sameSize &&
       sheets.beside &&
       (await startLayout(doubles)),
-    `In VGC the Start menu has a Sheets button right beside the team button, the size of the other buttons, and it reads "Sheets: Closed" until he changes it: ${JSON.stringify(sheets)}`,
+    `In VGC the Start menu has a Sheets button right beside the team button, at the right of the bottom row, the size of the other buttons, and it reads "Sheets: Closed" until he changes it: ${JSON.stringify(sheets)}`,
   );
-  // The d-pad reaches it: Down from Find Battle goes to the second row, and Right goes along that row.
+  // The d-pad reaches it: Down from Find Battle goes to Format, which stands right under it (v1.83.0), and Right goes
+  // along the bottom row, to the team button and then to Sheets.
   await press('ArrowDown');
-  if ((await doubles.evaluate(() => document.activeElement?.id)) !== 'sheets') await press('ArrowRight');
+  const underFind = await doubles.evaluate(() => document.activeElement?.id);
+  await press('ArrowRight', 'ArrowRight');
   const reached = await doubles.evaluate(() => document.activeElement?.id);
   await press('Enter');
   sheets = await sheetsButton();
   check(
-    reached === 'sheets' &&
+    underFind === 'format' &&
+      reached === 'sheets' &&
       sheets.text === 'Sheets: Open' &&
       sheets.label === 'Open team sheets: accept' &&
       sheets.kept === 'open' &&

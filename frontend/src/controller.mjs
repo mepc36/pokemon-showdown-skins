@@ -1,6 +1,6 @@
 // Y (2) opens the page of the move or Pokémon under the cursor. X (3) opens and closes the chat.
 // Button 4 (the top left bumper) goes to the own side and button 5 (the top right bumper) to the opponent's side; each does nothing on its own side.
-// Select (8) opens the menu modal. Start (9) opens the battle menu. Buttons 6, 7, 10 and 11 (R3) do nothing. iPad Chrome has also reported every bumper as button 10, depending on how iPadOS sees the controller; then no bumper changes sides.
+// Select (8) opens the menu modal. Start (9) opens the battle menu. Buttons 10 and 11 (R3) do nothing. iPad Chrome has also reported every bumper as button 10, depending on how iPadOS sees the controller; then no bumper changes sides.
 export const BUTTONS = {
   0: 'cancel',
   1: 'confirm',
@@ -8,11 +8,13 @@ export const BUTTONS = {
   3: 'chat',
   4: 'home',
   5: 'foe',
-  // The two triggers open and close the damage calc view (v1.82.0). Martin's iPad reports the bottom right one (ZR)
-  // as 7 and nothing at all for the bottom left one, so ZR is the one he presses; 6 is mapped for a controller that
-  // does report it.
+  // The bottom left trigger (ZL, 6) opens and closes the damage calc view. The bottom right one (ZR, 7) puts both
+  // rings back on the active Pokémon (v1.83.0; Martin, 2026-12-26: "Change damage Calc button to ZL ... make ZR reset
+  // both side's cursor to active mons"). In v1.82.0 both triggers opened the damage calc. In November 2026 his iPad
+  // reported 7 for ZR and nothing at all for ZL; a controller that does not report 6 opens the damage calc with the
+  // key D only.
   6: 'calc',
-  7: 'calc',
+  7: 'rest',
   8: 'tools',
   9: 'battle',
   12: 'up',
@@ -23,10 +25,10 @@ export const BUTTONS = {
 export const risingEdges = (current, previous) =>
   current.flatMap((pressed, index) => (pressed && !previous[index] ? [index] : []));
 
-// The keyboard has these keys and no others: the arrows, Enter (A), Escape (B), 1, 2, I, C, D, Tab and Space.
+// The keyboard has these keys and no others: the arrows, Enter (A), Escape (B), 1, 2, I, C, D, R, Tab and Space.
 // Every key that opens a view also closes it: Tab the Select menu, Space the Start menu, C the chat, D the damage
 // calc, and I the page of the move or Pokémon under the cursor. 1 goes to the own side and 2 to the opponent's,
-// like the top bumpers. The Controls view in the Select menu (CONTROLS in views/select-menu.js) lists all of this; keep it in step. Y on the controller only opens that page; B closes it.
+// like the top bumpers, and R puts both rings back on the active Pokémon, like ZR. The Controls view in the Select menu (CONTROLS in views/select-menu.js) lists all of this; keep it in step. Y on the controller only opens that page; B closes it.
 export function startController({action, diagnostic, ignored = () => new Set()}) {
   let previous = [],
     device = '',
@@ -46,6 +48,7 @@ export function startController({action, diagnostic, ignored = () => new Set()})
     2: 'foe',
     c: 'chat',
     d: 'calc',
+    r: 'rest',
   };
   document.addEventListener('keydown', event => {
     if (/INPUT|TEXTAREA|SELECT/.test(event.target.tagName)) return;
