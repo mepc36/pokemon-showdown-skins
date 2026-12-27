@@ -1,4 +1,4 @@
-// The damage calc view (v1.82.0; Martin, 2026-12-21 and 2026-12-22): ZR, ZL or the key D opens it for the move under
+// The damage calc view (v1.82.0; Martin, 2026-12-21 and 2026-12-22): ZL or the key D opens it for the move under
 // the cursor, into the Pokémon the other side's ring is on.
 import {base, openPage, check, fit, gamepad, pad} from './support.mjs';
 
@@ -104,18 +104,23 @@ export default async function () {
     (await page.evaluate(() => document.activeElement?.id)) === 'move-1',
     'D again closes the damage calc, and the cursor is back on the move',
   );
-  // Shadow Ball, with the controller's bottom right trigger (button 7).
+  // Shadow Ball, with the controller's bottom left trigger (ZL, button 6). v1.83.0 (Martin, 2026-12-26: "Change damage
+  // Calc button to ZL"): in v1.82.0 both triggers opened the view; the bottom right one (ZR, button 7) now puts both
+  // rings back on the active Pokémon and opens nothing.
   await page.keyboard.press('ArrowRight');
   await pad(page, 7);
+  const openedByRight = await page.locator('dialog[open]').count();
+  await pad(page, 6);
   await opened(page);
   view = await calcView(page);
   check(
-    view.pair === 'Grumpig Shadow Ball → Landorus 31% HP' &&
+    openedByRight === 0 &&
+      view.pair === 'Grumpig Shadow Ball → Landorus 31% HP' &&
       RANGE.test(view.result) &&
       view.kos.length >= 1 &&
       view.kos.every(Boolean) &&
       view.focus === 'calc-set-1',
-    `The bottom right trigger opens the damage calc for the move under the cursor: the pair, the HP their Pokémon has now, the damage as a share of its full HP, and the knockout, with the cursor on the first set button: ${JSON.stringify([view.pair, view.result, view.kos, view.focus])}`,
+    `The bottom right trigger opens nothing, and the bottom left trigger opens the damage calc for the move under the cursor: the pair, the HP their Pokémon has now, the damage as a share of its full HP, and the knockout, with the cursor on the first set button: ${JSON.stringify([view.pair, view.result, view.kos, view.focus])}`,
   );
   check(
     view.attacker.name === 'Grumpig' &&
@@ -152,13 +157,16 @@ export default async function () {
     atEnd.focus === `calc-set-${view.sets.length}` && atEnd.view === 'calc',
     `Left on the first set button, Right on the last, and Up and Down leave the cursor on the set buttons: ${atEnd.focus}`,
   );
+  // The bottom right trigger does nothing while the view is open; the bottom left one closes it again.
   await pad(page, 7);
+  const stillOpen = (await calcView(page)).view;
+  await pad(page, 6);
   await shut(page);
   check(
-    (await page.evaluate(() => document.activeElement?.id)) === 'move-2',
-    'The trigger again closes the damage calc, and the cursor is back on the move',
+    stillOpen === 'calc' && (await page.evaluate(() => document.activeElement?.id)) === 'move-2',
+    'The bottom right trigger leaves the open damage calc alone, the bottom left trigger closes it, and the cursor is back on the move',
   );
-  // The bottom left trigger (button 6) opens it too, and B closes it.
+  // The bottom left trigger opens it again, and B closes it.
   await pad(page, 6);
   await opened(page);
   const byLeft = await calcView(page);
@@ -166,7 +174,7 @@ export default async function () {
   await shut(page);
   check(
     byLeft.pair === view.pair && (await page.evaluate(() => document.activeElement?.id)) === 'move-2',
-    'The bottom left trigger opens the same view, and B closes it',
+    'The bottom left trigger opens the same view again, and B closes it',
   );
   // The cursor on a Pokémon's team button is on no move.
   await page.keyboard.press('ArrowDown');

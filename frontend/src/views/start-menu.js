@@ -125,60 +125,78 @@ export function showBattleMenu() {
     live && !!app.state.room && !!app.state.ended && !inSeries ? app.arena?.foeName(app.config.username) || '' : '';
   const rematchVgc = !rematchName ? false : isSeriesGameRoom(app.state.room) ? 'bo3' : isDoublesRoom(app.state.room);
   const rematchFormat = rematchVgc === 'bo3' ? app.state.vgcBo3 : app.state.vgc;
-  // Until the app is connected and signed in, the menu is the one button that does that. Signed in, its buttons fill
-  // rows of three from the top (Martin, 2026-12-05; rows of two before), in this order: Find Battle, Challenge User,
-  // Format, the team (VGC only), then Forfeit during a battle or Rematch after one. So only the last row can hold
-  // fewer than three buttons, and those sit in the middle of their row (styles.css).
+  // Every button of the Start menu has one fixed place in a grid of three columns and two rows, and keeps it in every
+  // format and every state (v1.83.0; Martin, 2026-12-26, on a mockup: "Keep the buttons in the same place as much as
+  // possible ... So for example format should always be in left column under find battle. But this is the only menu I
+  // want to make that exception for"). A place whose button does not show stays empty, and no row is centered: this
+  // menu alone is the exception to the rule that the buttons of a row sit in its middle as a group.
+  //   top row      what you do:  Find Battle | Challenge User | Forfeit…, Forfeit game… or Rematch
+  //   bottom row   the settings: Format      | the team (VGC) | Sheets (best-of-one VGC), or Forfeit series… in a series
+  // Until the app is connected and signed in, the menu is the one button that does that, in Find Battle's place.
+  // (v1.54.0 to v1.82.0: the buttons filled rows of three in the order Find Battle, Challenge User, Format, team,
+  // Sheets, then Forfeit or Rematch, and a row with fewer than three sat in the middle.)
   // Every button is the size of a Select menu button.
-  const buttons = [['primary', primaryLabel, primaryDisabled || (live && needsTeam), 'class="primary"']];
+  // Each entry: [id, label, disabled, extra attributes, row, column].
+  const buttons = [['primary', primaryLabel, primaryDisabled || (live && needsTeam), 'class="primary"', 1, 1]];
   if (live) {
     buttons.push([
       'challenge',
       challenging ? 'Cancel challenge' : 'Challenge User',
       !challenging && (!app.session.canStartBattle() || needsTeam),
       '',
+      1,
+      2,
     ]);
-    buttons.push(['format', `Format: ${escape(formatLabel(playFormat()))}`, formatLocked, '']);
-    if (vgcMode)
-      buttons.push([
-        'vgc-team',
-        escape(vgcTeam ? vgcTeam.title : 'Pick a team'),
-        formatLocked,
-        vgcTeam ? `aria-label="Team: ${escape(vgcTeam.title)}"` : '',
-      ]);
-    // In VGC the Sheets button follows the team button (v1.72.0; Martin, 2026-12-21: "yes the menu looks fine"). It
-    // says what the app answers when the server asks at team preview whether both players show their team sheets.
-    // It is a toggle: A flips it between "Sheets: Open" and "Sheets: Closed" in place, and no other view opens.
-    // It is off whenever the Format button is, so the answer cannot change while a battle is being looked for or played.
-    // Best-of-three has no Sheets button: its sheets are always open. A button that applies to one format shows only
-    // while that format is selected (Martin, 2026-12-21).
-    if (live && playFormat() === VGC.key)
-      buttons.push([
-        'sheets',
-        `Sheets: ${sheetsOpen() ? 'Open' : 'Closed'}`,
-        formatLocked,
-        `aria-label="Open team sheets: ${sheetsOpen() ? 'accept' : 'decline'}"`,
-      ]);
     // A best-of-three series has two Forfeit buttons (v1.73.0; Martin, 2026-12-21: "i want both buttons yes").
     // "Forfeit game…" gives up the game being played, and the series goes on; it shows while a game is running.
     // "Forfeit series…" gives up the whole series. They show only in a series, never in a single battle, "since
     // forfeiting there enjds both game AND set technically"; a single battle keeps its one "Forfeit…" button.
+    // "Forfeit game…" stands where "Forfeit…" stands, and "Forfeit series…" right under it, where Sheets stands in
+    // best-of-one (v1.83.0; Martin, 2026-12-26: "yes").
     if (inSeries) {
-      if (inBattle) buttons.push(['forfeit-game', 'Forfeit game…', false, '']);
-      buttons.push(['forfeit-series', 'Forfeit series…', false, '']);
-    } else if (inBattle) buttons.push(['forfeit', 'Forfeit…', false, '']);
+      if (inBattle) buttons.push(['forfeit-game', 'Forfeit game…', false, '', 1, 3]);
+    } else if (inBattle) buttons.push(['forfeit', 'Forfeit…', false, '', 1, 3]);
     else if (rematchName)
       buttons.push([
         'rematch',
         `Rematch ${escape(rematchName)}`,
         !app.session.canStartBattle() || !!app.state.challengeTo || (rematchVgc && (!rematchFormat || !readVgcTeam())),
         `aria-label="Rematch: challenge ${escape(rematchName)} again"`,
+        1,
+        3,
+      ]);
+    buttons.push(['format', `Format: ${escape(formatLabel(playFormat()))}`, formatLocked, '', 2, 1]);
+    if (vgcMode)
+      buttons.push([
+        'vgc-team',
+        escape(vgcTeam ? vgcTeam.title : 'Pick a team'),
+        formatLocked,
+        vgcTeam ? `aria-label="Team: ${escape(vgcTeam.title)}"` : '',
+        2,
+        2,
+      ]);
+    // In VGC the Sheets button follows the team button (v1.72.0; Martin, 2026-12-21: "yes the menu looks fine"). It
+    // says what the app answers when the server asks at team preview whether both players show their team sheets.
+    // It is a toggle: A flips it between "Sheets: Open" and "Sheets: Closed" in place, and no other view opens.
+    // It is off whenever the Format button is, so the answer cannot change while a battle is being looked for or played.
+    // Best-of-three has no Sheets button: its sheets are always open. A button that applies to one format shows only
+    // while that format is selected (Martin, 2026-12-21). So during a series, whose sheets are always open, the place
+    // holds "Forfeit series…" and never Sheets, whatever the Format button says.
+    if (inSeries) buttons.push(['forfeit-series', 'Forfeit series…', false, '', 2, 3]);
+    else if (playFormat() === VGC.key)
+      buttons.push([
+        'sheets',
+        `Sheets: ${sheetsOpen() ? 'Open' : 'Closed'}`,
+        formatLocked,
+        `aria-label="Open team sheets: ${sheetsOpen() ? 'accept' : 'decline'}"`,
+        2,
+        3,
       ]);
   }
-  // The d-pad's rows are the rows on the screen: three buttons each.
+  // The d-pad's rows are the rows on the screen.
   showModal(
     'Battle',
-    `<div class="menu-grid start-grid">${buttons.map(([id, label, disabled, extra], at) => btn(id, label, `menu-${Math.floor(at / 3) + 1}`, disabled, extra)).join('')}</div>`,
+    `<div class="menu-grid start-grid">${buttons.map(([id, label, disabled, extra, row, column]) => btn(id, label, `menu-${row}`, disabled, `${extra} style="grid-row:${row};grid-column:${column}"`)).join('')}</div>`,
     'battle',
   );
   if (live) $('format').onclick = () => showFormats('battle');

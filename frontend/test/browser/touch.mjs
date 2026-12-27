@@ -738,5 +738,40 @@ export default async function () {
       searchErrors.length === 0,
     `During a search a tap on the darkened field does nothing, and a tap on the words "Finding an opponent…" cancels the search and opens the Start menu: ${JSON.stringify(afterStray)}, then ${(await searchSent()).at(-1)}; errors: ${searchErrors.join(' | ')}`,
   );
+  // v1.83.0: a sent challenge that waits for its answer is taken back the same way. B cancels it on the battle view
+  // (Martin, 2026-12-26), and the finger's B there is a tap on the words "Waiting for NAME" over the field; the Start
+  // menu then opens. A tap anywhere else on the field does not cancel it.
+  await searching.locator('#challenge').tap();
+  await searching.locator('#challenge-name').fill('Rival');
+  await searching.locator('#send-challenge').tap();
+  await searching.evaluate(() =>
+    window.testSocket.onmessage({data: '|pm| mepc36363636| Rival|/challenge gen9randombattle|gen9randombattle|||'}),
+  );
+  await searching.waitForFunction(
+    () => !document.querySelector('#challenge-overlay').hidden && !document.querySelector('#modal').open,
+  );
+  const waitingOverlay = await boxOf(searching, '#challenge-overlay'),
+    waitingWords = await boxOf(searching, '#challenge-status');
+  await searching.touchscreen.tap(
+    waitingOverlay.x + waitingOverlay.width / 2,
+    waitingOverlay.y + waitingOverlay.height / 6,
+  );
+  await searching.waitForTimeout(200);
+  const afterStrayTap = {
+    shown: await searching.locator('#challenge-overlay').isVisible(),
+    last: (await searchSent()).at(-1),
+    view: await view(searching),
+  };
+  await searching.touchscreen.tap(waitingWords.x + waitingWords.width / 2, waitingWords.y + waitingWords.height / 2);
+  await searching.waitForFunction(() => document.querySelector('#challenge-overlay').hidden);
+  check(
+    afterStrayTap.shown &&
+      afterStrayTap.last === '|/challenge Rival, gen9randombattle' &&
+      afterStrayTap.view !== 'battle' &&
+      (await searchSent()).at(-1) === '|/cancelchallenge Rival' &&
+      (await view(searching)) === 'battle' &&
+      searchErrors.length === 0,
+    `While a sent challenge waits, a tap elsewhere on the field does nothing, and a tap on the words "Waiting for Rival" takes the challenge back and opens the Start menu: ${JSON.stringify(afterStrayTap)}, then ${(await searchSent()).at(-1)}; errors: ${searchErrors.join(' | ')}`,
+  );
   await searching.close();
 }

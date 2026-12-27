@@ -18,7 +18,9 @@ export default async function () {
     page.waitForFunction(wanted => document.querySelector('#choices .moves')?.dataset.step === wanted, name);
   const sent = () => page.evaluate(() => document.querySelector('#test-commands').textContent.trim().split('\n'));
   const focus = () => page.evaluate(() => document.activeElement?.id || '');
-  // The Start menu's buttons, in order, each with "(off)" when it cannot be pressed.
+  // The Start menu's buttons, the top row and then the bottom row, each with "(off)" when it cannot be pressed.
+  // Each button has one fixed place (v1.83.0): Find Battle, Challenge User and Forfeit, Forfeit game or Rematch in the
+  // top row; Format, the team and Sheets or Forfeit series in the bottom row. startLayout checks the places.
   const startButtons = () =>
     page.evaluate(() =>
       [...document.querySelectorAll('.start-grid button')]
@@ -147,10 +149,18 @@ export default async function () {
   const duringGame = await startButtons();
   check(
     duringGame ===
-      "primary:Find Battle(off) | challenge:Challenge User(off) | format:Format: VGC Reg M-C Bo3(off) | vgc-team:Rilla & Starmie's team(off) | forfeit-game:Forfeit game… | forfeit-series:Forfeit series…" &&
+      "primary:Find Battle(off) | challenge:Challenge User(off) | forfeit-game:Forfeit game… | format:Format: VGC Reg M-C Bo3(off) | vgc-team:Rilla & Starmie's team(off) | forfeit-series:Forfeit series…" &&
       (await startLayout(page)) &&
+      (await page.evaluate(() => {
+        const box = id => document.getElementById(id).getBoundingClientRect();
+        return (
+          Math.abs(box('forfeit-game').top - box('primary').top) < 1 &&
+          Math.abs(box('forfeit-series').left - box('forfeit-game').left) < 1 &&
+          Math.abs(box('forfeit-series').top - box('format').top) < 1
+        );
+      })) &&
       (await focus()) === 'forfeit-game',
-    `During a game of a series the Start menu has "Forfeit game…" and "Forfeit series…" in its second row beside the team button, no single "Forfeit…", and the cursor on the first button that can be pressed: ${duringGame}`,
+    `During a game of a series the Start menu has "Forfeit game…" at the right of the top row, where "Forfeit…" stands in a single battle, and "Forfeit series…" right under it, where Sheets stands in best-of-one (v1.83.0; Martin, 2026-12-26: "yes"), no single "Forfeit…", and the cursor on the first button that can be pressed: ${duringGame}`,
   );
   // Forfeit game asks once more, then gives up this game only.
   await press('Enter');
@@ -275,7 +285,7 @@ export default async function () {
       (await sent()).includes(`${SERIES}|/leave`) &&
       (await page.evaluate(() => localStorage.getItem('ps-mve-series'))) === null &&
       afterSeries ===
-        "primary:Find Battle | challenge:Challenge User | format:Format: VGC Reg M-C Bo3 | vgc-team:Rilla & Starmie's team | rematch:Rematch Opponent",
+        "primary:Find Battle | challenge:Challenge User | rematch:Rematch Opponent | format:Format: VGC Reg M-C Bo3 | vgc-team:Rilla & Starmie's team",
     `When a player has two wins the series is over: the name lines keep the final score, no overlay shows, the series room is left, and the Start menu offers Find Battle and Rematch again: ${JSON.stringify(shown)} // ${afterSeries}`,
   );
   // A new series, given up as a whole with "Forfeit series…".
@@ -302,7 +312,7 @@ export default async function () {
       /whole series/.test(askSeries.words) &&
       commands.filter(line => line === `${SERIES}|/forfeit`).length === 1 &&
       !(await overlay()).shown &&
-      /rematch:Rematch Opponent$/.test(afterForfeit) &&
+      /rematch:Rematch Opponent \|/.test(afterForfeit) &&
       !/forfeit/.test(afterForfeit),
     `"Forfeit series…" asks once more and then gives up the whole series in the series room; no question about a next game follows, and the Forfeit buttons are gone: ${JSON.stringify(askSeries)} // ${afterForfeit}`,
   );

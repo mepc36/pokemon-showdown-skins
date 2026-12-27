@@ -114,30 +114,44 @@ export async function settled(page, fn, arg) {
     await new Promise(resolve => setTimeout(resolve, 5));
   }
 }
-// The Start menu's buttons are all one size and fill rows of three from the top (v1.54.0; rows of two before), so only
-// the last row can hold fewer. Every row sits in the middle of the menu, whether it holds three buttons, two or one.
-// v1.58.0: the buttons stand 24px apart across and 12px apart down (8px both ways before).
+// The Start menu's buttons are all one size, a third of the menu's row, 24px apart across and 12px apart down. Each
+// button has one fixed place in three columns and two rows, in every format and state (v1.83.0; Martin, 2026-12-26:
+// "Keep the buttons in the same place as much as possible ... format should always be in left column under find
+// battle"). A place whose button does not show stays empty, and no row is centered. (v1.54.0 to v1.82.0: the buttons
+// filled rows of three from the top, and every row sat in the middle of the menu.)
+export const START_PLACES = {
+  primary: [1, 1],
+  challenge: [1, 2],
+  forfeit: [1, 3],
+  'forfeit-game': [1, 3],
+  rematch: [1, 3],
+  format: [2, 1],
+  'vgc-team': [2, 2],
+  sheets: [2, 3],
+  'forfeit-series': [2, 3],
+};
 export const startLayout = page =>
-  page.evaluate(() => {
+  page.evaluate(places => {
     const body = document.querySelector('#modal-body').getBoundingClientRect(),
-      boxes = [...document.querySelectorAll('.start-grid > button')].map(button => button.getBoundingClientRect());
+      buttons = [...document.querySelectorAll('.start-grid > button')],
+      boxes = buttons.map(button => button.getBoundingClientRect());
     const same = (one, other) => Math.abs(one.width - other.width) < 1 && Math.abs(one.height - other.height) < 1;
-    const rows = [];
-    for (let at = 0; at < boxes.length; at += 3) rows.push(boxes.slice(at, at + 3));
+    const first = document.querySelector('.start-grid').getBoundingClientRect();
     return (
       boxes.length >= 1 &&
       boxes.every(box => same(box, boxes[0])) &&
       Math.abs(boxes[0].width - (body.width - 48) / 3) < 1 &&
-      rows.every(
-        (row, at) =>
-          row.every(box => Math.abs(box.top - row[0].top) < 1) &&
-          (row.length === 3 || at === rows.length - 1) &&
-          Math.abs(row[0].left - body.left - (body.right - row.at(-1).right)) < 2 &&
-          row.every((box, place) => place === 0 || Math.abs(box.left - row[place - 1].right - 24) < 1) &&
-          (at === 0 || Math.abs(row[0].top - rows[at - 1][0].bottom - 12) < 1),
-      )
+      Math.abs(first.left - body.left) < 1 &&
+      buttons.every((button, at) => {
+        const place = places[button.id];
+        return (
+          !!place &&
+          Math.abs(boxes[at].left - (body.left + (place[1] - 1) * (boxes[0].width + 24))) < 1 &&
+          Math.abs(boxes[at].top - (first.top + (place[0] - 1) * (boxes[0].height + 12))) < 1
+        );
+      })
     );
-  });
+  }, START_PLACES);
 // A row of buttons, or one button, sits in the middle of the open menu: as far from its left edge as from its right edge.
 export const rowCentered = (page, firstId, lastId = firstId) =>
   page.evaluate(

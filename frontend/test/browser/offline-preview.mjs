@@ -871,11 +871,13 @@ export default async function () {
           (await page.evaluate(() => document.activeElement.id)) === 'switch-3',
         'X (button 3) opens the chat from the battle screen and closes it again, back on the same button',
       );
-      for (const other of [6, 7, 10, 11]) await pad(page, other);
+      // Buttons 6 and 7 are the triggers: 6 (ZL) opens the damage calc and 7 (ZR) puts both rings back on the
+      // active Pokémon (v1.83.0). Both have their own tests below and in the part damage-calc.
+      for (const other of [10, 11]) await pad(page, other);
       check(
         (await page.locator('dialog[open]').count()) === 0 &&
           (await page.evaluate(() => document.activeElement.id)) === 'switch-3',
-        'Buttons 6, 7, 10 and 11 (R3) do nothing on the battle screen',
+        'Buttons 10 and 11 (R3) do nothing on the battle screen',
       );
       await pad(page, 4);
       check(
@@ -948,11 +950,10 @@ export default async function () {
         "F flips back to your row and focuses your active Pokémon's first move",
       );
       // The two rings (v1.79.0; Martin, 2026-12-21: "do we now have double cursors in random battles too?").
-      // v1.81.0 (Martin, the same day: "whenever we flip from their side back to our side, reset their side's cursor to
-      // their active pokemon, even if their cursor is on a diff one. Also reset our side's cursor back to our active
-      // pokemon. Otherwise there's no easy way to reset that. Do this for random battles too"): the bumper back to your
-      // row, just pressed above, put their ring back on their Pokémon on the field, and the bumper to their row lands
-      // the cursor there. B on their row does the same. (In v1.79.0 and v1.80.0 their ring stayed on Rotom-Wash.)
+      // v1.83.0 (Martin, 2026-12-26: "undo feature where flipping from their side to my side resets cursors to active
+      // mons; make ZR reset both side's cursor to active mons"): a ring stays where it was left when the bumper or B
+      // goes back to your row, as in v1.79.0 and v1.80.0, and the bottom right trigger (button 7) or the key R puts
+      // both rings back on the active Pokémon. (In v1.81.0 and v1.82.0 the way back to your row did that.)
       const bothNames = () =>
         page.evaluate(() =>
           ['own', 'foe']
@@ -962,38 +963,26 @@ export default async function () {
             .join(' | '),
         );
       const ringOf = id => page.locator(id).getAttribute('data-ring');
-      const theirRingReset = `${await bothNames()} / ${await ringOf('#opponent-3')}`;
+      const cursorId = () => page.evaluate(() => document.activeElement.id);
+      // The bumper back to your row, just pressed above, left their ring on Rotom-Wash, and the bumper to their row
+      // lands the cursor on it again.
+      const theirRingKept = `${await bothNames()} / ${await ringOf('#opponent-3')}`;
       await flip(page);
-      const landedOnActive = await page.evaluate(
-        () =>
-          `${document.activeElement.id === document.querySelector('#opponent-roster [data-active="true"]').id}:${document.activeElement.dataset.ring}`,
+      const landedOnRing = await page.evaluate(
+        () => `${document.activeElement.id}:${document.activeElement.dataset.ring}`,
       );
-      await page.locator('#opponent-3').focus();
-      await page.waitForFunction(
-        () => document.querySelector('#matchup-own .matchup-names > span:last-child')?.textContent === 'Rotom-Wash',
-        null,
-        {timeout: 20000},
-      );
-      const ringMoved = await ringOf('#opponent-3');
+      // B on their row goes back to your first move and leaves their ring where it is too.
       await page.keyboard.press('Escape');
-      await page.waitForFunction(
-        () =>
-          document.activeElement?.id === 'move-1' &&
-          document.querySelector('#matchup-own .matchup-names > span:last-child')?.textContent === 'Landorus',
-        null,
-        {timeout: 20000},
-      );
+      await page.waitForFunction(() => document.activeElement?.id === 'move-1');
       const afterB = `${await bothNames()} / ${await ringOf('#opponent-3')}`;
       check(
-        /Landorus \| Landorus.* \/ false$/.test(theirRingReset) &&
-          landedOnActive === 'true:true' &&
-          ringMoved === 'true' &&
-          /Landorus \| Landorus.* \/ false$/.test(afterB),
-        `The bumper back to your row puts their ring back on their Pokémon on the field, the bumper to their row then lands on that Pokémon, and B on their row does the same as the bumper back: ${theirRingReset} // ${landedOnActive} // ${ringMoved} // ${afterB}`,
+        /Rotom-Wash \| Rotom-Wash.* \/ true$/.test(theirRingKept) &&
+          landedOnRing === 'opponent-3:true' &&
+          /Rotom-Wash \| Rotom-Wash.* \/ true$/.test(afterB),
+        `Their ring stays on the Pokémon it was left on when the bumper goes back to your row, the bumper to their row lands the cursor on it again, and B on their row leaves it there as well: ${theirRingKept} // ${landedOnRing} // ${afterB}`,
       );
-      // Your ring: the cursor on a Pokémon of your bench puts it there. It stays while their row shows, so that
-      // Pokémon can be compared with any of theirs. The bumper back puts it back on your Pokémon on the field too
-      // (v1.81.0), with the cursor on that Pokémon's first move.
+      // Your ring: the cursor on a Pokémon of your bench puts it there. It stays while their row shows and after the
+      // bumper back, when the cursor stands on your active Pokémon's moves; its team button then shows the ring.
       const ownNames = () =>
         page.evaluate(() => document.querySelector('#matchup-own .matchup-names > span')?.textContent || '');
       await page.locator('#roster [data-active="true"]').focus();
@@ -1001,22 +990,97 @@ export default async function () {
       await page.locator('#switch-2').focus();
       const benchName = await ownNames();
       await flip(page);
-      const benchOverTheirs = {name: await ownNames(), ring: await ringOf('#switch-2')};
+      const benchOverTheirs = {name: await ownNames(), ring: await ringOf('#switch-2'), focus: await cursorId()};
       await flip(page);
-      const benchReset = await page.evaluate(() => ({
-        focus: document.activeElement.id,
-        name: document.querySelector('#matchup-own .matchup-names > span')?.textContent || '',
-        ring: document.querySelector('#switch-2').dataset.ring,
-      }));
+      const benchKept = {focus: await cursorId(), names: await bothNames(), ring: await ringOf('#switch-2')};
       check(
         benchName !== activeName &&
           benchOverTheirs.name === benchName &&
           benchOverTheirs.ring === 'true' &&
-          benchReset.focus === 'move-1' &&
-          benchReset.name === activeName &&
-          benchReset.ring === 'false',
-        `Your ring stays on a bench Pokémon while their row shows, and the bumper back puts it back on your Pokémon on the field: ${activeName} / ${benchName} / ${JSON.stringify(benchOverTheirs)} / ${JSON.stringify(benchReset)}`,
+          benchOverTheirs.focus === 'opponent-3' &&
+          benchKept.focus === 'move-1' &&
+          benchKept.names.startsWith(`${benchName}Rotom-Wash`) &&
+          benchKept.ring === 'true',
+        `Your ring stays on a bench Pokémon while their row shows and after the bumper back to your moves, with the ring on its team button: ${activeName} / ${benchName} / ${JSON.stringify(benchOverTheirs)} / ${JSON.stringify(benchKept)}`,
       );
+      // The bottom right trigger with the cursor on a move: both rings go back to the active Pokémon, and the cursor
+      // stays on the move.
+      const activeFoe = await page.evaluate(() => document.querySelector('#opponent-roster [data-active="true"]').id);
+      await page.locator('#move-2').focus();
+      await pad(page, 7);
+      await page.waitForFunction(
+        () => document.querySelector('#matchup-own .matchup-names > span:last-child')?.textContent === 'Landorus',
+        null,
+        {timeout: 20000},
+      );
+      const restFromMove = {
+        focus: await cursorId(),
+        names: await bothNames(),
+        rings: `${await ringOf('#switch-2')},${await ringOf('#opponent-3')},${await ringOf(`#${activeFoe}`)}`,
+        open: await page.locator('dialog[open]').count(),
+      };
+      check(
+        restFromMove.focus === 'move-2' &&
+          restFromMove.names.startsWith(`${activeName}Landorus`) &&
+          restFromMove.rings === 'false,false,true' &&
+          restFromMove.open === 0,
+        `The bottom right trigger (button 7) puts both rings back on the active Pokémon, yours and theirs, opens nothing, and leaves the cursor on the move it stood on: ${JSON.stringify(restFromMove)}`,
+      );
+      // With the cursor on a Pokémon of your bench, the trigger also takes the cursor to your active Pokémon's first
+      // move: the ring just left the button the cursor stood on. The key R is the trigger on the keyboard.
+      await page.locator('#switch-2').focus();
+      const benchAgain = await ownNames();
+      await page.keyboard.press('r');
+      await page.waitForFunction(() => document.activeElement?.id === 'move-1');
+      const restFromBench = {names: await bothNames(), ring: await ringOf('#switch-2')};
+      check(
+        benchAgain === benchName &&
+          restFromBench.names.startsWith(`${activeName}Landorus`) &&
+          restFromBench.ring === 'false',
+        `From a Pokémon of your bench the key R puts your ring back and takes the cursor to your active Pokémon's first move: ${benchAgain} / ${JSON.stringify(restFromBench)}`,
+      );
+      // While their row shows: from a Pokémon of their bench, or from one of its moves, the trigger takes the cursor to
+      // their active Pokémon's team button, and their move row shows that Pokémon's moves again. Your ring, left on a
+      // bench Pokémon, goes back with it.
+      await page.locator('#switch-2').focus();
+      await flip(page);
+      await page.locator('#opponent-3').focus();
+      await page.waitForFunction(
+        () => document.querySelector('#matchup-own .matchup-names > span:last-child')?.textContent === 'Rotom-Wash',
+        null,
+        {timeout: 20000},
+      );
+      await page.locator('#preview-move-1').focus();
+      const onTheirBenchMove = {
+        names: await bothNames(),
+        owner: await page.locator('.moves').getAttribute('data-owner'),
+      };
+      await pad(page, 7);
+      await page.waitForFunction(id => document.activeElement?.id === id, activeFoe);
+      const restOnTheirRow = {
+        names: await bothNames(),
+        owner: await page.locator('.moves').getAttribute('data-owner'),
+        rings: `${await ringOf('#opponent-3')},${await ringOf(`#${activeFoe}`)}`,
+        theirRow: await page.locator('#opponent-roster').isVisible(),
+      };
+      check(
+        onTheirBenchMove.names.startsWith(`${benchName}Rotom-Wash`) &&
+          onTheirBenchMove.owner === 'opponent-3' &&
+          restOnTheirRow.names.startsWith(`${activeName}Landorus`) &&
+          restOnTheirRow.owner === activeFoe &&
+          restOnTheirRow.rings === 'false,true' &&
+          restOnTheirRow.theirRow,
+        `While their row shows, the trigger pressed on a move of their bench Pokémon puts both rings back, takes the cursor to their active Pokémon's team button and shows that Pokémon's moves, and their row still shows: ${JSON.stringify(onTheirBenchMove)} / ${JSON.stringify(restOnTheirRow)}`,
+      );
+      // With the cursor on a move of their active Pokémon the cursor stays, because their ring was at rest already.
+      await page.locator('#preview-move-2').focus();
+      await pad(page, 7);
+      const stayedOnTheirMove = await cursorId();
+      check(
+        stayedOnTheirMove === 'preview-move-2',
+        `The trigger pressed on a move of their active Pokémon leaves the cursor on that move: ${stayedOnTheirMove}`,
+      );
+      await flip(page);
       check(
         (await page.evaluate(() =>
           parseFloat(getComputedStyle(document.querySelector('#switch-1 strong')).fontSize),
@@ -1468,9 +1532,13 @@ export default async function () {
       );
       await page.screenshot({path: `test-results/${engineName}-type-chart-${viewport.width}-${viewport.height}.png`});
       await pad(page, 0);
+      // v1.83.0 (Martin, 2026-12-26: "Pressing b to return to select menu from one of its submenus puts cursor back on
+      // first button (ladder stats), not on the submenu button we were just looking at"): the cursor lands on the
+      // button that opened the view. Before, it landed on Ladder stats.
       check(
-        (await page.locator('#modal-title').innerText()) === 'Menu',
-        'B on the Type chart goes back to the Select menu',
+        (await page.locator('#modal-title').innerText()) === 'Menu' &&
+          (await page.evaluate(() => document.activeElement.id)) === 'typechart',
+        `B on the Type chart goes back to the Select menu, with the cursor on the Type chart button: ${await page.evaluate(() => document.activeElement.id)}`,
       );
       await pad(page, 0);
       await pad(page, 9);
@@ -1482,12 +1550,9 @@ export default async function () {
           (await page.evaluate(() => {
             const button = document.querySelector('#primary').getBoundingClientRect(),
               body = document.querySelector('#modal-body').getBoundingClientRect();
-            return (
-              Math.abs((button.left + button.right) / 2 - (body.left + body.right) / 2) < 1 &&
-              Math.abs(button.width - (body.width - 48) / 3) < 1
-            );
+            return Math.abs(button.left - body.left) < 1 && Math.abs(button.width - (body.width - 48) / 3) < 1;
           })),
-        'Before the app is connected, Start opens a menu with one button, Connect to Showdown, in the middle of the menu at the size of a Select menu button, with the cursor on it: no Format, no Challenge User, no Forfeit',
+        "Before the app is connected, Start opens a menu with one button, Connect to Showdown, in Find Battle's place at the left (v1.83.0; in the middle before) at the size of a Select menu button, with the cursor on it: no Format, no Challenge User, no Forfeit",
       );
       await pad(page, 0);
       check((await page.locator('dialog[open]').count()) === 0, 'B closes the battle menu');
@@ -1628,7 +1693,11 @@ export default async function () {
         'Clear empties the list',
       );
       await pad(page, 0);
-      check((await page.locator('#modal-title').innerText()) === 'Menu', 'B on Errors goes back to the Select menu');
+      check(
+        (await page.locator('#modal-title').innerText()) === 'Menu' &&
+          (await page.evaluate(() => document.activeElement.id)) === 'errors',
+        'B on Errors goes back to the Select menu, with the cursor on the Errors button',
+      );
       await pad(page, 0);
       // The chat is opened with the key C now that it has no menu button.
       await page.keyboard.press('c');
@@ -2189,14 +2258,17 @@ export default async function () {
       check(
         (await page.locator('#modal-title').innerText()) === 'Controls' &&
           (await page.locator('.controls-table thead th').allInnerTexts()).join('|') === '|Controller|Keyboard' &&
-          (await page.locator('.controls-table tbody tr').count()) === 11 &&
+          (await page.locator('.controls-table tbody tr').count()) === 12 &&
           !(await page.locator('.controls-table').innerText()).includes('Flip') &&
           (await page.locator('.controls-table tbody tr').allInnerTexts())
             .map(row => row.replace(/\s+/g, ' '))
             .includes("Go to your active Pokémon's first move Top left bumper 1") &&
           (await page.locator('.controls-table tbody tr').allInnerTexts())
             .map(row => row.replace(/\s+/g, ' '))
-            .includes('Open or close the damage calc of the move under the cursor ZR or ZL D') &&
+            .includes('Open or close the damage calc of the move under the cursor ZL D') &&
+          (await page.locator('.controls-table tbody tr').allInnerTexts())
+            .map(row => row.replace(/\s+/g, ' '))
+            .includes("Reset both sides' cursors to the active Pokémon ZR R") &&
           (await page.locator('#modal-body button').count()) === 0,
         `Controls lists each action with its controller button and keyboard key: ${(await page.locator('.controls-table tbody td').allInnerTexts()).join(',')}`,
       );
@@ -2212,8 +2284,9 @@ export default async function () {
       await pad(page, 0);
       check(
         (await page.locator('dialog[open]').count()) === 1 &&
-          (await page.locator('#modal-title').innerText()) === 'Menu',
-        'B on Controls goes back to the Select menu',
+          (await page.locator('#modal-title').innerText()) === 'Menu' &&
+          (await page.evaluate(() => document.activeElement.id)) === 'controls',
+        `B on Controls goes back to the Select menu, with the cursor on the Controls button: ${await page.evaluate(() => document.activeElement.id)}`,
       );
       await pad(page, 0);
       check((await page.locator('dialog[open]').count()) === 0, 'A second B closes the Select menu');
@@ -2248,8 +2321,9 @@ export default async function () {
       await page.screenshot({path: `test-results/${engineName}-ladder-stats-${viewport.width}-${viewport.height}.png`});
       await pad(page, 0);
       check(
-        (await page.locator('#modal-title').innerText()) === 'Menu',
-        'B on Ladder stats goes back to the Select menu',
+        (await page.locator('#modal-title').innerText()) === 'Menu' &&
+          (await page.evaluate(() => document.activeElement.id)) === 'stats',
+        'B on Ladder stats goes back to the Select menu, with the cursor on the Ladder stats button',
       );
       await pad(page, 0);
       check(

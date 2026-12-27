@@ -106,6 +106,36 @@ export default async function () {
       (await fieldBox()) === idleField,
     'Once the server confirms the challenge the view closes, the field shows who is being waited for without resizing, and the name is saved',
   );
+  // v1.83.0 (Martin, 2026-12-26: "Pressing b during rematch or challenge does not cancel search and bring you back to
+  // start menu like doing so on initial find battle button does"): B on the battle view takes the sent challenge back
+  // and opens the Start menu with the cursor on Find Battle, as it does for a search. Before, B did nothing to it.
+  await lobby.keyboard.press('Escape');
+  const afterB = await lobby.evaluate(() => ({
+    view: document.querySelector('#modal').open ? document.querySelector('#modal').dataset.view : '',
+    focus: document.activeElement.id,
+    second: document.querySelector('#challenge')?.textContent,
+    findOn: !document.querySelector('#primary')?.disabled,
+    waiting: !document.querySelector('#challenge-overlay').hidden,
+  }));
+  check(
+    (await commands()).at(-1) === '|/cancelchallenge Rival' &&
+      afterB.view === 'battle' &&
+      afterB.focus === 'primary' &&
+      afterB.second === 'Challenge User' &&
+      afterB.findOn &&
+      !afterB.waiting,
+    `B on the battle view while a challenge waits for its answer takes it back and opens the Start menu on Find Battle, which can be pressed again: ${JSON.stringify(afterB)}`,
+  );
+  await privately(
+    ' mepc36363636',
+    ' Rival',
+    '/log mepc36363636 cancelled the challenge.\n|pm| mepc36363636| Rival|/challenge',
+  );
+  // The challenge is sent again, for the Start menu's own Cancel challenge button below.
+  await lobby.locator('#challenge').click();
+  await lobby.locator('#recent-1').click();
+  await privately(' mepc36363636', ' Rival', challengeLine);
+  await lobby.waitForFunction(() => !document.querySelector('#challenge-overlay').hidden);
   // While the challenge waits, the Start menu offers to cancel it and Find Battle is off.
   await lobby.keyboard.press('Space');
   check(
@@ -138,10 +168,12 @@ export default async function () {
       (await modalBox()) === emptyView,
     'The challenge view opens with the cursor on the most recently used name and keeps its size',
   );
+  const challengesToRival = async () =>
+    (await commands()).filter(line => line === '|/challenge Rival, gen9randombattle').length;
+  const challengesBefore = await challengesToRival();
   await lobby.keyboard.press('Enter');
   check(
-    (await commands()).filter(line => line === '|/challenge Rival, gen9randombattle').length === 3 &&
-      (await lobby.locator('#recent-1').isDisabled()),
+    (await challengesToRival()) === challengesBefore + 1 && (await lobby.locator('#recent-1').isDisabled()),
     'A on a recent name challenges that user',
   );
   await privately(' mepc36363636', ' Rival', challengeLine);
@@ -725,7 +757,11 @@ export default async function () {
     `A switches the option on, saves it, keeps the cursor on it, and moves nothing: ${JSON.stringify(optionOn)}`,
   );
   await lobby.keyboard.press('Escape');
-  check((await lobby.locator('#modal-title').innerText()) === 'Menu', 'B in Options returns to the Select menu');
+  check(
+    (await lobby.locator('#modal-title').innerText()) === 'Menu' &&
+      (await lobby.evaluate(() => document.activeElement.id)) === 'options',
+    'B in Options returns to the Select menu, with the cursor on the Options button (v1.83.0; on Ladder stats before)',
+  );
   await lobby.keyboard.press('Escape');
   await server('>battle-gen9randombattle-12345\n|c|☆Offline preview|hidden one\n|c|☆mepc36363636|mine');
   check(
