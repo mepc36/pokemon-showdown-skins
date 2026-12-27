@@ -491,13 +491,65 @@ export default async function () {
     'ArrowLeft',
     'Enter',
   );
+  // B at team preview does its three steps too, with each team's first listed Pokémon as the resting place (v1.90.0;
+  // Martin, 2026-12-27: "Update fucntion ob b unset button to work durtinf team preview too. instead of their active
+  // mon or my active mon uese our first listed mon lef tot right imnstead"). In v1.89.0 B took the last pick back at
+  // once. Three are picked, your cursor is on your fourth Pokémon, and their row shows with the cursor on their
+  // fourth Pokémon.
+  const picked = (await row()).own.join();
+  await press('2', 'ArrowRight', 'ArrowRight', 'ArrowRight');
+  const previewOffRest = {focus: (await row()).focus, panels: await panelSays(), ring: await ringOnSix()};
+  await press('Escape');
+  const previewFirstB = {
+    focus: (await row()).focus,
+    foe: (await panelSays()).foe.names,
+    ring: await ringOnSix(),
+    theirRow: await doubles.locator('#opponent-roster').isVisible(),
+    own: (await row()).own.join(),
+  };
+  await press('Escape');
+  const previewSecondB = {
+    focus: (await row()).focus,
+    names: `${(await panelSays()).own.names}/${(await panelSays()).foe.names}`,
+    theirRow: await doubles.locator('#opponent-roster').isVisible(),
+    own: (await row()).own.join(),
+  };
   await press('Escape');
   shown = await row();
   check(
-    shown.own.join() === 'Rillaboom:u1,Wyrdeer:u,Hawlucha:u,Feraligatr:u,Infernape:u,Starmie:u2' &&
+    picked === 'Rillaboom:u1,Wyrdeer:u,Hawlucha:u,Feraligatr:u3,Infernape:u,Starmie:u2' &&
+      previewOffRest.focus === 'opponent-4' &&
+      previewOffRest.panels.own.names === 'Feraligatr' &&
+      previewOffRest.ring === 'Rampardos' &&
+      previewFirstB.focus === 'opponent-1' &&
+      previewFirstB.foe === 'Inteleon' &&
+      previewFirstB.ring === 'Inteleon' &&
+      previewFirstB.theirRow &&
+      previewFirstB.own === picked &&
+      previewSecondB.focus === 'switch-1' &&
+      previewSecondB.names === 'Rillaboom/Inteleon' &&
+      !previewSecondB.theirRow &&
+      previewSecondB.own === picked &&
+      shown.own.join() === 'Rillaboom:u1,Wyrdeer:u,Hawlucha:u,Feraligatr:u,Infernape:u,Starmie:u2' &&
       shown.focus === 'switch-1' &&
       (await previewLook()).start === 'Start(off)',
-    'Each pick numbers its team button; B takes the last pick back',
+    `Each pick numbers its team button. At team preview the first B puts their ring and the cursor back on their first listed Pokémon and their row still shows; the second B shows your row and puts your ring and the cursor on your first listed Pokémon; the third B takes the last pick back: ${JSON.stringify([previewOffRest.focus, previewFirstB, previewSecondB, shown.own.join()])}`,
+  );
+  // On your own row with the cursor on another Pokémon than the first, B first puts the cursor back on the first one,
+  // and the next B takes the last pick back.
+  await press('ArrowRight', 'ArrowRight', 'ArrowRight', 'Enter');
+  const repicked = (await row()).own.join();
+  await press('Escape');
+  const backToFirst = {focus: (await row()).focus, own: (await row()).own.join()};
+  await press('Escape');
+  shown = await row();
+  check(
+    repicked === picked &&
+      backToFirst.focus === 'switch-1' &&
+      backToFirst.own === picked &&
+      shown.own.join() === 'Rillaboom:u1,Wyrdeer:u,Hawlucha:u,Feraligatr:u,Infernape:u,Starmie:u2' &&
+      shown.focus === 'switch-1',
+    `On your own row at team preview, B with the cursor on your fourth Pokémon puts it back on your first and takes nothing back; B again takes the last pick back: ${JSON.stringify([backToFirst, shown.own.join()])}`,
   );
   await press('ArrowRight', 'ArrowRight', 'ArrowRight', 'Enter', 'ArrowLeft', 'ArrowLeft', 'Enter');
   shown = await row();
