@@ -233,6 +233,54 @@ export default async function () {
       shownMenu.focus === 'format',
     `B in the list of formats goes back to the Format view, now for VGC, with the cursor on the Format button: the team reads "Pick a team" and the sheets can be flipped. B again goes back to the Start menu with the cursor on Format, where Find Battle and Challenge User wait for a team: ${JSON.stringify(formatView)} ${JSON.stringify(shownMenu)}`,
   );
+  // A challenge the app cannot accept is declined at once and adds one warning (v1.86.0). Here no team is picked yet.
+  const warnings = () =>
+    doubles.evaluate(() => {
+      const mark = document.querySelector('#warning-mark');
+      return mark.hidden ? 0 : Number(mark.querySelector('strong').textContent);
+    });
+  const warningsBefore = await warnings();
+  await doubles.evaluate(() =>
+    window.testSocket.onmessage({
+      data: '|pm| Tester| mepc36363636|/challenge gen9championsvgc2026regmc|gen9championsvgc2026regmc|||',
+    }),
+  );
+  const afterNoTeam = await menu();
+  check(
+    (await sent()).at(-1) === '|/reject Tester' &&
+      (await doubles.locator('#challenge-incoming').isHidden()) &&
+      (await warnings()) === warningsBefore + 1 &&
+      afterNoTeam.title === 'Battle' &&
+      afterNoTeam.focus === 'format',
+    `A VGC challenge that arrives while no team is picked is declined at once, shows no question, adds one warning to the ⚠️ mark, and leaves the Start menu and its cursor alone: ${(await sent()).at(-1)} ${await warnings()} ${JSON.stringify(afterNoTeam)}`,
+  );
+  // The line itself is read in the Errors view, which takes the ⚠️ mark away; then the Start menu opens again as it was.
+  const declinedLines = () =>
+    doubles.evaluate(() =>
+      [...document.querySelectorAll('.error-entry')]
+        .filter(entry => entry.querySelector('small').textContent.includes('warning'))
+        .map(entry => entry.querySelector('p').textContent)
+        .filter(text => / challenged you to /.test(text)),
+    );
+  const closeViews = async () => {
+    for (let presses = 0; presses < 3 && (await doubles.locator('dialog[open]').count()); presses++)
+      await press('Escape');
+  };
+  await closeViews();
+  await press('Tab');
+  await doubles.locator('#errors').click();
+  const noTeamLines = await declinedLines();
+  const marksLeft = await warnings();
+  await closeViews();
+  await startMenu();
+  shownMenu = await menu();
+  check(
+    noTeamLines.join('|') ===
+      'Tester challenged you to VGC Reg M-C. No team is picked, so the app declined the challenge.' &&
+      marksLeft === 0 &&
+      shownMenu.focus === 'format',
+    `The Errors view has the warning as one line that names the challenger, the format as the Start menu names it, and the reason; opening it takes the ⚠️ mark away: ${JSON.stringify(noTeamLines)} ${marksLeft} ${JSON.stringify(shownMenu)}`,
+  );
   await press('Enter');
   await doubles.locator('#vgc-team').click();
   await doubles.waitForSelector('#team-1');
@@ -1633,10 +1681,32 @@ export default async function () {
   await doubles.evaluate(() =>
     window.testSocket.onmessage({data: '|pm| Rival| mepc36363636|/challenge gen9ou|gen9ou|||'}),
   );
+  const warningsAsked = await warnings();
   check(
-    await doubles.locator('#challenge-incoming').isHidden(),
-    'A challenge in a format this app does not play is left unanswered',
+    (await doubles.locator('#challenge-incoming').isHidden()) &&
+      (await sent()).at(-1) === '|/reject Rival' &&
+      warningsAsked >= 1,
+    `A challenge in a format this app does not play shows no question and is declined at once: ${(await sent()).at(-1)} ${warningsAsked}`,
   );
+  const rejectsBefore = (await sent()).filter(line => line === '|/reject Rival').length;
+  await doubles.evaluate(() =>
+    window.testSocket.onmessage({data: '|pm| Rival| mepc36363636|/challenge gen9ou|gen9ou|||'}),
+  );
+  check(
+    (await sent()).filter(line => line === '|/reject Rival').length === rejectsBefore + 1 &&
+      (await warnings()) === warningsAsked,
+    `The same challenge again is declined again and adds no second warning: ${await warnings()}`,
+  );
+  await press('Tab');
+  await doubles.locator('#errors').click();
+  const formatLines = await declinedLines();
+  check(
+    formatLines.join('|') ===
+      'Rival challenged you to gen9ou. The app cannot accept that format, so it declined the challenge.' &&
+      (await warnings()) === 0,
+    `The Errors view has one warning line for the two declined challenges, with the reason; a format the server does not list keeps its id: ${JSON.stringify(formatLines)}`,
+  );
+  await closeViews();
   await doubles.evaluate(() =>
     window.testSocket.onmessage({
       data: '|pm| Rival| mepc36363636|/challenge gen9championsvgc2026regmc|gen9championsvgc2026regmc|||',

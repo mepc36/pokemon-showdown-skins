@@ -25,6 +25,22 @@ export function pickVgcFormat(value, wanted = isVgcFormat) {
   }
   return null;
 }
+// Every format the server lists, by its id, with the server's own name for it: {gen9ou: '[Gen 9] OU', …}. The value is
+// the |formats| line read above: a part that starts with "," opens a section and the next part is the section's name;
+// every other part is "NAME,CODE".
+export function formatNames(value) {
+  const names = {},
+    parts = String(value || '').split('|');
+  for (let at = 0; at < parts.length; at++) {
+    if (parts[at].startsWith(',')) {
+      at++;
+      continue;
+    }
+    const comma = parts[at].lastIndexOf(',');
+    if (comma > 0) names[toID(parts[at].slice(0, comma))] = parts[at].slice(0, comma);
+  }
+  return names;
+}
 // The best-of-three format this app plays: the first Champions VGC best-of-three in the server's list that can be
 // searched for, picked the same way (v1.73.0). null when the server lists none.
 export const pickVgcBo3Format = value => pickVgcFormat(value, isVgcBo3Format);

@@ -35,7 +35,13 @@ import {updateTimer, replayRowHtml, wireReplayRow, redraw} from './views/battle-
 import {openChat, showChat, refreshChat, stepChatSpot} from './views/chat.js';
 import {openCalc, stepCalcSet, loadCalc} from './views/calc.js';
 import {showMenu} from './views/select-menu.js';
-import {incomingChallenger, pressChallenge, showBattleMenu, showFormatMenu} from './views/start-menu.js';
+import {
+  incomingChallenger,
+  pressChallenge,
+  showBattleMenu,
+  showFormatMenu,
+  challengeDeclined,
+} from './views/start-menu.js';
 import {readyAsked, pressReady, tickSeries} from './views/series.js';
 import {showTeams, turnTeamsPage, openTeamDetail, showTeamProblems} from './views/vgc-teams.js';
 import {showStats} from './views/ladder-stats.js';
@@ -134,6 +140,7 @@ async function init() {
     auth: app.auth,
     storage: localStorage,
     packTeam,
+    onDeclined: challengeDeclined,
     onState(next) {
       const problems = next.teamProblems && next.teamProblems !== app.state.teamProblems ? next.teamProblems : null;
       if (next.room !== app.state.room) app.doublesView?.reset();

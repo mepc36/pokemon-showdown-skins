@@ -6,12 +6,32 @@ import {shortFormatName} from '../teams.mjs';
 import {readRecentUsers, RECENT_USERS_LIMIT} from '../recent-users.mjs';
 import {app} from '../app-state.js';
 import {$, escape, btn, modal, showModal, closeModal} from '../ui.js';
-import {safe} from './errors.js';
+import {safe, reportWarning} from './errors.js';
 import {readVgcTeam, showTeams} from './vgc-teams.js';
 import {setup} from './select-menu.js';
 import {startLive} from '../battle-state.js';
 import {redraw} from './battle-screen.js';
 
+// A challenge the app cannot accept (v1.86.0; Martin, 2026-12-27: "change this to instead displat a warning in the
+// warning/errors channel", then "can we not autodecline the challenge?" and "Yes. build it"). session.mjs declines it
+// the moment it arrives, and this writes one line to the Errors view, with the ⚠️ mark over the field, like the line
+// for a picture that did not load. It opens nothing. `reason` is 'format' for a format the app does not play and
+// 'team' for a VGC format it plays while no team is picked. The format is named the way the Start menu names it
+// ("VGC Reg M-C"); any other format has the server's own name ("[Gen 9] OU").
+// One line per challenger, format and reason for each page load, as for every warning, so a challenger who asks
+// again and again adds no more lines. Each of those challenges is still declined.
+export const declinedChallengeText = ({user, format, formatName, reason}) => {
+  const vgc = (isVgcFormat(format) || isVgcBo3Format(format)) && formatName !== format;
+  const label = vgc ? shortFormatName(formatName) : formatName;
+  return reason === 'team'
+    ? `${user} challenged you to ${label}. No team is picked, so the app declined the challenge.`
+    : `${user} challenged you to ${label}. The app cannot accept that format, so it declined the challenge.`;
+};
+export const challengeDeclined = declined =>
+  reportWarning(
+    `challenge-declined-${declined.user.toLowerCase().replace(/[^a-z0-9]/g, '')}-${declined.format}-${declined.reason}`,
+    declinedChallengeText(declined),
+  );
 // The user whose challenge is waiting for an answer. It shows the moment it arrives, during a battle too, over the
 // whole screen, and nothing else can be done until it is answered. It has two buttons, Accept and Decline; the d-pad
 // moves between them and A presses the one under the cursor, which starts on Accept. Either answer is then asked

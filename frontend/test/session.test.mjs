@@ -974,18 +974,59 @@ test('a random battle challenge is unchanged by the VGC format and team', () => 
   assert.deepEqual(f.socket.sent, ['|/utm null', '|/challenge Rival, gen9randombattle']);
 });
 test('an incoming VGC challenge shows only for the current regulation and only with a team picked', () => {
-  const f = fixture({packTeam: () => 'packed'});
+  const declined = [];
+  const f = fixture({packTeam: () => 'packed', onDeclined: told => declined.push(told)});
   f.authenticate();
   f.socket.receive(FORMATS);
+  f.socket.sent.length = 0;
   f.socket.receive(pm(' Rival', ' mepc36363636', `/challenge ${VGC}|${VGC}|||`));
   assert.deepEqual(f.session.state.challengers, [], 'no team is picked, so there is nothing to answer with');
+  assert.deepEqual(f.socket.sent, ['|/reject Rival'], 'so the challenge is declined at once');
+  assert.deepEqual(declined, [
+    {user: 'Rival', format: VGC, formatName: '[Gen 9 Champions] VGC 2026 Reg M-C', reason: 'team'},
+  ]);
   withTeam(f);
   f.socket.receive(
     pm(' Old Reg', ' mepc36363636', '/challenge gen9championsvgc2026regmb|gen9championsvgc2026regmb|||'),
   );
+  assert.equal(f.socket.sent.at(-1), '|/reject Old Reg', 'an older regulation is declined, team or not');
+  assert.deepEqual(declined.at(-1), {
+    user: 'Old Reg',
+    format: 'gen9championsvgc2026regmb',
+    formatName: '[Gen 9 Champions] VGC 2026 Reg M-B',
+    reason: 'format',
+  });
+  f.socket.sent.length = 0;
   f.socket.receive(pm(' Rival', ' mepc36363636', `/challenge ${VGC}|${VGC}|||`));
   assert.deepEqual(f.session.state.challengers, ['Rival']);
   assert.equal(f.session.state.challengeFormats.rival, VGC);
+  assert.deepEqual(f.socket.sent, [], 'a challenge the app can accept waits for his answer');
+  assert.equal(declined.length, 2);
+});
+test('a challenge in a format the app does not play is declined at once and reported', () => {
+  const declined = [];
+  const f = fixture({onDeclined: told => declined.push(told)});
+  f.authenticate();
+  f.socket.receive(FORMATS.replace('|,1|Champions', '|[Gen 9] OU,e|,1|Champions'));
+  f.socket.sent.length = 0;
+  f.socket.receive(pm('+Rival', ' mepc36363636', '/challenge gen9ou|gen9ou|||'));
+  assert.deepEqual(f.socket.sent, ['|/reject Rival']);
+  assert.deepEqual(declined, [{user: 'Rival', format: 'gen9ou', formatName: '[Gen 9] OU', reason: 'format'}]);
+  assert.deepEqual(f.session.state.challengers, []);
+  // A format the server's list does not name keeps the id the challenge came with.
+  f.socket.receive(pm(' Rival', ' mepc36363636', '/challenge gen1ubers|gen1ubers|||'));
+  assert.equal(declined.at(-1).formatName, 'gen1ubers');
+  // Every such challenge is declined, also the same one again.
+  f.socket.receive(pm(' Rival', ' mepc36363636', '/challenge gen9ou|gen9ou|||'));
+  assert.deepEqual(f.socket.sent, ['|/reject Rival', '|/reject Rival', '|/reject Rival']);
+  // A random battle challenge still waits for his answer.
+  f.socket.receive(pm(' Rival', ' mepc36363636', `/challenge ${challengeLine}`));
+  assert.deepEqual(f.session.state.challengers, ['Rival']);
+  assert.equal(f.socket.sent.length, 3);
+  // The challenge this account sent, which the server confirms with the same kind of line, is never declined.
+  f.socket.receive(pm(' mepc36363636', ' Someone', '/challenge gen9ou|gen9ou|||'));
+  assert.equal(f.socket.sent.length, 3);
+  assert.equal(declined.length, 3);
 });
 test('accepting a VGC challenge reads the team from the account again and sends it before accepting', () => {
   const f = fixture({packTeam: () => 'packed'});
