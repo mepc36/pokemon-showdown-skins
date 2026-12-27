@@ -143,7 +143,7 @@ export default async function () {
               stats: [...panel.querySelectorAll('.stat-box strong')].map(box => box.textContent).join(),
               rows: lines
                 .map(line =>
-                  `${line.querySelector('.factor').textContent} ${line.querySelector('.type-label')?.alt || line.querySelector('.panel-move, .status-name')?.textContent || ''}`.trim(),
+                  `${line.querySelector('.factor').textContent} ${line.querySelector('.move-chip')?.textContent || ''}`.trim(),
                 )
                 .join('|'),
               chips: lines.map(line => getComputedStyle(line.querySelector('.factor')).backgroundColor).join('|'),
@@ -421,12 +421,12 @@ export default async function () {
   const previewSecond = {panels: await panelSays(), ring: await ringOnSix()};
   await press('ArrowLeft');
   check(
-    atPreview.panels.own.names === 'Rillaboom>Inteleon' &&
-      atPreview.panels.foe.names === 'Inteleon>Rillaboom' &&
+    atPreview.panels.own.names === 'Rillaboom' &&
+      atPreview.panels.foe.names === 'Inteleon' &&
       atPreview.panels.own.rows.split('|').length >= 2 &&
-      /^\d+,/.test(atPreview.panels.own.stats) &&
+      /^\d+$/.test(atPreview.panels.own.stats) &&
       atPreview.ring === 'Inteleon' &&
-      previewSecond.panels.own.names === 'Rillaboom>Sandaconda' &&
+      previewSecond.panels.own.names === 'Rillaboom' &&
       previewSecond.ring === 'Sandaconda',
     `At team preview the side panels compare your ringed Pokémon with their ringed Pokémon: the first of each team at the start, and the Pokémon under the cursor in their row after the bumper: ${JSON.stringify(atPreview.panels.own)} ${atPreview.ring} / ${previewSecond.panels.own.names} ${previewSecond.ring}`,
   );
@@ -565,8 +565,8 @@ export default async function () {
   check(
     JSON.stringify(await panels()) === JSON.stringify(randomPanels) &&
       panelText ===
-        'Rillaboom Sandaconda ⚔️ 🛡️ 2x Grassy Glide 2x Wood Hammer 1x Fake Out 1x U-turn Nature: Neutral Spe 116 Spe — | Sandaconda Rillaboom ⚔️ 🛡️ Spe — Spe —',
-    `In a doubles battle both side panels show at the size a random battle gives them; on the move row they compare the Pokémon that is choosing with their left Pokémon, with the word "Nature:" before your nature, then the Speed row alone (v1.81.0: the rows of Atk and Def and of SpA and SpD are hidden again; "I rather have kept speed row and lost the atk/def and sp atk/spdef ones"): ${panelText}`,
+        'Rillaboom Grassy Surge Nature: Neutral Spe 116 2x Grassy Glide 2x Wood Hammer 1x Fake Out 1x U-turn | Sandaconda Sand Spit / Shed Skin / Sand Veil Spe —',
+    `In a doubles battle both side panels show at the size a random battle gives them; on the move row they compare the Pokémon that is choosing with their left Pokémon. Each panel reads, from the top, its own Pokémon's name, its ability (every ability theirs can have, while closed sheets tell none), the word "Nature:" before your nature, one Speed box, and the moves at the bottom (v1.85.0): ${panelText}`,
   );
   check(
     sharedPlaces(JSON.parse(battlePlaces)) === sharedPlaces(randomPlaces) &&
@@ -678,13 +678,13 @@ export default async function () {
   );
   let said = await panelSays();
   check(
-    said.own.names === 'Rillaboom>—' &&
+    said.own.names === 'Rillaboom' &&
       said.own.rows === '0x Sandaconda|2x Inteleon|2x Starmie' &&
       said.own.ally === 'false,false,true' &&
       said.own.chips === `${RED_CHIP}|${GREEN_CHIP}|${RED_CHIP}` &&
-      said.foe.names === '—>—' &&
+      said.foe.names === '—' &&
       said.foe.rows === '' &&
-      /^\d+,—$/.test(said.own.stats) &&
+      /^\d+$/.test(said.own.stats) &&
       !/\d/.test(said.foe.stats) &&
       (await doubles.evaluate(() => !!document.querySelector('#target-user'))),
     `A move that hits everyone next to the user lists each Pokémon it hits in the left panel, with your partner's row colored the other way round, your own Speed as a number, and nothing in the right panel: ${JSON.stringify(said)}`,
@@ -774,10 +774,10 @@ export default async function () {
     doubles.evaluate(() => ['own', 'foe'].map(side => document.querySelector(`#matchup-${side}`).innerHTML).join('|'));
   const onFirstMove = await panelMarkup();
   check(
-    said.own.names === 'Rillaboom>Sandaconda' &&
+    said.own.names === 'Rillaboom' &&
       said.own.rows === '2x Grassy Glide|2x Wood Hammer|1x Fake Out|1x U-turn' &&
-      said.own.stats === '116,—' &&
-      said.foe.names === 'Sandaconda>Rillaboom',
+      said.own.stats === '116' &&
+      said.foe.names === 'Sandaconda',
     `Back among the moves the panels compare the Pokémon that is choosing with their left Pokémon, with all of its moves: ${JSON.stringify(said.own)} ${said.foe.names}`,
   );
   // The two rings (v1.78.0; Martin, 2026-12-21: "is there a way we can have two cursors? one for my own side, one for
@@ -816,7 +816,7 @@ export default async function () {
     ringsAtStart.six === 'Sandaconda' &&
       ringsAtStart.sixLook === 'solid 4px' &&
       overTheirs.join() ===
-        'opponent-2=Rillaboom>Sandaconda/Sandaconda>Rillaboom,opponent-1=Rillaboom>Inteleon/Inteleon>Rillaboom,opponent-3=Rillaboom>Farfetch’d/Farfetch’d>Rillaboom,opponent-4=Rillaboom>Rampardos/Rampardos>Rillaboom,opponent-5=Rillaboom>Malamar/Malamar>Rillaboom,opponent-6=Rillaboom>Wyrdeer/Wyrdeer>Rillaboom',
+        'opponent-2=Rillaboom/Sandaconda,opponent-1=Rillaboom/Inteleon,opponent-3=Rillaboom/Farfetch’d,opponent-4=Rillaboom/Rampardos,opponent-5=Rillaboom/Malamar,opponent-6=Rillaboom/Wyrdeer',
     `Their ring starts on their left Pokémon, drawn round it among their six like the cursor; the bumper to their row lands the cursor on it, and the cursor on each of their six puts the ring there, on the field or not: ${JSON.stringify(ringsAtStart)} ${overTheirs.join()}`,
   );
   // Their ring is left on Inteleon, their right Pokémon, and the bumper goes back to your moves.
@@ -829,7 +829,7 @@ export default async function () {
   await doubles.waitForFunction(() => document.activeElement?.id === 'move-1');
   const ringLeft = {names: await namesNow(), rings: await ringsNow()};
   check(
-    ringLeft.names === 'move-1=Rillaboom>Inteleon/Inteleon>Rillaboom' &&
+    ringLeft.names === 'move-1=Rillaboom/Inteleon' &&
       ringLeft.rings.six === 'Inteleon' &&
       ringLeft.rings.buttons === 'opponent-1',
     `Back on your moves their ring stays on the Pokémon it was left on, and the panels keep comparing with it: ${JSON.stringify(ringLeft)}`,
@@ -854,11 +854,10 @@ export default async function () {
   const benchKept = {names: await namesNow(), rings: await ringsNow()};
   check(
     overMine.join() ===
-      'switch-1=Rillaboom>Inteleon/Inteleon>Rillaboom,switch-4=Starmie>Inteleon/Inteleon>Starmie,switch-2=Wyrdeer>Inteleon/Inteleon>Wyrdeer,switch-3=Feraligatr>Inteleon/Inteleon>Feraligatr' &&
+      'switch-1=Rillaboom/Inteleon,switch-4=Starmie/Inteleon,switch-2=Wyrdeer/Inteleon,switch-3=Feraligatr/Inteleon' &&
       benchId === 'switch-3' &&
-      benchOverTheirs.join() ===
-        'opponent-1=Feraligatr>Inteleon/Inteleon>Feraligatr,opponent-2=Feraligatr>Sandaconda/Sandaconda>Feraligatr' &&
-      benchKept.names === 'move-1=Feraligatr>Sandaconda/Sandaconda>Feraligatr' &&
+      benchOverTheirs.join() === 'opponent-1=Feraligatr/Inteleon,opponent-2=Feraligatr/Sandaconda' &&
+      benchKept.names === 'move-1=Feraligatr/Sandaconda' &&
       benchKept.rings.six === 'Sandaconda' &&
       benchKept.rings.buttons === 'switch-3,opponent-2',
     `The cursor on one of your Pokémon puts your ring there; your ring stays on a bench Pokémon while their row shows and their ring moves, and back on your moves both rings are where they were left: ${overMine.join()} | ${benchOverTheirs.join()} | ${JSON.stringify(benchKept)}`,
@@ -873,7 +872,7 @@ export default async function () {
   const afterB = {names: await namesNow(), rings: await ringsNow()};
   check(
     beforeB.six === 'Inteleon' &&
-      afterB.names === 'move-1=Feraligatr>Inteleon/Inteleon>Feraligatr' &&
+      afterB.names === 'move-1=Feraligatr/Inteleon' &&
       afterB.rings.six === 'Inteleon' &&
       afterB.rings.buttons === 'switch-3,opponent-1',
     `B on their row goes back to your moves and leaves both rings where they were, as the bumper does: ${JSON.stringify(beforeB)} ${JSON.stringify(afterB)}`,
@@ -893,7 +892,7 @@ export default async function () {
   };
   check(
     moveBeforeRest === 'move-2' &&
-      restOnMove.names === 'move-2=Rillaboom>Sandaconda/Sandaconda>Rillaboom' &&
+      restOnMove.names === 'move-2=Rillaboom/Sandaconda' &&
       restOnMove.rings.six === 'Sandaconda' &&
       restOnMove.rings.buttons === 'opponent-2' &&
       restOnMove.open === 0,
@@ -906,8 +905,8 @@ export default async function () {
   await doubles.waitForFunction(() => document.activeElement?.id === 'move-1');
   const restFromBench = {names: await namesNow(), rings: await ringsNow()};
   check(
-    onBench === 'switch-3=Feraligatr>Sandaconda/Sandaconda>Feraligatr' &&
-      restFromBench.names === 'move-1=Rillaboom>Sandaconda/Sandaconda>Rillaboom' &&
+    onBench === 'switch-3=Feraligatr/Sandaconda' &&
+      restFromBench.names === 'move-1=Rillaboom/Sandaconda' &&
       restFromBench.rings.buttons === 'opponent-2',
     `From a Pokémon of your bench the key R puts your ring back on the Pokémon that is choosing and takes the cursor to its first move: ${onBench} / ${JSON.stringify(restFromBench)}`,
   );
@@ -927,8 +926,8 @@ export default async function () {
   await pad(doubles, 7);
   const restAgain = await namesNow();
   check(
-    onTheirRight === 'opponent-1=Rillaboom>Inteleon/Inteleon>Rillaboom' &&
-      restOnTheirRow.names === 'opponent-2=Rillaboom>Sandaconda/Sandaconda>Rillaboom' &&
+    onTheirRight === 'opponent-1=Rillaboom/Inteleon' &&
+      restOnTheirRow.names === 'opponent-2=Rillaboom/Sandaconda' &&
       restOnTheirRow.rings.six === 'Sandaconda' &&
       restOnTheirRow.theirRow &&
       restAgain === restOnTheirRow.names,
@@ -941,7 +940,7 @@ export default async function () {
   await doubles.waitForFunction(() => document.activeElement?.id === 'switch-1');
   const ringHome = {names: await namesNow(), rings: await ringsNow()};
   check(
-    ringHome.names === 'switch-1=Rillaboom>Sandaconda/Sandaconda>Rillaboom' && ringHome.rings.buttons === 'opponent-2',
+    ringHome.names === 'switch-1=Rillaboom/Sandaconda' && ringHome.rings.buttons === 'opponent-2',
     `The cursor on the Pokémon that is choosing puts your ring back on it, where the pressed look marks it: ${JSON.stringify(ringHome)}`,
   );
   const backFromTheirs = await panelMarkup();
@@ -991,7 +990,8 @@ export default async function () {
       targets: [...document.querySelectorAll('#targets .target-cell[data-nav]')].map(cell => cell.id).join(),
       step: document.querySelector('#choices .moves').dataset.step,
     }))),
-    names: (await panelSays()).own.names,
+    // Your panel's Pokémon and their panel's Pokémon (v1.85.0: each panel names its own Pokémon alone).
+    names: (said => `${said.own.names}>${said.foe.names}`)(await panelSays()),
   });
   await press('2');
   await doubles.waitForFunction(() => document.activeElement?.id?.startsWith('opponent-'));
@@ -1084,37 +1084,35 @@ export default async function () {
   // then Grassy Glide and Wood Hammer shared the row "2x Grass".
   said = await panelSays();
   check(
-    said.own.names === 'Rillaboom>Sandaconda' &&
+    said.own.names === 'Rillaboom' &&
       said.own.rows === '2x Grassy Glide|2x Wood Hammer|1x Fake Out|1x U-turn' &&
       said.own.chips === `${GREEN_CHIP}|${GREEN_CHIP}|${NO_CHIP}|${NO_CHIP}` &&
-      said.own.stats === '116,—' &&
-      said.foe.names === 'Sandaconda>Rillaboom' &&
-      said.foe.stats === '—,—' &&
+      said.own.stats === '116' &&
+      said.foe.names === 'Sandaconda' &&
+      said.foe.stats === '—' &&
       said.foe.rows === '',
     `With the cursor on one of their Pokémon the left panel shows all of your Pokémon's moves into it, with your Speed as a number, and the right panel shows that Pokémon against yours, with no moves while it has used none and no Speed while its sheet is closed: ${JSON.stringify(said)}`,
   );
   await press('ArrowRight');
   await doubles.waitForFunction(() =>
-    document.querySelector('#matchup-own .matchup-names')?.textContent.includes('Inteleon'),
+    document.querySelector('#matchup-foe .matchup-names')?.textContent.includes('Inteleon'),
   );
   const onSecond = await panelSays();
   await press('ArrowDown');
-  await doubles.waitForFunction(() =>
-    document.querySelector('#matchup-own .matchup-names')?.textContent.includes('Starmie'),
-  );
+  await doubles.waitForFunction(() => document.querySelector('#matchup-own .move-line')?.dataset.ally === 'true');
   const onPartner = await panelSays();
   await press('ArrowUp', 'ArrowLeft');
   await doubles.waitForFunction(() =>
-    document.querySelector('#matchup-own .matchup-names')?.textContent.includes('Sandaconda'),
+    document.querySelector('#matchup-foe .matchup-names')?.textContent.includes('Sandaconda'),
   );
   check(
-    onSecond.own.names === 'Rillaboom>Inteleon' &&
-      onSecond.foe.names === 'Inteleon>Rillaboom' &&
-      onPartner.own.names === 'Rillaboom>Starmie' &&
+    onSecond.own.names === 'Rillaboom' &&
+      onSecond.foe.names === 'Inteleon' &&
+      onPartner.own.names === 'Rillaboom' &&
       onPartner.own.rows === '2x Grassy Glide|2x Wood Hammer|2x U-turn|1x Fake Out' &&
       onPartner.own.ally === 'true,true,true,true' &&
-      /^\d+,—$/.test(onPartner.own.stats) &&
-      onPartner.foe.names === '—>—' &&
+      /^\d+$/.test(onPartner.own.stats) &&
+      onPartner.foe.names === '—' &&
       onPartner.foe.rows === '',
     `Moving the cursor to their other Pokémon flips both panels to it; on your own partner the left panel shows your moves into your partner, and the right panel is empty: ${JSON.stringify([onSecond.own, onPartner])}`,
   );
@@ -1123,14 +1121,14 @@ export default async function () {
     document.querySelector('dialog[open] #modal-title')?.textContent.startsWith('Sandaconda'),
   );
   check(
-    (await panelSays()).own.names === 'Rillaboom>Sandaconda',
+    (await panelSays()).own.names === 'Rillaboom',
     "With the Pokémon's page open over the targets, the panels keep showing the target the cursor was on",
   );
   await press('Escape');
   await press('Enter');
   shown = await row();
   check(
-    (await panelSays()).own.names === 'Starmie>Sandaconda' && (await panelSays()).foe.names === 'Sandaconda>Starmie',
+    (await panelSays()).own.names === 'Starmie' && (await panelSays()).foe.names === 'Sandaconda',
     'Once the left Pokémon has its target, the panels compare the right Pokémon, which is choosing now, with their left Pokémon',
   );
   check(
@@ -1203,21 +1201,19 @@ export default async function () {
   said = await panelSays();
   await press('ArrowRight');
   await doubles.waitForFunction(() =>
-    document.querySelector('#matchup-own .matchup-names')?.textContent.includes('Inteleon'),
+    document.querySelector('#matchup-foe .matchup-names')?.textContent.includes('Inteleon'),
   );
   const iceSecond = await panelSays();
   await press('ArrowDown');
-  await doubles.waitForFunction(() =>
-    document.querySelector('#matchup-own .matchup-names')?.textContent.includes('Rillaboom'),
-  );
+  await doubles.waitForFunction(() => document.querySelector('#matchup-own .move-line')?.dataset.ally === 'true');
   const icePartner = await panelSays();
   // The color of one row of a panel, found by its words ("2x Ice"); undefined when the panel has no such row.
   const rowOf = (panel, words) => panel.chips.split('|')[panel.rows.split('|').indexOf(words)];
   check(
-    said.own.names === 'Starmie>Sandaconda' &&
+    said.own.names === 'Starmie' &&
       rowOf(said.own, '2x Ice Spinner') === GREEN_CHIP &&
       rowOf(iceSecond.own, '.5x Ice Spinner') === RED_CHIP &&
-      icePartner.own.names === 'Starmie>Rillaboom' &&
+      icePartner.own.names === 'Starmie' &&
       rowOf(icePartner.own, '2x Ice Spinner') === RED_CHIP &&
       icePartner.own.ally === 'true,true,true,true' &&
       (await doubles.evaluate(() => document.querySelector('#target-user')?.innerText.replace(/\s+/g, ' ').trim())) ===
@@ -1243,12 +1239,12 @@ export default async function () {
     () =>
       [...document.querySelectorAll('#matchup-own .move-line .panel-move')].some(
         name => name.dataset.type === 'Electric' && name.textContent === 'Ice Spinner',
-      ) && document.querySelector('#matchup-own .matchup-names')?.textContent.includes('Sandaconda'),
+      ) && document.querySelector('#matchup-foe .matchup-names')?.textContent.includes('Sandaconda'),
   );
   const changedFirst = (await panelSays()).own.rows;
   await press('ArrowRight');
   await doubles.waitForFunction(() =>
-    document.querySelector('#matchup-own .matchup-names')?.textContent.includes('Inteleon'),
+    document.querySelector('#matchup-foe .matchup-names')?.textContent.includes('Inteleon'),
   );
   // Each panel lists all four moves; the changed move's row is Ice Spinner's, whose box now has the Electric type.
   const electric = rows => rows.split('|').find(row => row.endsWith('Ice Spinner'));
@@ -1299,7 +1295,7 @@ export default async function () {
   await doubles.waitForFunction(() => document.activeElement?.id === 'target-1');
   said = await panelSays();
   check(
-    targetBeforeRest === 'target-2' && said.own.names === 'Rillaboom>Sandaconda',
+    targetBeforeRest === 'target-2' && said.own.names === 'Rillaboom',
     `A move's targets open with the cursor on their ringed Pokémon, and the key R there takes the cursor to their left Pokémon's target button, where their ring rests: ${targetBeforeRest} / ${said.own.names}`,
   );
   await press('Enter');
@@ -1315,9 +1311,9 @@ export default async function () {
   );
   said = await panelSays();
   check(
-    said.own.names === 'Starmie>—' &&
+    said.own.names === 'Starmie' &&
       said.own.rows === '🌀 Protect' &&
-      said.foe.names === '—>—' &&
+      said.foe.names === '—' &&
       (await doubles.evaluate(
         () =>
           !document.querySelector('#target-user') &&
@@ -1341,7 +1337,7 @@ export default async function () {
   );
   said = await panelSays();
   check(
-    said.own.names === 'Rillaboom>Sandaconda' && said.foe.names === 'Sandaconda>Rillaboom',
+    said.own.names === 'Rillaboom' && said.foe.names === 'Sandaconda',
     `While a sent turn waits, the panels compare your first Pokémon on the field with their ringed Pokémon, which is the target that was picked: ${said.own.names} ${said.foe.names}`,
   );
   await press('Escape');
@@ -2337,7 +2333,7 @@ export default async function () {
                 .join(),
               rows: [...list.querySelectorAll('.move-line')]
                 .map(line =>
-                  `${line.querySelector('.factor').textContent} ${line.querySelector('.type-label')?.alt || line.querySelector('.panel-move, .status-name')?.textContent || ''}`.trim(),
+                  `${line.querySelector('.factor').textContent} ${line.querySelector('.move-chip')?.textContent || ''}`.trim(),
                 )
                 .join('|'),
               marks: [...list.querySelectorAll('.row-cues')].map(cue => cue.textContent).join(''),
@@ -2371,7 +2367,10 @@ export default async function () {
                 .join('|'),
               // The item's row holds the item alone, and the nature's row stands right under it.
               itemAlone: !held.querySelector('.matchup-nature') && !natureRow.querySelector('.matchup-item'),
-              natureGap: Math.round(box(natureRow).top - box(held).bottom),
+              // The ability's row stands right under the item's row, and the nature's row right under that (v1.85.0).
+              ability: panel.querySelector('.matchup-ability').textContent,
+              abilityGap: Math.round(box(panel.querySelector('.matchup-ability')).top - box(held).bottom),
+              natureGap: Math.round(box(natureRow).top - box(panel.querySelector('.matchup-ability')).bottom),
               natureHeight: Math.round(box(natureRow).height),
               inside: [...panel.querySelectorAll('.item-icon, .matchup-nature b')].every(
                 part => box(part).left >= box(panel).left - 0.5 && box(part).right <= box(panel).right + 0.5,
@@ -2409,7 +2408,8 @@ export default async function () {
               ),
               statHeights: [...panel.querySelectorAll('.stat-pair')].map(pair => Math.round(box(pair).height)).join(),
               heldHeight: Math.round(box(held).height),
-              listGap: Math.round(box(held).top - box(list).bottom),
+              // The list of moves stands right under the Speed row, at the bottom (v1.85.0).
+              listGap: Math.round(box(list).top - box([...panel.querySelectorAll('.stat-pair')].at(-1)).bottom),
               // From the nature's row down to the first row of stats; the rows of stats themselves; and the boxes of
               // Atk, Def, SpA and SpD as "label:value:color".
               speedGap: Math.round(box(panel.querySelector('.stat-pair')).top - box(natureRow).bottom),
@@ -2429,29 +2429,34 @@ export default async function () {
       ),
     );
   let withSheets = await sheetPanels();
-  const ORDER = 'matchup-names,matchup-cols,matchup-moves,matchup-held,nature-line,stat-pair';
+  const ORDER = 'matchup-names,matchup-held,matchup-ability,nature-line,stat-pair,matchup-moves';
   check(
     ['own', 'foe'].every(
       side =>
         withSheets[side].order === ORDER &&
         withSheets[side].stats === 1 &&
-        withSheets[side].statLabels === 'Spe,Spe' &&
+        withSheets[side].statLabels === 'Spe' &&
         withSheets[side].heldHeight === 40 &&
         withSheets[side].natureHeight === 30 &&
         withSheets[side].listGap >= 0 &&
         withSheets[side].listGap <= 8 &&
+        withSheets[side].abilityGap >= 0 &&
+        withSheets[side].abilityGap <= 8 &&
         withSheets[side].natureGap >= 0 &&
         withSheets[side].natureGap <= 8 &&
         withSheets[side].speedGap >= 0 &&
         withSheets[side].speedGap <= 8 &&
         withSheets[side].itemAlone &&
         withSheets[side].inside,
-    ),
-    `A VGC battle's side panels hold, from the top, the names, the moves, the item's row right under the moves, the nature's row right under that, then the Speed row, and no row of Atk, Def, SpA or SpD (v1.81.0: the rows of Atk and Def and of SpA and SpD are hidden again; "I rather have kept speed row and lost the atk/def and sp atk/spdef ones"): ${withSheets.own.order} / ${withSheets.foe.order}`,
+    ) &&
+      withSheets.own.ability === 'Grassy Surge' &&
+      withSheets.foe.ability === 'Sand Spit',
+    `A VGC battle's side panels hold, from the top, their own Pokémon's name, the item's row, the ability's row, the nature's row, one Speed box and the moves at the bottom, each right under the one before, and no row of Atk, Def, SpA or SpD (v1.85.0; Martin, 2026-12-26: "name, item, Tera (if random battles), ability, nature, etc., but most important thing is to put moves at bottom"). A sheet tells their ability: ${withSheets.own.order} / ${withSheets.foe.order} / ${withSheets.own.ability} / ${withSheets.foe.ability}`,
   );
   check(
     withSheets.foe.rows === '1x Rock Slide|.5x High Horsepower|🌀 Coil|🌀 Protect' &&
-      withSheets.foe.nameBoxes === 'Rock Slide:Rock:rgba(0, 0, 0, 0):0px,High Horsepower:Ground:rgba(0, 0, 0, 0):0px' &&
+      withSheets.foe.nameBoxes ===
+        'Rock Slide:Rock:rgb(189, 165, 90):2px,High Horsepower:Ground:rgb(214, 181, 90):2px' &&
       withSheets.foe.namesFit &&
       withSheets.foe.marks === '' &&
       withSheets.foe.noMarks &&
@@ -2460,11 +2465,11 @@ export default async function () {
       withSheets.foe.nature === '+Spe:up,−SpA:down' &&
       withSheets.foe.natureWords === 'Jolly nature: more Spe, less SpA' &&
       withSheets.foe.natureColors === `${GREEN_CHIP}|${RED_CHIP}`,
-    `With open sheets their panel lists all four of their Pokémon's moves into yours before it has used one, each by its name in black with no box, with no ✅ and no ❓ anywhere in the panel (v1.80.0), then its item and its nature as the stat it raises in green and the stat it lowers in red: ${JSON.stringify(withSheets.foe)}`,
+    `With open sheets their panel lists all four of their Pokémon's moves into yours before it has used one, each by its name in a box of its type's color (v1.85.0), with no ✅ and no ❓ anywhere in the panel (v1.80.0), then its item and its nature as the stat it raises in green and the stat it lowers in red: ${JSON.stringify(withSheets.foe)}`,
   );
   // v1.81.0 (Martin, 2026-12-21: "make the move names in side panels bigger ... Also make speed/atk/def/etc. boxes
   // smaller. The mvoes are most important thing so they should be biggest and easiest to read"). The list's letters
-  // are 18px (14px before) and nothing else in the panel under the names is as large: a multiplier, the nature's
+  // are 18px (14px before) and nothing else in the panel under the names is as large: a multiplier is 12px (v1.85.0; 14px before), and the nature's
   // marks and a stat box's number are 14px at most, and the Speed row's boxes are one line, under 26px tall (40px
   // before). A name too wide for the panel still steps its own letters down (High Horsepower).
   check(
@@ -2472,7 +2477,7 @@ export default async function () {
       side =>
         withSheets[side].listFont === '18px' &&
         withSheets[side].compact === 'false' &&
-        withSheets[side].factorFont === '14px' &&
+        withSheets[side].factorFont === '12px' &&
         withSheets[side].statFont <= 14 &&
         withSheets[side].natureFont <= 14 &&
         withSheets[side].statHeights.split(',').every(height => Number(height) > 0 && Number(height) < 26),
@@ -2533,8 +2538,8 @@ export default async function () {
   // v1.81.0: a VGC battle keeps its Speed row. Martin asked to hide it "for now" and took that back the same evening,
   // once he saw it built: "I rather have kept speed row and lost the atk/def and sp atk/spdef ones".
   check(
-    withSheets.foe.statBoxes === 'Spe:100–135:,Spe:—:' &&
-      withSheets.own.statBoxes === 'Spe:116:,Spe:—:' &&
+    withSheets.foe.statBoxes === 'Spe:100–135:' &&
+      withSheets.own.statBoxes === 'Spe:116:' &&
       withSheets.own.statsFit &&
       withSheets.foe.statsFit &&
       withSheets.foe.statHeights === withSheets.own.statHeights,
@@ -2560,7 +2565,7 @@ export default async function () {
   check(
     withSheets.foe.item === 'Focus Sash' &&
       withSheets.foe.nature === '+Spe:up,−Atk:down' &&
-      withSheets.foe.statBoxes === 'Spe:154–189:,Spe:—:' &&
+      withSheets.foe.statBoxes === 'Spe:154–189:' &&
       withSheets.foe.marks === '' &&
       withSheets.foe.noMarks &&
       withSheets.foe.rows.split('|').length >= 3 &&
@@ -2590,7 +2595,8 @@ export default async function () {
       declined.foe.item === '' &&
       declined.foe.nature === '' &&
       declined.foe.natureLabel === '' &&
-      declined.foe.statBoxes === 'Spe:—:,Spe:—:' &&
+      declined.foe.statBoxes === 'Spe:—:' &&
+      declined.foe.ability === 'Sand Spit / Shed Skin / Sand Veil' &&
       declined.foe.heldHeight === 40 &&
       declined.foe.natureHeight === 30 &&
       declined.own.nature === 'Neutral:none' &&

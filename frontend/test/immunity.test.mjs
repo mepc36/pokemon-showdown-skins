@@ -333,7 +333,8 @@ test('moves with the same multiplier and type share one row, and status moves ke
     {id: 'recover', name: 'Recover', cue: '✅', type: 'Normal', category: 'Status', factor: 1, out: true},
   ]);
   assert.deepEqual(
-    locked.map(row => `${row.type || row.name}:${row.out}`),
+    // A status row carries its move's type too (v1.85.0, for the color of its box), so it is told by its kind.
+    locked.map(row => `${row.kind === 'status' ? row.name : row.type}:${row.out}`),
     ['Fire:false', 'Water:true', 'Recover:true'],
   );
   assert.ok(

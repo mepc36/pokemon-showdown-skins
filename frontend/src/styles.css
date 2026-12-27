@@ -1580,15 +1580,6 @@ footer {
   transform-origin: top right;
   pointer-events: none;
 }
-/* Panel column headers: ⚔️ over the attacker, 🛡️ over the defender. No words. */
-.matchup-cols {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 4px;
-  text-align: center;
-  font-size: clamp(14px, 1.4vw, 18px);
-  line-height: 1.2;
-}
 /* No cue borders anywhere until the effectiveness design is rethought; data-cue attributes stay for later. */
 .moves button[data-cue]:not([data-cue='']),
 .move-preview[data-cue]:not([data-cue='']),
@@ -2938,13 +2929,6 @@ dialog[data-view='typechart'] #modal-body {
   font-weight: 700;
   white-space: nowrap;
 }
-.type-label {
-  --label-height: min(21px, 1.5em);
-  display: block;
-  width: calc(var(--label-height) * 32 / 14);
-  height: var(--label-height);
-  image-rendering: pixelated;
-}
 /* v1.79.0 (Martin, 2026-12-21: "instead of type pngs showing GROUND PSYCHIC etc we print the name of the move"): a damaging
    move's name, where the type's picture stands in a row without names. It is plain text like a status move's name. He first
    asked for the names in their types' colors and took that back the same day: "Keep all the move names black in bothc ases,
@@ -2964,11 +2948,6 @@ dialog[data-view='typechart'] #modal-body {
 .row-cues:not(:empty) {
   margin-left: 4px;
 }
-.type-label-text {
-  width: auto;
-  height: auto;
-  font-weight: 700;
-}
 .status-name {
   min-width: 0;
   white-space: nowrap;
@@ -2978,9 +2957,6 @@ dialog[data-view='typechart'] #modal-body {
 .status-icon {
   font-size: 0.9em;
   line-height: 1;
-}
-.move-line .type-label-text {
-  font-size: min(14px, 1em);
 }
 #matchup-own .move-line:is([data-factor='4x'], [data-factor='2x']) .factor,
 #matchup-foe .move-line:is([data-factor='.5x'], [data-factor='.25x'], [data-factor='0x']) .factor {
@@ -4513,4 +4489,196 @@ button {
   font-size: 16px;
   font-weight: 400;
   color: var(--muted);
+}
+
+/* v1.85.0 (Martin, 2026-12-26), the side panels' new order and look. A panel is about one Pokémon. From the top it
+   holds that Pokémon's name, its item, its Tera type (a random battle), its ability, its nature (a VGC battle), its
+   Speed row, and its moves at the bottom ("Rearrange side panel info so top to bottom it goes -- name, item, Tera (if
+   random battles), ability, nature, etc., but most important thing is to put moves at bottom"). */
+.matchup-names {
+  display: block;
+  font-size: clamp(14px, 1.5vw, 18px);
+  text-align: center;
+}
+.matchup-names span {
+  display: block;
+}
+.matchup-ability {
+  flex: none;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.matchup-ability > span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.matchup-ability[data-known='false'] {
+  font-weight: 500;
+}
+.stat-pair[data-single='true'] {
+  grid-template-columns: minmax(0, calc((100% - 4px) / 2));
+  justify-content: center;
+}
+/* The moves: one row a move, as before: the multiplier in its small box at the left, then the move, then the marks.
+   The move's name stands in a box drawn like Showdown's type pictures, in the type's own color with the type's dark
+   edge, in white letters with a dark edge ("Change move names to be outlined like the type pngs are. Then make the
+   color of the box surrounding them match their type"). The multiplier's box keeps saying how the move does, green
+   or red (he first asked for colored letters and no multipliers, and on the mockup took that back: "lets just go back
+   to what we do today -- marking it in a small box to left of move with 4x, 2x, etc."). */
+.matchup-moves {
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
+  font-size: 18px;
+  line-height: 1.1;
+}
+.matchup-moves.centered {
+  align-self: stretch;
+  width: auto;
+}
+.move-line {
+  margin: 0 0 4px;
+}
+.move-line .factor {
+  min-width: 2.2em;
+  font-size: min(12px, 1em);
+  margin-right: 4px;
+  padding: 1px 2px;
+  text-align: center;
+}
+.row-cues:not(:empty) {
+  margin-left: 2px;
+}
+.move-line:not(.status-row) + .move-line.status-row {
+  margin-top: 6px;
+}
+.move-chip {
+  --chip: #ada594;
+  --chip-edge: #525252;
+  display: block;
+  min-width: 0;
+  padding: 2px 3px 3px;
+  border: 2px solid var(--chip-edge);
+  border-radius: 4px;
+  background: var(--chip);
+  color: #fff;
+  font-weight: 700;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow:
+    1px 0 0 #3a3a3a,
+    -1px 0 0 #3a3a3a,
+    0 1px 0 #3a3a3a,
+    0 -1px 0 #3a3a3a,
+    1px 1px 0 #3a3a3a,
+    -1px -1px 0 #3a3a3a,
+    1px -1px 0 #3a3a3a,
+    -1px 1px 0 #3a3a3a;
+}
+.type-chip {
+  text-transform: uppercase;
+}
+.move-chip[data-type='Normal'] {
+  --chip: #ada594;
+  --chip-edge: #525252;
+}
+.move-chip[data-type='Fire'] {
+  --chip: #f75231;
+  --chip-edge: #732108;
+}
+.move-chip[data-type='Water'] {
+  --chip: #399cff;
+  --chip-edge: #425294;
+}
+.move-chip[data-type='Electric'] {
+  --chip: #ffc631;
+  --chip-edge: #735218;
+}
+.move-chip[data-type='Grass'] {
+  --chip: #7bce52;
+  --chip-edge: #426b39;
+}
+.move-chip[data-type='Ice'] {
+  --chip: #5acee7;
+  --chip-edge: #425294;
+}
+.move-chip[data-type='Fighting'] {
+  --chip: #a55239;
+  --chip-edge: #4a3931;
+}
+.move-chip[data-type='Poison'] {
+  --chip: #b55aa5;
+  --chip-edge: #4a3952;
+}
+.move-chip[data-type='Ground'] {
+  --chip: #d6b55a;
+  --chip-edge: #735218;
+}
+.move-chip[data-type='Flying'] {
+  --chip: #9cadf7;
+  --chip-edge: #425294;
+}
+.move-chip[data-type='Psychic'] {
+  --chip: #ff73a5;
+  --chip-edge: #6b3939;
+}
+.move-chip[data-type='Bug'] {
+  --chip: #adbd21;
+  --chip-edge: #426b39;
+}
+.move-chip[data-type='Rock'] {
+  --chip: #bda55a;
+  --chip-edge: #735218;
+}
+.move-chip[data-type='Ghost'] {
+  --chip: #6363b5;
+  --chip-edge: #4a3952;
+}
+.move-chip[data-type='Dragon'] {
+  --chip: #7b63e7;
+  --chip-edge: #4a3994;
+}
+.move-chip[data-type='Dark'] {
+  --chip: #735a4a;
+  --chip-edge: #4a3931;
+}
+.move-chip[data-type='Steel'] {
+  --chip: #adadc6;
+  --chip-edge: #525252;
+}
+.move-chip[data-type='Fairy'] {
+  --chip: #ff65d5;
+  --chip-edge: #aa007b;
+}
+.move-chip[data-type='Stellar'] {
+  --chip: #f75231;
+  --chip-edge: #3f00ff;
+}
+/* A list in its compact form (several moves to a line) draws its boxes tighter, so that as many moves fit as before. */
+.matchup-moves[data-compact='true'] .move-line {
+  margin-bottom: 1px;
+}
+.matchup-moves[data-compact='true'] .move-line:not(.status-row) + .move-line.status-row {
+  margin-top: 0;
+}
+.matchup-moves[data-compact='true'] .move-chip {
+  padding: 0 3px;
+  border-width: 1px;
+}
+.matchup-moves[data-compact='true'] .move-line .factor {
+  min-width: 0;
+}
+/* Only the list of moves gives way when a panel is short of room: the rows above it keep their heights, so the moves
+   start at the same height in both panels. */
+.matchup > .matchup-names,
+.matchup > .stat-pair {
+  flex: none;
 }

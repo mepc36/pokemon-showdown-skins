@@ -1,4 +1,6 @@
-// The two side panels beside the field: your Pokémon attacking theirs on the left, theirs attacking yours on the right.
+// The two side panels beside the field: your Pokémon on the left and theirs on the right. Each panel is about its own
+// Pokémon (v1.85.0; Martin, 2026-12-26): from the top its name, its item, its Tera type (a random battle), its ability,
+// its nature (a VGC battle), its Speed row, and at the bottom its moves into the other panel's Pokémon.
 import championsData from '../champions-moves.json';
 import {narrowSets, certainMoves, knowsFourMoves} from '../possible-sets.mjs';
 import {itemIcon} from '../info-components.mjs';
@@ -21,11 +23,17 @@ import {doublesMode, sets, inferSets, teraSpent, ownTeam, knownMoves, foeLockedM
 // range: the value is a range like "101–133", which is drawn smaller so both numbers fit the box.
 const box = (label, value, estimate = false, cue = '', range = false) =>
   `<div class="stat-box" data-stat="${cue}"${range ? ' data-range="true"' : ''}><small>${escape(label)}</small><strong>${value == null ? '—' : `${estimate ? '~' : ''}${escape(value)}`}</strong></div>`;
-const cols = (first, second) =>
-  `<div class="matchup-cols" aria-hidden="true"><span>${first}</span><span>${second}</span></div>`;
-// Both names sit above the columns: the attacker over ⚔️, the defender over 🛡️.
-const names = (first, second) =>
-  `<h4 class="matchup-names"><span>${nameTag(first, 'form-tag panel-form-tag')}</span><span>${nameTag(second, 'form-tag panel-form-tag')}</span></h4>`;
+// A panel is about one Pokémon, and its name alone stands at the top: yours on your panel, theirs on their panel
+// (v1.85.0; Martin, 2026-12-26: "Hide the name of attacker or defender on side panels. Only show either my Mon info
+// or their Mon info"). Before, both names stood there, the attacker's over ⚔️ and the defender's over 🛡️.
+const nameLine = name => `<h4 class="matchup-names"><span>${nameTag(name, 'form-tag panel-form-tag')}</span></h4>`;
+// The ability's row (v1.85.0; Martin, 2026-12-26: "Add Pokemon's ability to side panel"): the ability's name on one
+// line. While theirs is not known, every ability it can still have stands there, with " / " between two; a line too
+// wide for the panel steps its letters down (fitAbility). The row keeps its room while nothing is known.
+// The row has no word before the name; the team buttons print abilities the same way.
+const abilityLine = (abilities = []) =>
+  `<div class="matchup-ability" data-known="${abilities.length === 1}"${abilities.length ? ` role="img" aria-label="${abilities.length === 1 ? 'Ability' : 'Possible abilities'}: ${escape(abilities.join(', '))}"` : ''}><span>${abilities.map(escape).join(' / ')}</span></div>`;
+const abilityNames = list => [...new Set(list.filter(Boolean).map(name => effectName('abilities', name) || name))];
 // Feature flag (v1.70.0; Martin, 2026-12-18: "get rid of the roles at the top of each side panel, like role unknown or
 // bulky attacker"; 2026-12-17: "Dont delete them just hide and show them. Use a feature flag to do so. Hide them for
 // now. ... Im doing this bc i might want them back."). false: neither side panel has a role line, and the rows under
@@ -62,58 +70,41 @@ const role = (present, inference, marked = false) =>
     ? ''
     : `<p class="matchup-role${present && marked && inference?.identified ? ' identified' : ''}">${!present ? '' : `${marked ? `${inference?.identified ? '✅' : '❓'} ` : ''}${inference?.identified ? escape(inference.role) : 'Role Unknown'}`}</p>`;
 // Your moves against their Pokémon; every move their remaining sets allow against your Pokémon.
-// A damaging move is a row of three parts: the multiplier (green or red), the move's type as Showdown's type label
-// from public/types, drawn one and a half times its size, then the marks: ✅ for a type they are known to have a move of (seen, or in every remaining set), ❓
-// for a type of a move they may have. Moves with the same multiplier and type share one row, and a row with both kinds
-// of move shows the ✅ alone (panelRows in immunity.mjs). A "?" after
-// the multiplier means their ability is not revealed and the abilities they can still have disagree.
-// A status move keeps its name, which starts where the type labels start. The status moves' icon 🌀 stands where the
-// multiplier would be. When the target is immune to the move, or the move fails against it, "0x" stands there instead,
-// colored like the 0x of a type row.
+// A damaging move is a row of three parts: the multiplier in a small box (green or red), the move in a box of its
+// type's color, then the marks: ✅ for a move they are known to have (seen, or in every remaining set), ❓ for the type
+// of a move they may have. Possible moves with the same multiplier and type share one row, and a row with both kinds
+// of move shows the ✅ alone (panelRows in immunity.mjs). A "?" after the multiplier means their ability is not
+// revealed and the abilities they can still have disagree.
+// A status move has the status moves' icon 🌀 where the multiplier would be. When the target is immune to the move,
+// or the move fails against it, "0x" stands there instead, colored like the 0x of a damaging row.
 // A status row carries the mark of its move after the name, by the same rule as a damaging move's type (Martin,
 // 2026-11-30); a name too wide for the row with its mark steps its own font down (fitMoveGroups).
-const TYPE_LABELS = new Set([
-  'Normal',
-  'Fire',
-  'Water',
-  'Electric',
-  'Grass',
-  'Ice',
-  'Fighting',
-  'Poison',
-  'Ground',
-  'Flying',
-  'Psychic',
-  'Bug',
-  'Rock',
-  'Ghost',
-  'Dragon',
-  'Dark',
-  'Steel',
-  'Fairy',
-  'Stellar',
-]);
-const typeLabel = type =>
-  TYPE_LABELS.has(type)
-    ? `<img class="type-label" src="./types/${encodeURIComponent(type)}.png" alt="${escape(type)}" width="32" height="14">`
-    : `<span class="type-label type-label-text">${escape(type)}</span>`;
-// centered: the list stands in the middle of the panel, as wide as its widest row, so the rows still line up
-// (a random battle, v1.71.0; Martin, 2026-12-21: "the elements in picture should be more centered").
-// A damaging move that is known prints its name where the type's picture stands, in plain black text like a status
-// move's name, and has a row of its own (v1.79.0; Martin, 2026-12-21: "instead of type pngs showing GROUND PSYCHIC
-// etc we print the name of the move"; he first asked for the names in their types' colors and took that back: "Keep
-// all the move names black"). Every move that is known is named, in both formats: all of your own moves, and theirs
-// that they have shown, that a sheet lists or that every remaining set has (✅). A move that is only possible (❓, a
-// random battle's sets data) keeps its type's picture, because nobody knows which of the possible moves they have.
+//
+// A move's box (v1.85.0; Martin, 2026-12-26: "Change move names to be outlined like the type pngs are. Then make the
+// color of the box surrounding them match their type"): the move's name in white letters with a dark edge, in a box
+// of the type's own color with the type's dark edge, the look of Showdown's type pictures (styles.css has each
+// type's two colors, read off those pictures). Every move that is known has a row of its own with its name, in both
+// formats: all of your own moves, and theirs that they have shown, that a sheet lists or that every remaining set
+// has (✅). A status move's name stands in the same kind of box.
+// The multiplier keeps its small box at the left. He first asked for colored letters and no multipliers ("get rid of
+// multipliers like 2x etc at start of row"), saw that mocked up, and took it back: "lets just go back to what we do
+// today -- marking it in a small box to left of move with 4x, 2x, etc."
+// What stood here before: v1.79.0 to v1.84.0 printed a known move's name in plain black text ("Keep all the move names
+// black"), and a row of possible moves showed Showdown's type picture from public/types.
+// `centered` is kept for the callers; since v1.85.0 every list is as wide as its panel, so the boxes line up.
 const moveName = row =>
-  `<span class="panel-move" data-type="${escape(row.type)}" title="${escape(row.type)}">${escape(row.name)}</span>`;
+  `<span class="panel-move move-chip" data-type="${escape(row.type)}" title="${escape(row.type)}">${escape(row.name)}</span>`;
+// A row of possible moves (❓, a random battle's sets data) has no name to print, because nobody knows which of the
+// possible moves they have: its box holds the type's name in capitals, drawn like a move's box.
+const typeChip = row =>
+  `<span class="move-chip type-chip" data-type="${escape(row.type)}" role="img" aria-label="${escape(row.type)}">${escape(row.type)}</span>`;
 const KNOWN_MOVES = entry => entry.cue !== '❓';
 const groups = (entries, ally = false, centered = false) =>
   `<div class="matchup-moves${centered ? ' centered' : ''}">${panelRows(entries, {named: KNOWN_MOVES})
     .map(row =>
       row.kind === 'type'
-        ? `<p class="move-line type-row${row.name ? ' name-row' : ''}"${ally ? ' data-ally="true"' : ''} data-factor="${row.label}" data-uncertain="${row.uncertain}" data-type="${escape(row.type)}" data-out="${row.out}"><b class="factor">${row.label}${row.uncertain ? '?' : ''}</b>${row.name ? moveName(row) : typeLabel(row.type)}<span class="row-cues">${row.cues.join('')}</span></p>`
-        : `<p class="move-line status-row"${ally ? ' data-ally="true"' : ''} data-blocked="${row.blocked}"${row.blocked ? ' data-factor="0x"' : ''} data-move="${escape(row.id)}" data-out="${row.out}"><b class="factor">${row.blocked ? '0x' : '<span class="status-icon" aria-hidden="true">🌀</span>'}</b><span class="status-name">${escape(row.name)}</span>${row.cue ? `<span class="row-cues">${row.cue}</span>` : ''}</p>`,
+        ? `<p class="move-line type-row${row.name ? ' name-row' : ''}"${ally ? ' data-ally="true"' : ''} data-factor="${row.label}" data-uncertain="${row.uncertain}" data-type="${escape(row.type)}" data-out="${row.out}"><b class="factor">${row.label}${row.uncertain ? '?' : ''}</b>${row.name ? moveName(row) : typeChip(row)}<span class="row-cues">${row.cues.join('')}</span></p>`
+        : `<p class="move-line status-row"${ally ? ' data-ally="true"' : ''} data-blocked="${row.blocked}"${row.blocked ? ' data-factor="0x"' : ''} data-move="${escape(row.id)}" data-out="${row.out}"><b class="factor">${row.blocked ? '0x' : '<span class="status-icon" aria-hidden="true">🌀</span>'}</b><span class="status-name move-chip" data-type="${escape(row.type || '')}">${escape(row.name)}</span>${row.cue ? `<span class="row-cues">${row.cue}</span>` : ''}</p>`,
     )
     .join('')}</div>`;
 // The Tera type, for the panel's attacker. In a random battle it stands in a row of its own under the item's row
@@ -180,6 +171,20 @@ const natureLine = nature => `<div class="matchup-held nature-line"><span class=
 function fitHeldRows(panel) {
   for (const row of panel?.querySelectorAll('.matchup-held') || []) fitHeldRow(row);
 }
+// The ability's line never spills: a line wider than its row steps its letters down a pixel at a time, to 9px at the
+// lowest (their possible abilities, or one long name). Below that the stylesheet cuts it with dots.
+function fitAbility(panel) {
+  const row = panel?.querySelector('.matchup-ability'),
+    line = row?.firstElementChild;
+  if (!line) return;
+  line.style.fontSize = '';
+  for (
+    let size = Math.floor(parseFloat(getComputedStyle(line).fontSize)) - 1;
+    size >= 9 && line.scrollWidth > row.clientWidth;
+    size--
+  )
+    line.style.fontSize = `${size}px`;
+}
 function fitHeldRow(row) {
   const icons = row.querySelector('.held-icons');
   if (!icons) return;
@@ -199,6 +204,7 @@ function drawPanels(panels) {
     shownPanels[side] = panels[side];
     panel.innerHTML = panels[side];
     fitHeldRows(panel);
+    fitAbility(panel);
     fitMoveGroups(panel.querySelector('.matchup-moves'));
   }
 }
@@ -375,22 +381,26 @@ export function renderMatchup() {
               (foeInference?.sets || []).flatMap(set => set.roles.flatMap(role => Object.keys(role.items || {}))),
             ),
           ]);
-  // The order from the top (v1.71.0; Martin, 2026-12-21): the names, the moves, the item's row right under the moves,
-  // the Tera type's row under that (v1.76.0; one row for both before), then the Speed row. Your panel has four move rows at most, so its lower rows stay where
-  // they are. Their panel's lower rows move up or down when their list of moves changes; he chose that over an empty
-  // gap ("get rid of negative space here"), and over both panels at one height.
+  // The order from the top (v1.85.0; Martin, 2026-12-26: "Rearrange side panel info so top to bottom it goes -- name,
+  // item, Tera (if random battles), ability, nature, etc., but most important thing is to put moves at bottom"): the
+  // panel's own Pokémon's name, the item's row, the Tera type's row, the ability's row, the Speed row, and the moves
+  // right under the Speed row. Every row above the moves has a fixed height, so the moves always start at the same
+  // place and only the list's end moves when the list changes. (v1.71.0 to v1.84.0: the moves stood right under the
+  // names, and the rows under them moved with the list's length.)
+  // Their ability: the revealed one, or every ability their remaining sets allow, as the calculation above tries.
+  const ownAbility = abilityLine(abilityNames([pokemon?.ability || pokemon?.baseAbility]));
+  const foeAbility = abilityLine(abilityNames(foeAbilities));
   const panels = {
-    own: `${role(!!pokemon, ownInference)}${names(name, foeName)}${cols('⚔️', '🛡️')}${groups(ownEntries, false, true)}${heldRow(ownItem)}${teraLine(ownTera)}${attackRows(
+    own: `${role(!!pokemon, ownInference)}${nameLine(name)}${heldRow(ownItem)}${teraLine(ownTera)}${ownAbility}${attackRows(
       `${box('Atk', own.atk, false, ownAtk)}${box('Def', foe.def, true, foeDef)}`,
       `${box('SpA', own.spa, false, ownSpa)}${box('SpD', foe.spd, true, foeSpd)}`,
     )}
-    <div class="stat-pair">${box('Spe', own.spe)}${data ? badge('own') : box('Spe', null)}</div>`,
-    // The attacker is always the left column: their name, ⚔️ and attack stats; yours defend on the right.
-    foe: `${role(!!foeSlot, foeInference, true)}${names(foeName, name)}${cols('⚔️', '🛡️')}${groups(foeEntries, false, true)}${heldRow(foeItem)}${teraLine(foeTera)}${attackRows(
+    <div class="stat-pair">${box('Spe', own.spe)}${data ? badge('own') : box('Spe', null)}</div>${groups(ownEntries, false, true)}`,
+    foe: `${role(!!foeSlot, foeInference, true)}${nameLine(foeName)}${heldRow(foeItem)}${teraLine(foeTera)}${foeAbility}${attackRows(
       `${box('Atk', foe.atk, true, foeAtk)}${box('Def', own.def, false, ownDef)}`,
       `${box('SpA', foe.spa, true, foeSpa)}${box('SpD', own.spd, false, ownSpd)}`,
     )}
-    <div class="stat-pair">${box('Spe', foe.spe, true)}${data ? badge('foe') : box('Spe', null)}</div>`,
+    <div class="stat-pair">${box('Spe', foe.spe, true)}${data ? badge('foe') : box('Spe', null)}</div>${groups(foeEntries, false, true)}`,
   };
   drawPanels(panels);
 }
@@ -413,8 +423,7 @@ export function renderMatchup() {
 // A row that hits your own partner has its colors turned round: 2x into your partner is red, 0x is green.
 function renderDoublesMatchup() {
   const aim = app.doublesView.matchup();
-  const speedRow = (attacker, defender) =>
-    `<div class="stat-pair">${attacker || box('Spe', null)}${defender || box('Spe', null)}</div>`;
+  const speedRow = speed => `<div class="stat-pair" data-single="true">${speed || box('Spe', null)}</div>`;
   // One stat of a panel: {text, sort, range}. `sort` is the number its color is decided by.
   //   yours    the exact number from the server's request
   //   theirs   the range their nature allows, from none of the 32 stat points to all of them, as for their Speed
@@ -431,25 +440,27 @@ function renderDoublesMatchup() {
       : null;
   };
   const statBox = (label, stat, cue) => box(label, stat ? stat.text : null, false, cue, !!stat?.range);
-  // One panel, in a random battle's order (v1.72.0): the names, the list, the item's row, the nature's row, the
-  // rows of Atk, Def, SpA and SpD when their flag shows them (hidden since v1.81.0), and the Speed row when its flag
-  // shows it (it does). The attacker's Atk and SpA are one colored pair and the defender's Def and SpD the other, as
+  // One panel, in a random battle's order (v1.85.0): the panel's own Pokémon's name, the item's row, the ability's
+  // row, the nature's row, the rows of Atk, Def, SpA and SpD when their flag shows them (hidden since v1.81.0), the
+  // Speed row when its flag shows it (it does), and the list of moves at the bottom. The Speed row holds one box,
+  // the panel's own Pokémon's Speed ("Only show either my Mon info or their Mon info"). The attacker's Atk and SpA are one colored pair and the defender's Def and SpD the other, as
   // in a random battle (v1.79.0).
   const panel = ({
     attacker = '—',
-    defender = '—',
     list = groups([], false, true),
-    held = `${heldRow(itemRow())}${natureLine('')}`,
+    item = heldRow(itemRow()),
+    ability = abilityLine(),
+    nature = natureLine(''),
     attack = {},
     defense = {},
     speed = '',
   }) => {
     const [atk, spa] = higher(attack.atk?.sort ?? null, attack.spa?.sort ?? null),
       [def, spd] = higher(defense.def?.sort ?? null, defense.spd?.sort ?? null);
-    return `${role(false)}${names(attacker, defender)}${cols('⚔️', '🛡️')}${list}${held}${attackRows(
+    return `${role(false)}${nameLine(attacker)}${item}${ability}${nature}${attackRows(
       `${statBox('Atk', attack.atk, atk)}${statBox('Def', defense.def, def)}`,
       `${statBox('SpA', attack.spa, spa)}${statBox('SpD', defense.spd, spd)}`,
-    )}${SHOW_DOUBLES_SPEED ? speedRow(speed) : ''}`;
+    )}${SHOW_DOUBLES_SPEED ? speedRow(speed) : ''}${list}`;
   };
   if (!aim) {
     drawPanels({own: panel({}), foe: panel({})});
@@ -483,9 +494,11 @@ function renderDoublesMatchup() {
   const ownItemNow = app.arena.ownItemNow(user);
   const ownNature =
     sentNatures(localStorage).find(([species]) => baseSpeciesId(species) === baseSpeciesId(userName))?.[1] || '';
-  const ownHeld = `${heldRow(
-    ownItemNow.item ? itemRow({held: ownItemNow.item}) : itemRow({lost: ownItemNow.previous}),
-  )}${natureLine(natureMarks(ownNature))}`;
+  const ownHeld = {
+    item: heldRow(ownItemNow.item ? itemRow({held: ownItemNow.item}) : itemRow({lost: ownItemNow.previous})),
+    ability: abilityLine(abilityNames([user.ability || user.baseAbility])),
+    nature: natureLine(natureMarks(ownNature)),
+  };
   const ownSpeed = box('Spe', own.spe);
   // One Pokémon the picked move can hit: {entry, name, ally}. entry is null when the calculation has nothing to read.
   const against = target => {
@@ -529,9 +542,8 @@ function renderDoublesMatchup() {
     const slot = client ? app.arena.opponentsPlain().find(found => found.index === target.index) : null;
     const ownPanel = panel({
       attacker: userName,
-      defender: hit ? hit.name : '—',
       list: groups(ownList || [], !!hit?.ally, true),
-      held: ownHeld,
+      ...ownHeld,
       attack: yours(own),
       defense: partner ? yours(app.arena.ownStats(partner.serverIndex)) : theirs(client, slot?.nature),
       speed: ownSpeed,
@@ -552,20 +564,27 @@ function renderDoublesMatchup() {
     const foePanel = client
       ? panel({
           attacker: hit.name,
-          defender: userName,
           list: groups(
             app.arena.panelEntries('foe', user.serverIndex, null, used, abilitiesOf(client), {foe: client, typeOf}) ||
               [],
             false,
             true,
           ),
-          held: `${heldRow(
+          item: heldRow(
             slot?.item
               ? itemRow({held: slot.item})
               : slot?.previousItem
                 ? itemRow({lost: slot.previousItem})
                 : itemRow(),
-          )}${natureLine(natureMarks(slot?.nature))}`,
+          ),
+          ability: abilityLine(
+            abilityNames(
+              client.ability || client.baseAbility
+                ? [client.ability || client.baseAbility]
+                : speciesInformation(client.getSpeciesForme()).abilities,
+            ),
+          ),
+          nature: natureLine(natureMarks(slot?.nature)),
           attack: theirs(client, slot?.nature),
           defense: yours(own),
           speed: speed ? statBox('Spe', speed, '') : '',
@@ -583,7 +602,7 @@ function renderDoublesMatchup() {
     ? targetRows(hits)
     : groups(app.arena.allyEntries(user.serverIndex, user.serverIndex, picked, typeOf) || [], false, true);
   drawPanels({
-    own: panel({attacker: userName, list, held: ownHeld, attack: yours(own), speed: ownSpeed}),
+    own: panel({attacker: userName, list, ...ownHeld, attack: yours(own), speed: ownSpeed}),
     foe: panel({}),
   });
 }
@@ -594,7 +613,7 @@ const targetRows = hits =>
     .map(({name, ally, entry}) => {
       const status = entry?.category === 'Status';
       const label = !entry ? '' : status ? (entry.blocked ? '0x' : '') : `${factorLabel(entry.factor)}`;
-      return `<p class="move-line target-row"${label ? ` data-factor="${label}"` : ''}${ally ? ' data-ally="true"' : ''}><b class="factor">${!entry ? '—' : status && !entry.blocked ? '<span class="status-icon" aria-hidden="true">🌀</span>' : `${label}${entry.uncertain ? '?' : ''}`}</b><span class="status-name">${nameTag(name, 'form-tag panel-form-tag')}</span></p>`;
+      return `<p class="move-line target-row"${label ? ` data-factor="${label}"` : ''}${ally ? ' data-ally="true"' : ''}><b class="factor">${!entry ? '—' : status && !entry.blocked ? '<span class="status-icon" aria-hidden="true">🌀</span>' : `${label}${entry.uncertain ? '?' : ''}`}</b><span class="status-name move-chip" data-type="${escape(entry?.type || '')}">${nameTag(name, 'form-tag panel-form-tag')}</span></p>`;
     })
     .join('')}</div>`;
 // A move list is never cut off. It starts at the size the stylesheet gives it (18px since v1.81.0; 14px before) and
@@ -607,8 +626,11 @@ function fitMoveGroups(list) {
   // Every name starts at the list's own size. A name that an earlier fit shrank would make its row shorter, and the
   // same list would then come out at another size than the first time it was fitted (v1.79.0: seen at 1024 by 650,
   // where the first fit gave 13px and the next one 14px).
-  const names = [...list.querySelectorAll('.status-name, .panel-move')];
-  for (const name of names) name.style.fontSize = '';
+  const names = [...list.querySelectorAll('.status-name, .panel-move, .type-chip')];
+  for (const name of names) {
+    name.style.fontSize = '';
+    name.style.lineHeight = '';
+  }
   list.style.fontSize = '';
   const full = Math.floor(parseFloat(getComputedStyle(list).fontSize));
   const step = lowest => {
@@ -625,13 +647,18 @@ function fitMoveGroups(list) {
   // A status move's name too wide for its row (Clangorous Soul, Burning Bulwark) steps its own font down a pixel at a
   // time, to 9px at the lowest, so the whole name stays readable. Only that name shrinks; the rest of the list keeps
   // its size. A name that still does not fit at 9px is cut with dots by the stylesheet.
+  // A name stands in a box (v1.85.0). Its line keeps the height the list's own letters give it, so a box with smaller
+  // letters is as tall as every other box of the list.
   for (const name of names) {
+    const line = getComputedStyle(name).lineHeight;
     for (
       let size = Math.floor(parseFloat(getComputedStyle(name).fontSize)) - 1;
       size >= 9 && name.scrollWidth > name.clientWidth;
       size--
-    )
+    ) {
       name.style.fontSize = `${size}px`;
+      name.style.lineHeight = line;
+    }
   }
 }
 // A panel changes size with the window and when the battlefield is laid out, without its content changing, so each
@@ -639,6 +666,7 @@ function fitMoveGroups(list) {
 export const panelSizes = new ResizeObserver(entries => {
   for (const entry of entries) {
     fitHeldRows(entry.target);
+    fitAbility(entry.target);
     fitMoveGroups(entry.target.querySelector('.matchup-moves'));
   }
 });
