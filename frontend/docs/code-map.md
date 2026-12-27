@@ -22,7 +22,7 @@
 - `index.html` is the page. It loads `src/main.js`.
 - `src/main.js` starts the app. `init` builds the session, the battlefield and the controller. The file also wires buttons, keys and events to the views. `act` in `init` is what a controller button or a key does; the finger's gestures go through it too.
 - `src/styles.css` is the app's own stylesheet.
-- `public/config.json` holds the application ID, the account name and the battle server's address.
+- `public/config.json` holds the application ID and the battle server's address. It names no account (v1.88.0): the app plays as whichever account signed in. `ShowdownAuth.user()` in `src/auth.mjs` is the saved sign-in's account, `state.user` in `src/session.mjs` is the account the session plays as, and `ownUser()` in `src/battle-state.js` is what the views read (in the offline preview it is the recorded battle's own player).
 
 ## What the views share
 

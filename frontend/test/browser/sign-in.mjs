@@ -186,15 +186,49 @@ export default async function () {
     'An answer from Showdown with a part missing signs nothing in and saves nothing; the app says "Authorization was incomplete."',
   );
 
-  // The person picked another account on Showdown's page.
+  // Any account can sign in (v1.88.0): the app plays as the one that did. Until then it refused every account but the
+  // one named in public/config.json ("Choose the mepc36363636 account on Showdown.").
+  const closeViews = async () => {
+    for (let presses = 0; presses < 3 && (await signIn.locator('dialog[open]').count()); presses++)
+      await signIn.keyboard.press('Escape');
+  };
+  const setupAccount = async () => {
+    await closeViews();
+    await signIn.keyboard.press('Tab');
+    await signIn.locator('#setup').click();
+    return signIn.locator('#modal-body .small').innerText();
+  };
+  const beforeAnyone = await setupAccount();
+  await closeViews();
   showdown.grant = {assertion: 'good-1', token: 'token-9', user: 'someoneelse'};
   await startMenu();
   popup = await pressSignIn();
-  await noticeIs('Choose the mepc36363636 account on Showdown.');
+  await signedIn();
+  const otherSaved = await saved();
+  const otherAccount = await setupAccount();
   check(
-    !(await renames()).length && (await saved()) === null && (await closed(popup)),
-    'An answer for another account sends no name to the server and saves nothing; the app says "Choose the mepc36363636 account on Showdown."',
+    (await renames()).at(-1) === '|/trn someoneelse,0,good-1' &&
+      otherSaved?.token === 'token-9' &&
+      otherSaved.user === 'someoneelse' &&
+      (await closed(popup)) &&
+      beforeAnyone.startsWith('No account is signed in.') &&
+      otherAccount.startsWith('Signed-in account: someoneelse.'),
+    `Another account than the one the tests use signs in like any: the connection is signed in under its name, the sign-in is saved, and Setup names it, where it said "No account is signed in." before: ${JSON.stringify([otherSaved, beforeAnyone, otherAccount])}`,
   );
+  // Clear saved sign-in, so that the next account can sign in.
+  await signIn.locator('#sign-out').click();
+  const clearedMenu = await startMenu();
+  const afterClear = await setupAccount();
+  await closeViews();
+  check(
+    clearedMenu === 'Connect to Showdown' &&
+      (await saved()) === null &&
+      afterClear.startsWith('No account is signed in.'),
+    `Clear saved sign-in leaves the app with no account: ${clearedMenu} / ${afterClear}`,
+  );
+  await startMenu();
+  await signIn.locator('#primary').click();
+  await noticeIs('Sign in required');
 
   // The Setup view of the Select menu. Save with another application ID forgets the saved sign-in and disconnects.
   showdown.grant = {assertion: 'good-1', token: 'token-1', user: 'mepc36363636'};

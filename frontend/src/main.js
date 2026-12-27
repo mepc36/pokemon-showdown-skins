@@ -8,7 +8,6 @@ import {ShowdownAuth} from './auth.mjs';
 import {createDoublesView} from './doubles-view.js';
 import {startController, navigate} from './controller.mjs';
 import {startFinger, controllerUsed} from './finger.js';
-import {PlayerRating} from './rating.mjs';
 import {cryFile} from './music.js';
 import {readSavedSets} from './sets-update.mjs';
 import {readSavedVgcSets} from './vgc-sets.mjs';
@@ -109,7 +108,6 @@ async function init() {
   // The version badge tells a fresh deploy from an iPad cache hit. Bump package.json on every release.
   $('app-version').textContent = typeof __APP_VERSION__ === 'string' ? `v${__APP_VERSION__}` : '';
   app.config = await fetch('./config.json', {cache: 'no-store'}).then(response => response.json());
-  app.rating = new PlayerRating(app.config.username);
   app.auth = new ShowdownAuth(localStorage.getItem('ps-mve-client-id') || app.config.clientId);
   try {
     app.ignoreButtons = new Set(JSON.parse(localStorage.getItem('ps-mve-ignored') || '[]'));
@@ -136,7 +134,8 @@ async function init() {
   app.arena.receive({room: DEMO_ROOM, lines: demoLines, snapshot: true, request: demoRequest});
   app.session = new ShowdownSession({
     url: app.config.server,
-    username: app.config.username,
+    // The account of the sign-in saved in this browser; '' when nobody has signed in here yet (v1.88.0).
+    username: app.auth.user(),
     auth: app.auth,
     storage: localStorage,
     packTeam,

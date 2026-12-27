@@ -2,6 +2,7 @@
 // name lines. session.mjs follows the series itself (state.series).
 import {isSeriesGameRoom} from '../protocol.mjs';
 import {app} from '../app-state.js';
+import {ownUser} from '../battle-state.js';
 import {$, escape, modal} from '../ui.js';
 import {safe} from './errors.js';
 
@@ -44,7 +45,7 @@ function resultWords(series) {
     score = `Series ${series.own}–${series.foe}.`;
   if (!last) return score;
   if (last.result === 'tied') return `Game ${last.number} was a tie. ${score}`;
-  return `You ${sameUser(last.winner, app.config?.username) ? 'won' : 'lost'} game ${last.number}. ${score}`;
+  return `You ${sameUser(last.winner, ownUser()) ? 'won' : 'lost'} game ${last.number}. ${score}`;
 }
 // The seconds left as "0:31"; '' when the server has not said when the next game starts.
 const clockWords = series => {
@@ -66,8 +67,7 @@ export function drawSeries(covered = false) {
     $('series-result').textContent = resultWords(series);
     $('series-ready').textContent = `Ready for game ${series.readyGame}`;
     $('series-ready').hidden = !nowAsked;
-    $('series-waiting').textContent =
-      `Waiting for ${app.arena?.foeName(app.config?.username || '') || 'your opponent'}…`;
+    $('series-waiting').textContent = `Waiting for ${app.arena?.foeName(ownUser()) || 'your opponent'}…`;
     $('series-waiting').hidden = nowAsked;
     $('series-clock').textContent = clockWords(series);
   }

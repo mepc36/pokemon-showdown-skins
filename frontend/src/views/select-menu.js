@@ -117,7 +117,7 @@ export function setup() {
     `<p>Sign in through Showdown. Your password stays there.</p>
     <p class="setup-origin">This origin: <code>${escape(location.origin)}</code></p>
     <label for="client-id">Public application ID</label><input id="client-id" type="text" autocomplete="off" value="${escape(app.auth.clientId)}" placeholder="Assigned by Pokémon Showdown">
-    <p class="small">Expected account: <strong>${escape(app.config.username)}</strong>. Authorization is saved in this browser. No password is stored.</p>
+    <p class="small">${app.auth.user() ? `Signed-in account: <strong>${escape(app.auth.user())}</strong>.` : 'No account is signed in.'} Authorization is saved in this browser. No password is stored.</p>
     <div class="modal-actions">${btn('save-setup', 'Save setup', 'modal-actions')}${btn('sign-out', 'Clear saved sign-in', 'modal-actions')}</div>`,
     'setup',
   );
@@ -126,6 +126,7 @@ export function setup() {
     if (value !== app.auth.clientId) {
       app.auth.forget();
       app.session.stop();
+      app.session.forgetUser();
     }
     app.auth.clientId = value;
     localStorage.setItem('ps-mve-client-id', value);
@@ -135,6 +136,7 @@ export function setup() {
   $('sign-out').onclick = () => {
     app.session.stop();
     app.auth.forget();
+    app.session.forgetUser();
     closeModal();
     app.localNotice = 'Saved authorization cleared from this browser.';
     redraw();

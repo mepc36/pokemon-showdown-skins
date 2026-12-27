@@ -4,6 +4,7 @@ import {PlayerRating} from '../rating.mjs';
 import {readRecord, recordElo, resetRecord, sinceLabel} from '../record.mjs';
 import {facts} from '../info-components.mjs';
 import {app} from '../app-state.js';
+import {ownUser} from '../battle-state.js';
 import {$, escape, btn, modal, showModal} from '../ui.js';
 import {formatLabel, formatKeys, serverFormat, showFormats} from './start-menu.js';
 
@@ -16,12 +17,14 @@ import {formatLabel, formatKeys, serverFormat, showFormats} from './start-menu.j
 // The Reset button is the last cell of the row that holds the all-time and since-reset wins and losses.
 // The Format button opens the list of formats; B there comes back here with the picked format's stats. Each
 // format has its own rating, peak, wins, losses and last 10, and Reset clears only the shown format's.
+// A rating belongs to one account and one format (v1.88.0: the account is whoever signed in).
 const ratings = new Map();
 function ratingFor(key) {
-  const format = serverFormat(key);
-  if (!format) return app.rating;
-  if (!ratings.has(format.id)) ratings.set(format.id, new PlayerRating(app.config.username, {format: format.id}));
-  return ratings.get(format.id);
+  const format = serverFormat(key)?.id || RANDOM.id,
+    user = ownUser(),
+    name = `${user.toLowerCase().replace(/[^a-z0-9]/g, '')}|${format}`;
+  if (!ratings.has(name)) ratings.set(name, new PlayerRating(user, {format}));
+  return ratings.get(name);
 }
 export function showStats(load = true) {
   const key = formatKeys().includes(app.statsFormat) ? app.statsFormat : RANDOM.key;
@@ -47,7 +50,7 @@ export function showStats(load = true) {
   const keep = modal.open && modal.dataset.view === 'stats' ? document.activeElement?.id : '';
   showModal(
     'Ladder stats',
-    `<p class="info-kicker">${escape(app.config.username)} · ${escape(name)}${status ? ` · ${escape(status)}` : ''}</p>
+    `<p class="info-kicker">${escape(ownUser() || 'Not signed in')} · ${escape(name)}${status ? ` · ${escape(status)}` : ''}</p>
     ${facts([
       ['GXE', value ? (value.gxe === null ? 'Unknown' : `${value.gxe}%`) : '—'],
       ['Elo', value ? Math.round(value.elo) : '—'],

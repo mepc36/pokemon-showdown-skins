@@ -18,6 +18,21 @@ test('rating selects only Gen 9 Random Battle and validates the returned account
   }
 });
 
+test('with no account there is nothing to ask for (v1.88.0)', async () => {
+  let calls = 0;
+  const rating = new PlayerRating('', {
+    fetcher: async () => {
+      calls++;
+      return response(profile);
+    },
+  });
+  await rating.load();
+  await rating.load(true);
+  assert.equal(calls, 0);
+  assert.equal(rating.status, 'idle');
+  assert.equal(rating.value, null);
+});
+
 test('missing optional rating fields stay unknown; zero wins/losses are valid', () => {
   assert.deepEqual(
     parseRating({userid: user, ratings: {gen9randombattle: {elo: '1000', w: 0, l: '0', gxe: null}}}, user),

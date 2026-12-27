@@ -44,7 +44,6 @@ export const app = {
   modalReturnFocus: '',
   selectedMoveId: '',
   infoPage: null,
-  rating: null,
   // A doubles (VGC) battle has its own controls in doubles-view.js. Everything in the views that is written for one
   // active Pokémon per side hands over to it first, so none of it runs for a doubles battle.
   doublesView: null,
