@@ -3,13 +3,14 @@
 import {availableChoices} from '../protocol.mjs';
 import {timerToneDue} from '../music.js';
 import {demoRequest} from '../demo.mjs';
-import {FOE_SIX_WORDS, foeSixShown, foeSixState} from '../information.mjs';
+import {FOE_SIX_WORDS, OWN_SIX_WORDS, foeSixState, ownSixState, sixPlaces} from '../information.mjs';
 import {app} from '../app-state.js';
 import {$, escape, btn, modal, closeModal, holds, setHtml} from '../ui.js';
 import {
   lastMovesByPokemon,
   moveRequests,
   doublesMode,
+  currentRequest,
   music,
   teraSpent,
   refreshMoveHints,
@@ -102,27 +103,42 @@ function drawOverlays() {
   setHtml(mark, name ? nameLines(own, name) : '');
   mark.setAttribute('aria-label', name ? `${own} against ${name}` : '');
   mark.hidden = !name;
-  // VGC (v1.64.0; Martin, 2026-12-07): their six Pokémon from the team preview stand in their side panel, in two rows
-  // of three, right above the names. Each shows by its look whether it is on the field, seen, fainted, not seen yet
-  // or not brought (foeSixState in information.mjs). The place is fixed, so they also show while a target is picked.
-  // v1.81.0: once all four they brought have been seen, the ones they left behind are gone, and the four stand in
-  // two rows of two in the middle (foeSixShown; in v1.67.0 to v1.80.0 the two stood in the far right column with a ✕).
-  const all = doublesMode() && app.arena ? app.arena.opponentsPlain().filter(slot => slot.revealed) : [];
-  const six = foeSixShown(all);
+  // VGC (v1.64.0; Martin, 2026-12-07): their six Pokémon from the team preview stand in their side panel, in three
+  // columns of two, right above the names. Each shows by its look whether it is on the field, seen, fainted, not seen
+  // yet or not brought (foeSixState in information.mjs). The place is fixed, so they also show while a target is
+  // picked. v1.92.0: the ones on the field stand in the left column, the ones in the back in the middle, and the ones
+  // not brought in the right column, in gray (sixPlaces in information.mjs; Martin, 2026-12-27). In v1.81.0 to
+  // v1.91.0 the ones they left behind were gone once all four brought had been seen.
+  const cell = (slot, words, ringed) =>
+    `<span class="six-cell" data-state="${slot.state}" data-ring="${ringed}" style="grid-column:${slot.column};grid-row:${slot.row}" role="img" aria-label="${escape(slot.name)}, ${words[slot.state]}"><span class="picon" aria-hidden="true" style="${escape(app.arena.icon(slot.name))}"></span></span>`;
+  const theirs = doublesMode() && app.arena ? app.arena.opponentsPlain().filter(slot => slot.revealed) : [];
+  const six = sixPlaces(
+    theirs.map(slot => ({...slot, state: foeSixState(slot), order: slot.position === 'right' ? 1 : 0})),
+  );
   // Their ring (v1.78.0): the one of their six that the side panels compare with has the cursor's ring round it, so
   // it shows while the cursor is on your own side (doubles-view.js, the two rings).
   const ringed = six.length ? app.doublesView?.rings().foe || 0 : 0;
-  setHtml(
-    $('foe-six'),
-    six
-      .map(slot => {
-        const state = foeSixState(slot);
-        return `<span class="six-cell" data-state="${state}" data-ring="${slot.index === ringed}" role="img" aria-label="${escape(slot.name)}, ${FOE_SIX_WORDS[state]}"><span class="picon" aria-hidden="true" style="${escape(app.arena.icon(slot.name))}"></span></span>`;
-      })
-      .join(''),
-  );
+  setHtml($('foe-six'), six.map(slot => cell(slot, FOE_SIX_WORDS, slot.index === ringed)).join(''));
   $('foe-six').hidden = !six.length;
-  $('foe-six').dataset.brought = String(six.length < all.length);
+  // VGC (v1.92.0; Martin, 2026-12-27: "render my 6 mons underneath my moves in vgc doubles format"): your own six
+  // stand in your side panel, under the move list, by the rule their six follow and with the same looks (ownSixState
+  // and sixPlaces in information.mjs). The two you left behind stand in the right column, in gray. Your ring is drawn
+  // round the one your side panel is about. Once the battle is over they are not shown: the replay's row takes 50px
+  // from the panel, and four moves at their full size, the six and the row of Select, Start and Chat do not fit in
+  // what is left (he said yes to that on 2026-12-27).
+  const over = !app.fixture && !!app.state.ended;
+  const atPreview = !!currentRequest()?.teamPreview;
+  const mine = sixPlaces(
+    doublesMode() && app.arena && !over
+      ? app.arena.ownSix().map(slot => ({...slot, state: ownSixState(slot, atPreview)}))
+      : [],
+  );
+  const ringedIdent = mine.length ? app.doublesView?.rings().ownIdent || '' : '';
+  setHtml(
+    $('own-six'),
+    mine.map(slot => cell(slot, OWN_SIX_WORDS, !!ringedIdent && slot.ident === ringedIdent)).join(''),
+  );
+  $('own-six').hidden = !mine.length;
 }
 // After a battle the replay controls get their own row above the move row, in every format.
 export const replayRowHtml = () =>

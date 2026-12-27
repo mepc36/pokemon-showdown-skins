@@ -399,8 +399,8 @@ export function createDoublesView(ctx) {
   // one that is choosing (that one has the pressed look already), and the number of their ringed Pokémon. At team
   // preview nobody is choosing, so your ring is drawn wherever it is, on your first Pokémon when it is at rest.
   function rings() {
-    if (!arena.battle) return {own: 0, foe: 0};
-    return {own: ownRing || (atPreview() ? 1 : 0), foe: ringedFoe()?.index || 0};
+    if (!arena.battle) return {own: 0, foe: 0, ownIdent: ''};
+    return {own: ownRing || (atPreview() ? 1 : 0), foe: ringedFoe()?.index || 0, ownIdent: ringedOwn()?.ident || ''};
   }
   // The target button of their ringed Pokémon, when the picked move can land on it: the cursor starts there among
   // a move's targets, so opening the targets changes nothing in the side panels.

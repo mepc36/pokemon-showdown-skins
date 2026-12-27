@@ -8,7 +8,9 @@ import {
   pokemonSpeed,
   replaySlots,
   foeSixState,
-  foeSixShown,
+  sixPlaces,
+  ownSixState,
+  OWN_SIX_WORDS,
   FOE_SIX_WORDS,
   natureEffect,
   championsStatRange,
@@ -803,45 +805,65 @@ test('each of their six Pokémon has one of five looks in their side panel', () 
   assert.equal(foeSixState({revealed: true, seen: true, home: false, active: true, fainted: true}), 'fainted');
   // Once all four they brought have been seen, the other two stayed home.
   assert.equal(foeSixState({revealed: true, seen: false, home: true, active: false, fainted: false}), 'out');
-  // A Pokémon they did not bring has no cell (v1.81.0), so it has no words.
-  assert.deepEqual(Object.keys(FOE_SIX_WORDS).sort(), ['active', 'fainted', 'inactive', 'possible']);
+  // Every look has its words; one they did not bring has a cell again since v1.92.0.
+  assert.deepEqual(Object.keys(FOE_SIX_WORDS).sort(), ['active', 'fainted', 'inactive', 'out', 'possible']);
 });
 
-// v1.81.0 (Martin, 2026-12-21: "As soon as we know all 4, rm the 2 squares of the gray boxes sio that there are only 4
-// total squares"). In v1.67.0 to v1.80.0 the two stood in the far right column.
-test('once all four they brought are known, only those four of their six show', () => {
-  const slot = (name, state) => ({
-    name,
-    revealed: true,
-    seen: state !== 'possible' && state !== 'out',
-    home: state === 'out',
-    active: state === 'active',
-    fainted: state === 'fainted',
-  });
-  const names = slots => foeSixShown(slots).map(found => found.name);
-  const preview = ['Inteleon', 'Sandaconda', 'Farfetch’d', 'Rampardos', 'Malamar', 'Wyrdeer'];
-  // Until all four they brought have been seen, nobody is known to be left behind, and all six show in the team
-  // preview's order.
-  const start = preview.map(name => slot(name, 'possible'));
-  assert.deepEqual(names(start), preview);
-  const three = preview.map((name, at) =>
-    slot(name, ['active', 'possible', 'active', 'possible', 'inactive', 'possible'][at]),
+// v1.92.0 (Martin, 2026-12-27: "the unbrought pokemon should always be far right column, the active pokemon should be
+// in far left column. pokemon in back in middle column. make sure rules for their 6 are the same"). In v1.81.0 to
+// v1.91.0 only the four they brought showed, in the team preview's order.
+test("a side panel's six stand by column: on the field, in the back, not brought", () => {
+  const places = states =>
+    sixPlaces(states.map((state, at) => ({name: String(at + 1), state, order: state === 'active' ? at : 0})))
+      .map(slot => `${slot.name}${slot.state[0]}@${slot.column}${slot.row}`)
+      .join(' ');
+  // Team preview, and the start before anybody is on the field: the team's order, three to a row.
+  assert.equal(places(Array(6).fill('possible')), '1p@11 2p@21 3p@31 4p@12 5p@22 6p@32');
+  // Your own side in a battle: the two on the field at the left, the two in the back in the middle, the two left
+  // behind at the right, each group in the team's order.
+  assert.equal(
+    places(['out', 'active', 'inactive', 'out', 'active', 'inactive']),
+    '2a@11 5a@12 3i@21 6i@22 1o@31 4o@32',
   );
-  assert.deepEqual(names(three), preview);
-  // The fourth is seen: Sandaconda and Rampardos were not brought. Only the four brought show, in the team preview's
-  // order, a fainted one too.
-  const four = preview.map((name, at) => slot(name, ['active', 'out', 'active', 'out', 'inactive', 'fainted'][at]));
-  assert.deepEqual(names(four), ['Inteleon', 'Farfetch’d', 'Malamar', 'Wyrdeer']);
-  // A team of five leaves one behind.
-  const five = preview
-    .slice(0, 5)
-    .map((name, at) => slot(name, ['out', 'active', 'active', 'inactive', 'inactive'][at]));
-  assert.deepEqual(names(five), ['Sandaconda', 'Farfetch’d', 'Rampardos', 'Malamar']);
-  // The list handed in is not changed.
-  assert.deepEqual(
-    four.map(found => found.name),
-    preview,
+  // Their side at the start: two on the field, and four nobody has seen fill the middle and then the right.
+  assert.equal(
+    places(['active', 'possible', 'active', 'possible', 'possible', 'possible']),
+    '1a@11 3a@12 2p@21 4p@22 5p@31 6p@32',
   );
+  // One of theirs in the back has been seen: it stands in the middle before the ones not seen.
+  assert.equal(
+    places(['active', 'possible', 'active', 'possible', 'inactive', 'possible']),
+    '1a@11 3a@12 5i@21 2p@22 4p@31 6p@32',
+  );
+  // A fainted one that was replaced lies in the back, after the ones that can still come in.
+  assert.equal(
+    places(['fainted', 'out', 'active', 'out', 'active', 'inactive']),
+    '3a@11 5a@12 6i@21 1f@22 2o@31 4o@32',
+  );
+  // One Pokémon left: a fainted one takes the empty place under it, "1 red 1 green in far left column".
+  assert.equal(
+    places(['fainted', 'out', 'active', 'out', 'fainted', 'fainted']),
+    '3a@11 1f@12 5f@21 6f@22 2o@31 4o@32',
+  );
+  // The places on the field decide the order in the left column.
+  assert.equal(
+    sixPlaces([
+      {name: 'right', state: 'active', order: 1},
+      {name: 'left', state: 'active', order: 0},
+    ])
+      .map(slot => slot.name)
+      .join(),
+    'left,right',
+  );
+});
+test('each of your own six has one of five looks in your side panel', () => {
+  assert.equal(ownSixState({brought: true, active: true, fainted: false}), 'active');
+  assert.equal(ownSixState({brought: true, active: false, fainted: false}), 'inactive');
+  assert.equal(ownSixState({brought: true, active: true, fainted: true}), 'fainted');
+  assert.equal(ownSixState({brought: false, active: false, fainted: false}), 'out');
+  // At team preview nobody is picked yet.
+  assert.equal(ownSixState({brought: true, active: false, fainted: false}, true), 'possible');
+  assert.deepEqual(Object.keys(OWN_SIX_WORDS).sort(), ['active', 'fainted', 'inactive', 'out', 'possible']);
 });
 
 // v1.72.0: an open team sheet tells a Pokémon's nature and never its stat points.
