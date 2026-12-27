@@ -246,6 +246,7 @@ export function panelRows(entries, {named = false} = {}) {
         kind: 'status',
         id: entry.id,
         name: entry.name,
+        type: entry.type || '',
         cue: entry.cue || '',
         blocked: !!entry.blocked,
         uncertain: !!entry.uncertain,

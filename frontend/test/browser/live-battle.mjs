@@ -572,14 +572,14 @@ export default async function () {
     knownPanel.roleLines === 0 && knownPanel.text.includes('✅') && knownPanel.text.includes('❓'),
     `With the cursor on an opponent whose role is identified, their panel has no role line, and marks the types of the role's other moves ❓: ${JSON.stringify(knownPanel)}`,
   );
-  // ✅ and ❓ come last on a row, after the type label or the status move's name, and inside the panel. Your own panel has none.
+  // ✅ and ❓ come last on a row, after the box of the type's or the move's name, and inside the panel. Your own panel has none.
   const marked = await cancel.evaluate(() =>
     [...document.querySelectorAll('#matchup-foe .move-line')].map(line => {
       const cues = line.querySelector('.row-cues'),
-        label = line.querySelector('.type-label, .panel-move, .status-name');
+        label = line.querySelector('.move-chip');
       return {
         text: line.textContent.trim(),
-        typed: !!line.querySelector('.type-label'),
+        typed: !!line.querySelector('.type-chip'),
         marks: cues?.textContent || '',
         placed:
           !!cues &&
