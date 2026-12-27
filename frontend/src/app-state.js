@@ -35,8 +35,9 @@ export const app = {
   //   foeRing   the place in their team of their ringed Pokémon; null is their Pokémon on the field. The cursor on
   //             one of their team buttons puts it there, and it stays when the cursor leaves their row, across turns,
   //             until the cursor moves it. A new turn takes it off a Pokémon that has fainted.
-  // The bottom right trigger (ZR) or the key R puts both rings back to null (v1.83.0; restRings in views/roster.js).
-  // In v1.81.0 and v1.82.0 going back to your own row did that; now a ring stays where it was left.
+  // B puts a ring back to null, their ring first and then yours, one a press (v1.89.0; restStep in views/roster.js).
+  // From v1.83.0 the bottom right trigger (ZR) did that for both at once, and in v1.81.0 and v1.82.0 going back to
+  // your own row did; a ring otherwise stays where it was left.
   // Until v1.79.0 `foePreviewIndex` held their previewed Pokémon only while the cursor was on its button.
   ownRing: null,
   foeRing: null,

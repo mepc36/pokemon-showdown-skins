@@ -171,18 +171,41 @@ export default async function () {
     }),
     'The chosen move looks pressed in while the choice is pending (darker blue, inner shadow, heavier text), the same size as the other moves, and nothing else is marked chosen',
   );
+  // B puts the view back to rest before it takes a choice back (v1.89.0; Martin, 2026-12-27: "I really think that the
+  // last thing b should take back is move selection"). From their row, with their ring on a bench Pokémon, the first
+  // B shows your row and puts their ring back; the sent move stays sent. The second B takes it back.
   await flip(cancel);
   await cancel.locator('#opponent-2').focus();
+  const undosSoFar = (await cancel.locator('#test-commands').innerText()).split('/undo |1').length - 1;
+  await cancel.keyboard.press('Escape');
+  const afterFirstB = await cancel.evaluate(() => ({
+    ownRow: !document.querySelector('.team-row[data-side="own"]').hidden,
+    theirRow: !document.querySelector('.team-row[data-side="opponent"]').hidden,
+    focus: document.activeElement.id,
+    pending: document.querySelector('#choices').dataset.pending,
+    theirRing: document.querySelector('#opponent-2').dataset.ring,
+  }));
+  const undosAfterFirst = (await cancel.locator('#test-commands').innerText()).split('/undo |1').length - 1;
+  check(
+    undosAfterFirst === undosSoFar &&
+      afterFirstB.ownRow &&
+      !afterFirstB.theirRow &&
+      afterFirstB.focus === 'move-1' &&
+      afterFirstB.pending === 'true' &&
+      afterFirstB.theirRing === 'false',
+    `With a move sent, the first B from their row shows your row with the cursor on the first move and puts their ring back, and takes nothing back: ${JSON.stringify(afterFirstB)}`,
+  );
   await cancel.keyboard.press('Escape');
   check(
-    (await cancel.locator('#test-commands').innerText()).includes('/undo |1') &&
+    (await cancel.locator('#test-commands').innerText()).split('/undo |1').length - 1 === undosSoFar + 1 &&
       (await cancel.evaluate(
         () =>
           !document.querySelector('.team-row[data-side="own"]').hidden &&
           document.querySelector('.team-row[data-side="opponent"]').hidden &&
+          document.querySelector('#choices').dataset.pending === 'false' &&
           document.activeElement.id === 'move-1',
       )),
-    'B / Escape from the foe roster invokes Showdown undo, flips to the own row and lands on the first move',
+    'The next B, with both rings at rest, invokes Showdown undo and leaves the cursor on the first move',
   );
   check(
     await cancel.evaluate(
@@ -228,6 +251,22 @@ export default async function () {
       (await rosterSizes()) === sizesBeforeSwitch,
     'The Pokémon chosen to come in looks pressed in while the choice is pending; the active one is pale green and no roster cell changes size',
   );
+  // The cursor still stands on the bench Pokémon that was sent in, so your ring is on it. The first B puts your ring
+  // back and the cursor on the first move, and the switch stays sent; the second B takes the switch back (v1.89.0).
+  await cancel.keyboard.press('Escape');
+  const switchKept = await cancel.evaluate(() => ({
+    chosen: document.querySelectorAll('#choices [data-chosen="true"]').length,
+    pending: document.querySelector('#choices').dataset.pending,
+    focus: document.activeElement.id,
+    ring: document.querySelector('#switch-2').dataset.ring,
+  }));
+  check(
+    switchKept.chosen === 1 &&
+      switchKept.pending === 'true' &&
+      switchKept.focus === 'move-1' &&
+      switchKept.ring === 'false',
+    `With a switch sent and the cursor still on the bench Pokémon, the first B puts your ring back on your active Pokémon and the cursor on the first move, and the switch stays sent: ${JSON.stringify(switchKept)}`,
+  );
   await cancel.keyboard.press('Escape');
   check(
     await cancel.evaluate(
@@ -236,7 +275,7 @@ export default async function () {
         document.querySelector('#choices').dataset.pending === 'false' &&
         document.activeElement.id === 'move-1',
     ),
-    'Undoing the switch clears the blue cell',
+    'The next B undoes the switch and clears the blue cell',
   );
   check(
     (await cancel.locator('#foe-timer-value').innerText()) === '—' &&

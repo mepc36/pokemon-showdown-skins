@@ -1,4 +1,4 @@
-// The damage calc view (v1.82.0; Martin, 2026-12-21 and 2026-12-22): ZL or the key D opens it for the move under
+// The damage calc view (v1.82.0; Martin, 2026-12-21 and 2026-12-22): ZR or the key D opens it for the move under
 // the cursor, into the Pokémon the other side's ring is on.
 import {base, openPage, check, fit, gamepad, pad} from './support.mjs';
 
@@ -104,23 +104,23 @@ export default async function () {
     (await page.evaluate(() => document.activeElement?.id)) === 'move-1',
     'D again closes the damage calc, and the cursor is back on the move',
   );
-  // Shadow Ball, with the controller's bottom left trigger (ZL, button 6). v1.83.0 (Martin, 2026-12-26: "Change damage
-  // Calc button to ZL"): in v1.82.0 both triggers opened the view; the bottom right one (ZR, button 7) now puts both
-  // rings back on the active Pokémon and opens nothing.
+  // Shadow Ball, with the controller's bottom right trigger (ZR, button 7). v1.89.0 (Martin, 2026-12-27: "Move the
+  // damage calc functionality to ZR. Leave ZL free."): the bottom left one (ZL, button 6) does nothing. In v1.83.0 to
+  // v1.88.0 ZL opened the view and ZR put both rings back; in v1.82.0 both triggers opened the view.
   await page.keyboard.press('ArrowRight');
-  await pad(page, 7);
-  const openedByRight = await page.locator('dialog[open]').count();
   await pad(page, 6);
+  const openedByLeft = await page.locator('dialog[open]').count();
+  await pad(page, 7);
   await opened(page);
   view = await calcView(page);
   check(
-    openedByRight === 0 &&
+    openedByLeft === 0 &&
       view.pair === 'Grumpig Shadow Ball → Landorus 31% HP' &&
       RANGE.test(view.result) &&
       view.kos.length >= 1 &&
       view.kos.every(Boolean) &&
       view.focus === 'calc-set-1',
-    `The bottom right trigger opens nothing, and the bottom left trigger opens the damage calc for the move under the cursor: the pair, the HP their Pokémon has now, the damage as a share of its full HP, and the knockout, with the cursor on the first set button: ${JSON.stringify([view.pair, view.result, view.kos, view.focus])}`,
+    `The bottom left trigger opens nothing, and the bottom right trigger opens the damage calc for the move under the cursor: the pair, the HP their Pokémon has now, the damage as a share of its full HP, and the knockout, with the cursor on the first set button: ${JSON.stringify([view.pair, view.result, view.kos, view.focus])}`,
   );
   check(
     view.attacker.name === 'Grumpig' &&
@@ -157,24 +157,24 @@ export default async function () {
     atEnd.focus === `calc-set-${view.sets.length}` && atEnd.view === 'calc',
     `Left on the first set button, Right on the last, and Up and Down leave the cursor on the set buttons: ${atEnd.focus}`,
   );
-  // The bottom right trigger does nothing while the view is open; the bottom left one closes it again.
-  await pad(page, 7);
-  const stillOpen = (await calcView(page)).view;
+  // The bottom left trigger does nothing while the view is open; the bottom right one closes it again.
   await pad(page, 6);
+  const stillOpen = (await calcView(page)).view;
+  await pad(page, 7);
   await shut(page);
   check(
     stillOpen === 'calc' && (await page.evaluate(() => document.activeElement?.id)) === 'move-2',
-    'The bottom right trigger leaves the open damage calc alone, the bottom left trigger closes it, and the cursor is back on the move',
+    'The bottom left trigger leaves the open damage calc alone, the bottom right trigger closes it, and the cursor is back on the move',
   );
-  // The bottom left trigger opens it again, and B closes it.
-  await pad(page, 6);
+  // The bottom right trigger opens it again, and B closes it.
+  await pad(page, 7);
   await opened(page);
-  const byLeft = await calcView(page);
+  const byRight = await calcView(page);
   await page.keyboard.press('Escape');
   await shut(page);
   check(
-    byLeft.pair === view.pair && (await page.evaluate(() => document.activeElement?.id)) === 'move-2',
-    'The bottom left trigger opens the same view again, and B closes it',
+    byRight.pair === view.pair && (await page.evaluate(() => document.activeElement?.id)) === 'move-2',
+    'The bottom right trigger opens the same view again, and B closes it',
   );
   // The cursor on a Pokémon's team button is on no move.
   await page.keyboard.press('ArrowDown');
