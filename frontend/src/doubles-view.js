@@ -719,18 +719,20 @@ export function createDoublesView(ctx) {
   };
   // B puts the view back to rest, one step a press, as in a random battle (v1.89.0; restStep in views/roster.js has
   // Martin's words of 2026-12-27). Each press does the first of his three steps that changes something:
-  //   1. From their team row it goes home to your own row and puts their ring back on their left Pokémon. With your
-  //      own row showing and their ring off rest, it only puts their ring back.
-  //   2. It puts your ring back on the Pokémon that is choosing. The cursor goes home when it stood on the bench
+  //   1. It puts their ring back on their left Pokémon, and the team row that shows stays ("the first b shoudl reset
+  //      their side cursor to active mon, but still stay on their side"). While their row shows, the cursor goes to
+  //      their left Pokémon's team button.
+  //   2. From their team row, with their ring at rest, it goes home to your own row, as it always did.
+  //   3. It puts your ring back on the Pokémon that is choosing. The cursor goes home when it stood on the bench
   //      Pokémon the ring just left.
-  //   3. The take-back, as B always did: a sent choice is taken back; otherwise, with the cursor in the move row, one
+  //   4. The take-back, as B always did: a sent choice is taken back; otherwise, with the cursor in the move row, one
   //      step is undone: the picked move, then the left Pokémon's choice. From a team row B only goes home.
-  // Two places skip steps 1 and 2 and take back at once, as before, because the cursor there is how he picks and a
+  // Two places skip steps 1 to 3 and take back at once, as before, because the cursor there is how he picks and a
   // ring only follows it (he said yes to both): among a move's targets B takes the move back, and at team preview B
   // takes back the last Pokémon picked.
   // While their team row is shown over a picked move, B goes home, which is back among the target buttons; their
   // ring is left alone there, because the cursor among the targets puts it where it stands anyway.
-  // While a fainted Pokémon is replaced, your ring follows the cursor over your own team, so step 2 is skipped.
+  // While a fainted Pokémon is replaced, your ring follows the cursor over your own team, so step 3 is skipped.
   // Until v1.89.0 B took back first and the bottom right trigger (ZR) put both rings back at once (v1.83.0).
   function cancel() {
     const current = state(),
@@ -751,12 +753,13 @@ export function createDoublesView(ctx) {
         builder = stepBack(builder);
     };
     if (atPreview() || (now.kind === 'target' && !lookingAway(now))) takeBack();
-    else if (shownSide === 'opponent') {
-      if (!lookingAway(now)) foeRing = 0;
-    } else if (foeOffRest()) {
+    else if (!lookingAway(now) && foeOffRest()) {
       foeRing = 0;
+      if (shownSide === 'opponent') wish = 'foeOnField';
       ctx.redraw();
       return;
+    } else if (shownSide === 'opponent') {
+      // Their ring is at rest (or their row lies over a picked move): B goes home, below.
     } else if (ownRing && !homeInTeamRow()) {
       const onBench = /^switch-\d+$/.test(cursor?.id || '');
       ownRing = 0;

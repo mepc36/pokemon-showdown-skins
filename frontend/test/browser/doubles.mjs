@@ -913,20 +913,32 @@ export default async function () {
   // B puts the view back to rest, one step a press (v1.89.0; Martin, 2026-12-27: "repetitions of B would reset the UI
   // view to its resting state"): their ring, then your ring, then the take-back. From v1.83.0 to v1.88.0 the bottom
   // right trigger (button 7) and the key R put both rings back at once, and B on their row left both alone.
-  // Step 1: B on their row goes back to your moves and puts their ring back on their left Pokémon. Yours stays.
+  // B on their row, with the cursor on their right Pokémon: the first B puts their ring back on their left Pokémon and
+  // the cursor on its team button, and their row still shows ("the first b shoudl reset their side cursor to active
+  // mon, but still stay on their side"). The second B goes back to your moves. Your ring stays where it is.
   await press('2');
   await doubles.waitForFunction(() => document.activeElement?.id === 'opponent-2');
   await doubles.locator('#opponent-1').focus();
   const beforeB = await ringsNow();
   await press('Escape');
+  await doubles.waitForFunction(() => document.activeElement?.id === 'opponent-2');
+  const stayed = {
+    names: await namesNow(),
+    rings: await ringsNow(),
+    theirRow: await doubles.locator('#opponent-roster').isVisible(),
+  };
+  await press('Escape');
   await doubles.waitForFunction(() => document.activeElement?.id === 'move-1');
   const afterB = {names: await namesNow(), rings: await ringsNow()};
   check(
     beforeB.six === 'Inteleon' &&
+      stayed.names === 'opponent-2=Feraligatr/Sandaconda' &&
+      stayed.rings.six === 'Sandaconda' &&
+      stayed.theirRow &&
       afterB.names === 'move-1=Feraligatr/Sandaconda' &&
       afterB.rings.six === 'Sandaconda' &&
       afterB.rings.buttons === 'switch-3,opponent-2',
-    `B on their row goes back to your moves and puts their ring back on their left Pokémon, and your ring stays on your bench Pokémon: ${JSON.stringify(beforeB)} ${JSON.stringify(afterB)}`,
+    `The first B on their row puts their ring back on their left Pokémon, with the cursor on its team button, and their row still shows; the second B goes back to your moves; your ring stays on your bench Pokémon: ${JSON.stringify(beforeB)} ${JSON.stringify(stayed)} ${JSON.stringify(afterB)}`,
   );
   // On your own row with both rings off rest, B takes two presses, one for each ring: theirs first, then yours. The
   // cursor stays on its move. A third B, with nothing left to put back and nothing picked, only goes to the first move.

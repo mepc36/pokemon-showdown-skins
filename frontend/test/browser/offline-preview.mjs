@@ -1013,15 +1013,21 @@ export default async function () {
       const landedOnRing = await page.evaluate(
         () => `${document.activeElement.id}:${document.activeElement.dataset.ring}`,
       );
-      // Step 1: B on their row goes back to your first move and puts their ring back on their active Pokémon.
+      // B on their row, with the cursor on a Pokémon of their bench: the first B puts their ring back on their active
+      // Pokémon and the cursor on its team button, and their row still shows ("the first b shoudl reset their side
+      // cursor to active mon, but still stay on their side"). The second B goes to your row, on your first move.
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(id => document.activeElement?.id === id, activeFoe);
+      const afterB = `${await bothNames()} / ${await ringOf('#opponent-3')} / ${await ringOf(`#${activeFoe}`)} / ${await page.locator('#opponent-roster').isVisible()} / ${await page.locator('.moves').getAttribute('data-owner')}`;
       await page.keyboard.press('Escape');
       await page.waitForFunction(() => document.activeElement?.id === 'move-1');
-      const afterB = `${await bothNames()} / ${await ringOf('#opponent-3')} / ${await ringOf(`#${activeFoe}`)} / ${await page.locator('#opponent-roster').isVisible()}`;
+      const homeAfterB = `${await bothNames()} / ${await page.locator('#opponent-roster').isVisible()}`;
       check(
         / \| Rotom-Wash \/ true$/.test(theirRingKept) &&
           landedOnRing === 'opponent-3:true' &&
-          / \| Landorus \/ false \/ true \/ false$/.test(afterB),
-        `Their ring stays on the Pokémon it was left on when the bumper goes back to your row, and the bumper to their row lands the cursor on it again; B on their row shows your row with the cursor on your first move and puts their ring back on their active Pokémon: ${theirRingKept} // ${landedOnRing} // ${afterB}`,
+          afterB.endsWith(` | Landorus / false / true / true / ${activeFoe}`) &&
+          / \| Landorus \/ false$/.test(homeAfterB),
+        `Their ring stays on the Pokémon it was left on when the bumper goes back to your row, and the bumper to their row lands the cursor on it again; the first B there puts their ring back on their active Pokémon, with the cursor on its team button and its moves in the move row, and their row still shows; the second B shows your row with the cursor on your first move: ${theirRingKept} // ${landedOnRing} // ${afterB} // ${homeAfterB}`,
       );
       // Your ring: the cursor on a Pokémon of your bench puts it there. It stays while their row shows and after the
       // bumper back, when the cursor stands on your active Pokémon's moves; its team button then shows the ring.
@@ -1105,7 +1111,8 @@ export default async function () {
         `From a Pokémon of your bench B puts your ring back and takes the cursor to your active Pokémon's first move: ${benchAgain} / ${JSON.stringify(restFromBench)}`,
       );
       // While their row shows, with the cursor on a move of their bench Pokémon and your ring on a bench Pokémon: the
-      // first B shows your row and puts their ring back, and the second B puts yours back.
+      // first B puts their ring back and stays on their row, the second B shows your row, and the third puts your
+      // ring back.
       await page.locator('#switch-2').focus();
       await flip(page);
       await page.locator('#opponent-3').focus();
@@ -1120,10 +1127,18 @@ export default async function () {
         owner: await page.locator('.moves').getAttribute('data-owner'),
       };
       await pad(page, 0);
+      await page.waitForFunction(id => document.activeElement?.id === id, activeFoe);
+      const restOnTheirRow = {
+        names: await bothNames(),
+        owner: await page.locator('.moves').getAttribute('data-owner'),
+        rings: `${await ringOf('#switch-2')},${await ringOf('#opponent-3')},${await ringOf(`#${activeFoe}`)}`,
+        theirRow: await page.locator('#opponent-roster').isVisible(),
+      };
+      await pad(page, 0);
       await page.waitForFunction(() => document.activeElement?.id === 'move-1');
       const homeFromTheirRow = {
         names: await bothNames(),
-        rings: `${await ringOf('#switch-2')},${await ringOf('#opponent-3')},${await ringOf(`#${activeFoe}`)}`,
+        ring: await ringOf('#switch-2'),
         theirRow: await page.locator('#opponent-roster').isVisible(),
       };
       await pad(page, 0);
@@ -1136,13 +1151,17 @@ export default async function () {
       check(
         onTheirBenchMove.names === `${benchName} | Rotom-Wash` &&
           onTheirBenchMove.owner === 'opponent-3' &&
+          restOnTheirRow.names === `${benchName} | Landorus` &&
+          restOnTheirRow.owner === activeFoe &&
+          restOnTheirRow.rings === 'true,false,true' &&
+          restOnTheirRow.theirRow &&
           homeFromTheirRow.names === `${benchName} | Landorus` &&
-          homeFromTheirRow.rings === 'true,false,true' &&
+          homeFromTheirRow.ring === 'true' &&
           !homeFromTheirRow.theirRow &&
           restAfterTheirRow.names === `${activeName} | Landorus` &&
           restAfterTheirRow.ring === 'false' &&
           restAfterTheirRow.focus === 'move-1',
-        `From a move of their bench Pokémon the first B shows your row, with the cursor on your first move, and puts their ring back; your ring is still on your bench Pokémon, and the second B puts it back: ${JSON.stringify([onTheirBenchMove, homeFromTheirRow, restAfterTheirRow])}`,
+        `From a move of their bench Pokémon the first B puts their ring back, takes the cursor to their active Pokémon's team button and shows its moves, and their row still shows; the second B shows your row, with the cursor on your first move and your ring still on your bench Pokémon; the third B puts your ring back: ${JSON.stringify([onTheirBenchMove, restOnTheirRow, homeFromTheirRow, restAfterTheirRow])}`,
       );
       // The bottom left trigger (button 6) and the key R do nothing now: the damage calc is on the bottom right
       // trigger, and B puts the rings back (v1.89.0).
@@ -1450,12 +1469,17 @@ export default async function () {
       );
       await page.locator('#opponent-3').focus();
       await pad(page, 0);
+      const stayedOnTheirs =
+        (await page.locator('#opponent-roster').isVisible()) &&
+        (await page.evaluate(() => document.activeElement.dataset.active === 'true'));
+      await pad(page, 0);
       check(
-        (await page.locator('#roster').isVisible()) &&
+        stayedOnTheirs &&
+          (await page.locator('#roster').isVisible()) &&
           !(await page.locator('#opponent-roster').isVisible()) &&
           (await page.locator('.move-preview').count()) === 0 &&
           (await page.evaluate(() => document.activeElement.id === 'move-1')),
-        "B on an opponent flips to the own row and returns to the active Pokémon's first move",
+        "B on a Pokémon of their bench goes to their active Pokémon and stays on their row; B again flips to the own row and returns to the active Pokémon's first move",
       );
       await pad(page, 5);
       await page.locator('#opponent-3').focus();

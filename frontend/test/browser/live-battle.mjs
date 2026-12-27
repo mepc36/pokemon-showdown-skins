@@ -172,28 +172,39 @@ export default async function () {
     'The chosen move looks pressed in while the choice is pending (darker blue, inner shadow, heavier text), the same size as the other moves, and nothing else is marked chosen',
   );
   // B puts the view back to rest before it takes a choice back (v1.89.0; Martin, 2026-12-27: "I really think that the
-  // last thing b should take back is move selection"). From their row, with their ring on a bench Pokémon, the first
-  // B shows your row and puts their ring back; the sent move stays sent. The second B takes it back.
+  // last thing b should take back is move selection"). From their row, with their ring on a bench Pokémon: the first
+  // B puts their ring back and stays on their row, the second B shows your row, and the sent move stays sent through
+  // both. The third B takes it back.
   await flip(cancel);
   await cancel.locator('#opponent-2').focus();
   const undosSoFar = (await cancel.locator('#test-commands').innerText()).split('/undo |1').length - 1;
+  const battleNow = () =>
+    cancel.evaluate(() => ({
+      ownRow: !document.querySelector('.team-row[data-side="own"]').hidden,
+      theirRow: !document.querySelector('.team-row[data-side="opponent"]').hidden,
+      focus: document.activeElement.id,
+      pending: document.querySelector('#choices').dataset.pending,
+      theirRing: document.querySelector('#opponent-2').dataset.ring,
+      onActive: document.activeElement.dataset.active,
+    }));
   await cancel.keyboard.press('Escape');
-  const afterFirstB = await cancel.evaluate(() => ({
-    ownRow: !document.querySelector('.team-row[data-side="own"]').hidden,
-    theirRow: !document.querySelector('.team-row[data-side="opponent"]').hidden,
-    focus: document.activeElement.id,
-    pending: document.querySelector('#choices').dataset.pending,
-    theirRing: document.querySelector('#opponent-2').dataset.ring,
-  }));
-  const undosAfterFirst = (await cancel.locator('#test-commands').innerText()).split('/undo |1').length - 1;
+  const afterFirstB = await battleNow();
+  await cancel.keyboard.press('Escape');
+  const afterSecondB = await battleNow();
+  const undosAfterTwo = (await cancel.locator('#test-commands').innerText()).split('/undo |1').length - 1;
   check(
-    undosAfterFirst === undosSoFar &&
-      afterFirstB.ownRow &&
-      !afterFirstB.theirRow &&
-      afterFirstB.focus === 'move-1' &&
+    undosAfterTwo === undosSoFar &&
+      afterFirstB.theirRow &&
+      !afterFirstB.ownRow &&
+      afterFirstB.onActive === 'true' &&
+      /^opponent-\d$/.test(afterFirstB.focus) &&
+      afterFirstB.theirRing === 'false' &&
       afterFirstB.pending === 'true' &&
-      afterFirstB.theirRing === 'false',
-    `With a move sent, the first B from their row shows your row with the cursor on the first move and puts their ring back, and takes nothing back: ${JSON.stringify(afterFirstB)}`,
+      afterSecondB.ownRow &&
+      !afterSecondB.theirRow &&
+      afterSecondB.focus === 'move-1' &&
+      afterSecondB.pending === 'true',
+    `With a move sent, the first B from their bench Pokémon puts their ring back, with the cursor on their active Pokémon, and their row still shows; the second B shows your row with the cursor on the first move; neither takes the move back: ${JSON.stringify([afterFirstB, afterSecondB])}`,
   );
   await cancel.keyboard.press('Escape');
   check(
