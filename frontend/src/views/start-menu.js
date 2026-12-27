@@ -150,9 +150,13 @@ export function showBattleMenu(back = '') {
     ]);
     buttons.push(['format', `Format: ${escape(formatLabel(playFormat()))}`, formatLocked, '']);
   }
+  // A button alone stands in the middle (v1.91.0; Martin, 2026-12-27: "when we first open start menu for connect to
+  // showdown center that one even though that breaks the rule for aligning buttons"). That is the menu before the
+  // app is connected or signed in. With more than one button every button keeps its fixed place.
+  const column = at => (buttons.length === 1 ? 2 : at + 1);
   showModal(
     'Battle',
-    `<div class="menu-grid start-grid">${buttons.map(([id, label, disabled, extra], at) => btn(id, label, 'menu-1', disabled, `${extra} style="grid-row:1;grid-column:${at + 1}"`)).join('')}</div>`,
+    `<div class="menu-grid start-grid">${buttons.map(([id, label, disabled, extra], at) => btn(id, label, 'menu-1', disabled, `${extra} style="grid-row:1;grid-column:${column(at)}"`)).join('')}</div>`,
     'battle',
   );
   if (live) $('format').onclick = () => showFormatMenu();

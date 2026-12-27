@@ -131,14 +131,17 @@ export function createDoublesView(ctx) {
         (first.pokemon.active ? first.pokemon.serverIndex - second.pokemon.serverIndex : first.index - second.index),
     );
   }
-  // Their row: the foe on the left, the foe on the right, then the rest that can still come in, the fainted, and
-  // last the ones that stayed home.
+  // Their row: the foe on the left, the foe on the right, then the rest that can still come in, then the fainted.
+  // One that stayed home has no button (v1.91.0; Martin, 2026-12-27: "as soon. as we know all 4 get rid of the roster
+  // btns for the 2 mons they didnt bring"). Who stayed home is known once all they brought have been seen
+  // (opponentsPlain in renderer.js), so until then every one of their six has its button. Before, the ones that
+  // stayed home stood last in the row, gray.
   function foeRoster() {
-    const group = slot =>
-      slot.position === 'left' ? 0 : slot.position === 'right' ? 1 : slot.home ? 4 : slot.fainted ? 3 : 2;
-    return [...arena.opponentsPlain()].sort(
-      (first, second) => group(first) - group(second) || first.index - second.index,
-    );
+    const group = slot => (slot.position === 'left' ? 0 : slot.position === 'right' ? 1 : slot.fainted ? 3 : 2);
+    return arena
+      .opponentsPlain()
+      .filter(slot => !slot.home)
+      .sort((first, second) => group(first) - group(second) || first.index - second.index);
   }
 
   function rosterButton(side, slot) {
@@ -167,7 +170,7 @@ export function createDoublesView(ctx) {
       `${icon}<strong>${slot.revealed ? nameTag(slot.name) : '<span class="mon-name">Unknown</span>'}${status ? `<small class="status-tag">${escape(status)}</small>` : ''}</strong>${details}${bar}${badge}`,
       `team-${side === 'own' ? 'own' : 'opponent'}`,
       false,
-      `data-unavailable="${!slot.usable}" data-chosen="${!!slot.chosen}" data-fainted="${!!slot.fainted}" data-active="${!!slot.active}" data-turn="${!!slot.turn}" data-home="${!!slot.home}" data-cue="" aria-label="${side === 'opponent' ? `Opponent slot ${slot.index}, ` : ''}${escape(slot.name || 'Unknown')}, ${escape(spoken)}.${slot.pick ? ` Picked ${slot.pick}.` : ''}${slot.usable ? (side === 'own' && atPreview() ? ' Pick or unpick' : ' Switch Pokémon') : ''}"`,
+      `data-unavailable="${!slot.usable}" data-chosen="${!!slot.chosen}" data-fainted="${!!slot.fainted}" data-active="${!!slot.active}" data-turn="${!!slot.turn}" data-cue="" aria-label="${side === 'opponent' ? `Opponent slot ${slot.index}, ` : ''}${escape(slot.name || 'Unknown')}, ${escape(spoken)}.${slot.pick ? ` Picked ${slot.pick}.` : ''}${slot.usable ? (side === 'own' && atPreview() ? ' Pick or unpick' : ' Switch Pokémon') : ''}"`,
     );
   }
   function drawRosters() {
@@ -228,12 +231,10 @@ export function createDoublesView(ctx) {
     // At team preview the team buttons of both rows carry no color: nobody is on the field or on the bench yet.
     $('roster').dataset.preview = String(previewing);
     $('opponent-roster').dataset.preview = String(previewing);
-    setHtml(
-      $('opponent-roster'),
-      foeRoster()
-        .map(slot => rosterButton('opponent', {...slot, usable: false}))
-        .join(''),
-    );
+    const theirs = foeRoster();
+    setHtml($('opponent-roster'), theirs.map(slot => rosterButton('opponent', {...slot, usable: false})).join(''));
+    // Fewer than six of theirs sit in the middle of the row's six cells, like your own (styles.css).
+    $('opponent-roster').dataset.count = String(theirs.length);
     for (const {pokemon, index} of ownRoster()) $(`switch-${index}`).onclick = () => pressOwn(pokemon.serverIndex);
     if (previewing) $('preview-start').onclick = () => send();
     // The two rings, on the team button each one sits on (styles.css draws them like the cursor).
@@ -398,8 +399,8 @@ export function createDoublesView(ctx) {
   // one that is choosing (that one has the pressed look already), and the number of their ringed Pokémon. At team
   // preview nobody is choosing, so your ring is drawn wherever it is, on your first Pokémon when it is at rest.
   function rings() {
-    if (!arena.battle) return {own: 0, foe: 0};
-    return {own: ownRing || (atPreview() ? 1 : 0), foe: ringedFoe()?.index || 0};
+    if (!arena.battle) return {own: 0, foe: 0, ownIdent: ''};
+    return {own: ownRing || (atPreview() ? 1 : 0), foe: ringedFoe()?.index || 0, ownIdent: ringedOwn()?.ident || ''};
   }
   // The target button of their ringed Pokémon, when the picked move can land on it: the cursor starts there among
   // a move's targets, so opening the targets changes nothing in the side panels.
@@ -727,9 +728,13 @@ export function createDoublesView(ctx) {
   //      deselect move"). On your own row the cursor goes home when it stood on the bench Pokémon the ring just left.
   //   3. The take-back, as B always did: a sent choice is taken back; otherwise, with the cursor in the move row, one
   //      step is undone: the picked move, then the left Pokémon's choice. From a team row B only goes home.
-  // Two places skip steps 1 and 2 and take back at once, as before, because the cursor there is how he picks and a
-  // ring only follows it (he said yes to both): among a move's targets B takes the move back, and at team preview B
-  // takes back the last Pokémon picked.
+  // Among a move's targets B skips steps 1 and 2 and takes the move back at once, as before, because the cursor there
+  // is how he picks and their ring only follows it (he said yes).
+  // At team preview B does the same three steps (v1.90.0; Martin, 2026-12-27: "Update fucntion ob b unset button to
+  // work durtinf team preview too. instead of their active mon or my active mon uese our first listed mon lef tot
+  // right imnstead"): their ring goes back to their first listed Pokémon, then yours to your first listed Pokémon,
+  // with the cursor on its team button, and then B takes back the last Pokémon picked. In v1.89.0 B at team preview
+  // took back the last pick at once.
   // While their team row is shown over a picked move, B goes home, which is back among the target buttons; their
   // ring is left alone there, because the cursor among the targets puts it where it stands anyway.
   // While a fainted Pokémon is replaced, your ring follows the cursor over your own team, so step 2 does not apply
@@ -738,7 +743,8 @@ export function createDoublesView(ctx) {
   function cancel() {
     const current = state(),
       now = step(),
-      cursor = document.activeElement;
+      cursor = document.activeElement,
+      previewing = atPreview();
     const takeBack = () => {
       if (current.pending) {
         ctx.safe(() => {
@@ -749,11 +755,22 @@ export function createDoublesView(ctx) {
         builder &&
         !choicesOff() &&
         !lookingAway(now) &&
-        (cursor?.closest?.('#choices .moves, #targets') || atPreview())
+        (cursor?.closest?.('#choices .moves, #targets') || previewing)
       )
         builder = stepBack(builder);
     };
-    if (atPreview() || (now.kind === 'target' && !lookingAway(now))) takeBack();
+    // At team preview your ring rests on your first listed Pokémon, and home can be the Start button, so the cursor
+    // is put on that Pokémon's team button by hand.
+    const firstOwn = () => document.querySelector('#roster button');
+    const toFirstOwn = () => {
+      shownSide = 'own';
+      preview = null;
+      ownRing = 0;
+      ctx.redraw();
+      firstOwn()?.focus({preventScroll: true});
+    };
+    const ownOffRest = previewing ? !!ownRing && `switch-${ownRing}` !== firstOwn()?.id : !!ownRing && !homeInTeamRow();
+    if (now.kind === 'target' && !lookingAway(now)) takeBack();
     else if (!lookingAway(now) && foeOffRest()) {
       foeRing = 0;
       if (shownSide === 'opponent') wish = 'foeOnField';
@@ -762,8 +779,16 @@ export function createDoublesView(ctx) {
     } else if (shownSide === 'opponent') {
       // Their ring is at rest: B goes home, below, and your ring goes back with it. With their row over a picked
       // move, home is back among the targets, and the rings are left alone.
+      if (previewing) {
+        toFirstOwn();
+        return;
+      }
       if (!lookingAway(now)) ownRing = 0;
-    } else if (ownRing && !homeInTeamRow()) {
+    } else if (ownOffRest) {
+      if (previewing) {
+        toFirstOwn();
+        return;
+      }
       const onBench = /^switch-\d+$/.test(cursor?.id || '');
       ownRing = 0;
       if (onBench) {

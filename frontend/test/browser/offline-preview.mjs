@@ -8,6 +8,7 @@ import {
   check,
   settled,
   rowCentered,
+  startLayout,
   fit,
   height,
   flip,
@@ -1524,7 +1525,7 @@ export default async function () {
             )
             .count()) === 8 &&
           (await page.locator('.menu-grid button').allInnerTexts()).join(',') ===
-            'Ladder stats,Controls,Errors,Setup,Controller check,GitHub,Type chart,Options' &&
+            'Ladder stats,Controls,Errors,Setup,Controller check,GitHub,Type chart,Options,Replays' &&
           (await page.evaluate(() => {
             const box = id => document.querySelector(id).getBoundingClientRect();
             return (
@@ -1538,17 +1539,19 @@ export default async function () {
               box('#github').left === box('#errors').left &&
               box('#typechart').top > box('#setup').top &&
               box('#options').top === box('#typechart').top &&
-              box('#typechart').left > box('#setup').left &&
-              box('#options').left > box('#typechart').left &&
+              box('#typechart').left === box('#setup').left &&
+              box('#options').left === box('#controls').left &&
+              box('#replays').top === box('#typechart').top &&
+              box('#replays').left === box('#errors').left &&
               box('#typechart').width === box('#setup').width
             );
           })),
-        'Select opens a menu modal with Ladder stats, Controls, Errors on the first row, Setup, Controller check, GitHub on the second, and Type chart and Options on the third, and no Chat, Source, battle buttons or Open replay',
+        'Select opens a menu modal with Ladder stats, Controls, Errors on the first row, Setup, Controller check, GitHub on the second, and Type chart, Options and Replays on the third (Replays since v1.92.0), and no Chat, Source, battle buttons or Open replay',
       );
       check(
         (await rowCentered(page, 'stats', 'errors')) &&
           (await rowCentered(page, 'setup', 'github')) &&
-          (await rowCentered(page, 'typechart', 'options')) &&
+          (await rowCentered(page, 'typechart', 'replays')) &&
           (await page.evaluate(
             () =>
               new Set(
@@ -1558,7 +1561,79 @@ export default async function () {
                 }),
               ).size,
           )) === 1,
-        'Every row of the Select menu sits in the middle of the menu, the last row of two included, and every button is the same size',
+        'Every row of the Select menu sits in the middle of the menu, three buttons a row, and every button is the same size',
+      );
+      // v1.92.0 (Martin, 2026-12-27: "Should we save a certain amount of recent games' replays automatically?", "game
+      // (1st 2nd 3rd), oiur name vs. their name, and time and date", "we only want 1 page" and "lets do 7 or 6"): the
+      // Replays view lists the saved replays, the newest first, on one page of seven rows laid out like the team
+      // list's. Nine are saved here by hand, so the two oldest are not listed.
+      await page.evaluate(() => {
+        const at = (day, hour, minute) => new Date(new Date().getFullYear(), 5, day, hour, minute).getTime();
+        localStorage.setItem(
+          'ps-mve-replays',
+          JSON.stringify(
+            Array.from({length: 9}, (_, number) => ({
+              url: `https://replay.pokemonshowdown.com/gen9championsvgc2026regmcbo3-90${number}`,
+              own: 'mepc36363636',
+              foe: `Rival ${number + 1}`,
+              format: number < 3 ? 'VGC Reg M-C Bo3' : 'Random Battle',
+              game: number < 3 ? 3 - number : 0,
+              result: ['won', 'lost', 'tied'][number % 3],
+              time: at(20 - number, 15, 4),
+            })),
+          ),
+        );
+        window.openedLinks = [];
+        window.realOpen = window.open;
+        window.open = link => window.openedLinks.push(link);
+      });
+      const replaysView = () =>
+        page.evaluate(() => ({
+          title: document.querySelector('#modal-title').textContent,
+          view: document.querySelector('#modal').dataset.view,
+          rows: [...document.querySelectorAll('#replay-list > button[id^="replay-"]')].map(button =>
+            [button, button.nextElementSibling, button.nextElementSibling.nextElementSibling]
+              .map(cell => cell.textContent.trim())
+              .join(' | '),
+          ),
+          places: document.querySelectorAll('#replay-list > button').length,
+          focus: document.activeElement.id,
+          close: document.querySelector('#modal-close').getClientRects().length,
+        }));
+      await page.locator('#replays').focus();
+      await pad(page, 1);
+      const replaysFirst = await replaysView();
+      const replaysFit = await fit(page);
+      const replayWalk = [];
+      // Up on the first row, Down twice, A, Left, Right, Down five times: the last row is an end.
+      for (const button of [12, 13, 13, 1, 14, 15, 13, 13, 13, 13, 13]) {
+        await pad(page, button);
+        replayWalk.push((await replaysView()).focus);
+      }
+      const openedLinks = await page.evaluate(() => {
+        const links = window.openedLinks;
+        window.open = window.realOpen;
+        return links.join();
+      });
+      await pad(page, 0);
+      check(
+        replaysFirst.title === 'Replays' &&
+          replaysFirst.view === 'replays' &&
+          replaysFirst.rows.join(' / ') ===
+            'mepc36363636 vs. Rival 1Won | VGC Reg M-C Bo3, Game 3 | Jun 20, 3:04 PM / mepc36363636 vs. Rival 2Lost | VGC Reg M-C Bo3, Game 2 | Jun 19, 3:04 PM / mepc36363636 vs. Rival 3Tie | VGC Reg M-C Bo3, Game 1 | Jun 18, 3:04 PM / mepc36363636 vs. Rival 4Won | Random Battle | Jun 17, 3:04 PM / mepc36363636 vs. Rival 5Lost | Random Battle | Jun 16, 3:04 PM / mepc36363636 vs. Rival 6Tie | Random Battle | Jun 15, 3:04 PM / mepc36363636 vs. Rival 7Won | Random Battle | Jun 14, 3:04 PM' &&
+          replaysFirst.places === 7 &&
+          replaysFirst.focus === 'replay-1' &&
+          replaysFirst.close === 0 &&
+          replaysFit,
+        `The Replays view of the Select menu lists the seven newest saved replays on one page, each with both names and the result on its button, then the format and the game's number, then the day and the time, with the cursor on the newest and no × for the controller; nothing scrolls: ${JSON.stringify(replaysFirst)}`,
+      );
+      check(
+        replayWalk.join() ===
+          'replay-1,replay-2,replay-3,replay-3,replay-3,replay-3,replay-4,replay-5,replay-6,replay-7,replay-7' &&
+          openedLinks === 'https://replay.pokemonshowdown.com/gen9championsvgc2026regmcbo3-902' &&
+          (await page.evaluate(() => document.querySelector('#modal').dataset.view)) === 'menu' &&
+          (await page.evaluate(() => document.activeElement.id)) === 'replays',
+        `In the Replays view Up on the first row and Down on the last go nowhere, Left and Right do nothing, A opens the replay under the cursor in a new tab, and B goes back to the Select menu with the cursor on Replays: ${replayWalk.join()} ${openedLinks}`,
       );
       const popup = page.waitForEvent('popup', {timeout: 5000});
       await page.locator('#github').focus();
@@ -1647,12 +1722,14 @@ export default async function () {
           (await page.locator('#modal-title').innerText()) === 'Battle' &&
           (await page.locator('#modal-body button').allInnerTexts()).join(',') === 'Connect to Showdown' &&
           (await page.evaluate(() => document.activeElement.id)) === 'primary' &&
+          (await rowCentered(page, 'primary')) &&
+          (await startLayout(page)) &&
           (await page.evaluate(() => {
             const button = document.querySelector('#primary').getBoundingClientRect(),
               body = document.querySelector('#modal-body').getBoundingClientRect();
-            return Math.abs(button.left - body.left) < 1 && Math.abs(button.width - (body.width - 48) / 3) < 1;
+            return Math.abs(button.width - (body.width - 48) / 3) < 1;
           })),
-        "Before the app is connected, Start opens a menu with one button, Connect to Showdown, in Find Battle's place at the left (v1.83.0; in the middle before) at the size of a Select menu button, with the cursor on it: no Format, no Challenge User, no Forfeit",
+        'Before the app is connected, Start opens a menu with one button, Connect to Showdown, in the middle of the menu (v1.91.0; at the left in v1.83.0 to v1.90.0) at the size of a Select menu button, with the cursor on it: no Format, no Challenge User, no Forfeit',
       );
       await pad(page, 0);
       check((await page.locator('dialog[open]').count()) === 0, 'B closes the battle menu');

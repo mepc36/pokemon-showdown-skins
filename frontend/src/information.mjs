@@ -332,12 +332,13 @@ export function opponentSlots(side) {
 //   inactive  revealed and not on the field    in color, yellow
 //   fainted   fainted                          gray picture, red
 //   possible  possibly brought, not seen yet   gray picture, gray (all six at the start of the battle)
-//   out       not brought                      not shown (foeSixShown, v1.81.0; a faint picture with a ✕ before)
+//   out       not brought                      gray picture, gray (v1.92.0; not shown in v1.81.0 to v1.91.0)
 export const FOE_SIX_WORDS = {
   active: 'on the field',
   inactive: 'seen, not on the field',
   fainted: 'fainted',
   possible: 'not seen yet',
+  out: 'not brought',
 };
 // A nature by its name: the stat it raises and the stat it lowers, both '' for a nature that changes nothing (Hardy).
 // null for a name that is no nature, the empty name included.
@@ -373,14 +374,53 @@ export function foeSixState(slot) {
   return slot.active ? 'active' : 'inactive';
 }
 
-// Which of their six show in their side panel, in the team preview's order. `slots` are their Pokémon in the team
-// preview's order. Until all four they brought have been seen, that is all of them, in two rows of three. From then
-// on it is the four they brought alone, in two rows of two (v1.81.0; Martin, 2026-12-21: "As soon as we know all 4,
-// rm the 2 squares of the gray boxes sio that there are only 4 total squares"). In v1.67.0 to v1.80.0 the ones they
-// did not bring stayed, in the far right column, each with a ✕.
-// Who was not brought is known only once all four brought have been seen (opponentsPlain in renderer.js sets `home`
-// on the others at that moment), so no Pokémon is ever left out before that.
-export const foeSixShown = slots => slots.filter(slot => foeSixState(slot) !== 'out');
+// VGC (v1.92.0; Martin, 2026-12-27: "render my 6 mons underneath my moves in vgc doubles format"): the look of one
+// of your own six in your side panel. `slot` is an entry of the renderer's ownSix(). The looks are the ones their six
+// have (his words: "Active pokemon should always be green, unfainted revealed pench pokemon yellow, fainted revealed
+// pokemon red, unbrought pokemon gray"). All six stay: one you left behind keeps its cell, with the gray look.
+//   active    on the field                     in color, green, with a blue edge
+//   inactive  brought, not on the field        in color, yellow
+//   fainted   fainted                          gray picture, red
+//   out       not brought                      gray picture, gray
+//   possible  team preview, nobody picked yet  gray picture, gray (all six)
+export const OWN_SIX_WORDS = {
+  active: 'on the field',
+  inactive: 'not on the field',
+  fainted: 'fainted',
+  out: 'not brought',
+  possible: 'not picked yet',
+};
+export function ownSixState(slot, atPreview = false) {
+  if (atPreview) return 'possible';
+  if (!slot.brought) return 'out';
+  if (slot.fainted) return 'fainted';
+  return slot.active ? 'active' : 'inactive';
+}
+
+// Where each of a side's six stands in its side panel (v1.92.0; Martin, 2026-12-27: "the unbrought pokemon should
+// always be far right column, the active pokemon should be in far left column. pokemon in back in middle column. make
+// sure rules for their 6 are the same", and "If either of us has only 1 active pokemon left then there should be 1 red
+// 1 green in far left column"). The six stand in three columns of two, and both sides follow one rule:
+//   the left column    the Pokémon on the field, in the order of their places; a place nobody stands on any more
+//                      is taken by a fainted one, so one Pokémon left alone has a fainted one under it
+//   the middle column  the ones in the back: the ones that can still come in, then the fainted
+//   the right column   the ones that were not brought
+// One of theirs that has not been seen yet may be in the back or not brought, so those stand after the ones in the
+// back and fill the middle column before the right one. A side that brought more than four fills the same way.
+// At team preview, and until somebody has been on the field, the six stand in the team's order, three to a row.
+// `slots`: [{state, order}] in the team preview's order, `state` one of the five looks and `order` the place on the
+// field of one that is on it (0 or 1). Returns the same entries, each with its `column` and `row`, from 1.
+// In v1.64.0 to v1.91.0 their six stood in the team preview's order, and from v1.81.0 only the four brought showed.
+export function sixPlaces(slots) {
+  const of = state => slots.filter(slot => slot.state === state);
+  if (!slots.some(slot => ['active', 'inactive', 'fainted'].includes(slot.state)))
+    return slots.map((slot, at) => ({...slot, column: (at % 3) + 1, row: Math.floor(at / 3) + 1}));
+  const fainted = of('fainted'),
+    onField = of('active').sort((first, second) => (first.order || 0) - (second.order || 0));
+  const left = [...onField, ...fainted].slice(0, 2),
+    rest = [...of('inactive'), ...fainted.filter(slot => !left.includes(slot)), ...of('possible'), ...of('out')];
+  return [...left, ...rest].map((slot, at) => ({...slot, column: Math.floor(at / 2) + 1, row: (at % 2) + 1}));
+}
 
 // Their roster during a replay (Martin, 2026-11-30): everything the whole battle showed about their Pokémon is on screen
 // from the first turn, and only what changes during a battle follows the replay.

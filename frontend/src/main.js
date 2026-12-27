@@ -41,9 +41,10 @@ import {
   showFormatMenu,
   challengeDeclined,
 } from './views/start-menu.js';
-import {readyAsked, pressReady, tickSeries} from './views/series.js';
+import {readyAsked, moveFromReady, confirmAtReady, tickSeries} from './views/series.js';
 import {showTeams, turnTeamsPage, openTeamDetail, showTeamProblems} from './views/vgc-teams.js';
 import {showStats} from './views/ladder-stats.js';
+import {replaysEnd} from './views/replays.js';
 import {showInfo, navigateInfo, info} from './views/pages.js';
 import {
   focusFirstMove,
@@ -247,9 +248,11 @@ async function init() {
       return;
     }
     // Between two games of a best-of-three series the cursor sits on the Ready button until it is pressed: A presses
-    // it, and the d-pad, B and Y do nothing. X, Start and Select still open the chat and the menus.
+    // it. The d-pad takes the cursor to the replay buttons and back, and A presses a replay button (v1.92.0;
+    // moveFromReady in views/series.js). B and Y do nothing. X, Start and Select still open the chat and the menus.
     if (!modal.open && readyAsked() && !['chat', 'battle', 'tools'].includes(action)) {
-      if (action === 'confirm') pressReady();
+      if (['up', 'down', 'left', 'right'].includes(action)) moveFromReady(action);
+      else if (action === 'confirm') confirmAtReady();
       return;
     }
     if (['up', 'down', 'left', 'right'].includes(action)) {
@@ -271,6 +274,7 @@ async function init() {
         return;
       }
       if (modal.open && modal.dataset.view === 'teams' && turnTeamsPage(action)) return;
+      if (modal.open && modal.dataset.view === 'replays' && replaysEnd(action)) return;
       // The Errors view: Up and Down turn its page, and the cursor never leaves Clear, its one button.
       if (modal.open && modal.dataset.view === 'errors') {
         if (action === 'up' || action === 'down') turnErrorsPage(action === 'down' ? 1 : -1);
@@ -297,7 +301,7 @@ async function init() {
       // A view opened from the Select menu goes back to that menu; a second B closes the menu.
       else if (
         modal.open &&
-        ['stats', 'controls', 'errors', 'setup', 'typechart', 'options'].includes(modal.dataset.view)
+        ['stats', 'controls', 'errors', 'setup', 'typechart', 'options', 'replays'].includes(modal.dataset.view)
       )
         // The cursor lands on the button that opened the view B just left (v1.83.0).
         showMenu(modal.dataset.view);

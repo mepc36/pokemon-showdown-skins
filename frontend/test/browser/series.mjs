@@ -218,8 +218,37 @@ export default async function () {
       shown.place === namesPlace,
     `After a game that does not end the series, an overlay over the field says how the game went and the series score, with the button "Ready for game 2" under the cursor and the seconds left; the name lines show the new score in the same place: ${JSON.stringify(between)} ${JSON.stringify(shown)}`,
   );
-  // While the question waits the d-pad and B do nothing; the chat and the Start menu still open.
-  await press('ArrowDown', 'ArrowLeft', 'ArrowUp', 'ArrowRight', 'Escape');
+  // v1.92.0 (Martin, 2026-12-27: "Allow us to navigate to the replay buttons when in between games of a bo3
+  // fortmat"): while the question waits, Down goes from the Ready button to the replay button right under it, Left
+  // and Right move along the replay buttons, Down from there goes nowhere, A presses a replay button, a new drawing
+  // of the view leaves the cursor where it is, and Up goes back to the Ready button. Before, the d-pad did nothing.
+  const replayWalk = [];
+  for (const key of ['ArrowDown', 'ArrowLeft', 'ArrowLeft', 'ArrowDown']) {
+    await press(key);
+    replayWalk.push(await focus());
+  }
+  await page.evaluate(() => {
+    window.firstTurnPresses = 0;
+    document.querySelector('#first-turn').addEventListener('click', () => window.firstTurnPresses++);
+  });
+  await press('Enter');
+  const replayPresses = await page.evaluate(() => window.firstTurnPresses);
+  // The clock draws the view again once a second.
+  await page.waitForTimeout(1200);
+  replayWalk.push(await focus());
+  await press('ArrowLeft', 'ArrowLeft');
+  replayWalk.push(await focus());
+  await press('ArrowUp');
+  replayWalk.push(await focus());
+  check(
+    replayWalk.join() === 'play,prev-turn,first-turn,first-turn,first-turn,end-turn,series-ready' &&
+      replayPresses === 1 &&
+      (await page.evaluate(() => !document.querySelector('#series-overlay').hidden)) &&
+      !(await sent()).some(line => line.endsWith('|/confirmready')),
+    `While the question waits, Down goes to the replay button under the Ready button, Left and Right move along the replay buttons and round their ends, Down from them goes nowhere, A presses the one under the cursor once (${replayPresses}) and the cursor stays on it through the clock's ticks, and Up goes back to the Ready button, with nothing sent: ${replayWalk.join()}`,
+  );
+  // B does nothing while the question waits; the chat and the Start menu still open.
+  await press('Escape');
   const stayed = await focus();
   await press('c');
   await page.waitForFunction(
@@ -240,7 +269,7 @@ export default async function () {
       afterChat === 'series-ready' &&
       (await focus()) === 'series-ready' &&
       !(await sent()).some(line => line.endsWith('|/confirmready')),
-    `While the question waits, the d-pad and B leave the cursor on the Ready button; the chat and the Start menu open, and closing them puts the cursor back on it: ${stayed}, ${afterChat}`,
+    `While the question waits, B leaves the cursor on the Ready button; the chat and the Start menu open, and closing them puts the cursor back on it: ${stayed}, ${afterChat}`,
   );
   check(
     betweenGames === 'forfeit:Forfeit battle | challenge:Challenge User(off) | format:Format: VGC Reg M-C Bo3(off)' &&

@@ -1408,6 +1408,12 @@ export default async function () {
   const duringBattle = engineName === 'chromium' ? await tune() : null;
   await cancel.evaluate(() => window.testSocket.onmessage({data: '>battle-gen9randombattle-12345\n|win|Opponent'}));
   await cancel.waitForSelector('.replay-row #replay');
+  // Once the battle is over, the damage calc's button does nothing and opens no view (v1.90.0).
+  await cancel.keyboard.press('d');
+  check(
+    (await cancel.locator('dialog[open]').count()) === 0,
+    'Once a battle is over, the key D opens no damage calc and no "Move not selected."',
+  );
   // v1.84.0 (Martin, 2026-12-26: "Can we also put rematch functiuonality udner challenge user? And just list the most
   // recent user under thgere? But we shouldn't kep track of every recent user if we haven't successfully rematched
   // them, or asked for them by name"): after a battle the Start menu has its three buttons and no Rematch button. The
@@ -1749,6 +1755,22 @@ export default async function () {
   check(
     (await cancel.locator('.replay-row #open-replay').isEnabled()) && (await replayCells()) === cellsBefore,
     `Open replay enables once the server reports the upload, and no replay button changes width: ${cellsBefore}`,
+  );
+  // v1.92.0 (Martin, 2026-12-27: "Should we save a certain amount of recent games' replays automatically?"): the link
+  // the server just reported is kept with the saved replays, once, with both names, the format, how the battle went
+  // and when it ended.
+  const keptReplays = await cancel.evaluate(() => JSON.parse(localStorage.getItem('ps-mve-replays') || '[]'));
+  check(
+    keptReplays.length === 1 &&
+      keptReplays[0].url === 'https://replay.pokemonshowdown.com/gen9randombattle-2711033563' &&
+      keptReplays[0].own === 'mepc36363636' &&
+      !!keptReplays[0].foe &&
+      keptReplays[0].foe !== 'mepc36363636' &&
+      keptReplays[0].format === 'Random Battle' &&
+      keptReplays[0].game === 0 &&
+      ['won', 'lost', 'tied'].includes(keptReplays[0].result) &&
+      Math.abs(Date.now() - keptReplays[0].time) < 600000,
+    `The replay's link is kept with the saved replays once the server reports it, with both names, the format, the result and the time: ${JSON.stringify(keptReplays)}`,
   );
   await cancel.locator('#end-turn').focus();
   await cancel.keyboard.press('ArrowRight');

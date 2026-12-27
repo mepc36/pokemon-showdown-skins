@@ -3701,18 +3701,6 @@ dialog[data-view='typechart'] #modal-body {
   color: #146b36;
   background: #c9edd6;
 }
-/* Their Pokémon that stayed home: shown at team preview, never brought. */
-#opponent-roster button[data-home='true'] {
-  background: #e7ebef;
-  border-color: #c6cdd4;
-}
-#opponent-roster button[data-home='true'] strong {
-  color: #7b838d;
-}
-#opponent-roster button[data-home='true'] .picon {
-  filter: grayscale(1);
-  opacity: 0.4;
-}
 /* Every button in a menu sits in the middle of its row; several buttons on a row sit in the middle as a group.
    Select menu and Start menu: rows of three, and a last row with fewer buttons is centered. Each button is a third of
    the row. (The Start menu had rows of two until v1.54.0; Martin, 2026-12-05: three per row, the last row centered.)
@@ -3748,6 +3736,8 @@ dialog[data-view='typechart'] #modal-body {
    place whose button does not show stays empty, and no row is centered (v1.83.0; Martin, 2026-12-26: "Keep the buttons
    in the same place as much as possible ... this is the only menu I want to make that exception for"). Before, the
    buttons filled rows of three and a shorter last row sat in the middle.
+   The one exception (v1.91.0; Martin, 2026-12-27): the Start menu's button that stands alone, before the app is
+   connected or signed in, is in the middle column (showBattleMenu in views/start-menu.js).
    A long team name or a long name after "Rematch" is cut with dots and never widens its button. */
 .start-grid {
   display: grid;
@@ -3768,13 +3758,14 @@ dialog[data-view='typechart'] #modal-body {
   border-color: #1d4e89;
   box-shadow: inset 0 0 0 2px #1d4e89;
 }
-/* Four Pokémon sit in the middle four of the team row's six cells, three or two in the middle as well. */
-#roster[data-count='4'] > button:first-child,
-#roster[data-count='3'] > button:first-child {
+/* Four Pokémon sit in the middle four of the team row's six cells, three or two in the middle as well. Their row of
+   a VGC battle does the same once the ones they did not bring have lost their buttons (v1.91.0; doubles-view.js). */
+:is(#roster, #opponent-roster)[data-count='4'] > button:first-child,
+:is(#roster, #opponent-roster)[data-count='3'] > button:first-child {
   grid-column-start: 2;
 }
-#roster[data-count='2'] > button:first-child,
-#roster[data-count='1'] > button:first-child {
+:is(#roster, #opponent-roster)[data-count='2'] > button:first-child,
+:is(#roster, #opponent-roster)[data-count='1'] > button:first-child {
   grid-column-start: 3;
 }
 /* The team list's page line has an arrow at each side that has a page, like "◀ Page 2 of 5 ▶" (v1.68.0; Martin,
@@ -3798,29 +3789,35 @@ dialog[data-view='typechart'] #modal-body {
 #teams-status[data-after='true']::after {
   visibility: visible;
 }
-/* VGC team view: five teams a page, one under the other, the most recently used at the top (v1.67.0; Martin,
+/* The Replays view of the Select menu (v1.92.0) is laid out like the team list below and shares its rules: seven rows
+   of the team list's height on its one page, a button in the first half, then two columns of words. Seven rows fit
+   with no scrolling down to a screen 540px tall.
+   VGC team view: five teams a page, one under the other, the most recently used at the top (v1.67.0; Martin,
    2026-12-14: "dont have 2 columns, just haev 1"). Each team's row has three columns ("first column takes up half,
    other 2 columns take up 1/4 of modal"): the button with the team's name, the icons of its six Pokémon, and the
    day it was last used. Only the first is a button. The rows have the height of the recent users' rows; until
    v1.66.1 the list had their two columns of buttons. */
-#team-list {
+#replay-list {
+  grid-template-rows: repeat(7, 48px);
+}
+:is(#team-list, #replay-list) {
   grid-auto-flow: row;
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
   column-gap: 14px;
   align-items: center;
 }
-#team-list button {
+:is(#team-list, #replay-list) button {
   display: flex;
   align-items: baseline;
   gap: 10px;
   text-align: left;
 }
-#team-list .team-title {
+:is(#team-list, #replay-list) .team-title {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-#team-list small {
+:is(#team-list, #replay-list) small {
   flex-shrink: 0;
   font-size: 13px;
   color: var(--muted);
@@ -3847,7 +3844,7 @@ dialog[data-view='typechart'] #modal-body {
     zoom: 0.75;
   }
 }
-#team-list .team-used {
+:is(#team-list, #replay-list) .team-used {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -4067,7 +4064,8 @@ dialog[data-view='typechart'] #modal-body {
 /* VGC (v1.64.0; Martin, 2026-12-07): their six Pokémon in their side panel, in two rows of three, right above the
    names. Each cell is one Pokémon's icon, and its look says where the Pokémon is (foeSixState in information.mjs):
    on the field (in color, green, blue edge), seen and not on the field (in color, yellow), fainted (gray picture,
-   red), not seen yet (gray picture, gray; all six at the start). One they did not bring is not shown (v1.81.0). The
+   red), not seen yet or not brought (gray picture, gray; all six at the start). Since v1.92.0 the ones on the field
+   stand in the left column, the ones in the back in the middle and the ones not brought at the right. The
    colors are the ones the team rows already use. The six have a fixed place, and their side panel ends its rows
    above them for the whole VGC battle, so nothing moves when they change or when a target is picked. */
 #foe-six {
@@ -4084,7 +4082,7 @@ dialog[data-view='typechart'] #modal-body {
 #foe-six[hidden] {
   display: none;
 }
-#foe-six .six-cell {
+:is(#foe-six, #own-six) .six-cell {
   box-sizing: border-box;
   height: 44px;
   position: relative;
@@ -4095,50 +4093,69 @@ dialog[data-view='typechart'] #modal-body {
   border-radius: 9px;
   background: #e7ebef;
 }
-#foe-six .six-cell .picon {
+:is(#foe-six, #own-six) .six-cell .picon {
   filter: grayscale(1);
   opacity: 0.45;
 }
-#foe-six .six-cell[data-state='active'] {
+:is(#foe-six, #own-six) .six-cell[data-state='active'] {
   border: 3px solid #1d4e89;
   background: #c9edd6;
 }
-#foe-six .six-cell[data-state='inactive'] {
+:is(#foe-six, #own-six) .six-cell[data-state='inactive'] {
   border-color: #e0c96a;
   background: #fbeeb5;
 }
-#foe-six .six-cell:is([data-state='active'], [data-state='inactive']) .picon {
+:is(#foe-six, #own-six) .six-cell:is([data-state='active'], [data-state='inactive']) .picon {
   filter: none;
   opacity: 1;
 }
-#foe-six .six-cell[data-state='fainted'] {
+:is(#foe-six, #own-six) .six-cell[data-state='fainted'] {
   border-color: #dc9a9a;
   background: #f3c4c4;
 }
 /* v1.78.0 (Martin, 2026-12-21: "two cursors? one for my own side, one for their side"): the two rings. The Pokémon the
    side panels compare has the cursor's own ring round it: one of their six here, and the team button of either row
    (doubles-view.js). The ring is an outline, so it takes no room and nothing moves when it goes from one to another. */
-#foe-six .six-cell[data-ring='true'],
+:is(#foe-six, #own-six) .six-cell[data-ring='true'],
 .team button[data-ring='true'] {
   outline: 4px solid var(--accent);
   outline-offset: -2px;
 }
-/* v1.81.0 (Martin, 2026-12-21: "As soon as we know all 4, rm the 2 squares of the gray boxes sio that there are only 4
-   total squares"): once all four they brought have been seen, only those four show, in two rows of two in the middle
-   of the panel. A cell keeps the size it has among six. (In v1.67.0 to v1.80.0 the ones they did not bring stood in
-   the far right column, faint, with a dashed edge and a ✕.) */
-#foe-six[data-brought='true'] {
-  grid-template-columns: repeat(2, calc((100% - 10px) / 3));
-  justify-content: center;
-}
 #arena-wrap:has(#foe-six:not([hidden])) #matchup-foe {
   padding-bottom: 165px;
+}
+/* v1.92.0 (Martin, 2026-12-27: "render my 6 mons underneath my moves in vgc doubles format"): your own six in your
+   side panel, in three columns of two with the looks their six have (each cell's column and row are set where it is
+   drawn; sixPlaces in information.mjs). They have one fixed place, right above the row
+   of Select, Start and Chat that a finger has (88px + 38px up, and 6px of air), whether that row shows or not, so
+   nothing moves when a finger or the controller takes over. Your side panel ends its rows above them for the whole
+   VGC battle. A cell is 32px tall, lower than one of theirs (44px), because four moves, the six, the finger's row,
+   the version and the timer share the panel's height on the iPad. */
+#own-six {
+  position: absolute;
+  left: 8px;
+  right: calc(100% - max(16%, 120px) + 8px);
+  bottom: 132px;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  pointer-events: none;
+}
+#own-six[hidden] {
+  display: none;
+}
+#own-six .six-cell {
+  height: 32px;
+}
+#arena-wrap:has(#own-six:not([hidden])) #matchup-own {
+  padding-bottom: 207px;
 }
 @media (max-height: 600px) {
   #foe-six {
     bottom: 24px;
   }
-  #foe-six .six-cell {
+  :is(#foe-six, #own-six) .six-cell {
     height: 30px;
   }
   #arena-wrap:has(#foe-six:not([hidden])) #matchup-foe {

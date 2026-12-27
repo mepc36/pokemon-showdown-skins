@@ -665,6 +665,33 @@ export class Arena {
     const seenCount = slots.filter(slot => slot.seen).length;
     return slots.map(slot => ({...slot, home: slot.revealed && !slot.seen && seenCount >= brought}));
   }
+  // Doubles. Your own six from the team preview, in its order, for your side panel (v1.92.0). The request of a battle
+  // under way lists only the Pokémon you brought, so each of the six is matched to its entry there by species, which
+  // a VGC team has only once. `brought` is false for one you left behind. At team preview the request lists all six,
+  // and nobody is on the field. With no team preview (the field knows no more Pokémon than the request) the request's
+  // own Pokémon stand in.
+  ownSix() {
+    const brought = this.own() || [],
+      preview = this.battle?.mySide?.pokemon || [];
+    const base = name => toID(Dex.species.get(name || '').baseSpecies || name),
+      nameOf = server => server.speciesForme || String(server.details || '').split(',')[0];
+    const entry = (name, server) => ({
+      name,
+      ident: server?.ident || '',
+      // The request lists the Pokémon on the field first, in the order of their places.
+      order: server ? brought.indexOf(server) : 0,
+      brought: !!server,
+      active: !!server?.active,
+      fainted: !!server && (!!server.fainted || /fnt/.test(server.condition || '')),
+    });
+    if (preview.length <= brought.length) return brought.map(server => entry(nameOf(server), server));
+    return preview.map(client =>
+      entry(
+        client.speciesForme,
+        brought.find(server => base(nameOf(server)) === base(client.speciesForme)),
+      ),
+    );
+  }
   // target: the opposing Pokémon to compare against; their active Pokémon unless a benched one is given.
   speedHint(index, snapshot, target = this.battle?.farSide.active[0]) {
     const own = this.ownView(index);

@@ -343,12 +343,19 @@ export default async function () {
   await startMenu();
   await doubles.locator('#primary').click();
   await stepIs('team');
+  // At team preview no move row is drawn, so the damage calc's button does nothing and opens no view (v1.90.0).
+  await press('d');
+  check(
+    (await doubles.locator('dialog[open]').count()) === 0,
+    'At team preview the key D opens no damage calc and no "Move not selected."',
+  );
   let shown = await row();
   // v1.64.0 (Martin, 2026-12-07): their six Pokémon from the team preview stand in their side panel in two rows of
   // three, right above the names. All six start gray; a Pokémon gets its color when it comes onto the field.
-  const sixOf = () =>
-    doubles.evaluate(() => {
-      const six = document.querySelector('#foe-six'),
+  // `side` is 'foe' for their six and 'own' for your own six (v1.92.0), which stand in your side panel.
+  const sixOf = (side = 'foe') =>
+    doubles.evaluate(side => {
+      const six = document.querySelector(`#${side}-six`),
         box = element => {
           const found = element.getBoundingClientRect();
           return [found.left, found.top, found.right, found.bottom].map(value => Math.round(value * 10) / 10);
@@ -357,6 +364,19 @@ export default async function () {
       return {
         hidden: six.hidden,
         states: cells.map(cell => `${cell.getAttribute('aria-label')}`).join(' | '),
+        // Each cell's column and row, read off the screen: "11" is the left column's upper cell.
+        places: cells
+          .map(cell => {
+            const lefts = [...new Set(cells.map(found => Math.round(found.getBoundingClientRect().left)))],
+              tops = [...new Set(cells.map(found => Math.round(found.getBoundingClientRect().top)))];
+            const at = (list, value) => list.sort((first, second) => first - second).indexOf(Math.round(value)) + 1;
+            return `${at(lefts, cell.getBoundingClientRect().left)}${at(tops, cell.getBoundingClientRect().top)}`;
+          })
+          .join(),
+        ringed: cells
+          .filter(cell => cell.dataset.ring === 'true')
+          .map(cell => cell.getAttribute('aria-label'))
+          .join(),
         icons: cells.every(cell => /url\(/.test(cell.querySelector('.picon').getAttribute('style') || '')),
         rows: [...new Set(cells.map(cell => Math.round(cell.getBoundingClientRect().top)))].length,
         // How wide a cell is, and how far the middle of the cells is from the middle of the six's own box.
@@ -371,17 +391,19 @@ export default async function () {
           : null,
         columns: [...new Set(cells.map(cell => Math.round(cell.getBoundingClientRect().left)))].length,
         box: box(six),
-        panel: box(document.querySelector('#matchup-foe')),
+        panel: box(document.querySelector(`#matchup-${side}`)),
         names: box(document.querySelector('#foe-name')),
         rowsEnd: Math.max(
           0,
-          ...[...document.querySelector('#matchup-foe').children].map(child => child.getBoundingClientRect().bottom),
+          ...[...document.querySelector(`#matchup-${side}`).children].map(
+            child => child.getBoundingClientRect().bottom,
+          ),
         ),
       };
-    });
-  const sixInPlace = (six, columns = 3) =>
+    }, side);
+  const sixInPlace = six =>
     six.rows === 2 &&
-    six.columns === columns &&
+    six.columns === 3 &&
     six.icons &&
     six.box[0] >= six.panel[0] + 7 &&
     six.box[2] <= six.panel[2] - 7 &&
@@ -393,10 +415,33 @@ export default async function () {
     !six.hidden &&
       six.states ===
         'Inteleon, not seen yet | Sandaconda, not seen yet | Farfetch’d, not seen yet | Rampardos, not seen yet | Malamar, not seen yet | Wyrdeer, not seen yet' &&
+      six.places === '11,21,31,12,22,32' &&
       sixInPlace(six),
-    `At team preview their six Pokémon stand in their side panel in two rows of three above the names, all of them not seen yet: ${JSON.stringify(six)}`,
+    `At team preview their six Pokémon stand in their side panel in two rows of three above the names, in the team's order, all of them not seen yet: ${JSON.stringify(six)}`,
   );
   const sixAtPreview = JSON.stringify(six.box);
+  // v1.92.0 (Martin, 2026-12-27: "render my 6 mons underneath my moves in vgc doubles format"): your own six stand in
+  // your side panel, under the list of moves and above the place of a finger's Select, Start and Chat (126px up from
+  // the battle view's bottom edge), in cells as wide as theirs. At team preview nobody is picked yet.
+  const ownSixInPlace = own =>
+    own.rows === 2 &&
+    own.columns === 3 &&
+    own.icons &&
+    own.cell === cellAmongSix &&
+    own.box[0] >= own.panel[0] + 7 &&
+    own.box[2] <= own.panel[2] - 7 &&
+    own.box[1] >= own.rowsEnd &&
+    own.box[3] <= own.panel[3] - 126;
+  let ownSix = await sixOf('own');
+  check(
+    !ownSix.hidden &&
+      ownSix.states ===
+        'Rillaboom, not picked yet | Wyrdeer, not picked yet | Hawlucha, not picked yet | Feraligatr, not picked yet | Infernape, not picked yet | Starmie, not picked yet' &&
+      ownSix.places === '11,21,31,12,22,32' &&
+      ownSixInPlace(ownSix),
+    `At team preview your own six stand in your side panel under the list of moves, in the team's order, all of them not picked yet: ${JSON.stringify(ownSix)}`,
+  );
+  const ownSixAtPreview = JSON.stringify(ownSix.box);
   // What team preview looks like: no move row, Start as the last cell of your team row, and team buttons with no color.
   const YELLOW = 'rgb(251, 238, 181)';
   const previewLook = () =>
@@ -491,13 +536,65 @@ export default async function () {
     'ArrowLeft',
     'Enter',
   );
+  // B at team preview does its three steps too, with each team's first listed Pokémon as the resting place (v1.90.0;
+  // Martin, 2026-12-27: "Update fucntion ob b unset button to work durtinf team preview too. instead of their active
+  // mon or my active mon uese our first listed mon lef tot right imnstead"). In v1.89.0 B took the last pick back at
+  // once. Three are picked, your cursor is on your fourth Pokémon, and their row shows with the cursor on their
+  // fourth Pokémon.
+  const picked = (await row()).own.join();
+  await press('2', 'ArrowRight', 'ArrowRight', 'ArrowRight');
+  const previewOffRest = {focus: (await row()).focus, panels: await panelSays(), ring: await ringOnSix()};
+  await press('Escape');
+  const previewFirstB = {
+    focus: (await row()).focus,
+    foe: (await panelSays()).foe.names,
+    ring: await ringOnSix(),
+    theirRow: await doubles.locator('#opponent-roster').isVisible(),
+    own: (await row()).own.join(),
+  };
+  await press('Escape');
+  const previewSecondB = {
+    focus: (await row()).focus,
+    names: `${(await panelSays()).own.names}/${(await panelSays()).foe.names}`,
+    theirRow: await doubles.locator('#opponent-roster').isVisible(),
+    own: (await row()).own.join(),
+  };
   await press('Escape');
   shown = await row();
   check(
-    shown.own.join() === 'Rillaboom:u1,Wyrdeer:u,Hawlucha:u,Feraligatr:u,Infernape:u,Starmie:u2' &&
+    picked === 'Rillaboom:u1,Wyrdeer:u,Hawlucha:u,Feraligatr:u3,Infernape:u,Starmie:u2' &&
+      previewOffRest.focus === 'opponent-4' &&
+      previewOffRest.panels.own.names === 'Feraligatr' &&
+      previewOffRest.ring === 'Rampardos' &&
+      previewFirstB.focus === 'opponent-1' &&
+      previewFirstB.foe === 'Inteleon' &&
+      previewFirstB.ring === 'Inteleon' &&
+      previewFirstB.theirRow &&
+      previewFirstB.own === picked &&
+      previewSecondB.focus === 'switch-1' &&
+      previewSecondB.names === 'Rillaboom/Inteleon' &&
+      !previewSecondB.theirRow &&
+      previewSecondB.own === picked &&
+      shown.own.join() === 'Rillaboom:u1,Wyrdeer:u,Hawlucha:u,Feraligatr:u,Infernape:u,Starmie:u2' &&
       shown.focus === 'switch-1' &&
       (await previewLook()).start === 'Start(off)',
-    'Each pick numbers its team button; B takes the last pick back',
+    `Each pick numbers its team button. At team preview the first B puts their ring and the cursor back on their first listed Pokémon and their row still shows; the second B shows your row and puts your ring and the cursor on your first listed Pokémon; the third B takes the last pick back: ${JSON.stringify([previewOffRest.focus, previewFirstB, previewSecondB, shown.own.join()])}`,
+  );
+  // On your own row with the cursor on another Pokémon than the first, B first puts the cursor back on the first one,
+  // and the next B takes the last pick back.
+  await press('ArrowRight', 'ArrowRight', 'ArrowRight', 'Enter');
+  const repicked = (await row()).own.join();
+  await press('Escape');
+  const backToFirst = {focus: (await row()).focus, own: (await row()).own.join()};
+  await press('Escape');
+  shown = await row();
+  check(
+    repicked === picked &&
+      backToFirst.focus === 'switch-1' &&
+      backToFirst.own === picked &&
+      shown.own.join() === 'Rillaboom:u1,Wyrdeer:u,Hawlucha:u,Feraligatr:u,Infernape:u,Starmie:u2' &&
+      shown.focus === 'switch-1',
+    `On your own row at team preview, B with the cursor on your fourth Pokémon puts it back on your first and takes nothing back; B again takes the last pick back: ${JSON.stringify([backToFirst, shown.own.join()])}`,
   );
   await press('ArrowRight', 'ArrowRight', 'ArrowRight', 'Enter', 'ArrowLeft', 'ArrowLeft', 'Enter');
   shown = await row();
@@ -557,9 +654,34 @@ export default async function () {
     cell.dataset.state = kept;
     return looks;
   });
+  // v1.92.0 (Martin, 2026-12-27: "the unbrought pokemon should always be far right column, the active pokemon should be
+  // in far left column. pokemon in back in middle column. make sure rules for their 6 are the same"): the two on the
+  // field stand in the left column, and the four nobody has seen fill the middle and the right. Your own six follow
+  // the same rule: the two on the field, the two in the back, and at the right the two you left behind, in gray.
+  ownSix = await sixOf('own');
+  check(
+    ownSix.states ===
+      'Rillaboom, on the field | Starmie, on the field | Wyrdeer, not on the field | Feraligatr, not on the field | Hawlucha, not brought | Infernape, not brought' &&
+      ownSix.places === '11,12,21,22,31,32' &&
+      ownSix.ringed === 'Rillaboom, on the field' &&
+      ownSixInPlace(ownSix) &&
+      JSON.stringify(ownSix.box) === ownSixAtPreview &&
+      (await doubles.evaluate(() =>
+        ['on the field', 'not on the field', 'not brought']
+          .map(words => {
+            const cell = [...document.querySelectorAll('#own-six .six-cell')].find(found =>
+              found.getAttribute('aria-label').endsWith(`, ${words}`),
+            );
+            return getComputedStyle(cell).backgroundColor;
+          })
+          .join(' '),
+      )) === 'rgb(201, 237, 214) rgb(251, 238, 181) rgb(231, 235, 239)',
+    `In the battle your own six stand by column, the two on the field at the left in green, the two in the back in the middle in yellow and the two you left behind at the right in gray, in the place they had at team preview, with your ring round the one that is choosing: ${JSON.stringify(ownSix)}`,
+  );
   check(
     six.states ===
-      'Inteleon, on the field | Sandaconda, on the field | Farfetch’d, not seen yet | Rampardos, not seen yet | Malamar, not seen yet | Wyrdeer, not seen yet' &&
+      'Sandaconda, on the field | Inteleon, on the field | Farfetch’d, not seen yet | Rampardos, not seen yet | Malamar, not seen yet | Wyrdeer, not seen yet' &&
+      six.places === '11,12,21,22,31,32' &&
       sixInPlace(six) &&
       JSON.stringify(six.box) === sixAtPreview &&
       new Set(sixLooks).size === 4 &&
@@ -567,7 +689,7 @@ export default async function () {
       sixLooks[1].startsWith('rgb(251, 238, 181) rgb(224, 201, 106) solid none 1') &&
       sixLooks[2].startsWith('rgb(243, 196, 196) rgb(220, 154, 154) solid grayscale(1) 0.45') &&
       sixLooks[3].startsWith('rgb(231, 235, 239) rgb(196, 205, 213) solid grayscale(1) 0.45'),
-    `In the battle their two Pokémon on the field are in color and the other four gray, the six keep their place, and each of the four states a cell can show has a look of its own: ${JSON.stringify({six, sixLooks})}`,
+    `In the battle their two Pokémon on the field are in color in the left column and the other four gray, the six keep their place, and each of the four states a cell can show has a look of its own: ${JSON.stringify({six, sixLooks})}`,
   );
   // v1.54.0: their name shows in a VGC battle too. v1.58.0: your name, "vs." and their name, on three lines in their side panel.
   // v1.81.0 (Martin, 2026-12-21: "get rid of the "vs." part in the bototm of opponent side panel"): two lines, with no "vs.".
@@ -1490,21 +1612,59 @@ export default async function () {
       (await doubles.evaluate(() => !document.querySelector('dialog[open] .error-entry'))),
     'The battle plays to its end with no error, saves its replay, and leaves the random battle wins and losses alone',
   );
-  // v1.81.0 (Martin, 2026-12-21: "As soon as we know all 4, rm the 2 squares of the gray boxes sio that there are only 4
-  // total squares"): once all four they brought have been seen, the two they left behind are gone, and the four stand
-  // in two rows of two in the middle, in the team preview's order, each as wide as it was among six. (In v1.67.0 to
-  // v1.80.0 the two stood in the far right column with a ✕.)
+  // v1.92.0 (Martin, 2026-12-27: "the unbrought pokemon should always be far right column"): once all four they
+  // brought have been seen, the two they left behind stand in the right column, in gray. Two of the fainted lie in
+  // the left column, where nobody stands any more, and the other two in the middle. (In v1.81.0 to v1.91.0 the two
+  // they left behind were gone, and the four stood in two rows of two.)
   // The field is still playing the battle's last turns when the server names the winner, so the replay's Last turn
   // button brings it to the end.
   await doubles.locator('#end-turn').click();
-  await doubles.waitForFunction(() => document.querySelectorAll('#foe-six .six-cell').length === 4);
+  await doubles.waitForFunction(
+    () => document.querySelectorAll('#foe-six .six-cell[data-state="fainted"]').length === 4,
+  );
   six = await sixOf();
   check(
-    six.states === 'Inteleon, fainted | Sandaconda, fainted | Farfetch’d, fainted | Rampardos, fainted' &&
+    six.states ===
+      'Inteleon, fainted | Sandaconda, fainted | Farfetch’d, fainted | Rampardos, fainted | Malamar, not brought | Wyrdeer, not brought' &&
+      six.places === '11,12,21,22,31,32' &&
       six.cell === cellAmongSix &&
-      Math.abs(six.offMiddle) <= 1 &&
-      sixInPlace(six, 2),
-    `Once all four they brought have been seen, only those four of their six show, in two rows of two in the middle of the panel, in the team preview's order, each as wide as before: ${JSON.stringify(six)}`,
+      sixInPlace(six) &&
+      (await doubles.evaluate(
+        () => getComputedStyle(document.querySelector('#foe-six .six-cell[data-state="out"]')).backgroundColor,
+      )) === 'rgb(231, 235, 239)',
+    `Once all four they brought have been seen, the two they left behind stand in the right column of their six, in gray, and the fainted fill the left and the middle column: ${JSON.stringify(six)}`,
+  );
+  // Your own six are not shown once the battle is over: the replay's row takes their room (v1.92.0).
+  check(
+    await doubles.evaluate(() => {
+      const own = document.querySelector('#own-six');
+      return own.hidden && !own.children.length && getComputedStyle(own).display === 'none';
+    }),
+    'Once the battle is over your own six are not shown',
+  );
+  // v1.91.0 (Martin, 2026-12-27: "as soon. as we know all 4 get rid of the roster btns for the 2 mons they didnt
+  // bring"): their team row has a button for each of the four alone, in the middle four of the row's six cells like
+  // your own four. "2" shows their team row and "1" yours.
+  await press('2');
+  const theirFour = await doubles.evaluate(() => {
+    const boxOf = element => element.getBoundingClientRect(),
+      theirs = [...document.querySelectorAll('#opponent-roster button')],
+      row = boxOf(document.querySelector('#opponent-roster'));
+    return {
+      names: theirs.map(button => button.querySelector('.mon-name')?.textContent).join(),
+      offMiddle: Math.round(boxOf(theirs[0]).left - row.left - (row.right - boxOf(theirs.at(-1)).right)),
+      cell: Math.round(boxOf(theirs[0]).width),
+      sixth: Math.round(
+        (row.width - 5 * parseFloat(getComputedStyle(document.querySelector('#opponent-roster')).columnGap)) / 6,
+      ),
+    };
+  });
+  await press('1');
+  check(
+    theirFour.names.split(',').sort().join() === 'Farfetch’d,Inteleon,Rampardos,Sandaconda' &&
+      Math.abs(theirFour.offMiddle) <= 1 &&
+      Math.abs(theirFour.cell - theirFour.sixth) <= 1,
+    `Once all four they brought have been seen, their team row has those four buttons alone, in the middle four of its six cells: ${JSON.stringify(theirFour)}`,
   );
   // v1.67.0 (Martin, 2026-12-10 and 2026-12-14): the chat shows a turn of a VGC battle as a row of five spots, the
   // four Pokémon that stood on the field when the turn started and "End of turn", with the picked spot's lines under
@@ -2277,7 +2437,7 @@ export default async function () {
       startSizes.length === 3 &&
       longSizes.length === 3 &&
       menuSizes.length === 3 &&
-      selectSizes.length === 8 &&
+      selectSizes.length === 9 &&
       new Set([...startSizes, ...longSizes, ...menuSizes, ...selectSizes]).size === 1,
     `Every button of the Format view and of the Start menu is exactly the size of a Select menu button and stands in its own fixed place, and a long team name is cut and never widens its button: ${[...new Set([...startSizes, ...longSizes, ...menuSizes, ...selectSizes])].join(' / ')}`,
   );
@@ -2598,42 +2758,67 @@ export default async function () {
   // compact form at 8px, cut off, above the item, the nature, three rows of stat boxes and their six. The iPad's size
   // less those 50px is 1080 by 622. With one-line boxes and no Speed row both lists keep their full 18px there.
   const before = doubles.viewportSize();
-  await doubles.setViewportSize({width: 1080, height: 622});
-  await doubles.waitForFunction(
-    () => Math.round(document.querySelector('#matchup-foe').getBoundingClientRect().height) < 480,
+  const panelsAt = async (height, ownSixShown) => {
+    // Once a battle is over your own six are not shown (v1.92.0), which the check at the battle's end reads. This
+    // battle is still under way and draws its view again by itself, so here a rule of the test's own takes the six
+    // and the room they keep away, as the stylesheet does for six that are not shown.
+    await doubles.evaluate(shown => {
+      document.querySelector('#test-no-own-six')?.remove();
+      if (shown) return;
+      const rule = document.createElement('style');
+      rule.id = 'test-no-own-six';
+      rule.textContent = '#own-six { display: none !important; } #matchup-own { padding-bottom: 88px !important; }';
+      document.head.append(rule);
+    }, ownSixShown);
+    await doubles.setViewportSize({width: 1080, height});
+    await doubles.waitForFunction(
+      wanted => Math.abs(document.querySelector('#matchup-foe').getBoundingClientRect().height - wanted) < 60,
+      height - 163,
+    );
+    await settled(doubles, () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    return doubles.evaluate(() =>
+      Object.fromEntries(
+        ['own', 'foe'].map(side => {
+          const panel = document.querySelector(`#matchup-${side}`),
+            list = panel.querySelector('.matchup-moves'),
+            last = panel.lastElementChild.getBoundingClientRect(),
+            six = document.querySelector(`#${side}-six`);
+          return [
+            side,
+            {
+              font: getComputedStyle(list).fontSize,
+              compact: list.dataset.compact,
+              whole: list.scrollHeight <= list.clientHeight,
+              rows: list.querySelectorAll('.move-line').length,
+              clearOfSix: !six.getClientRects().length || last.bottom <= six.getBoundingClientRect().top,
+            },
+          ];
+        }),
+      ),
+    );
+  };
+  const fullSize = sizes =>
+    ['own', 'foe'].every(
+      side =>
+        sizes[side].font === '18px' &&
+        sizes[side].compact === 'false' &&
+        sizes[side].whole &&
+        sizes[side].rows === 4 &&
+        sizes[side].clearOfSix,
+    );
+  // v1.92.0: during a battle on the iPad (1080 by 672) your own six stand under your four moves, and the moves keep
+  // their full size.
+  const duringBattleSize = await panelsAt(672, true);
+  check(
+    fullSize(duringBattleSize),
+    `At the iPad's size during a battle (1080 by 672), with your own six under your moves, both lists of four moves keep their full 18px, one move a line, whole, and each panel's rows end above its six: ${JSON.stringify(duringBattleSize)}`,
   );
-  await settled(doubles, () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
-  const afterBattleSize = await doubles.evaluate(() =>
-    Object.fromEntries(
-      ['own', 'foe'].map(side => {
-        const panel = document.querySelector(`#matchup-${side}`),
-          list = panel.querySelector('.matchup-moves'),
-          last = panel.lastElementChild.getBoundingClientRect(),
-          six = document.querySelector('#foe-six').getBoundingClientRect();
-        return [
-          side,
-          {
-            font: getComputedStyle(list).fontSize,
-            compact: list.dataset.compact,
-            whole: list.scrollHeight <= list.clientHeight,
-            rows: list.querySelectorAll('.move-line').length,
-            clearOfSix: side === 'own' || last.bottom <= six.top,
-          },
-        ];
-      }),
-    ),
-  );
+  const afterBattleSize = await panelsAt(622, false);
+  await doubles.evaluate(() => document.querySelector('#test-no-own-six')?.remove());
   await doubles.setViewportSize(before);
   await settled(doubles, () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
   check(
-    ['own', 'foe'].every(
-      side =>
-        afterBattleSize[side].font === '18px' &&
-        afterBattleSize[side].compact === 'false' &&
-        afterBattleSize[side].whole &&
-        afterBattleSize[side].rows === 4 &&
-        afterBattleSize[side].clearOfSix,
-    ),
+    fullSize(afterBattleSize),
     `At the room the iPad leaves the panels once a battle is over (1080 by 622), both lists of four moves keep their full 18px, one move a line, whole, and their panel's rows end above their six: ${JSON.stringify(afterBattleSize)}`,
   );
   // v1.81.0 (Martin, 2026-12-21: "add Nature: label to start of nature row (i.e., +def -spe in this one)").
