@@ -35,7 +35,7 @@ import {updateTimer, replayRowHtml, wireReplayRow, redraw} from './views/battle-
 import {openChat, showChat, refreshChat, stepChatSpot} from './views/chat.js';
 import {openCalc, stepCalcSet, loadCalc} from './views/calc.js';
 import {showMenu} from './views/select-menu.js';
-import {incomingChallenger, pressChallenge, showBattleMenu} from './views/start-menu.js';
+import {incomingChallenger, pressChallenge, showBattleMenu, showFormatMenu} from './views/start-menu.js';
 import {readyAsked, pressReady, tickSeries} from './views/series.js';
 import {showTeams, turnTeamsPage, openTeamDetail, showTeamProblems} from './views/vgc-teams.js';
 import {showStats} from './views/ladder-stats.js';
@@ -288,14 +288,19 @@ async function init() {
       )
         // The cursor lands on the button that opened the view B just left (v1.83.0).
         showMenu(modal.dataset.view);
-      // The challenge view goes back to the Start menu the same way.
-      else if (modal.open && ['challenge', 'teams'].includes(modal.dataset.view)) showBattleMenu();
+      // A view opened from the Start menu goes back to that menu the same way, with the cursor on the button that
+      // opened it (v1.84.0): Challenge a user, the Format view, and the choice between a game and a series.
+      else if (modal.open && modal.dataset.view === 'challenge') showBattleMenu('challenge');
+      else if (modal.open && modal.dataset.view === 'formatmenu') showBattleMenu('format');
+      else if (modal.open && modal.dataset.view === 'forfeit') showBattleMenu('forfeit');
+      // The VGC team list goes back to the Format view, which opened it.
+      else if (modal.open && modal.dataset.view === 'teams') showFormatMenu('vgc-team');
       // The format list goes back to the view it was opened from, which now shows the picked format.
       // A team's Pokémon go back to the team list, with the cursor on that team.
       else if (modal.open && modal.dataset.view === 'teamdetail') showTeams(false, app.teamDetail.id);
       else if (modal.open && modal.dataset.view === 'formats') {
         if (app.formatsFor === 'stats') showStats();
-        else showBattleMenu();
+        else showFormatMenu('pick-format');
       } else if (modal.open) closeModal();
       // While the app is finding an opponent, B on the battle view cancels the search (v1.75.0; Martin, 2026-12-21:
       // "pressing b when searching for an opponent should cancel the search. i shouldnt have to press start and

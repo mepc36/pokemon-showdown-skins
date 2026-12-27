@@ -106,10 +106,9 @@ export default async function () {
     doubles.evaluate(() => ({
       title: document.querySelector('#modal-title').textContent,
       focus: document.activeElement?.id,
-      top: [...document.querySelectorAll('#format, #vgc-team')]
-        .map(button => `${button.textContent}${button.disabled ? '(off)' : ''}`)
-        .join(),
-      buttons: [...document.querySelectorAll('#primary, #challenge, #forfeit')]
+      // Every button of the view that is open, in its order: the Start menu, the Format view, or the choice between
+      // a game and a series (v1.84.0: each is one row of buttons in fixed places).
+      buttons: [...document.querySelectorAll('.start-grid button')]
         .map(button => `${button.textContent}${button.disabled ? '(off)' : ''}`)
         .join(),
     }));
@@ -177,13 +176,26 @@ export default async function () {
   );
   let shownMenu = await menu();
   check(
-    shownMenu.top === 'Format: Random Battle' &&
-      shownMenu.buttons === 'Find Battle,Challenge User' &&
+    shownMenu.buttons === 'Find Battle,Challenge User,Format: Random Battle' &&
       shownMenu.focus === 'primary' &&
-      (await doubles.locator('#vgc-team').count()) === 0,
-    `The Start menu has a Format button over Find Battle and Challenge User, no Forfeit outside a battle, and no team button in Random Battle: ${JSON.stringify(shownMenu)}`,
+      (await startLayout(doubles)),
+    `The Start menu has three buttons in one row: Find Battle, Challenge User and Format, with no Forfeit outside a battle (v1.84.0): ${JSON.stringify(shownMenu)}`,
   );
+  // v1.84.0 (Martin, 2026-12-26: "I also think we should handle all format questions, like open/closed, and team
+  // selection, udner a menu brought up when you click "Format: VGC Reg M-C" or whatever"; on the mockup he took "try
+  // 2"): the Format view has the same three buttons in every format. In Random Battle the team and the sheets are
+  // decided by the format, so their buttons are off and say the answer.
   await doubles.locator('#format').click();
+  await doubles.waitForFunction(() => document.querySelector('#modal').dataset.view === 'formatmenu');
+  let formatView = await menu();
+  check(
+    formatView.title === 'Format' &&
+      formatView.buttons === 'Format: Random Battle,Team: Random(off),Sheets: Closed(off)' &&
+      formatView.focus === 'pick-format' &&
+      (await startLayout(doubles)),
+    `Format opens the Format view: the format, the team and the sheets in one row, and in Random Battle the team reads "Random" and the sheets "Closed", both off: ${JSON.stringify(formatView)}`,
+  );
+  await doubles.locator('#pick-format').click();
   await doubles.waitForSelector('#format-1');
   check(
     (await doubles.locator('#modal-title').innerText()) === 'Format' &&
@@ -209,13 +221,19 @@ export default async function () {
     'A marks a format and stays in the list',
   );
   await press('Escape');
+  formatView = await menu();
+  await press('Escape');
   shownMenu = await menu();
   check(
-    shownMenu.title === 'Battle' &&
-      shownMenu.top === 'Format: VGC Reg M-C,Pick a team' &&
-      shownMenu.buttons === 'Find Battle(off),Challenge User(off)',
-    `B goes back to the Start menu, now for VGC: a Pick a team button, and Find Battle and Challenge User wait for a team: ${JSON.stringify(shownMenu)}`,
+    formatView.title === 'Format' &&
+      formatView.buttons === 'Format: VGC Reg M-C,Team: Pick a team,Sheets: Closed' &&
+      formatView.focus === 'pick-format' &&
+      shownMenu.title === 'Battle' &&
+      shownMenu.buttons === 'Find Battle(off),Challenge User(off),Format: VGC Reg M-C' &&
+      shownMenu.focus === 'format',
+    `B in the list of formats goes back to the Format view, now for VGC, with the cursor on the Format button: the team reads "Pick a team" and the sheets can be flipped. B again goes back to the Start menu with the cursor on Format, where Find Battle and Challenge User wait for a team: ${JSON.stringify(formatView)} ${JSON.stringify(shownMenu)}`,
   );
+  await press('Enter');
   await doubles.locator('#vgc-team').click();
   await doubles.waitForSelector('#team-1');
   check(
@@ -249,15 +267,19 @@ export default async function () {
     'A marks a team and stays in the list, and the marked team goes to the top with the cursor on it',
   );
   await press('Escape');
+  formatView = await menu();
+  await press('Escape');
   shownMenu = await menu();
   check(
-    shownMenu.title === 'Battle' &&
-      shownMenu.top === "Format: VGC Reg M-C,Rilla & Starmie's team" &&
-      shownMenu.buttons === 'Find Battle,Challenge User' &&
-      shownMenu.focus === 'primary',
-    `B goes back to the Start menu, where the team's name sits in place of Pick a team and both buttons are live: ${JSON.stringify(shownMenu)}`,
+    formatView.title === 'Format' &&
+      formatView.buttons === "Format: VGC Reg M-C,Team: Rilla & Starmie's team,Sheets: Closed" &&
+      formatView.focus === 'vgc-team' &&
+      shownMenu.title === 'Battle' &&
+      shownMenu.buttons === 'Find Battle,Challenge User,Format: VGC Reg M-C' &&
+      shownMenu.focus === 'format',
+    `B in the team list goes back to the Format view with the cursor on the team button, which now reads the team's name; B again goes back to the Start menu, where both buttons are live: ${JSON.stringify(formatView)} ${JSON.stringify(shownMenu)}`,
   );
-  await press('Enter');
+  await press('ArrowLeft', 'ArrowLeft', 'Enter');
   await doubles.waitForFunction(() => document.querySelector('#modal-title')?.textContent === 'Team not accepted');
   let commands = await sent();
   check(
@@ -1583,9 +1605,8 @@ export default async function () {
   );
   shownMenu = await menu();
   check(
-    shownMenu.top === "Format: VGC Reg M-C,Rilla & Starmie's team" &&
-      shownMenu.buttons === 'Find Battle,Challenge User',
-    'The format and the team are remembered when the page loads again',
+    shownMenu.buttons === 'Find Battle,Challenge User,Format: VGC Reg M-C',
+    `The format and the team are remembered when the page loads again: Find Battle is live in VGC: ${JSON.stringify(shownMenu)}`,
   );
   await doubles.locator('#challenge').click();
   check(
@@ -1709,6 +1730,7 @@ export default async function () {
   await doubles.waitForFunction(
     () => document.querySelector('#modal').open && document.querySelector('#primary')?.textContent === 'Find Battle',
   );
+  await doubles.locator('#format').click();
   await doubles.locator('#vgc-team').click();
   await doubles.waitForFunction(() => document.querySelector('#teams-status')?.textContent === 'Page 1 of 5');
   const teamList = () =>
@@ -2087,8 +2109,10 @@ export default async function () {
   await press('Escape');
   shownMenu = await menu();
   check(
-    shownMenu.title === 'Battle' && shownMenu.top === 'Format: VGC Reg M-C,Team 17',
-    "B from the list returns to the Start menu with the marked team's name",
+    shownMenu.title === 'Format' &&
+      shownMenu.buttons === 'Format: VGC Reg M-C,Team: Team 17,Sheets: Closed' &&
+      shownMenu.focus === 'vgc-team',
+    `B from the list returns to the Format view with the marked team's name on the team button and the cursor on it: ${JSON.stringify(shownMenu)}`,
   );
   await doubles.locator('#vgc-team').click();
   await doubles.waitForFunction(() => document.activeElement?.id === 'team-1');
@@ -2097,9 +2121,10 @@ export default async function () {
     listed.status === 'Page 1 of 5' && listed.chosen === 'Team 17',
     'The list opens on its first page with the cursor on the marked team, which is the most recently used one',
   );
-  // Every Start menu button is the size of a Select menu button: same width, height, padding and type.
+  // Every button of the Format view and of the Start menu is the size of a Select menu button: same width, height,
+  // padding and type.
   await press('Escape');
-  await doubles.waitForFunction(() => document.querySelector('#modal-title').textContent === 'Battle');
+  await doubles.waitForFunction(() => document.querySelector('#modal-title').textContent === 'Format');
   const sizes = selector =>
     doubles.evaluate(
       pick =>
@@ -2116,7 +2141,7 @@ export default async function () {
         }),
       selector,
     );
-  const startSizes = await sizes('#primary, #challenge, #format, #vgc-team'),
+  const startSizes = await sizes('.start-grid button'),
     laidOut = await startLayout(doubles);
   await doubles.evaluate(() =>
     localStorage.setItem(
@@ -2128,22 +2153,30 @@ export default async function () {
       }),
     ),
   );
-  await press('Escape', 'Space');
-  await doubles.waitForFunction(() => document.querySelector('#vgc-team')?.textContent.startsWith('a team name'));
-  const longSizes = await sizes('#primary, #challenge, #format, #vgc-team'),
+  // B goes back to the Start menu with the cursor on Format, and A opens the Format view again, with the long name.
+  await press('Escape', 'Enter');
+  await doubles.waitForFunction(() => document.querySelector('#vgc-team')?.textContent.startsWith('Team: a team name'));
+  const longSizes = await sizes('.start-grid button'),
     longLaidOut = await startLayout(doubles),
     noOverflow = !(await fit(doubles)).length;
+  await press('Escape');
+  await doubles.waitForFunction(() => document.querySelector('#modal-title').textContent === 'Battle');
+  const menuSizes = await sizes('.start-grid button'),
+    menuLaidOut = await startLayout(doubles);
   await press('Escape', 'Tab');
   await doubles.waitForFunction(() => document.querySelector('#modal-title').textContent === 'Menu');
   const selectSizes = await sizes('.menu-grid button');
   check(
     laidOut &&
       longLaidOut &&
+      menuLaidOut &&
       noOverflow &&
-      startSizes.length === 4 &&
+      startSizes.length === 3 &&
+      longSizes.length === 3 &&
+      menuSizes.length === 3 &&
       selectSizes.length === 8 &&
-      new Set([...startSizes, ...longSizes, ...selectSizes]).size === 1,
-    `Every Start menu button is exactly the size of a Select menu button and stands in its own fixed place of three columns (v1.83.0), and a long team name is cut and never widens its button: ${[...new Set([...startSizes, ...longSizes, ...selectSizes])].join(' / ')}`,
+      new Set([...startSizes, ...longSizes, ...menuSizes, ...selectSizes]).size === 1,
+    `Every button of the Format view and of the Start menu is exactly the size of a Select menu button and stands in its own fixed place, and a long team name is cut and never widens its button: ${[...new Set([...startSizes, ...longSizes, ...menuSizes, ...selectSizes])].join(' / ')}`,
   );
   await press('Escape');
   check(!doublesErrors.length, `The team list and the team view raise no error: ${doublesErrors.join(' ; ')}`);
@@ -2167,6 +2200,9 @@ export default async function () {
     );
   };
   await openStart();
+  // The Sheets button stands in the Format view (v1.84.0; in the Start menu before).
+  await doubles.locator('#format').click();
+  await doubles.waitForSelector('#sheets');
   const sheetsButton = () =>
     doubles.evaluate(() => {
       const button = document.querySelector('#sheets'),
@@ -2183,7 +2219,7 @@ export default async function () {
         beside:
           Math.abs(box(button).top - box(document.querySelector('#vgc-team')).top) < 1 &&
           box(button).left > box(document.querySelector('#vgc-team')).right,
-        open: document.querySelector('#modal').open && document.querySelector('#modal-title').textContent === 'Battle',
+        open: document.querySelector('#modal').open && document.querySelector('#modal-title').textContent === 'Format',
       };
     });
   let sheets = await sheetsButton();
@@ -2192,22 +2228,22 @@ export default async function () {
       !sheets.off &&
       sheets.label === 'Open team sheets: decline' &&
       sheets.kept === null &&
-      sheets.order === 'primary,challenge,format,vgc-team,sheets' &&
+      sheets.order === 'pick-format,vgc-team,sheets' &&
+      sheets.focus === 'pick-format' &&
       sheets.sameSize &&
       sheets.beside &&
       (await startLayout(doubles)),
-    `In VGC the Start menu has a Sheets button right beside the team button, at the right of the bottom row, the size of the other buttons, and it reads "Sheets: Closed" until he changes it: ${JSON.stringify(sheets)}`,
+    `In VGC the Format view has a Sheets button right beside the team button, the size of the other buttons, and it reads "Sheets: Closed" until he changes it: ${JSON.stringify(sheets)}`,
   );
-  // The d-pad reaches it: Down from Find Battle goes to Format, which stands right under it (v1.83.0), and Right goes
-  // along the bottom row, to the team button and then to Sheets.
-  await press('ArrowDown');
+  // The d-pad reaches it: Right goes along the row, from the Format button to the team button and then to Sheets.
+  await press('ArrowRight');
   const underFind = await doubles.evaluate(() => document.activeElement?.id);
-  await press('ArrowRight', 'ArrowRight');
+  await press('ArrowRight');
   const reached = await doubles.evaluate(() => document.activeElement?.id);
   await press('Enter');
   sheets = await sheetsButton();
   check(
-    underFind === 'format' &&
+    underFind === 'vgc-team' &&
       reached === 'sheets' &&
       sheets.text === 'Sheets: Open' &&
       sheets.label === 'Open team sheets: accept' &&
@@ -2230,6 +2266,8 @@ export default async function () {
       sheets.kept === 'open',
     `A again flips it back to "Sheets: Closed", and once more to "Sheets: Open": ${flippedBack.text}, ${sheets.text}`,
   );
+  // B goes back to the Start menu with the cursor on Format; Find Battle is two presses to the left.
+  await press('Escape');
   await doubles.locator('#primary').click();
   await stepIs('team');
   // Both sheets have arrived when each of their six team buttons shows an item. "2" shows their team row.
@@ -2254,12 +2292,24 @@ export default async function () {
         'Inteleon, not seen yet | Sandaconda, not seen yet | Farfetch’d, not seen yet | Rampardos, not seen yet | Malamar, not seen yet | Wyrdeer, not seen yet',
     `With "Sheets: Open" the app accepts open team sheets once and never declines; at team preview each of their six team buttons then shows its item and its ability, and their six in the side panel are still all not seen yet: ${JSON.stringify({...atSheetPreview, sent: atSheetPreview.sent.slice(-3)})}`,
   );
+  // v1.84.0: during a battle "Forfeit battle" stands where Find Battle stands, red where Find Battle is blue, with the
+  // cursor on it; Challenge User and Format are off, so nothing about the format can change, the sheets neither.
   await startMenu();
-  const lockedSheets = await sheetsButton();
+  const duringBattle = {
+    ...(await menu()),
+    laidOut: await startLayout(doubles),
+    fill: await doubles.evaluate(() => {
+      const look = getComputedStyle(document.querySelector('#forfeit'));
+      return `${look.backgroundImage} | ${look.color}`;
+    }),
+  };
   await press('Escape');
   check(
-    lockedSheets.off && lockedSheets.text === 'Sheets: Open',
-    `During a battle the Sheets button is off, like the Format button: ${JSON.stringify(lockedSheets)}`,
+    duringBattle.buttons === 'Forfeit battle,Challenge User(off),Format: VGC Reg M-C(off)' &&
+      duringBattle.focus === 'forfeit' &&
+      duringBattle.laidOut &&
+      duringBattle.fill === 'linear-gradient(rgb(208, 74, 82), rgb(161, 40, 59)) | rgb(255, 255, 255)',
+    `During a battle the Start menu has "Forfeit battle" in Find Battle's place, with a red fill and white letters, under the cursor, and Challenge User and Format are off: ${JSON.stringify(duringBattle)}`,
   );
   await press('Enter', 'ArrowRight', 'Enter', 'ArrowRight', 'Enter', 'ArrowRight', 'Enter');
   await doubles.waitForFunction(() => document.activeElement?.id === 'preview-start');

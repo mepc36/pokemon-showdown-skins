@@ -114,21 +114,22 @@ export async function settled(page, fn, arg) {
     await new Promise(resolve => setTimeout(resolve, 5));
   }
 }
-// The Start menu's buttons are all one size, a third of the menu's row, 24px apart across and 12px apart down. Each
-// button has one fixed place in three columns and two rows, in every format and state (v1.83.0; Martin, 2026-12-26:
-// "Keep the buttons in the same place as much as possible ... format should always be in left column under find
-// battle"). A place whose button does not show stays empty, and no row is centered. (v1.54.0 to v1.82.0: the buttons
-// filled rows of three from the top, and every row sat in the middle of the menu.)
+// The Start menu's buttons are all one size, a third of the menu's row, 24px apart. The menu has three buttons in one
+// row, each in one fixed place in every format and state (v1.84.0; Martin, 2026-12-26: "That shopudl leave the start
+// menu with 3 buttiobns, Fiund Battkle, Challenge User, and Foirmat"): Find Battle, or "Forfeit battle" while a battle
+// or a series runs; Challenge User; Format. The Format view and the choice between a game and a series are laid out
+// the same way, so startLayout checks them too. A place whose button does not show stays empty, and no row is
+// centered. (v1.83.0 had two rows of fixed places; v1.54.0 to v1.82.0 filled rows of three and centered them.)
 export const START_PLACES = {
   primary: [1, 1],
+  forfeit: [1, 1],
   challenge: [1, 2],
-  forfeit: [1, 3],
-  'forfeit-game': [1, 3],
-  rematch: [1, 3],
-  format: [2, 1],
-  'vgc-team': [2, 2],
-  sheets: [2, 3],
-  'forfeit-series': [2, 3],
+  format: [1, 3],
+  'pick-format': [1, 1],
+  'vgc-team': [1, 2],
+  sheets: [1, 3],
+  'forfeit-game': [1, 1],
+  'forfeit-series': [1, 2],
 };
 export const startLayout = page =>
   page.evaluate(places => {

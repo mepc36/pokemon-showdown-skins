@@ -572,7 +572,9 @@ export default async function () {
   await doubles.waitForFunction(
     () => document.querySelector('#modal').open && document.querySelector('#primary')?.textContent === 'Find Battle',
   );
+  // The format and the team are picked in the Format view (v1.84.0): Format, then its list; B comes back to the view.
   await doubles.locator('#format').click();
+  await doubles.locator('#pick-format').click();
   await doubles.locator('#format-2').click();
   await doubles.keyboard.press('Escape');
   await doubles.locator('#vgc-team').click();
