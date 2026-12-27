@@ -3,7 +3,7 @@
 // message.
 import {CHAT_MESSAGE_LIMIT} from '../session.mjs';
 import {app} from '../app-state.js';
-import {$, escape, btn, modal, showModal} from '../ui.js';
+import {$, escape, btn, modal, showModal, viewStart} from '../ui.js';
 import {boldNames, lineLevels, chatFontSize} from '../chat-lines.mjs';
 import {spotPieces, END_SPOT} from '../turn-spots.mjs';
 
@@ -312,8 +312,9 @@ export function showChat(step = 0) {
   // Without a battle's room there is nobody to write to: the box and the button keep their places and are switched off.
   $('chat-text').disabled = $('send-chat').disabled = !canChat();
   if (opens && !$('send-chat').disabled) $('send-chat').focus({preventScroll: true});
-  if ($('send-chat').disabled && document.activeElement === document.body)
-    $('modal-close').focus({preventScroll: true});
+  // With Send off the cursor has no button to stand on: it stands on the view itself (on the × for a finger).
+  if ($('send-chat').disabled && [document.body, $('send-chat')].includes(document.activeElement))
+    viewStart().focus({preventScroll: true});
   app.chatShown = chatStamp();
   if (chatRead.room !== (app.state.room || '')) chatRead = {room: app.state.room || '', keys: new Set()};
   for (const message of messages[index] || []) if (!message.own) chatRead.keys.add(message.key);

@@ -29,7 +29,7 @@ import {
   ownTeam,
   updateMusic,
 } from './battle-state.js';
-import {reportError, reportWarning, safe} from './views/errors.js';
+import {reportError, reportWarning, safe, turnErrorsPage} from './views/errors.js';
 import {lookForNewerSets, lookForNewerVgcSets} from './sets-watch.js';
 import {updateTimer, replayRowHtml, wireReplayRow, redraw} from './views/battle-screen.js';
 import {openChat, showChat, refreshChat, stepChatSpot} from './views/chat.js';
@@ -272,6 +272,11 @@ async function init() {
         return;
       }
       if (modal.open && modal.dataset.view === 'teams' && turnTeamsPage(action)) return;
+      // The Errors view: Up and Down turn its page, and the cursor never leaves Clear, its one button.
+      if (modal.open && modal.dataset.view === 'errors') {
+        if (action === 'up' || action === 'down') turnErrorsPage(action === 'down' ? 1 : -1);
+        return;
+      }
       // The damage calc: Left and Right move the cursor along the set buttons, and it never leaves them.
       if (modal.open && modal.dataset.view === 'calc') {
         if (action === 'left' || action === 'right') stepCalcSet(action === 'right' ? 1 : -1);

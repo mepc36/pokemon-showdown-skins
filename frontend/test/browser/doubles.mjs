@@ -1942,20 +1942,23 @@ export default async function () {
     narrow.count === 6 && narrow.width === 30 && narrow.inside && narrow.rowTall && !(await fit(doubles)).length,
     `On a narrower screen a team's six icons are smaller and all stand inside their column, which is as tall as the team's button: ${JSON.stringify(narrow)}`,
   );
-  // Nothing wraps round. Up from the first team goes to the ×, the view's first button, and Up there goes nowhere.
+  // Nothing wraps round. The view has no × for the controller (v1.87.0), so the first team is its first button, and Up
+  // there goes nowhere.
+  const closeShown = await doubles.evaluate(() => document.querySelector('#modal-close').getClientRects().length);
   await press('ArrowUp');
-  const onClose = (await teamList()).focus;
+  const onFirst = (await teamList()).focus;
   await press('ArrowUp');
-  const stillOnClose = await teamList();
-  await press('ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown');
+  const stillOnFirst = await teamList();
+  await press('ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown');
   listed = await teamList();
   check(
-    onClose === 'modal-close' &&
-      stillOnClose.focus === 'modal-close' &&
-      stillOnClose.status === 'Page 1 of 5' &&
+    closeShown === 0 &&
+      onFirst === 'team-1' &&
+      stillOnFirst.focus === 'team-1' &&
+      stillOnFirst.status === 'Page 1 of 5' &&
       listed.focus === 'team-5' &&
       listed.status === 'Page 1 of 5',
-    `Up from the first team goes to the ×, Up on the × goes nowhere, and the d-pad moves down the page's five teams: ${JSON.stringify({onClose, still: stillOnClose.focus, focus: listed.focus})}`,
+    `The team list shows no × for the controller, Up on the first team goes nowhere, and the d-pad moves down the page's five teams: ${JSON.stringify({closeShown, onFirst, still: stillOnFirst.focus, focus: listed.focus})}`,
   );
   // v1.68.0 (Martin, 2026-12-14: "should this screen be paged through right to left? Otherwise we cant get to
   // refresh"). Left and Right turn the page; Up and Down stay on it. So Down from a page's last team goes to Refresh

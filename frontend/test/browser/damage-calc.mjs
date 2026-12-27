@@ -95,8 +95,8 @@ export default async function () {
       view.note === 'Nasty Plot is a status move. It deals no damage.' &&
       view.result === null &&
       view.sets.length === 0 &&
-      view.focus === 'modal-close',
-    `D on a status move opens the damage calc, which says the move deals no damage and shows no numbers: ${JSON.stringify([view.note, view.focus])}`,
+      view.focus === 'modal',
+    `D on a status move opens the damage calc, which says the move deals no damage and shows no numbers, with the cursor on the view itself, which has no button: ${JSON.stringify([view.note, view.focus])}`,
   );
   await page.keyboard.press('d');
   await shut(page);

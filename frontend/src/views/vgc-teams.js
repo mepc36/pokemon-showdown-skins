@@ -154,12 +154,13 @@ export function showTeams(load = true, focusTeam = null) {
 // could only be reached from the last page. Now Up and Down stay on the page, and Down from a page's last team goes
 // to Refresh on every page.
 // Nothing wraps round ("No wrapping around to start"): the first and the last page are ends, Down on Refresh, the
-// view's last button, goes nowhere, and so does Up on the ×, its first. In other views the cursor goes round.
+// view's last button, goes nowhere, and so does Up on the page's first team, its first (the × until v1.87.0, which
+// took the × away for the controller). In other views the cursor goes round.
 // It answers true when the press is dealt with here, and false when the d-pad should move as in any other view.
 export function turnTeamsPage(direction) {
   const cursor = document.activeElement?.id || '';
-  if ((direction === 'down' && cursor === 'team-refresh') || (direction === 'up' && cursor === 'modal-close'))
-    return true;
+  const first = $('modal-body').querySelector('[data-nav]:not(:disabled)')?.id || '';
+  if ((direction === 'down' && cursor === 'team-refresh') || (direction === 'up' && cursor === first)) return true;
   if (direction !== 'left' && direction !== 'right') return false;
   turnTeamsPageBy(direction === 'right' ? 1 : -1);
   return true;

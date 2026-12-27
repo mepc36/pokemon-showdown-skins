@@ -2,7 +2,7 @@
 // offline preview, in a live battle, and in a VGC battle and its team list.
 // A tap is a real one (Playwright's tap), so the browser makes its own click after it, as on the iPad. A long press and
 // a swipe are sent as the touch events a finger makes, which is the one way to hold or move a finger in both browsers.
-import {base, openPage, check, fit, pad, gamepad} from './support.mjs';
+import {base, openPage, check, settled, fit, pad, gamepad} from './support.mjs';
 
 // What the iPad does after a tap, done for the browsers that do not (v1.62.0). After a finger leaves, a browser makes
 // a mousedown, a mouseup and a click by itself. On the iPad that mousedown takes the cursor off whichever button has
@@ -405,6 +405,36 @@ export default async function () {
   );
   check(!(await fit(page)).length, `Nothing is off the screen with Select and Start showing: ${await fit(page)}`);
   await page.locator('#modal-close').tap();
+  // The Errors view's pages (v1.87.0): a swipe up shows the next page and a swipe down the one before. For a finger
+  // the view has its ×, which a controller never sees.
+  await settled(page, async () => {
+    const {reportWarning} = await import('/src/views/errors.js');
+    for (let line = 1; line <= 5; line++) reportWarning(`touch-page-${line}`, `Line ${line} of five.`);
+  });
+  await page.locator('#finger-select').tap();
+  await page.locator('#errors').tap();
+  const errorsPage = () => page.locator('#errors-page').innerText();
+  const closeShows = await page.locator('#modal-close').isVisible();
+  const firstPage = await errorsPage();
+  await swipe(page, '#errors-list', 0, -120);
+  const nextPage = await errorsPage();
+  await swipe(page, '#errors-list', 0, -120);
+  const endPage = await errorsPage();
+  await swipe(page, '#errors-list', 0, 120);
+  const backPage = await errorsPage();
+  await page.locator('#clear-errors').tap();
+  const cleared = await page.locator('.error-entry').count();
+  await page.locator('#modal-close').tap();
+  check(
+    closeShows &&
+      firstPage === 'Page 1 of 2' &&
+      nextPage === 'Page 2 of 2' &&
+      endPage === 'Page 2 of 2' &&
+      backPage === 'Page 1 of 2' &&
+      cleared === 0 &&
+      (await view(page)) === '',
+    `In the Errors view a swipe up shows the next page, a swipe down the page before, and the last page is an end; a tap on Clear empties it, and the × that shows for a finger closes it: ${[closeShows, firstPage, nextPage, endPage, backPage, cleared].join()}`,
+  );
   await page.locator('#finger-chat').tap();
   check((await view(page)) === 'chat', 'One tap on Chat opens the chat');
   await page.locator('#modal-close').tap();
@@ -420,6 +450,33 @@ export default async function () {
   check(
     (await notice()).startsWith('Psyshock selected') && !(await fingerMode(page)),
     'A mouse click on a move the cursor is not on still chooses it at once, and brings up no Select or Start',
+  );
+  // No view has a × for the controller, and every view has one for the finger (v1.87.0). The view's header and
+  // what stands under it are in one place either way.
+  const header = () =>
+    page.evaluate(() => {
+      const top = element => Math.round(element.getBoundingClientRect().top);
+      return {
+        close: document.querySelector('#modal-close').getClientRects().length > 0,
+        header: Math.round(document.querySelector('.modal-header').getBoundingClientRect().height),
+        body: top(document.querySelector('#modal-body')) - top(document.querySelector('#modal')),
+      };
+    });
+  await pad(page, 8);
+  await pad(page, 1);
+  const statsView = await view(page);
+  const byController = await header();
+  await page.locator('#modal-title').tap();
+  const byFinger = await header();
+  await page.locator('#modal-close').tap();
+  check(
+    !byController.close &&
+      byFinger.close &&
+      byController.header === byFinger.header &&
+      byController.body === byFinger.body &&
+      statsView === 'stats' &&
+      (await view(page)) === '',
+    `A view opened with the controller shows no ×; after a touch on it the × shows, and the header is as tall and the view's content as low as before: ${JSON.stringify([byController, byFinger])}`,
   );
   check(errors.length === 0, `The finger raises no error in the offline preview: ${errors.join(' | ')}`);
   await page.close();

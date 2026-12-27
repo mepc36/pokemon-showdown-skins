@@ -28,7 +28,7 @@
 
 - `src/finger.js` says what each tap, long press and swipe does in the app. Its top comment lists every gesture beside the controller button it stands for. It sends the same actions the controller sends, through the one function `act` in `main.js`.
 - `src/app-state.js` holds the values that more than one file reads or changes, as fields of `app`. Search for `app.NAME` to find every use of one.
-- `src/ui.js` holds `$`, `escape`, `btn`, `nameTag`, `setHtml`, and the one dialog every view opens in (`showModal`, `closeModal`).
+- `src/ui.js` holds `$`, `escape`, `btn`, `nameTag`, `setHtml`, and the one dialog every view opens in (`showModal`, `closeModal`). No view has a × for the controller (v1.87.0): B closes a view, and the × shows only while the finger's buttons show (`body.finger`, the rule is in `styles.css`). `viewStart` says where the cursor stands when a view opens and puts it nowhere itself: on the view's first button that can be pressed, or on the view itself when it has none.
 - `src/battle-state.js` holds what the views ask about the battle: `doublesMode`, `ownTeam`, `foes`, `knownMoves`, the sets data, the music, and `startLive`.
 - `src/formats.mjs` lists the formats the app plays. It is the only file whose code writes a format's id. A VGC regulation's best-of-three format is an entry of its own there (`VGC_BO3`); `series` says how many games a battle of a format has at most.
 - `src/sets-watch.js` keeps the random battle sets data up to date while the app runs, and the VGC sets data (`lookForNewerVgcSets`).
@@ -48,7 +48,7 @@
 - `vgc-teams.js` holds the VGC team list and one team's six Pokémon.
 - `series.js` holds what a best-of-three series shows: the overlay over the field between two games, with the last game's result and the "Ready for game N" button, and the words of the name lines at the bottom of their side panel (`nameLines`): two names in a single battle, and "Set:" over each name with its won games in a game of a series.
 - `ladder-stats.js` holds the Ladder stats view.
-- `errors.js` holds the error view, the Errors view, the warning mark, and `safe`.
+- `errors.js` holds the error view, the Errors view, the warning mark, and `safe`. The Errors view shows four lines a page with one button, Clear, which has the cursor; Up and Down turn the page (`turnErrorsPage`, v1.87.0).
 - `src/doubles-view.js` holds the controls of a VGC doubles battle. The views hand a doubles battle to it. It also holds the two rings: the one Pokémon of each side that the side panels compare (`ownRing`, `foeRing`, `matchup`, `rings`).
 - A view may import another view. No view imports `main.js`.
 

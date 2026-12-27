@@ -614,6 +614,17 @@ pre {
 #modal-close {
   flex-shrink: 0;
 }
+/* No view has a × for the controller (v1.87.0; Martin, 2026-12-27: "in general, I do not want an X button on the menu.
+   being controler first, we use b to exit menus, noit clicking a on an x menu"). B closes a view. A finger has no B, so
+   the × shows while the finger's own buttons show (body.finger, finger.js) and goes away with them at the first press
+   on the controller; he said yes to that. The header keeps the ×'s height either way, so nothing under it moves. A
+   view with no button of its own has the cursor on the view itself, which draws no outline. */
+body:not(.finger) #modal-close {
+  display: none;
+}
+dialog:focus {
+  outline: none;
+}
 
 /* Controller-first landscape layout: one panel, sibling pages, no scroll. */
 html,
@@ -647,7 +658,8 @@ dialog {
   overflow: hidden;
 }
 .modal-header {
-  min-height: 40px;
+  /* As tall as the ×, so the header is the same with it and without it (v1.87.0). */
+  min-height: 44px;
   gap: 12px;
 }
 .modal-header h2 {
@@ -908,7 +920,7 @@ dialog[data-view] #modal-body:has(.inspection-footer) {
     padding: 12px 16px;
   }
   .modal-header {
-    min-height: 36px;
+    min-height: 38px;
   }
   .modal-header h2 {
     font-size: 21px;
@@ -2615,9 +2627,72 @@ dialog[data-view='chat'] .chat-turn {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+/* The Errors view (v1.87.0): four places of one height, a page line and Clear. Nothing in it scrolls. A place holds
+   the time and two lines of the message; a longer message ends in dots. The page line has ▲ and ▼ where the team
+   list's has ◀ and ▶, because Up and Down turn this view's page; each arrow keeps its room while it is not shown. */
 dialog[data-view='errors'] #modal-body {
-  max-height: 70vh;
-  overflow: auto;
+  overflow: hidden;
+}
+#errors-list {
+  display: grid;
+  grid-template-rows: repeat(4, 92px);
+  gap: 8px;
+}
+#errors-list[data-empty='true'] {
+  align-items: center;
+  grid-template-rows: 392px;
+}
+#errors-list .error-entry {
+  margin: 0;
+  padding: 8px 14px;
+  overflow: hidden;
+}
+#errors-list .error-entry p {
+  margin: 4px 0 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  line-height: 25px;
+}
+#errors-page {
+  text-align: center;
+}
+#errors-page::before,
+#errors-page::after {
+  visibility: hidden;
+  color: #1d4e89;
+  font-weight: 700;
+}
+#errors-page::before {
+  content: '▲';
+  margin-right: 8px;
+}
+#errors-page::after {
+  content: '▼';
+  margin-left: 8px;
+}
+#errors-page[data-before='true']::before,
+#errors-page[data-after='true']::after {
+  visibility: visible;
+}
+@media (max-height: 620px) {
+  #errors-list {
+    grid-template-rows: repeat(4, 62px);
+    gap: 6px;
+  }
+  #errors-list[data-empty='true'] {
+    grid-template-rows: 266px;
+  }
+  #errors-list .error-entry {
+    padding: 4px 14px;
+  }
+  #errors-list .error-entry p {
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+    margin-top: 0;
+  }
 }
 /* v1.31.0: Ladder stats ends with the last 10 results, newest on the right: green W, red L. The row keeps its height when empty. */
 .recent-results {

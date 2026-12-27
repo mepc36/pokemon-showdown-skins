@@ -149,7 +149,8 @@ function diagnostics() {
     'diagnostics',
   );
   // The cursor starts on no button, so A and B can be pressed to read their numbers. B does not close this screen;
-  // it closes with A on × or on Save.
+  // it closes with A on Save: the first A puts the cursor there. A finger closes it with the ×, which the controller
+  // does not have (v1.87.0).
   $('input-log').tabIndex = -1;
   $('input-log').focus({preventScroll: true});
   $('input-log').textContent = app.diagnosticLines.join('\n') || 'Tap the page, then press a controller button.';

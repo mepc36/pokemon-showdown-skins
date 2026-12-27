@@ -5,7 +5,7 @@ import {SHEETS_KEY} from '../session.mjs';
 import {shortFormatName} from '../teams.mjs';
 import {readRecentUsers, RECENT_USERS_LIMIT} from '../recent-users.mjs';
 import {app} from '../app-state.js';
-import {$, escape, btn, modal, showModal, closeModal} from '../ui.js';
+import {$, escape, btn, modal, showModal, closeModal, viewStart} from '../ui.js';
 import {safe, reportWarning} from './errors.js';
 import {readVgcTeam, showTeams} from './vgc-teams.js';
 import {setup} from './select-menu.js';
@@ -194,7 +194,7 @@ export function showBattleMenu(back = '') {
     (
       (back && !$(back)?.disabled && $(back)) ||
       document.querySelector('.start-grid button:not([disabled])') ||
-      $('modal-close')
+      viewStart()
     ).focus({preventScroll: true});
 }
 // What the Start menu and the views under it read from the app's state.
@@ -259,7 +259,7 @@ export function showFormatMenu(back = '') {
     (
       (back && !$(back)?.disabled && $(back)) ||
       document.querySelector('.start-grid button:not([disabled])') ||
-      $('modal-close')
+      viewStart()
     ).focus({preventScroll: true});
 }
 // A best-of-three series has two things to give up (v1.73.0; Martin, 2026-12-21: "i want both buttons yes"): the game
