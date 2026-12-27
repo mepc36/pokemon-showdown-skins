@@ -1,5 +1,5 @@
 // Signing in with Showdown, the Setup view and the Controller check's Save.
-import {base, openPage, check, readFile} from './support.mjs';
+import {base, openPage, check, readFile, rowCentered} from './support.mjs';
 
 export default async function () {
   // Signing in with Showdown (src/auth.mjs and public/auth-callback.html), the Setup view, and Save in the Controller check
@@ -88,10 +88,11 @@ export default async function () {
   check(
     (await startMenu()) === 'Sign in with Showdown' &&
       (await signIn.locator('#primary').isEnabled()) &&
+      (await rowCentered(signIn, 'primary')) &&
       !asked.length &&
       !(await renames()).length &&
       (await saved()) === null,
-    `With no saved sign-in, connecting asks Showdown nothing and renames nothing, and the Start menu's button reads "Sign in with Showdown": asked ${names() || 'nothing'}`,
+    `With no saved sign-in, connecting asks Showdown nothing and renames nothing, and the Start menu's one button reads "Sign in with Showdown" and stands in the middle: asked ${names() || 'nothing'}`,
   );
 
   // A first sign-in: the popup goes to Showdown with the app's ID, the server's challenge and the address to come back to.

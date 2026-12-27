@@ -131,14 +131,17 @@ export function createDoublesView(ctx) {
         (first.pokemon.active ? first.pokemon.serverIndex - second.pokemon.serverIndex : first.index - second.index),
     );
   }
-  // Their row: the foe on the left, the foe on the right, then the rest that can still come in, the fainted, and
-  // last the ones that stayed home.
+  // Their row: the foe on the left, the foe on the right, then the rest that can still come in, then the fainted.
+  // One that stayed home has no button (v1.91.0; Martin, 2026-12-27: "as soon. as we know all 4 get rid of the roster
+  // btns for the 2 mons they didnt bring"). Who stayed home is known once all they brought have been seen
+  // (opponentsPlain in renderer.js), so until then every one of their six has its button. Before, the ones that
+  // stayed home stood last in the row, gray.
   function foeRoster() {
-    const group = slot =>
-      slot.position === 'left' ? 0 : slot.position === 'right' ? 1 : slot.home ? 4 : slot.fainted ? 3 : 2;
-    return [...arena.opponentsPlain()].sort(
-      (first, second) => group(first) - group(second) || first.index - second.index,
-    );
+    const group = slot => (slot.position === 'left' ? 0 : slot.position === 'right' ? 1 : slot.fainted ? 3 : 2);
+    return arena
+      .opponentsPlain()
+      .filter(slot => !slot.home)
+      .sort((first, second) => group(first) - group(second) || first.index - second.index);
   }
 
   function rosterButton(side, slot) {
@@ -167,7 +170,7 @@ export function createDoublesView(ctx) {
       `${icon}<strong>${slot.revealed ? nameTag(slot.name) : '<span class="mon-name">Unknown</span>'}${status ? `<small class="status-tag">${escape(status)}</small>` : ''}</strong>${details}${bar}${badge}`,
       `team-${side === 'own' ? 'own' : 'opponent'}`,
       false,
-      `data-unavailable="${!slot.usable}" data-chosen="${!!slot.chosen}" data-fainted="${!!slot.fainted}" data-active="${!!slot.active}" data-turn="${!!slot.turn}" data-home="${!!slot.home}" data-cue="" aria-label="${side === 'opponent' ? `Opponent slot ${slot.index}, ` : ''}${escape(slot.name || 'Unknown')}, ${escape(spoken)}.${slot.pick ? ` Picked ${slot.pick}.` : ''}${slot.usable ? (side === 'own' && atPreview() ? ' Pick or unpick' : ' Switch Pokémon') : ''}"`,
+      `data-unavailable="${!slot.usable}" data-chosen="${!!slot.chosen}" data-fainted="${!!slot.fainted}" data-active="${!!slot.active}" data-turn="${!!slot.turn}" data-cue="" aria-label="${side === 'opponent' ? `Opponent slot ${slot.index}, ` : ''}${escape(slot.name || 'Unknown')}, ${escape(spoken)}.${slot.pick ? ` Picked ${slot.pick}.` : ''}${slot.usable ? (side === 'own' && atPreview() ? ' Pick or unpick' : ' Switch Pokémon') : ''}"`,
     );
   }
   function drawRosters() {
@@ -228,12 +231,10 @@ export function createDoublesView(ctx) {
     // At team preview the team buttons of both rows carry no color: nobody is on the field or on the bench yet.
     $('roster').dataset.preview = String(previewing);
     $('opponent-roster').dataset.preview = String(previewing);
-    setHtml(
-      $('opponent-roster'),
-      foeRoster()
-        .map(slot => rosterButton('opponent', {...slot, usable: false}))
-        .join(''),
-    );
+    const theirs = foeRoster();
+    setHtml($('opponent-roster'), theirs.map(slot => rosterButton('opponent', {...slot, usable: false})).join(''));
+    // Fewer than six of theirs sit in the middle of the row's six cells, like your own (styles.css).
+    $('opponent-roster').dataset.count = String(theirs.length);
     for (const {pokemon, index} of ownRoster()) $(`switch-${index}`).onclick = () => pressOwn(pokemon.serverIndex);
     if (previewing) $('preview-start').onclick = () => send();
     // The two rings, on the team button each one sits on (styles.css draws them like the cursor).

@@ -1564,6 +1564,30 @@ export default async function () {
       sixInPlace(six, 2),
     `Once all four they brought have been seen, only those four of their six show, in two rows of two in the middle of the panel, in the team preview's order, each as wide as before: ${JSON.stringify(six)}`,
   );
+  // v1.91.0 (Martin, 2026-12-27: "as soon. as we know all 4 get rid of the roster btns for the 2 mons they didnt
+  // bring"): their team row has a button for each of the four alone, in the middle four of the row's six cells like
+  // your own four. "2" shows their team row and "1" yours.
+  await press('2');
+  const theirFour = await doubles.evaluate(() => {
+    const boxOf = element => element.getBoundingClientRect(),
+      theirs = [...document.querySelectorAll('#opponent-roster button')],
+      row = boxOf(document.querySelector('#opponent-roster'));
+    return {
+      names: theirs.map(button => button.querySelector('.mon-name')?.textContent).join(),
+      offMiddle: Math.round(boxOf(theirs[0]).left - row.left - (row.right - boxOf(theirs.at(-1)).right)),
+      cell: Math.round(boxOf(theirs[0]).width),
+      sixth: Math.round(
+        (row.width - 5 * parseFloat(getComputedStyle(document.querySelector('#opponent-roster')).columnGap)) / 6,
+      ),
+    };
+  });
+  await press('1');
+  check(
+    theirFour.names.split(',').sort().join() === 'Farfetch’d,Inteleon,Rampardos,Sandaconda' &&
+      Math.abs(theirFour.offMiddle) <= 1 &&
+      Math.abs(theirFour.cell - theirFour.sixth) <= 1,
+    `Once all four they brought have been seen, their team row has those four buttons alone, in the middle four of its six cells: ${JSON.stringify(theirFour)}`,
+  );
   // v1.67.0 (Martin, 2026-12-10 and 2026-12-14): the chat shows a turn of a VGC battle as a row of five spots, the
   // four Pokémon that stood on the field when the turn started and "End of turn", with the picked spot's lines under
   // it. The battle is at its end here, and the chat reads the whole battle's log.

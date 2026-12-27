@@ -120,6 +120,8 @@ export async function settled(page, fn, arg) {
 // or a series runs; Challenge User; Format. The Format view and the choice between a game and a series are laid out
 // the same way, so startLayout checks them too. A place whose button does not show stays empty, and no row is
 // centered. (v1.83.0 had two rows of fixed places; v1.54.0 to v1.82.0 filled rows of three and centered them.)
+// The one exception (v1.91.0; Martin, 2026-12-27): the Start menu's button that stands alone, before the app is
+// connected or signed in, is in the middle place.
 export const START_PLACES = {
   primary: [1, 1],
   forfeit: [1, 1],
@@ -144,7 +146,7 @@ export const startLayout = page =>
       Math.abs(boxes[0].width - (body.width - 48) / 3) < 1 &&
       Math.abs(first.left - body.left) < 1 &&
       buttons.every((button, at) => {
-        const place = places[button.id];
+        const place = buttons.length === 1 && button.id === 'primary' ? [1, 2] : places[button.id];
         return (
           !!place &&
           Math.abs(boxes[at].left - (body.left + (place[1] - 1) * (boxes[0].width + 24))) < 1 &&

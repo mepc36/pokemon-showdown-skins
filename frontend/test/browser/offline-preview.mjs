@@ -8,6 +8,7 @@ import {
   check,
   settled,
   rowCentered,
+  startLayout,
   fit,
   height,
   flip,
@@ -1647,12 +1648,14 @@ export default async function () {
           (await page.locator('#modal-title').innerText()) === 'Battle' &&
           (await page.locator('#modal-body button').allInnerTexts()).join(',') === 'Connect to Showdown' &&
           (await page.evaluate(() => document.activeElement.id)) === 'primary' &&
+          (await rowCentered(page, 'primary')) &&
+          (await startLayout(page)) &&
           (await page.evaluate(() => {
             const button = document.querySelector('#primary').getBoundingClientRect(),
               body = document.querySelector('#modal-body').getBoundingClientRect();
-            return Math.abs(button.left - body.left) < 1 && Math.abs(button.width - (body.width - 48) / 3) < 1;
+            return Math.abs(button.width - (body.width - 48) / 3) < 1;
           })),
-        "Before the app is connected, Start opens a menu with one button, Connect to Showdown, in Find Battle's place at the left (v1.83.0; in the middle before) at the size of a Select menu button, with the cursor on it: no Format, no Challenge User, no Forfeit",
+        'Before the app is connected, Start opens a menu with one button, Connect to Showdown, in the middle of the menu (v1.91.0; at the left in v1.83.0 to v1.90.0) at the size of a Select menu button, with the cursor on it: no Format, no Challenge User, no Forfeit',
       );
       await pad(page, 0);
       check((await page.locator('dialog[open]').count()) === 0, 'B closes the battle menu');
