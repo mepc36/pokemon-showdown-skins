@@ -343,6 +343,12 @@ export default async function () {
   await startMenu();
   await doubles.locator('#primary').click();
   await stepIs('team');
+  // At team preview no move row is drawn, so the damage calc's button does nothing and opens no view (v1.90.0).
+  await press('d');
+  check(
+    (await doubles.locator('dialog[open]').count()) === 0,
+    'At team preview the key D opens no damage calc and no "Move not selected."',
+  );
   let shown = await row();
   // v1.64.0 (Martin, 2026-12-07): their six Pokémon from the team preview stand in their side panel in two rows of
   // three, right above the names. All six start gray; a Pokémon gets its color when it comes onto the field.

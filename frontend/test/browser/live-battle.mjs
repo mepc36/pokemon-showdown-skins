@@ -1408,6 +1408,12 @@ export default async function () {
   const duringBattle = engineName === 'chromium' ? await tune() : null;
   await cancel.evaluate(() => window.testSocket.onmessage({data: '>battle-gen9randombattle-12345\n|win|Opponent'}));
   await cancel.waitForSelector('.replay-row #replay');
+  // Once the battle is over, the damage calc's button does nothing and opens no view (v1.90.0).
+  await cancel.keyboard.press('d');
+  check(
+    (await cancel.locator('dialog[open]').count()) === 0,
+    'Once a battle is over, the key D opens no damage calc and no "Move not selected."',
+  );
   // v1.84.0 (Martin, 2026-12-26: "Can we also put rematch functiuonality udner challenge user? And just list the most
   // recent user under thgere? But we shouldn't kep track of every recent user if we haven't successfully rematched
   // them, or asked for them by name"): after a battle the Start menu has its three buttons and no Rematch button. The

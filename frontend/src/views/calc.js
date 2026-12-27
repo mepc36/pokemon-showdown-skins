@@ -8,7 +8,8 @@
 // What it calculates: the move under the cursor, into the Pokémon the other side's ring is on.
 //   one of your moves       your Pokémon into their ringed Pokémon
 //   one of their moves      their Pokémon into your ringed Pokémon (Martin, 2026-12-22: yes)
-//   anything else           the view says "Move not selected." and shows no numbers
+//   anything else           the view says "Move not selected." and shows no numbers; outside a battle that is
+//                           under way nothing opens at all (v1.90.0, openCalc below)
 // What it shows, from the top (the mockup he approved on 2026-12-22):
 //   the pair        the attacker, the move, an arrow, the defender and the HP it has now
 //   the result      the damage as a share of the defender's full HP, like "25.7 – 30.6%", and under it the knockout
@@ -289,8 +290,14 @@ export function stepCalcSet(step) {
 }
 
 // Opens the view for whatever the cursor is on. The cursor is read first: opening the view moves it.
+// Outside a battle that is under way the button does nothing, and no view opens (v1.90.0; Martin, 2026-12-27: "ignore
+// dmg calc button outside of in progress battles. ie do not show no move selected modal just fail quietly"). That is
+// with no battle, during a search, once a battle is over, and at a VGC team preview, where no move row is drawn and
+// the cursor can stand on no move. Before, the view opened there and said "Move not selected.". The offline preview
+// is a recorded battle and counts as one under way.
+const battleUnderWay = () => app.fixture || (!!app.state.room && !app.state.ended && !app.state.request?.teamPreview);
 export async function openCalc() {
-  if (!app.arena) return;
+  if (!app.arena || !battleUnderWay()) return;
   const picked = doublesMode() ? app.doublesView.calcPick() : randomPick();
   pick = picked;
   pickedSet = 0;

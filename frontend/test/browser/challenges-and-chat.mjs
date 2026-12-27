@@ -9,6 +9,15 @@ export default async function () {
   await lobby.waitForSelector('#switch-1');
   await lobby.setViewportSize({width: 1000, height: 622});
   const commands = async () => (await lobby.locator('#test-commands').innerText()).split('\n').filter(Boolean);
+  // With no battle the damage calc's button does nothing and opens no view (v1.90.0; Martin, 2026-12-27: "ignore dmg
+  // calc button outside of in progress battles. ie do not show no move selected modal just fail quietly"). Before,
+  // the view opened and said "Move not selected.".
+  await lobby.keyboard.press('d');
+  await pad(lobby, 7);
+  check(
+    (await lobby.locator('dialog[open]').count()) === 0,
+    'With no battle, the key D and the bottom right trigger open nothing',
+  );
   const server = data => lobby.evaluate(packet => window.testSocket.onmessage({data: packet}), data);
   const privately = (from, to, message) => server(`|pm|${from}|${to}|${message}`);
   const challengeLine = '/challenge gen9randombattle|gen9randombattle|||';
