@@ -8,7 +8,6 @@ import {ShowdownAuth} from './auth.mjs';
 import {createDoublesView} from './doubles-view.js';
 import {startController, navigate} from './controller.mjs';
 import {startFinger, controllerUsed} from './finger.js';
-import {PlayerRating} from './rating.mjs';
 import {cryFile} from './music.js';
 import {readSavedSets} from './sets-update.mjs';
 import {readSavedVgcSets} from './vgc-sets.mjs';
@@ -55,7 +54,7 @@ import {
   setPreview,
 } from './views/move-row.js';
 import {panelSizes} from './views/side-panels.js';
-import {showTeam, restRings} from './views/roster.js';
+import {showTeam, restStep} from './views/roster.js';
 
 $('modal-close').onclick = closeModal;
 modal.addEventListener('cancel', event => {
@@ -109,7 +108,6 @@ async function init() {
   // The version badge tells a fresh deploy from an iPad cache hit. Bump package.json on every release.
   $('app-version').textContent = typeof __APP_VERSION__ === 'string' ? `v${__APP_VERSION__}` : '';
   app.config = await fetch('./config.json', {cache: 'no-store'}).then(response => response.json());
-  app.rating = new PlayerRating(app.config.username);
   app.auth = new ShowdownAuth(localStorage.getItem('ps-mve-client-id') || app.config.clientId);
   try {
     app.ignoreButtons = new Set(JSON.parse(localStorage.getItem('ps-mve-ignored') || '[]'));
@@ -136,7 +134,8 @@ async function init() {
   app.arena.receive({room: DEMO_ROOM, lines: demoLines, snapshot: true, request: demoRequest});
   app.session = new ShowdownSession({
     url: app.config.server,
-    username: app.config.username,
+    // The account of the sign-in saved in this browser; '' when nobody has signed in here yet (v1.88.0).
+    username: app.auth.user(),
     auth: app.auth,
     storage: localStorage,
     packTeam,
@@ -287,9 +286,11 @@ async function init() {
       return;
     }
     if (action === 'cancel') {
-      // B on the battle screen undoes: a pending choice (and its Tera), or a Tera that is switched on with no
-      // choice sent yet. From either team row it then returns to the own row with the cursor on the active
-      // Pokémon's first move. With a menu, view or page open, B only closes it and leaves the team row as it is.
+      // B on the battle screen puts the view back to rest, one step a press (v1.89.0): it puts their ring back, on
+      // whichever team row shows; then it puts your ring back, and from their team row it goes to your own row in
+      // that same press; and last it undoes a pending choice (and its Tera), or a Tera that is switched on with no
+      // choice sent yet, and puts the cursor on the active Pokémon's first move. With a menu, view or page open, B
+      // only closes it and leaves the rings as they are.
       // On the controller check it only shows its number.
       // B closes a move or Pokémon page and the chat too; Y (or I) and X (or C) also close the one they opened.
       if (modal.open && modal.dataset.view === 'diagnostics') return;
@@ -331,9 +332,12 @@ async function init() {
         app.session.cancelChallenge();
         showBattleMenu();
       }
-      // A doubles battle has its own B: take back the sent choice, or one step of the choice being made.
+      // A doubles battle has its own B, with the same three steps (cancel in doubles-view.js).
       else if (doublesMode()) app.doublesView.cancel();
-      else {
+      // B puts the view back to rest, one step a press (v1.89.0; restStep in views/roster.js has his words): their
+      // ring, then your ring (from their row, with the way to your own row), and only then the take-back of a
+      // choice, which was B's first job until now.
+      else if (!restStep()) {
         if (app.tera && !app.state.pending) {
           app.tera = false;
           redraw();
@@ -367,7 +371,7 @@ async function init() {
       closeModal();
       return;
     }
-    // The bottom left trigger (or D) opens the damage calc from the battle screen and closes it again; with anything
+    // The bottom right trigger (or D) opens the damage calc from the battle screen and closes it again; with anything
     // else open it does nothing.
     if (action === 'calc' && modal.open && modal.dataset.view === 'calc') {
       closeModal();
@@ -403,8 +407,6 @@ async function init() {
       battle: showBattleMenu,
       chat: openChat,
       calc: () => void openCalc().catch(error => reportError(error, 'damage calc')),
-      // The bottom right trigger (or R) puts both rings back on the active Pokémon (restRings in views/roster.js).
-      rest: restRings,
     })[action]?.();
   };
   startController({

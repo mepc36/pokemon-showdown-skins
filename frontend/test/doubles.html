@@ -20,6 +20,9 @@
   <script src="./vendor/html-sanitizer-minified.js"></script><script src="./vendor/html-css-sanitizer-minified.js"></script><script src="./vendor/battle-log-misc.js"></script>
   <script type="module">
 // This page is a local browser fixture only; Vite does not include it in dist.
+// The app plays as the account of the sign-in saved in the browser (v1.88.0), so the page saves one for the account its
+// server signs in. The server sends no challenge, so the made-up token is never used.
+localStorage.setItem('ps-mve-auth', JSON.stringify({token: 'test-token', user: 'mepc36363636', created: Date.now()}));
 // A simulated server for a VGC doubles battle. It answers with messages a real Showdown server sent (doubles-fixture.json):
 // the format list, the account's team pages, and one battle that moves on by one entry at every choice the app sends.
 // ?battle=2 plays the battle with a double faint. ?reject makes the server refuse the team once.

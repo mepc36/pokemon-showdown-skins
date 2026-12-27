@@ -245,26 +245,25 @@ test('an answer with a part missing saves nothing', async t => {
   }
 });
 
-test('an answer for another account than the app is set up for is refused and saves nothing', async t => {
+test('an answer for any account signs that account in and saves it (v1.88.0)', async t => {
   const answerFor = (page, user) => ({
     data: {type: 'ps-oauth', state: stateOf(page), assertion: 'good-assertion', token: 'token-9', user},
   });
+  // Until v1.88.0 the app was set up for one account and refused any other ("Choose the NAME account on Showdown.").
   const other = browser(t);
   t.mock.timers.enable({apis: ['setInterval', 'setTimeout']});
-  const refused = new ShowdownAuth('app-id').assertion('4|abc', true, 'mepc36363636');
-  other.message(answerFor(other, 'someoneelse'));
-  await assert.rejects(refused, /Choose the mepc36363636 account on Showdown\./);
-  assert.equal(other.saved(), null);
+  const auth = new ShowdownAuth('app-id');
+  assert.equal(auth.user(), '', 'no account before the first sign-in');
+  const signedIn = auth.assertion('4|abc', true);
+  other.message(answerFor(other, 'Someone Else'));
+  assert.deepEqual(await signedIn, {assertion: 'good-assertion', user: 'Someone Else'});
+  assert.equal(other.saved().token, 'token-9');
+  assert.equal(other.saved().user, 'Someone Else');
+  assert.equal(auth.user(), 'Someone Else', 'the saved sign-in names the account, as Showdown wrote it');
   assert.equal(other.popup.closed, true);
   assert.equal(other.listeners.size, 0);
-  t.mock.timers.reset();
-  // Showdown may write the same account's name with capitals and spaces.
-  const same = browser(t);
-  t.mock.timers.enable({apis: ['setInterval', 'setTimeout']});
-  const signedIn = new ShowdownAuth('app-id').assertion('4|abc', true, 'mepc36363636');
-  same.message(answerFor(same, 'MEPC 36363636'));
-  assert.deepEqual(await signedIn, {assertion: 'good-assertion', user: 'MEPC 36363636'});
-  assert.equal(same.saved().token, 'token-9');
+  auth.forget();
+  assert.equal(auth.user(), '');
 });
 
 test('a popup the person closes ends the sign-in at the next look, 600 ms apart', async t => {

@@ -167,7 +167,7 @@ export function showTeam(side) {
   // The bumper pressed while their row already shows goes to their Pokémon on the field, and their ring with it.
   // Going back to your own row leaves both rings where they are (v1.83.0; Martin, 2026-12-26: "undo feature where
   // flipping from their side to my side resets cursors to active mons"; v1.81.0 and v1.82.0 put both back to rest
-  // there). The bottom right trigger puts them back now (restRings below).
+  // there). B puts them back now, one a press (restStep below; the bottom right trigger did until v1.89.0).
   const fromOtherRow = app.shownTeam !== side;
   app.shownTeam = side;
   const focused = document.activeElement?.id.match(/^(switch|opponent)-(\d+)$/);
@@ -195,27 +195,51 @@ export function showTeam(side) {
   else $(active?.id || '')?.focus({preventScroll: true});
   app.arena?.resize();
 }
-// The bottom right trigger (ZR) or the key R: both rings go back to rest, yours on your active Pokémon and theirs on
-// their active Pokémon (v1.83.0; Martin, 2026-12-26: "make ZR reset both side's cursor to active mons"). The team row
-// that shows stays. The cursor moves only when it stands on what a ring just left: from a Pokémon of your bench it
-// goes to your active Pokémon's first move, and from a Pokémon of their bench, or one of its moves, to their active
-// Pokémon's team button. Anywhere else it stays where it is.
-// Your active Pokémon is your Pokémon on the field whose move is being picked; in a VGC battle that is the one that
-// is choosing (doubles-view.js).
-export function restRings() {
-  if (doublesMode()) {
-    app.doublesView.rest();
-    return;
+// B on the battle view puts the view back to rest, one step a press (v1.89.0; Martin, 2026-12-27: "repetitions of B
+// would reset the UI view to its resting state. resting state here means cursor on ym active mon, cursor oin their
+// active mon, and no move selected"). Each press does the first of his three steps that changes something:
+//   1. Their ring goes back to their active Pokémon, and the team row that shows stays. While their row shows, the
+//      cursor goes to their active Pokémon's team button and the move row shows its moves again. He first wrote "move
+//      from their side to mine, reset their side cursor to their active mon" for this step, saw it built as one press,
+//      and changed it the same day: "the first b shoudl reset their side cursor to active mon, but still stay on
+//      their side. l;eave everything else as is".
+//   2. "reset my side cursor to my active mon". From their row that is one press with the way to your own row: your
+//      row shows, your ring goes back, and the cursor stands on your active Pokémon's first move. The second commit
+//      of v1.89.0 took two presses for it, and he said: "It should still just be 3. 1. their side, active mon 2. my
+//      side, active mon 3. deselect move".
+//   3. "deselect my active mon's chsoen move (and tera, if selected)". That one is in main.js, after this.
+// Three presses are the most. With both rings off rest on your own side the rings take two of them, one each ("I
+// think 2 right?").
+// The take-back is the last step, and he chose that over taking back first: "I really think that the last thing b
+// should take back is move selection. This would allow us to save time by not having to reselect move."
+// Until v1.89.0 the bottom right trigger (ZR) put both rings back at once (v1.83.0), and B took a choice back first.
+// This does steps 1 and 2 for a random battle and answers whether it did one; a VGC battle has its own (cancel in
+// doubles-view.js). On your own row the cursor goes to your active Pokémon's first move after step 2 when it stood
+// on the bench Pokémon your ring just left; otherwise it stays.
+// Your active Pokémon is your Pokémon on the field whose move is being picked.
+export function restStep() {
+  // A ring left on a Pokémon that has since come out on the field is at rest already.
+  if (app.foeRing && app.arena?.opponents()[app.foeRing - 1]?.active) app.foeRing = null;
+  if (app.ownRing && ownTeam()[app.ownRing - 1]?.active) app.ownRing = null;
+  if (app.foeRing) {
+    app.foeRing = null;
+    // Their row shows: the bumper's own way to their Pokémon on the field puts the cursor on its team button and its
+    // moves in the move row. Your row shows: only the ring moves, and the cursor stays.
+    if (app.shownTeam === 'opponent') showTeam('opponent');
+    else redraw();
+    return true;
   }
-  app.ownRing = null;
-  app.foeRing = null;
-  const theirActive =
-    document.querySelector('#opponent-roster [data-active="true"]') ||
-    document.querySelector('#opponent-roster button:first-child[data-fainted="true"]');
-  if (app.shownTeam === 'opponent' && app.foeMoveIndex && theirActive?.id !== `opponent-${app.foeMoveIndex}`)
-    showTeam('opponent');
-  else if (app.shownTeam !== 'opponent' && app.previewIndex) {
-    redraw();
+  if (app.shownTeam === 'opponent') {
+    app.ownRing = null;
+    showTeam('own');
     focusFirstMove();
-  } else redraw();
+    return true;
+  }
+  if (app.ownRing) {
+    app.ownRing = null;
+    redraw();
+    if (app.previewIndex) focusFirstMove();
+    return true;
+  }
+  return false;
 }

@@ -44,6 +44,8 @@ export class PlayerRating {
     this.pending = null;
   }
   load(force = false) {
+    // With no account there is no rating to ask for (v1.88.0: nobody has signed in on this browser yet).
+    if (!toID(this.username)) return Promise.resolve();
     if (this.pending) return this.pending;
     if (!force && ['ready', 'unrated'].includes(this.status) && this.now() - this.checkedAt < 60000)
       return Promise.resolve();

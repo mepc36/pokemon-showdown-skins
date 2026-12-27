@@ -9,7 +9,7 @@ import {$, escape, btn, modal, showModal, closeModal, viewStart} from '../ui.js'
 import {safe, reportWarning} from './errors.js';
 import {readVgcTeam, showTeams} from './vgc-teams.js';
 import {setup} from './select-menu.js';
-import {startLive} from '../battle-state.js';
+import {startLive, ownUser} from '../battle-state.js';
 import {redraw} from './battle-screen.js';
 
 // A challenge the app cannot accept (v1.86.0; Martin, 2026-12-27: "change this to instead displat a warning in the
@@ -289,9 +289,7 @@ export function showForfeitChoice() {
 // shouldn't kep track of every recent user if we haven't successfully rematched them, or asked for them by name").
 const lastOpponent = () => {
   const {live, inSeries} = menuState();
-  return live && !!app.state.room && !!app.state.ended && !inSeries
-    ? app.arena?.foeName(app.config.username) || ''
-    : '';
+  return live && !!app.state.room && !!app.state.ended && !inSeries ? app.arena?.foeName(ownUser()) || '' : '';
 };
 // Whether the app accepts open team sheets in a VGC battle (session.mjs reads the same key). Closed until he opens them.
 const sheetsOpen = () => localStorage.getItem(SHEETS_KEY) === 'open';

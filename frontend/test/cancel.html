@@ -21,6 +21,9 @@
   <script type="module">
 import {demoRequest, demoLines} from '/src/demo.mjs';
 // This page is a local browser fixture only; Vite does not include it in dist.
+// The app plays as the account of the sign-in saved in the browser (v1.88.0), so the page saves one for the account its
+// server signs in. The server sends no challenge, so the made-up token is never used.
+localStorage.setItem('ps-mve-auth', JSON.stringify({token: 'test-token', user: 'mepc36363636', created: Date.now()}));
 // Fake the wire transport, leaving the production selection/undo/UI code intact.
 const room = 'battle-gen9randombattle-12345';
 const messages = document.createElement('pre');

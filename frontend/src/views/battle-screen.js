@@ -14,6 +14,7 @@ import {
   teraSpent,
   refreshMoveHints,
   updateMusic,
+  ownUser,
 } from '../battle-state.js';
 import {safe} from './errors.js';
 import {chatStamp, updateChatUnread, showChat} from './chat.js';
@@ -95,8 +96,8 @@ function drawOverlays() {
   // The two names stand at the bottom of their side panel on three lines: your own, "vs.", theirs (Martin, 2026-12-05:
   // names can help him tell whether the opponent is a bot). The panel always keeps the room for them, so they move
   // nothing (styles.css).
-  const own = app.config?.username || '',
-    name = app.arena?.foeName(own) || '',
+  const own = ownUser(),
+    name = (own && app.arena?.foeName(own)) || '',
     mark = $('foe-name');
   setHtml(mark, name ? nameLines(own, name) : '');
   mark.setAttribute('aria-label', name ? `${own} against ${name}` : '');

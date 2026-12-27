@@ -62,7 +62,7 @@ export class ShowdownSession {
   }) {
     Object.assign(this, {
       url,
-      expectedUser: username,
+      expectedUser: username || '',
       auth,
       storage,
       Socket,
@@ -81,6 +81,9 @@ export class ShowdownSession {
     this.games = []; // battle rooms the server says we are in, from updatesearch
     this.state = {
       status: 'Offline',
+      // user: the account the app plays as, as Showdown writes its name: the one of the saved sign-in, and from then
+      // on whichever account signs in (v1.88.0). '' until somebody has signed in on this browser.
+      user: username || '',
       authenticated: false,
       challenge: '',
       room: '',
@@ -332,6 +335,12 @@ export class ShowdownSession {
     });
     this.emit();
   }
+  // The saved sign-in was cleared (Setup's "Clear saved sign-in", or another application ID): the app plays as nobody
+  // until somebody signs in again.
+  forgetUser() {
+    this.expectedUser = this.state.user = '';
+    this.emit();
+  }
   send(text, room = '') {
     if (this.socket?.readyState !== 1) throw new Error('Connection is offline.');
     this.socket.send(`${room}|${text}`);
@@ -343,13 +352,17 @@ export class ShowdownSession {
     this.state.status = 'Signing in…';
     this.emit();
     try {
-      const result = await this.auth.assertion(challenge, interactive, this.expectedUser);
+      const result = await this.auth.assertion(challenge, interactive);
       if (epoch !== this.epoch || this.state.challenge !== challenge || this.stopped) return;
-      if (toID(result.user) !== toID(this.expectedUser))
-        throw new Error(`Choose the ${this.expectedUser} account on Showdown.`);
       if (!result.assertion || /[\r\n|]/.test(result.assertion))
         throw new Error('Showdown did not return a valid login assertion.');
+      if (!toID(result.user) || /[\r\n|,]/.test(result.user))
+        throw new Error('Showdown did not return a valid account name.');
+      // The app plays as the account that signed in, whichever it is (v1.88.0). Until then only the one account named
+      // in public/config.json was let in ("Choose the NAME account on Showdown.").
+      this.expectedUser = this.state.user = result.user;
       this.send(`/trn ${this.expectedUser},0,${result.assertion}`);
+      this.emit();
     } catch (error) {
       if (epoch !== this.epoch) return;
       this.state.status = 'Sign in required';
@@ -446,7 +459,7 @@ export class ShowdownSession {
           if (this.auth.hasToken()) void this.login();
         } else if (type === 'updateuser') {
           const [name, named] = value.split('|');
-          const authenticated = named === '1' && toID(name) === toID(this.expectedUser);
+          const authenticated = named === '1' && !!toID(name) && toID(name) === toID(this.expectedUser);
           if (authenticated && !this.state.authenticated) {
             this.state.authenticated = true;
             this.state.status = `Signed in as ${name}`;

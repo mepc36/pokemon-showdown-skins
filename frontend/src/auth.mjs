@@ -1,5 +1,3 @@
-import {toID} from './protocol.mjs';
-
 const API = 'https://play.pokemonshowdown.com/api/oauth/';
 const KEY = 'ps-mve-auth';
 const WEEK = 7 * 24 * 60 * 60 * 1000;
@@ -18,6 +16,12 @@ export class ShowdownAuth {
   hasToken() {
     return !!this.clientId && !!this.read()?.token;
   }
+  // The account of the saved sign-in, as Showdown wrote its name; '' when none is saved. The app plays as whichever
+  // account signed in (v1.88.0; Martin, 2026-12-27: "decouple the app as-is from my own account (mepc36363636) so that
+  // other people can use it"). Until then one account's name stood in public/config.json and any other was refused.
+  user() {
+    return this.read()?.user || '';
+  }
   forget() {
     localStorage.removeItem(KEY);
   }
@@ -29,11 +33,11 @@ export class ShowdownAuth {
     const text = await response.text();
     return text.startsWith(']') ? JSON.parse(text.slice(1)) : text;
   }
-  // `expectedUser` is the account this app is set up for (public/config.json). A sign-in for another account is
-  // refused and never saved.
-  async assertion(challenge, interactive, expectedUser = '') {
+  // Answers {assertion, user}: the login assertion for `challenge` and the account it is for. With `interactive` the
+  // person signs in on Showdown's own page, as any account; otherwise the saved sign-in is used.
+  async assertion(challenge, interactive) {
     if (!this.clientId) throw new Error('Add your registered Showdown application ID in Setup.');
-    if (interactive) return this.authorize(challenge, expectedUser);
+    if (interactive) return this.authorize(challenge);
     let stored = this.read();
     if (!stored?.token) throw new Error('Tap Sign in to authorize this app.');
     if (Date.now() - stored.created > WEEK) {
@@ -50,7 +54,7 @@ export class ShowdownAuth {
     }
     return {assertion: assertion.trim(), user: stored.user};
   }
-  authorize(challenge, expectedUser = '') {
+  authorize(challenge) {
     const state = crypto.randomUUID();
     const redirect = new URL('auth-callback.html', document.baseURI);
     redirect.searchParams.set('state', state);
@@ -78,12 +82,6 @@ export class ShowdownAuth {
         const {assertion, token, user} = event.data;
         if (!assertion || !token || !user) {
           reject(new Error('Authorization was incomplete.'));
-          return;
-        }
-        // The person picked another account on Showdown's page. Nothing is saved (v1.57.0). Before, that sign-in was
-        // saved first and refused afterwards, so every reload tried it again and showed this line again.
-        if (expectedUser && toID(user) !== toID(expectedUser)) {
-          reject(new Error(`Choose the ${expectedUser} account on Showdown.`));
           return;
         }
         localStorage.setItem(KEY, JSON.stringify({token, user, created: Date.now()}));

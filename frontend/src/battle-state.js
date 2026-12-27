@@ -137,6 +137,10 @@ export function refreshMoveHints() {
     }
   }
 }
+// The account the app plays as (v1.88.0): the one that signed in, as the session knows it; '' while nobody has. The
+// offline preview is a recorded battle, and there it is that battle's own player. Until v1.88.0 this was one name in
+// public/config.json.
+export const ownUser = () => (app.fixture ? demoRequest.side?.name || '' : app.state?.user || '');
 export function startLive() {
   app.fixture = false;
   app.localNotice = '';

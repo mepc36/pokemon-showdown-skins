@@ -169,10 +169,47 @@ test('search is gated on server-confirmed identity and blocks registered bots fi
   f.session.search();
   assert.deepEqual(f.socket.sent.slice(-3), ['|/noreply /blockbots', '|/utm null', '|/search gen9randombattle']);
 });
-test('another account does not unlock matchmaking', () => {
+test('a name the server gives that is not the signed-in account does not unlock matchmaking', () => {
   const f = fixture();
   f.socket.receive('|updateuser|someoneelse|1|1');
   assert.throws(() => f.session.search());
+});
+test('the app plays as whichever account signs in, with no account set up beforehand (v1.88.0)', async () => {
+  const f = fixture({
+    username: '',
+    auth: {hasToken: () => false, assertion: async () => ({assertion: 'signed-assertion', user: 'Someone Else'})},
+  });
+  assert.equal(f.session.state.user, '', 'nobody has signed in on this browser yet');
+  f.socket.receive('|updateuser| Guest 12|0|1');
+  f.socket.receive('|updateuser||1|1');
+  assert.equal(f.session.state.authenticated, false, 'a guest or an empty name is nobody');
+  await f.session.login(true);
+  assert.equal(f.socket.sent[0], '|/trn Someone Else,0,signed-assertion');
+  assert.equal(f.session.state.user, 'Someone Else');
+  assert.equal(f.snapshots.at(-1).user, 'Someone Else', 'the views are told the account');
+  f.socket.receive('|updateuser|mepc36363636|1|1');
+  assert.equal(f.session.state.authenticated, false, 'another name than the one that signed in is not this account');
+  f.socket.receive('|updateuser| Someone Else|1|1');
+  assert.equal(f.session.state.authenticated, true);
+  f.session.search();
+  assert.equal(f.socket.sent.at(-1), '|/search gen9randombattle');
+  // Its own battles, challenges and teams go by that account.
+  f.socket.receive(pm(' Rival', ' Someone Else', '/challenge gen9randombattle|gen9randombattle|||'));
+  assert.deepEqual(f.session.state.challengers, ['Rival']);
+  f.session.forgetUser();
+  assert.equal(f.session.state.user, '', 'clearing the saved sign-in leaves the app with no account');
+});
+test('a sign-in that names no account, or a name that could break the server line, signs nothing in', async () => {
+  for (const user of ['', ' ', 'a|b', 'a,b', 'a\nb']) {
+    const f = fixture({
+      username: '',
+      auth: {hasToken: () => false, assertion: async () => ({assertion: 'signed-assertion', user})},
+    });
+    await f.session.login(true);
+    assert.deepEqual(f.socket.sent, [], JSON.stringify(user));
+    assert.equal(f.session.state.user, '');
+    assert.equal(f.session.state.notice, 'Showdown did not return a valid account name.');
+  }
 });
 test('legal moves use current rqid; duplicate press cannot submit twice', () => {
   const f = fixture();
