@@ -96,15 +96,22 @@ export default async function () {
   await page.waitForFunction(
     () => document.querySelector('#modal').open && document.querySelector('#primary')?.textContent === 'Find Battle',
   );
+  // The Format view (v1.84.0): the format, the team and the sheets, the same three buttons in every format.
+  await page.locator('#format').click();
+  await page.waitForSelector('#pick-format');
   const bestOfOne = await startButtons();
   // The list of formats has the best-of-three format as an entry of its own, right after its regulation.
-  await page.locator('#format').click();
+  await page.locator('#pick-format').click();
   await page.waitForSelector('#format-1');
   const formats = (await page.locator('#format-list button:not(.recent-empty)').allInnerTexts()).join();
   await press('ArrowDown', 'Enter');
   const chosen = await page.evaluate(() => document.querySelector('#format-list [data-chosen="true"]')?.textContent);
   await press('Escape');
+  await page.waitForSelector('#pick-format');
   const bestOfThree = await startButtons();
+  const formatLaidOut = await startLayout(page);
+  await press('Escape');
+  await page.waitForSelector('#primary');
   check(
     formats === 'Random Battle,VGC Reg M-C,VGC Reg M-C Bo3' &&
       chosen === 'VGC Reg M-C Bo3' &&
@@ -112,12 +119,13 @@ export default async function () {
     `The list of formats holds best-of-three as its own entry, "VGC Reg M-C Bo3", and A picks it: ${formats} / ${chosen}`,
   );
   check(
-    bestOfOne ===
-      "primary:Find Battle | challenge:Challenge User | format:Format: VGC Reg M-C | vgc-team:Rilla & Starmie's team | sheets:Sheets: Closed" &&
+    bestOfOne === "pick-format:Format: VGC Reg M-C | vgc-team:Team: Rilla & Starmie's team | sheets:Sheets: Closed" &&
       bestOfThree ===
-        "primary:Find Battle | challenge:Challenge User | format:Format: VGC Reg M-C Bo3 | vgc-team:Rilla & Starmie's team" &&
+        "pick-format:Format: VGC Reg M-C Bo3 | vgc-team:Team: Rilla & Starmie's team | sheets:Sheets: Open(off)" &&
+      formatLaidOut &&
+      (await startButtons()) === 'primary:Find Battle | challenge:Challenge User | format:Format: VGC Reg M-C Bo3' &&
       (await startLayout(page)),
-    `In best-of-three the Start menu has the team button and no Sheets button, because its sheets are always open; best-of-one keeps the Sheets button: ${bestOfOne} // ${bestOfThree}`,
+    `In best-of-three the Format view keeps its three buttons, and the Sheets button reads "Sheets: Open" and is off, because its sheets are always open; best-of-one can flip it. The Start menu has its three buttons: ${bestOfOne} // ${bestOfThree}`,
   );
   // Find Battle searches in the best-of-three format. The series room opens, then game 1 with both team sheets.
   await page.locator('#primary').click();
@@ -144,23 +152,37 @@ export default async function () {
     `In a game of a series the three name lines read "Set:", then your name, a colon and your won games, then their name, a colon and their won games, with no "vs." and no game number (v1.81.0); the colons and the numbers show whole: ${JSON.stringify(shown)}`,
   );
   const namesPlace = shown.place;
-  // The Start menu during a game of a series: two Forfeit buttons, and nothing else can be started.
+  // The Start menu during a game of a series (v1.84.0; Martin, 2026-12-26: "Let's combine forfeit game and forfeit
+  // series into a single forfeit button. Hitting it opens a new menu, to forfeit game or forfeit series. Slecting one
+  // of those takes you tyo a confirmation screen"): "Forfeit battle" in Find Battle's place, and nothing else can be
+  // started. A on it opens the choice between the game and the series.
   await openStart();
   const duringGame = await startButtons();
+  const duringGameLaidOut = await startLayout(page);
+  const duringGameFocus = await focus();
+  await press('Enter');
+  await page.waitForSelector('#forfeit-game');
+  const choice = {
+    title: await page.locator('#modal-title').innerText(),
+    buttons: await startButtons(),
+    focus: await focus(),
+    laidOut: await startLayout(page),
+  };
+  // B goes back to the Start menu with the cursor on "Forfeit battle"; A opens the choice again.
+  await press('Escape');
+  const backFromChoice = `${await page.locator('#modal-title').innerText()}:${await focus()}`;
+  await press('Enter');
+  await page.waitForSelector('#forfeit-game');
   check(
-    duringGame ===
-      "primary:Find Battle(off) | challenge:Challenge User(off) | forfeit-game:Forfeit game… | format:Format: VGC Reg M-C Bo3(off) | vgc-team:Rilla & Starmie's team(off) | forfeit-series:Forfeit series…" &&
-      (await startLayout(page)) &&
-      (await page.evaluate(() => {
-        const box = id => document.getElementById(id).getBoundingClientRect();
-        return (
-          Math.abs(box('forfeit-game').top - box('primary').top) < 1 &&
-          Math.abs(box('forfeit-series').left - box('forfeit-game').left) < 1 &&
-          Math.abs(box('forfeit-series').top - box('format').top) < 1
-        );
-      })) &&
-      (await focus()) === 'forfeit-game',
-    `During a game of a series the Start menu has "Forfeit game…" at the right of the top row, where "Forfeit…" stands in a single battle, and "Forfeit series…" right under it, where Sheets stands in best-of-one (v1.83.0; Martin, 2026-12-26: "yes"), no single "Forfeit…", and the cursor on the first button that can be pressed: ${duringGame}`,
+    duringGame === 'forfeit:Forfeit battle | challenge:Challenge User(off) | format:Format: VGC Reg M-C Bo3(off)' &&
+      duringGameLaidOut &&
+      duringGameFocus === 'forfeit' &&
+      choice.title === 'Forfeit' &&
+      choice.buttons === 'forfeit-game:Forfeit game | forfeit-series:Forfeit series' &&
+      choice.focus === 'forfeit-game' &&
+      choice.laidOut &&
+      backFromChoice === 'Battle:forfeit',
+    `During a game of a series the Start menu has "Forfeit battle" in Find Battle's place under the cursor; A opens a view with "Forfeit game" and "Forfeit series", the cursor on the first, and B goes back to the Start menu on "Forfeit battle": ${duringGame} // ${JSON.stringify(choice)} // ${backFromChoice}`,
   );
   // Forfeit game asks once more, then gives up this game only.
   await press('Enter');
@@ -182,7 +204,7 @@ export default async function () {
       askGame.focus === 'keep-playing' &&
       commands.includes(`${game(1)}|/forfeit`) &&
       !commands.includes(`${SERIES}|/forfeit`),
-    `"Forfeit game…" asks once more with the cursor on "Keep playing", and Forfeit then gives up the game in its own room and not the series: ${JSON.stringify(askGame)}`,
+    `"Forfeit game" asks once more with the cursor on "Keep playing", and Forfeit then gives up the game in its own room and not the series: ${JSON.stringify(askGame)}`,
   );
   check(
     between.shown &&
@@ -208,7 +230,10 @@ export default async function () {
   const afterChat = await focus();
   await openStart();
   const betweenGames = await startButtons();
-  await press('Escape');
+  await press('Enter');
+  await page.waitForSelector('#forfeit-series');
+  const betweenChoice = `${await startButtons()} / ${await focus()}`;
+  await press('Escape', 'Escape');
   await page.waitForFunction(() => !document.querySelector('#modal').open);
   check(
     stayed === 'series-ready' &&
@@ -218,9 +243,9 @@ export default async function () {
     `While the question waits, the d-pad and B leave the cursor on the Ready button; the chat and the Start menu open, and closing them puts the cursor back on it: ${stayed}, ${afterChat}`,
   );
   check(
-    betweenGames ===
-      "primary:Find Battle(off) | challenge:Challenge User(off) | format:Format: VGC Reg M-C Bo3(off) | vgc-team:Rilla & Starmie's team(off) | forfeit-series:Forfeit series…",
-    `Between two games the Start menu has "Forfeit series…" alone, with no game to give up and no Rematch: ${betweenGames}`,
+    betweenGames === 'forfeit:Forfeit battle | challenge:Challenge User(off) | format:Format: VGC Reg M-C Bo3(off)' &&
+      betweenChoice === 'forfeit-game:Forfeit game(off) | forfeit-series:Forfeit series / forfeit-series',
+    `Between two games the Start menu still has "Forfeit battle", and its choice has "Forfeit game" off, with no game to give up, and the cursor on "Forfeit series": ${betweenGames} // ${betweenChoice}`,
   );
   // A on the button answers once. The opponent has not answered yet: the button's place reads "Waiting for Opponent…".
   await page.evaluate(() => {
@@ -284,9 +309,8 @@ export default async function () {
       !(await overlay()).shown &&
       (await sent()).includes(`${SERIES}|/leave`) &&
       (await page.evaluate(() => localStorage.getItem('ps-mve-series'))) === null &&
-      afterSeries ===
-        "primary:Find Battle | challenge:Challenge User | rematch:Rematch Opponent | format:Format: VGC Reg M-C Bo3 | vgc-team:Rilla & Starmie's team",
-    `When a player has two wins the series is over: the name lines keep the final score, no overlay shows, the series room is left, and the Start menu offers Find Battle and Rematch again: ${JSON.stringify(shown)} // ${afterSeries}`,
+      afterSeries === 'primary:Find Battle | challenge:Challenge User | format:Format: VGC Reg M-C Bo3',
+    `When a player has two wins the series is over: the name lines keep the final score, no overlay shows, the series room is left, and the Start menu offers Find Battle again: ${JSON.stringify(shown)} // ${afterSeries}`,
   );
   // A new series, given up as a whole with "Forfeit series…".
   await openStart();
@@ -295,6 +319,7 @@ export default async function () {
   await stepIs('team');
   const fresh = await names();
   await openStart();
+  await page.locator('#forfeit').click();
   await page.locator('#forfeit-series').click();
   const askSeries = await page.evaluate(() => ({
     title: document.querySelector('#modal-title').textContent,
@@ -312,9 +337,9 @@ export default async function () {
       /whole series/.test(askSeries.words) &&
       commands.filter(line => line === `${SERIES}|/forfeit`).length === 1 &&
       !(await overlay()).shown &&
-      /rematch:Rematch Opponent \|/.test(afterForfeit) &&
+      /^primary:Find Battle \|/.test(afterForfeit) &&
       !/forfeit/.test(afterForfeit),
-    `"Forfeit series…" asks once more and then gives up the whole series in the series room; no question about a next game follows, and the Forfeit buttons are gone: ${JSON.stringify(askSeries)} // ${afterForfeit}`,
+    `"Forfeit series" asks once more and then gives up the whole series in the series room; no question about a next game follows, and the Forfeit buttons are gone: ${JSON.stringify(askSeries)} // ${afterForfeit}`,
   );
   // Ladder stats has the best-of-three format too, with its own numbers.
   await press('Tab');

@@ -602,23 +602,26 @@ export default async function () {
       )),
     `In their panel ✅ and ❓ stand after a move's type or a status move's name, inside the panel; every status move's name fits; your own panel has no mark: ${JSON.stringify(marked)}`,
   );
+  // v1.84.0 (Martin, 2026-12-26): the Start menu has three buttons. During a battle "Forfeit battle" stands where Find
+  // Battle stands, drawn like it with a red fill, and the cursor is on it; Challenge User and Format are off.
   await cancel.keyboard.press('Space');
   check(
     (await cancel.evaluate(() => document.activeElement.id)) === 'forfeit' &&
-      (await cancel.locator('#primary').isDisabled()) &&
-      (await cancel.locator('.start-grid > button').allInnerTexts()).join(',') ===
-        'Find Battle,Challenge User,Forfeit…,Format: Random Battle' &&
+      (await cancel.locator('#primary').count()) === 0 &&
+      (await cancel.evaluate(() =>
+        [...document.querySelectorAll('.start-grid > button')]
+          .map(button => `${button.textContent}${button.disabled ? '(off)' : ''}`)
+          .join(','),
+      )) === 'Forfeit battle,Challenge User(off),Format: Random Battle(off)' &&
       (await startLayout(cancel)) &&
       (await cancel.evaluate(() => {
-        const box = id => document.getElementById(id).getBoundingClientRect();
+        const look = id => getComputedStyle(document.getElementById(id));
         return (
-          Math.abs(box('forfeit').top - box('primary').top) < 1 &&
-          box('forfeit').left > box('challenge').right &&
-          box('format').top > box('primary').bottom &&
-          Math.abs(box('format').left - box('primary').left) < 1
+          look('forfeit').backgroundImage === 'linear-gradient(rgb(208, 74, 82), rgb(161, 40, 59))' &&
+          look('forfeit').color === 'rgb(255, 255, 255)'
         );
       })),
-    'Mid-battle the Start menu shows Forfeit and opens on it because Find Battle is disabled; Find Battle, Challenge User and Forfeit fill the top row, and Format stands alone at the left of the bottom row, under Find Battle (v1.83.0: every button has one fixed place)',
+    'Mid-battle the Start menu has "Forfeit battle" in Find Battle\'s place, red where Find Battle is blue, with the cursor on it; Challenge User and Format are off',
   );
   await cancel.locator('#forfeit').click();
   check(
@@ -1355,35 +1358,40 @@ export default async function () {
   const duringBattle = engineName === 'chromium' ? await tune() : null;
   await cancel.evaluate(() => window.testSocket.onmessage({data: '>battle-gen9randombattle-12345\n|win|Opponent'}));
   await cancel.waitForSelector('.replay-row #replay');
-  // v1.54.0 (Martin, 2026-12-05): after a battle the Start menu shows "Rematch Name" where Forfeit stood during the battle: at the
-  // right of the top row since v1.83.0 (alone in the middle of the second row before). One press challenges that player in the format of the battle that just ended and closes the menu; the
-  // field then shows "Waiting for Name". While the challenge waits, Rematch is off and the second button cancels the challenge.
+  // v1.84.0 (Martin, 2026-12-26: "Can we also put rematch functiuonality udner challenge user? And just list the most
+  // recent user under thgere? But we shouldn't kep track of every recent user if we haven't successfully rematched
+  // them, or asked for them by name"): after a battle the Start menu has its three buttons and no Rematch button. The
+  // Challenge view lists the player of the battle that just ended first, with the cursor on the name, so a rematch
+  // is A on it. The name is only shown: it is saved with the recent users once the server confirms the challenge,
+  // like a name that was typed. (v1.54.0 to v1.83.0 had a "Rematch Name" button in the Start menu.)
   await cancel.keyboard.press('Space');
-  await cancel.waitForSelector('#rematch');
-  const rematchMenu = await cancel.evaluate(() => {
-    const box = id => document.getElementById(id).getBoundingClientRect();
-    return {
-      buttons: [...document.querySelectorAll('.start-grid > button')].map(button => button.textContent).join(','),
-      on: !document.getElementById('rematch').disabled,
-      focus: document.activeElement.id,
-      forfeit: !!document.getElementById('forfeit'),
-      under:
-        Math.abs(box('rematch').top - box('primary').top) < 1 &&
-        box('rematch').left > box('challenge').right &&
-        box('format').top > box('primary').bottom &&
-        Math.abs(box('format').left - box('primary').left) < 1,
-    };
-  });
+  await cancel.waitForSelector('#primary');
+  const afterBattleMenu = await cancel.evaluate(() => ({
+    buttons: [...document.querySelectorAll('.start-grid > button')].map(button => button.textContent).join(','),
+    focus: document.activeElement.id,
+    forfeit: !!document.getElementById('forfeit'),
+    rematch: !!document.getElementById('rematch'),
+  }));
+  const savedUsers = () => cancel.evaluate(() => localStorage.getItem('ps-mve-recent-users') || '[]');
+  const savedBefore = await savedUsers();
+  await cancel.locator('#challenge').click();
+  await cancel.waitForSelector('#recent-1');
+  const lastFirst = await cancel.evaluate(() => ({
+    first: document.querySelector('#recent-1').textContent,
+    focus: document.activeElement.id,
+  }));
   check(
-    rematchMenu.buttons === 'Find Battle,Challenge User,Rematch Offline preview,Format: Random Battle' &&
-      rematchMenu.on &&
-      rematchMenu.focus === 'primary' &&
-      !rematchMenu.forfeit &&
-      rematchMenu.under &&
-      (await startLayout(cancel)),
-    `After a battle the Start menu shows "Rematch" and their name where Forfeit stood, at the right of the top row, with Format under Find Battle, and opens on Find Battle: ${JSON.stringify(rematchMenu)}`,
+    afterBattleMenu.buttons === 'Find Battle,Challenge User,Format: Random Battle' &&
+      afterBattleMenu.focus === 'primary' &&
+      !afterBattleMenu.forfeit &&
+      !afterBattleMenu.rematch &&
+      !JSON.parse(savedBefore).includes('Offline preview') &&
+      lastFirst.first === 'Offline preview' &&
+      lastFirst.focus === 'recent-1' &&
+      (await savedUsers()) === savedBefore,
+    `After a battle the Start menu has Find Battle, Challenge User and Format, with no Rematch button, and the Challenge view lists the player of that battle first under the cursor without saving the name: ${JSON.stringify(afterBattleMenu)} ${JSON.stringify(lastFirst)} saved ${savedBefore}`,
   );
-  await cancel.locator('#rematch').click();
+  await cancel.keyboard.press('Enter');
   // The challenge and the line before it. Another command can follow them at any moment (the app asks for the
   // account's rating now and then), so the test finds the challenge by its text and never by its place at the end.
   const sentByRematch = async () => {
@@ -1393,8 +1401,8 @@ export default async function () {
   };
   check(
     (await sentByRematch()).join(' ') === '|/utm null |/challenge Offline preview, gen9randombattle' &&
-      (await cancel.locator('dialog[open]').count()) === 0,
-    `Rematch challenges the player of the battle that just ended, in that battle's format, and closes the menu: ${(await sentByRematch()).join(' ')}`,
+      (await savedUsers()) === savedBefore,
+    `A on that name challenges the player of the battle that just ended, and the name is not saved before the server answers: ${(await sentByRematch()).join(' ')}`,
   );
   await cancel.evaluate(() =>
     window.testSocket.onmessage({
@@ -1404,8 +1412,9 @@ export default async function () {
   await cancel.waitForFunction(() => !document.querySelector('#challenge-overlay').hidden);
   check(
     (await cancel.locator('#challenge-status').innerText()) === 'Waiting for Offline preview' &&
+      (await cancel.locator('dialog[open]').count()) === 0 &&
       (await cancel.evaluate(() => JSON.parse(localStorage.getItem('ps-mve-recent-users'))[0])) === 'Offline preview',
-    'Once the server confirms the rematch, the field shows "Waiting for" and their name, and the name is on top of the recent users',
+    'Once the server confirms the rematch, the view closes, the field shows "Waiting for" and their name, and the name is on top of the recent users',
   );
   // v1.83.0 (Martin, 2026-12-26: "Pressing b during rematch or challenge does not cancel search and bring you back to
   // start menu like doing so on initial find battle button does"): B on the battle view takes a sent challenge back
@@ -1422,20 +1431,19 @@ export default async function () {
   const afterBOnChallenge = await cancel.evaluate(() => ({
     focus: document.activeElement.id,
     second: document.querySelector('#challenge').textContent,
-    rematchOn: !document.querySelector('#rematch').disabled,
     waiting: !document.querySelector('#challenge-overlay').hidden,
   }));
   check(
     (await cancelsSent()) === cancelsBeforeB + 1 &&
       afterBOnChallenge.focus === 'primary' &&
       afterBOnChallenge.second === 'Challenge User' &&
-      afterBOnChallenge.rematchOn &&
       !afterBOnChallenge.waiting,
-    `B on the battle view while a rematch waits for its answer takes the challenge back and opens the Start menu on Find Battle, with Rematch live again and no "Waiting for" on the field: ${JSON.stringify(afterBOnChallenge)}`,
+    `B on the battle view while a rematch waits for its answer takes the challenge back and opens the Start menu on Find Battle, with Challenge User live again and no "Waiting for" on the field: ${JSON.stringify(afterBOnChallenge)}`,
   );
   await cancel.evaluate(() => window.testSocket.onmessage({data: '|pm| mepc36363636| Offline preview|/challenge'}));
   // The rematch is sent again, for the Start menu's own Cancel challenge button below.
-  await cancel.locator('#rematch').click();
+  await cancel.locator('#challenge').click();
+  await cancel.locator('#recent-1').click();
   await cancel.evaluate(() =>
     window.testSocket.onmessage({
       data: '|pm| mepc36363636| Offline preview|/challenge gen9randombattle|gen9randombattle|||',
@@ -1443,11 +1451,11 @@ export default async function () {
   );
   await cancel.waitForFunction(() => !document.querySelector('#challenge-overlay').hidden);
   await cancel.keyboard.press('Space');
-  await cancel.waitForSelector('#rematch');
+  await cancel.waitForSelector('#challenge');
   check(
-    (await cancel.locator('#rematch').isDisabled()) &&
+    (await cancel.locator('#primary').isDisabled()) &&
       (await cancel.locator('#challenge').innerText()) === 'Cancel challenge',
-    'While the rematch waits for its answer, Rematch is off and the second button reads Cancel challenge',
+    'While the rematch waits for its answer, Find Battle is off and the second button reads Cancel challenge',
   );
   await cancel.locator('#challenge').click();
   check(

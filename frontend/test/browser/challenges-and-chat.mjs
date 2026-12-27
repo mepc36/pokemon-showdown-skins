@@ -31,13 +31,13 @@ export default async function () {
   );
   check(
     !(await commands()).some(line => line.includes('/search')) &&
-      (await lobby.locator('#primary, #challenge, #forfeit').allInnerTexts()).join(',') ===
-        'Find Battle,Challenge User' &&
+      (await lobby.locator('.start-grid > button').allInnerTexts()).join(',') ===
+        'Find Battle,Challenge User,Format: Random Battle' &&
       (await lobby.evaluate(() => document.activeElement.id)) === 'primary' &&
       (await lobby.locator('#challenge').isEnabled()) &&
       (await lobby.locator('#forfeit').count()) === 0 &&
       (await startLayout(lobby)),
-    'Connect to Showdown signs in, searches for nothing, and opens the Start menu on Find Battle beside Challenge User',
+    'Connect to Showdown signs in, searches for nothing, and opens the Start menu on Find Battle beside Challenge User and Format',
   );
   const idleField = await fieldBox();
   // Challenge view: a text box, a line for the server's answer, and 10 cells for the recent users.
@@ -139,9 +139,10 @@ export default async function () {
   // While the challenge waits, the Start menu offers to cancel it and Find Battle is off.
   await lobby.keyboard.press('Space');
   check(
-    (await lobby.locator('#primary, #challenge, #forfeit').allInnerTexts()).join(',') ===
-      'Find Battle,Cancel challenge' &&
+    (await lobby.locator('.start-grid > button').allInnerTexts()).join(',') ===
+      'Find Battle,Cancel challenge,Format: Random Battle' &&
       (await lobby.locator('#primary').isDisabled()) &&
+      (await lobby.locator('#format').isDisabled()) &&
       (await lobby.evaluate(() => document.activeElement.id)) === 'challenge',
     'A waiting challenge turns the button into Cancel challenge and turns Find Battle off',
   );
@@ -196,8 +197,9 @@ export default async function () {
   await lobby.keyboard.press('Escape');
   check(
     (await lobby.locator('#modal-title').innerText()) === 'Battle' &&
+      (await lobby.evaluate(() => document.activeElement.id)) === 'challenge' &&
       (await lobby.locator('#challenge-overlay').isHidden()),
-    'B in the challenge view returns to the Start menu, and the rejected notice is gone',
+    'B in the challenge view returns to the Start menu with the cursor on Challenge User, the button that opened the view (v1.84.0; on Find Battle before), and the rejected notice is gone',
   );
   await lobby.keyboard.press('Escape');
   // A full list: 2 columns of 5, most recent at the top left, filled down the first column and then the second.

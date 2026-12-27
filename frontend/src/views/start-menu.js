@@ -1,5 +1,5 @@
 // The Start menu and what it leads to: an incoming challenge, the list of formats, Challenge a user, and Forfeit.
-import {isDoublesRoom, isSeriesGameRoom, isVgcFormat, isVgcBo3Format} from '../protocol.mjs';
+import {isVgcFormat, isVgcBo3Format} from '../protocol.mjs';
 import {RANDOM, VGC, VGC_BO3} from '../formats.mjs';
 import {SHEETS_KEY} from '../session.mjs';
 import {shortFormatName} from '../teams.mjs';
@@ -77,9 +77,24 @@ export function pressChallenge(button) {
   }
   redraw();
 }
-// Start (9) opens the battle menu: sign in / find a battle / cancel the search, challenge a user / cancel the
-// challenge, and Forfeit.
-export function showBattleMenu() {
+// Start (9) opens the Start menu. It has three buttons in one row, in the same places in every format and state
+// (v1.84.0; Martin, 2026-12-26: "it just feels really busy, the start menu" ... "That shopudl leave the start menu
+// with 3 buttiobns, Fiund Battkle, Challenge User, and Foirmat"):
+//   Find Battle      searches. While a battle or a best-of-three series runs, its place holds "Forfeit battle",
+//                    drawn like Find Battle with a red fill in place of the blue ("i like 2, idea a, but change label
+//                    Forefeit... to Forefeit battle, and style it excactly liek FGind Battle otherwise ()blue fill
+//                    etc.) but use red fill instead"). Find Battle cannot be pressed then anyway.
+//   Challenge User   opens the Challenge view; while a sent challenge waits it reads "Cancel challenge".
+//   Format           says the format and opens the Format view, which holds everything a format asks: the format,
+//                    the team and the team sheets (showFormatMenu).
+// Until the app is connected and signed in, the menu is the one button that does that, in Find Battle's place.
+// What stood here before: v1.83.0 had two rows with a fixed place for each of Format, the team, Sheets, Forfeit…,
+// Forfeit game…, Forfeit series… and Rematch. The team and Sheets are in the Format view now, the two series
+// buttons are behind the one "Forfeit battle" (showForfeitChoice), and Rematch is the first name of the Challenge
+// view (lastOpponent).
+// `back` is the button the cursor lands on: the one that opened the view B just left. It is the first button that
+// can be pressed when `back` is not given or cannot be pressed.
+export function showBattleMenu(back = '') {
   const reopen = modal.open && modal.dataset.view === 'battle';
   // Opening the menu puts away the last answer about a challenge (user not found, challenge rejected).
   if (!reopen && !app.fixture) {
@@ -92,12 +107,7 @@ export function showBattleMenu() {
       : !app.state.authenticated
         ? 'Sign in with Showdown'
         : 'Find Battle';
-  const live = !app.fixture && !app.session?.stopped && app.state.authenticated;
-  // A battle this account is in and could give up. Forfeit shows only then.
-  const inBattle = live && !!app.state.room && !app.state.ended;
-  // A best-of-three series that has not ended. Between two of its games no battle is running, and the series still
-  // is, so nothing else can be started.
-  const inSeries = live && !!app.state.series && !app.state.series.over;
+  const {live, inBattle, inSeries, needsTeam, formatLocked} = menuState();
   const primaryDisabled =
     !app.fixture &&
     !app.session?.stopped &&
@@ -106,125 +116,46 @@ export function showBattleMenu() {
       : (!!app.state.room && !app.state.ended) || !!app.state.challengeTo || inSeries || app.state.searching);
   // The second button challenges a named user. While a challenge is waiting for its answer, it cancels that challenge.
   const challenging = live && !!app.state.challengeTo;
-  // The Format button says which format Find Battle and Challenge User are for, and opens the list of formats.
-  // A VGC search and a VGC challenge both need a team, so in VGC the team button sits beside Format; it reads
-  // "Pick a team" until one is picked and the team's name after. In Random Battle there is no team button.
-  // Both VGC formats, the regulation and its best-of-three, play with a team.
-  const vgcMode = live && playFormat() !== RANDOM.key,
-    vgcTeam = vgcMode ? readVgcTeam() : null;
-  const needsTeam = vgcMode && !vgcTeam;
-  const formatLocked =
-    !live || app.state.searching || !!app.state.challengeTo || (!!app.state.room && !app.state.ended) || inSeries;
-  // After a battle, one button challenges the same player again (Martin, 2026-12-05): "Rematch Name" stands where
-  // Forfeit stands during the battle. It challenges in the format of the battle that just ended, with the team picked
-  // now in VGC. Showdown lets anyone be challenged who has not blocked challenges, so no friendship is needed, and a
-  // sent challenge puts the name on top of the recent users. The name is the one drawn under the Turn badge.
-  // After a best-of-three series Rematch challenges in best-of-three again. Between two games of a series there is
-  // no Rematch.
-  const rematchName =
-    live && !!app.state.room && !!app.state.ended && !inSeries ? app.arena?.foeName(app.config.username) || '' : '';
-  const rematchVgc = !rematchName ? false : isSeriesGameRoom(app.state.room) ? 'bo3' : isDoublesRoom(app.state.room);
-  const rematchFormat = rematchVgc === 'bo3' ? app.state.vgcBo3 : app.state.vgc;
-  // Every button of the Start menu has one fixed place in a grid of three columns and two rows, and keeps it in every
-  // format and every state (v1.83.0; Martin, 2026-12-26, on a mockup: "Keep the buttons in the same place as much as
-  // possible ... So for example format should always be in left column under find battle. But this is the only menu I
-  // want to make that exception for"). A place whose button does not show stays empty, and no row is centered: this
-  // menu alone is the exception to the rule that the buttons of a row sit in its middle as a group.
-  //   top row      what you do:  Find Battle | Challenge User | Forfeit…, Forfeit game… or Rematch
-  //   bottom row   the settings: Format      | the team (VGC) | Sheets (best-of-one VGC), or Forfeit series… in a series
-  // Until the app is connected and signed in, the menu is the one button that does that, in Find Battle's place.
-  // (v1.54.0 to v1.82.0: the buttons filled rows of three in the order Find Battle, Challenge User, Format, team,
-  // Sheets, then Forfeit or Rematch, and a row with fewer than three sat in the middle.)
-  // Every button is the size of a Select menu button.
-  // Each entry: [id, label, disabled, extra attributes, row, column].
-  const buttons = [['primary', primaryLabel, primaryDisabled || (live && needsTeam), 'class="primary"', 1, 1]];
+  // Each entry: [id, label, disabled, extra attributes].
+  const buttons = [
+    inBattle || inSeries
+      ? ['forfeit', 'Forfeit battle', false, 'class="forfeit-battle"']
+      : ['primary', primaryLabel, primaryDisabled || (live && needsTeam), 'class="primary"'],
+  ];
   if (live) {
     buttons.push([
       'challenge',
       challenging ? 'Cancel challenge' : 'Challenge User',
       !challenging && (!app.session.canStartBattle() || needsTeam),
       '',
-      1,
-      2,
     ]);
-    // A best-of-three series has two Forfeit buttons (v1.73.0; Martin, 2026-12-21: "i want both buttons yes").
-    // "Forfeit game…" gives up the game being played, and the series goes on; it shows while a game is running.
-    // "Forfeit series…" gives up the whole series. They show only in a series, never in a single battle, "since
-    // forfeiting there enjds both game AND set technically"; a single battle keeps its one "Forfeit…" button.
-    // "Forfeit game…" stands where "Forfeit…" stands, and "Forfeit series…" right under it, where Sheets stands in
-    // best-of-one (v1.83.0; Martin, 2026-12-26: "yes").
-    if (inSeries) {
-      if (inBattle) buttons.push(['forfeit-game', 'Forfeit game…', false, '', 1, 3]);
-    } else if (inBattle) buttons.push(['forfeit', 'Forfeit…', false, '', 1, 3]);
-    else if (rematchName)
-      buttons.push([
-        'rematch',
-        `Rematch ${escape(rematchName)}`,
-        !app.session.canStartBattle() || !!app.state.challengeTo || (rematchVgc && (!rematchFormat || !readVgcTeam())),
-        `aria-label="Rematch: challenge ${escape(rematchName)} again"`,
-        1,
-        3,
-      ]);
-    buttons.push(['format', `Format: ${escape(formatLabel(playFormat()))}`, formatLocked, '', 2, 1]);
-    if (vgcMode)
-      buttons.push([
-        'vgc-team',
-        escape(vgcTeam ? vgcTeam.title : 'Pick a team'),
-        formatLocked,
-        vgcTeam ? `aria-label="Team: ${escape(vgcTeam.title)}"` : '',
-        2,
-        2,
-      ]);
-    // In VGC the Sheets button follows the team button (v1.72.0; Martin, 2026-12-21: "yes the menu looks fine"). It
-    // says what the app answers when the server asks at team preview whether both players show their team sheets.
-    // It is a toggle: A flips it between "Sheets: Open" and "Sheets: Closed" in place, and no other view opens.
-    // It is off whenever the Format button is, so the answer cannot change while a battle is being looked for or played.
-    // Best-of-three has no Sheets button: its sheets are always open. A button that applies to one format shows only
-    // while that format is selected (Martin, 2026-12-21). So during a series, whose sheets are always open, the place
-    // holds "Forfeit series…" and never Sheets, whatever the Format button says.
-    if (inSeries) buttons.push(['forfeit-series', 'Forfeit series…', false, '', 2, 3]);
-    else if (playFormat() === VGC.key)
-      buttons.push([
-        'sheets',
-        `Sheets: ${sheetsOpen() ? 'Open' : 'Closed'}`,
-        formatLocked,
-        `aria-label="Open team sheets: ${sheetsOpen() ? 'accept' : 'decline'}"`,
-        2,
-        3,
-      ]);
+    buttons.push(['format', `Format: ${escape(formatLabel(playFormat()))}`, formatLocked, '']);
   }
-  // The d-pad's rows are the rows on the screen.
   showModal(
     'Battle',
-    `<div class="menu-grid start-grid">${buttons.map(([id, label, disabled, extra, row, column]) => btn(id, label, `menu-${row}`, disabled, `${extra} style="grid-row:${row};grid-column:${column}"`)).join('')}</div>`,
+    `<div class="menu-grid start-grid">${buttons.map(([id, label, disabled, extra], at) => btn(id, label, 'menu-1', disabled, `${extra} style="grid-row:1;grid-column:${at + 1}"`)).join('')}</div>`,
     'battle',
   );
-  if (live) $('format').onclick = () => showFormats('battle');
-  if ($('vgc-team')) $('vgc-team').onclick = () => showTeams();
-  if ($('sheets'))
-    $('sheets').onclick = () => {
-      localStorage.setItem(SHEETS_KEY, sheetsOpen() ? 'closed' : 'open');
-      showBattleMenu();
-      $('sheets').focus({preventScroll: true});
-    };
-  $('primary').onclick = () =>
-    safe(() => {
-      app.localNotice = '';
-      closeModal();
-      if (app.fixture || app.session.stopped) {
-        app.menuAfterLogin = true;
-        startLive();
-        return;
-      }
-      if (!app.state.authenticated) {
-        if (!app.auth.clientId) setup();
-        else {
+  if (live) $('format').onclick = () => showFormatMenu();
+  if ($('primary'))
+    $('primary').onclick = () =>
+      safe(() => {
+        app.localNotice = '';
+        closeModal();
+        if (app.fixture || app.session.stopped) {
           app.menuAfterLogin = true;
-          void app.session.login(true);
+          startLive();
+          return;
         }
-      } else if (playFormat() !== RANDOM.key) app.session.searchVgc(readVgcTeam()?.id, playFormat() === VGC_BO3.key);
-      else app.session.search();
-    });
+        if (!app.state.authenticated) {
+          if (!app.auth.clientId) setup();
+          else {
+            app.menuAfterLogin = true;
+            void app.session.login(true);
+          }
+        } else if (playFormat() !== RANDOM.key) app.session.searchVgc(readVgcTeam()?.id, playFormat() === VGC_BO3.key);
+        else app.session.search();
+      });
   if (live)
     $('challenge').onclick = () =>
       safe(() => {
@@ -233,21 +164,116 @@ export function showBattleMenu() {
           closeModal();
         } else showChallenge();
       });
-  if ($('forfeit')) $('forfeit').onclick = () => forfeit('battle');
-  if ($('forfeit-game')) $('forfeit-game').onclick = () => forfeit('game');
-  if ($('forfeit-series')) $('forfeit-series').onclick = () => forfeit('series');
-  // Rematch closes the menu: the field then shows "Waiting for Name", or the server's answer if it refuses.
-  if ($('rematch'))
-    $('rematch').onclick = () =>
-      safe(() => {
-        challengeError = '';
-        app.session.challenge(rematchName, rematchVgc);
-        closeModal();
-      });
-  // Focus the first button that can be pressed: Find Battle is disabled mid-battle, so Forfeit takes the cursor then.
+  // Forfeit battle. A single battle goes straight to the step that asks once more. A best-of-three series first asks
+  // which: the game or the series (Martin, 2026-12-26: "Let's combine forfeit game and forfeit series into a single
+  // forfeit button. Hitting it opens a new menu, to forfeit game or forfeit series. Slecting one of those takes you
+  // tyo a confirmation screen. But If it's just bes tof 1 format, then htting forfeit from start menu jsut shows you
+  // confirmation scren").
+  if ($('forfeit')) $('forfeit').onclick = () => (inSeries ? showForfeitChoice() : forfeit('battle'));
+  // The cursor: the button that opened the view B just left, or the first button that can be pressed.
   if (!reopen)
-    (document.querySelector('.start-grid button:not([disabled])') || $('modal-close')).focus({preventScroll: true});
+    (
+      (back && !$(back)?.disabled && $(back)) ||
+      document.querySelector('.start-grid button:not([disabled])') ||
+      $('modal-close')
+    ).focus({preventScroll: true});
 }
+// What the Start menu and the views under it read from the app's state.
+function menuState() {
+  const live = !app.fixture && !app.session?.stopped && app.state.authenticated;
+  // A battle this account is in and could give up.
+  const inBattle = live && !!app.state.room && !app.state.ended;
+  // A best-of-three series that has not ended. Between two of its games no battle is running, and the series still
+  // is, so nothing else can be started.
+  const inSeries = live && !!app.state.series && !app.state.series.over;
+  // Both VGC formats, the regulation and its best-of-three, play with a team: a search and a challenge need one.
+  const vgcMode = live && playFormat() !== RANDOM.key,
+    vgcTeam = vgcMode ? readVgcTeam() : null;
+  // Nothing about the format can change while a battle is being looked for or played.
+  const formatLocked =
+    !live || app.state.searching || !!app.state.challengeTo || (!!app.state.room && !app.state.ended) || inSeries;
+  return {live, inBattle, inSeries, vgcMode, vgcTeam, needsTeam: vgcMode && !vgcTeam, formatLocked};
+}
+// The Format view (v1.84.0): everything a format asks, behind the Start menu's Format button (Martin, 2026-12-26: "I
+// also think we should handle all format questions, like open/closed, and team selection, udner a menu brought up
+// when you click "Format: VGC Reg M-C" or whatever"). It reads the same in every format: the same three buttons in
+// the same places. A button whose answer the format decides is grayed out and says that answer (he chose this on a
+// mockup, "try 2", after "i still dont like hopw inconsitebnt the experience of the format is across diff formats").
+//   Format   says the format and opens the list of formats.
+//   Team     opens the VGC team list; "Team: Pick a team" until one is picked. Random Battle: "Team: Random", off.
+//   Sheets   best-of-one VGC: a toggle between "Sheets: Closed" and "Sheets: Open", what the app answers when the
+//            server asks at team preview whether both players show their team sheets. Best-of-three: "Sheets: Open",
+//            off, because its sheets are always open. Random Battle: "Sheets: Closed", off.
+// B in the list of formats or the team list comes back here, with the cursor on the button that opened it.
+export function showFormatMenu(back = '') {
+  const reopen = modal.open && modal.dataset.view === 'formatmenu';
+  const {vgcMode, vgcTeam, formatLocked} = menuState();
+  const format = playFormat();
+  const sheets = format === VGC_BO3.key ? 'Open' : format === VGC.key && sheetsOpen() ? 'Open' : 'Closed';
+  const buttons = [
+    ['pick-format', `Format: ${escape(formatLabel(format))}`, formatLocked, ''],
+    [
+      'vgc-team',
+      `Team: ${!vgcMode ? 'Random' : escape(vgcTeam ? vgcTeam.title : 'Pick a team')}`,
+      formatLocked || !vgcMode,
+      '',
+    ],
+    [
+      'sheets',
+      `Sheets: ${sheets}`,
+      formatLocked || format !== VGC.key,
+      `aria-label="Open team sheets: ${sheets === 'Open' ? 'accept' : 'decline'}"`,
+    ],
+  ];
+  showModal(
+    'Format',
+    `<div class="menu-grid start-grid">${buttons.map(([id, label, disabled, extra], at) => btn(id, label, 'menu-1', disabled, `${extra} style="grid-row:1;grid-column:${at + 1}"`)).join('')}</div>`,
+    'formatmenu',
+  );
+  $('pick-format').onclick = () => showFormats('battle');
+  $('vgc-team').onclick = () => showTeams();
+  $('sheets').onclick = () => {
+    localStorage.setItem(SHEETS_KEY, sheetsOpen() ? 'closed' : 'open');
+    showFormatMenu('sheets');
+  };
+  if (!reopen || back)
+    (
+      (back && !$(back)?.disabled && $(back)) ||
+      document.querySelector('.start-grid button:not([disabled])') ||
+      $('modal-close')
+    ).focus({preventScroll: true});
+}
+// A best-of-three series has two things to give up (v1.73.0; Martin, 2026-12-21: "i want both buttons yes"): the game
+// being played, after which the series goes on, and the whole series. Since v1.84.0 they stand in a view of their
+// own behind the Start menu's "Forfeit battle". Between two games no game is running, so "Forfeit game" is off.
+// Either one opens the step that asks once more. A single battle never shows this view.
+export function showForfeitChoice() {
+  const reopen = modal.open && modal.dataset.view === 'forfeit';
+  const {inBattle, inSeries} = menuState();
+  if (!inSeries) {
+    if (reopen) showBattleMenu();
+    return;
+  }
+  showModal(
+    'Forfeit',
+    `<div class="menu-grid start-grid">${btn('forfeit-game', 'Forfeit game', 'menu-1', !inBattle, 'style="grid-row:1;grid-column:1"')}${btn('forfeit-series', 'Forfeit series', 'menu-1', false, 'style="grid-row:1;grid-column:2"')}</div>`,
+    'forfeit',
+  );
+  $('forfeit-game').onclick = () => forfeit('game');
+  $('forfeit-series').onclick = () => forfeit('series');
+  if (!reopen) (inBattle ? $('forfeit-game') : $('forfeit-series')).focus({preventScroll: true});
+}
+// The player of the battle that just ended, for the Challenge view (v1.84.0; Martin, 2026-12-26: "Can we also put
+// rematch functiuonality udner challenge user? And just list the most recent user under thgere?"). '' while a battle
+// runs, during a series, and once the ended battle's room is gone. The name is the one in their side panel.
+// The name is only shown; it is saved with the recent users when a challenge to it is sent, like any other name ("we
+// shouldn't kep track of every recent user if we haven't successfully rematched them, or asked for them by name").
+const lastOpponent = () => {
+  const {live, inSeries} = menuState();
+  return live && !!app.state.room && !!app.state.ended && !inSeries
+    ? app.arena?.foeName(app.config.username) || ''
+    : '';
+};
 // Whether the app accepts open team sheets in a VGC battle (session.mjs reads the same key). Closed until he opens them.
 const sheetsOpen = () => localStorage.getItem(SHEETS_KEY) === 'open';
 // The format the Start menu plays, by its key in formats.mjs: 'random', 'vgc' or 'vgcbo3'. It is remembered in this
@@ -320,7 +346,12 @@ export function showChallenge() {
   $('challenge-notice').textContent = app.state.challengeTo
     ? `Challenging ${app.state.challengeTo}…`
     : challengeError || app.state.challengeNotice || '';
-  const names = readRecentUsers(localStorage),
+  // The player of the battle that just ended stands first, saved or not, so a rematch is A on the first name.
+  const sameUser = (one, other) =>
+    one.toLowerCase().replace(/[^a-z0-9]/g, '') === other.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const last = lastOpponent(),
+    saved = readRecentUsers(localStorage);
+  const names = (last ? [last, ...saved.filter(name => !sameUser(name, last))] : saved).slice(0, RECENT_USERS_LIMIT),
     key = JSON.stringify([names, able]);
   if ($('recent-users').dataset.key !== key) {
     const focusId = document.activeElement?.id;

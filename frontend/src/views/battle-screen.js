@@ -24,6 +24,8 @@ import {
   restoreAfterChallenge,
   drawChallenge,
   showBattleMenu,
+  showFormatMenu,
+  showForfeitChoice,
   showFormats,
   showChallenge,
 } from './start-menu.js';
@@ -170,6 +172,8 @@ function finishRedraw(focusId) {
   if (modal.open && app.infoPage) showInfo(app.infoPage);
   if (modal.open && modal.dataset.view === 'menu') showMenu();
   if (modal.open && modal.dataset.view === 'battle') showBattleMenu();
+  if (modal.open && modal.dataset.view === 'formatmenu') showFormatMenu();
+  if (modal.open && modal.dataset.view === 'forfeit') showForfeitChoice();
   if (modal.open && modal.dataset.view === 'teams') showTeams(false);
   if (modal.open && modal.dataset.view === 'teamdetail') showTeamDetail();
   if (modal.open && modal.dataset.view === 'formats') showFormats();

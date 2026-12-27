@@ -3702,6 +3702,13 @@ dialog[data-view='typechart'] #modal-body {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
+/* v1.84.0 (Martin, 2026-12-26): "Forfeit battle" stands in Find Battle's place while a battle runs, drawn exactly like
+   Find Battle with a red fill in place of the blue. The reds are ones the app already has. */
+.forfeit-battle {
+  background: linear-gradient(#d04a52, #a1283b);
+  border-color: #9c1e26;
+  color: white;
+}
 .start-grid > button {
   overflow: hidden;
   text-overflow: ellipsis;
