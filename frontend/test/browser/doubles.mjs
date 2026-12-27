@@ -1694,17 +1694,20 @@ export default async function () {
   );
   check(
     (await sent()).filter(line => line === '|/reject Rival').length === rejectsBefore + 1 &&
-      (await warnings()) === warningsAsked,
-    `The same challenge again is declined again and adds no second warning: ${await warnings()}`,
+      (await warnings()) === warningsAsked + 1,
+    `The same challenge again is declined again and adds a second warning: ${await warnings()}`,
   );
   await press('Tab');
   await doubles.locator('#errors').click();
   const formatLines = await declinedLines();
   check(
-    formatLines.join('|') ===
-      'Rival challenged you to gen9ou. The app cannot accept that format, so it declined the challenge.' &&
+    formatLines.length === 2 &&
+      formatLines.every(
+        line =>
+          line === 'Rival challenged you to gen9ou. The app cannot accept that format, so it declined the challenge.',
+      ) &&
       (await warnings()) === 0,
-    `The Errors view has one warning line for the two declined challenges, with the reason; a format the server does not list keeps its id: ${JSON.stringify(formatLines)}`,
+    `The Errors view has one warning line for each of the two declined challenges, with the reason; a format the server does not list keeps its id: ${JSON.stringify(formatLines)}`,
   );
   await closeViews();
   await doubles.evaluate(() =>

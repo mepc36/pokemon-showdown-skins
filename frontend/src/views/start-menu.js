@@ -18,8 +18,9 @@ import {redraw} from './battle-screen.js';
 // for a picture that did not load. It opens nothing. `reason` is 'format' for a format the app does not play and
 // 'team' for a VGC format it plays while no team is picked. The format is named the way the Start menu names it
 // ("VGC Reg M-C"); any other format has the server's own name ("[Gen 9] OU").
-// One line per challenger, format and reason for each page load, as for every warning, so a challenger who asks
-// again and again adds no more lines. Each of those challenges is still declined.
+// Every declined challenge writes a line of its own, also the same challenger asking again in the same format
+// (Martin, 2026-12-27: "like we wont ssend a second err if same thing happens again?", then "yes" to a new line each
+// time). Other warnings are written once per page load; this one counts its challenges so that each has its own cause.
 export const declinedChallengeText = ({user, format, formatName, reason}) => {
   const vgc = (isVgcFormat(format) || isVgcBo3Format(format)) && formatName !== format;
   const label = vgc ? shortFormatName(formatName) : formatName;
@@ -27,11 +28,9 @@ export const declinedChallengeText = ({user, format, formatName, reason}) => {
     ? `${user} challenged you to ${label}. No team is picked, so the app declined the challenge.`
     : `${user} challenged you to ${label}. The app cannot accept that format, so it declined the challenge.`;
 };
+let declinedChallenges = 0;
 export const challengeDeclined = declined =>
-  reportWarning(
-    `challenge-declined-${declined.user.toLowerCase().replace(/[^a-z0-9]/g, '')}-${declined.format}-${declined.reason}`,
-    declinedChallengeText(declined),
-  );
+  reportWarning(`challenge-declined-${++declinedChallenges}`, declinedChallengeText(declined));
 // The user whose challenge is waiting for an answer. It shows the moment it arrives, during a battle too, over the
 // whole screen, and nothing else can be done until it is answered. It has two buttons, Accept and Decline; the d-pad
 // moves between them and A presses the one under the cursor, which starts on Accept. Either answer is then asked
