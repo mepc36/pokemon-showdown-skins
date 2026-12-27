@@ -9,7 +9,7 @@
 //   A                                   a tap on the button that has the cursor presses it; in a view, one tap presses
 //   B, to take a sent choice back       a tap on the pressed move or Pokémon that was sent, once the cursor is on it
 //   B, to take a picked move back       in a VGC battle, a tap on the pressed "Using" cell among the targets
-//   B, to close a view                  the × every view has
+//   B, to close a view                  the × of the view, which shows only while the finger's buttons show (v1.87.0)
 //   B, to cancel a search               a tap on the words "Finding an opponent…" over the field; the Start menu
 //                                       then opens, as it does for B
 //   B, to cancel a sent challenge       a tap on the words "Waiting for NAME" over the field; the Start menu then
@@ -17,7 +17,7 @@
 //   Y                                   a long press on a move, a Pokémon, or a team in the VGC team list
 //   top bumpers                         a swipe left or right anywhere in the battle view shows the other team's row
 //   Left and Right past their 4th move  a swipe on their move row, while it has moves hidden on the side the swipe uncovers
-//   Up and Down in a view               a swipe up or down on a Pokémon's page or the chat
+//   Up and Down in a view               a swipe up or down on a Pokémon's page, the chat or the Errors view
 //   Left and Right in the chat          a swipe left or right picks the next spot of the turn's row; a tap on a
 //                                       spot picks it
 //   Left and Right in the team list     a swipe left or right turns the VGC team list's page
@@ -31,7 +31,7 @@
 // browser is told to do nothing more for a tap on one of them (touch.mjs says why). So the cursor stays on the button
 // that was tapped, on the iPad too.
 //
-// Start, Select and Chat show while `body.finger` is set (styles.css). It is set when the page loads on a device whose
+// Start, Select and Chat, and a view's × (v1.87.0), show while `body.finger` is set (styles.css). It is set when the page loads on a device whose
 // browser reports a touch screen, and by every touch. It is taken off when the controller or a key is used (v1.62.0;
 // Martin, 2026-12-07: "the select and start buttons only come up after i press the screen", then yes to "show as soon
 // as the page loads on the iPad, and go away at the first controller press"). The cursor never lands on the three.
@@ -143,7 +143,7 @@ export function startFinger(act) {
           else if (modal.dataset.view === 'calc') stepCalcSet(direction === 'left' ? 1 : -1);
           return;
         }
-        if (modal.dataset.view === 'chat' || app.infoPage) act(direction === 'up' ? 'down' : 'up');
+        if (['chat', 'errors'].includes(modal.dataset.view) || app.infoPage) act(direction === 'up' ? 'down' : 'up');
         return;
       }
       if (!sideways) return;

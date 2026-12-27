@@ -262,7 +262,9 @@ export default async function () {
   );
 
   // The Controller check's Save keeps the listed button numbers in this browser and drops everything that is not a button number.
-  await signIn.locator('#modal-close').click();
+  // B closes the view: it has no × for the controller (v1.87.0). B from Setup goes back to the Select menu first.
+  for (let presses = 0; presses < 3 && (await signIn.locator('dialog[open]').count()); presses++)
+    await signIn.keyboard.press('Escape');
   await signIn.keyboard.press('Tab');
   await signIn.locator('#diagnostics').click();
   await signIn.locator('#ignored-buttons').fill('4, 5, x, 99, -1, 5, 2.5');

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   pickVgcFormat,
   pickVgcBo3Format,
+  formatNames,
   shortFormatName,
   parseTeamList,
   parseTeamPage,
@@ -31,6 +32,15 @@ import {
 const FORMATS =
   ',LL|,1|S/V Singles|[Gen 9] Random Battle,4f|[Gen 9] OU,e|,1|Champions|[Gen 9 Champions] Random Battle,4f|[Gen 9 Champions] OU,1e|[Gen 9 Champions] Doubles,1c|[Gen 9 Champions] BSS Reg M-C,5e|[Gen 9 Champions] Random Doubles Battle,4f|[Gen 9 Champions] VGC 2026 Reg M-C,5e|[Gen 9 Champions] VGC 2026 Reg M-C (Bo3),1e|[Gen 9 Champions] VGC 2026 Reg M-B,5c|[Gen 9 Champions] VGC 2026 Reg M-B (Bo3),1c|[Gen 9 Champions] Custom Game,c';
 
+test("every format of the server's list is named by its id, and a section's name is not a format", () => {
+  const names = formatNames(FORMATS);
+  assert.equal(names.gen9ou, '[Gen 9] OU');
+  assert.equal(names.gen9championsvgc2026regmbbo3, '[Gen 9 Champions] VGC 2026 Reg M-B (Bo3)');
+  assert.equal(Object.keys(names).length, 12);
+  assert.equal(names.champions, undefined);
+  assert.deepEqual(formatNames(''), {});
+  assert.deepEqual(formatNames(undefined), {});
+});
 test("the VGC format is the first searchable Champions VGC regulation in the server's list", () => {
   assert.deepEqual(pickVgcFormat(FORMATS), {
     id: 'gen9championsvgc2026regmc',

@@ -5,13 +5,32 @@ import {SHEETS_KEY} from '../session.mjs';
 import {shortFormatName} from '../teams.mjs';
 import {readRecentUsers, RECENT_USERS_LIMIT} from '../recent-users.mjs';
 import {app} from '../app-state.js';
-import {$, escape, btn, modal, showModal, closeModal} from '../ui.js';
-import {safe} from './errors.js';
+import {$, escape, btn, modal, showModal, closeModal, viewStart} from '../ui.js';
+import {safe, reportWarning} from './errors.js';
 import {readVgcTeam, showTeams} from './vgc-teams.js';
 import {setup} from './select-menu.js';
 import {startLive} from '../battle-state.js';
 import {redraw} from './battle-screen.js';
 
+// A challenge the app cannot accept (v1.86.0; Martin, 2026-12-27: "change this to instead displat a warning in the
+// warning/errors channel", then "can we not autodecline the challenge?" and "Yes. build it"). session.mjs declines it
+// the moment it arrives, and this writes one line to the Errors view, with the ⚠️ mark over the field, like the line
+// for a picture that did not load. It opens nothing. `reason` is 'format' for a format the app does not play and
+// 'team' for a VGC format it plays while no team is picked. The format is named the way the Start menu names it
+// ("VGC Reg M-C"); any other format has the server's own name ("[Gen 9] OU").
+// Every declined challenge writes a line of its own, also the same challenger asking again in the same format
+// (Martin, 2026-12-27: "like we wont ssend a second err if same thing happens again?", then "yes" to a new line each
+// time). Other warnings are written once per page load; this one counts its challenges so that each has its own cause.
+export const declinedChallengeText = ({user, format, formatName, reason}) => {
+  const vgc = (isVgcFormat(format) || isVgcBo3Format(format)) && formatName !== format;
+  const label = vgc ? shortFormatName(formatName) : formatName;
+  return reason === 'team'
+    ? `${user} challenged you to ${label}. No team is picked, so the app declined the challenge.`
+    : `${user} challenged you to ${label}. The app cannot accept that format, so it declined the challenge.`;
+};
+let declinedChallenges = 0;
+export const challengeDeclined = declined =>
+  reportWarning(`challenge-declined-${++declinedChallenges}`, declinedChallengeText(declined));
 // The user whose challenge is waiting for an answer. It shows the moment it arrives, during a battle too, over the
 // whole screen, and nothing else can be done until it is answered. It has two buttons, Accept and Decline; the d-pad
 // moves between them and A presses the one under the cursor, which starts on Accept. Either answer is then asked
@@ -175,7 +194,7 @@ export function showBattleMenu(back = '') {
     (
       (back && !$(back)?.disabled && $(back)) ||
       document.querySelector('.start-grid button:not([disabled])') ||
-      $('modal-close')
+      viewStart()
     ).focus({preventScroll: true});
 }
 // What the Start menu and the views under it read from the app's state.
@@ -240,7 +259,7 @@ export function showFormatMenu(back = '') {
     (
       (back && !$(back)?.disabled && $(back)) ||
       document.querySelector('.start-grid button:not([disabled])') ||
-      $('modal-close')
+      viewStart()
     ).focus({preventScroll: true});
 }
 // A best-of-three series has two things to give up (v1.73.0; Martin, 2026-12-21: "i want both buttons yes"): the game

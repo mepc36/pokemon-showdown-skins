@@ -32,6 +32,14 @@ export function setHtml(element, html) {
   return true;
 }
 export const modal = $('modal');
+// Where the cursor stands when a view opens and the view puts it nowhere itself (v1.87.0). With the controller no view
+// has a × (styles.css, "No view has a ×"): the cursor stands on the view's first button that can be pressed, and on the
+// view itself when it has none, so that A presses nothing and B still closes it. While the finger's buttons show, the
+// × is there and takes the cursor, as before.
+export const viewStart = () =>
+  document.body.classList.contains('finger')
+    ? $('modal-close')
+    : $('modal-body').querySelector('[data-nav]:not(:disabled)') || modal;
 export function showModal(title, content, view = '') {
   const previousFocus = modal.open ? document.activeElement?.id : '';
   if (!modal.open) app.modalReturnFocus = document.activeElement?.id || '';
@@ -45,7 +53,7 @@ export function showModal(title, content, view = '') {
   $('modal-title').textContent = title;
   const wrote = setHtml($('modal-body'), content);
   if (!modal.open) modal.showModal();
-  ($(previousFocus) || $('modal-close')).focus({preventScroll: true});
+  ($(previousFocus) || viewStart()).focus({preventScroll: true});
   if (wrote) modal.scrollTop = 0;
 }
 export function closeModal() {

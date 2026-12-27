@@ -29,13 +29,19 @@ import {
   ownTeam,
   updateMusic,
 } from './battle-state.js';
-import {reportError, reportWarning, safe} from './views/errors.js';
+import {reportError, reportWarning, safe, turnErrorsPage} from './views/errors.js';
 import {lookForNewerSets, lookForNewerVgcSets} from './sets-watch.js';
 import {updateTimer, replayRowHtml, wireReplayRow, redraw} from './views/battle-screen.js';
 import {openChat, showChat, refreshChat, stepChatSpot} from './views/chat.js';
 import {openCalc, stepCalcSet, loadCalc} from './views/calc.js';
 import {showMenu} from './views/select-menu.js';
-import {incomingChallenger, pressChallenge, showBattleMenu, showFormatMenu} from './views/start-menu.js';
+import {
+  incomingChallenger,
+  pressChallenge,
+  showBattleMenu,
+  showFormatMenu,
+  challengeDeclined,
+} from './views/start-menu.js';
 import {readyAsked, pressReady, tickSeries} from './views/series.js';
 import {showTeams, turnTeamsPage, openTeamDetail, showTeamProblems} from './views/vgc-teams.js';
 import {showStats} from './views/ladder-stats.js';
@@ -134,6 +140,7 @@ async function init() {
     auth: app.auth,
     storage: localStorage,
     packTeam,
+    onDeclined: challengeDeclined,
     onState(next) {
       const problems = next.teamProblems && next.teamProblems !== app.state.teamProblems ? next.teamProblems : null;
       if (next.room !== app.state.room) app.doublesView?.reset();
@@ -265,6 +272,11 @@ async function init() {
         return;
       }
       if (modal.open && modal.dataset.view === 'teams' && turnTeamsPage(action)) return;
+      // The Errors view: Up and Down turn its page, and the cursor never leaves Clear, its one button.
+      if (modal.open && modal.dataset.view === 'errors') {
+        if (action === 'up' || action === 'down') turnErrorsPage(action === 'down' ? 1 : -1);
+        return;
+      }
       // The damage calc: Left and Right move the cursor along the set buttons, and it never leaves them.
       if (modal.open && modal.dataset.view === 'calc') {
         if (action === 'left' || action === 'right') stepCalcSet(action === 'right' ? 1 : -1);

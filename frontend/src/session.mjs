@@ -13,6 +13,7 @@ import {
 import {
   pickVgcFormat,
   pickVgcBo3Format,
+  formatNames,
   parseTeamList,
   parseTeamPage,
   teamProblems,
@@ -56,6 +57,7 @@ export class ShowdownSession {
     cancel = id => clearTimeout(id),
     onState = () => {},
     onBattle = () => {},
+    onDeclined = () => {},
     packTeam = () => '',
   }) {
     Object.assign(this, {
@@ -68,8 +70,11 @@ export class ShowdownSession {
       cancel,
       onState,
       onBattle,
+      onDeclined,
       packTeam,
     });
+    // The server's name for each format it lists, by the format's id (teams.mjs formatNames).
+    this.formatNames = {};
     this.epoch = 0;
     this.attempt = 0;
     this.stopped = true;
@@ -95,7 +100,8 @@ export class ShowdownSession {
       foeTimerSeconds: null,
       teraSides: [],
       // challengeTo: the user this account is challenging; challengeSent turns true once the server confirms it.
-      // challengers: users whose Gen 9 Random Battle challenge is waiting for an answer, oldest first.
+      // challengers: users whose challenge is waiting for his answer, oldest first. A challenge the app cannot accept
+      // never waits: it is declined when it arrives (receivePrivateMessage).
       // challengeNotice: the server's last answer about a challenge (user not found, challenge rejected).
       // chat: what the two players wrote in this battle's room, as {turn, name, text, own}. The line that says the other
       // player left the room is kept here too, as {turn, name, text: 'left the room.', own: false, left: true}.
@@ -454,6 +460,7 @@ export class ShowdownSession {
         } else if (type === 'formats') {
           this.state.vgc = pickVgcFormat(value);
           this.state.vgcBo3 = pickVgcBo3Format(value);
+          this.formatNames = formatNames(value);
         } else if (type === 'popup' && this.awaitingTeamCheck) {
           // The server checks the team when a search starts and refuses an illegal one with its reasons. Any other
           // refusal of that search arrives the same way and is shown in the server's own words.
@@ -715,14 +722,27 @@ export class ShowdownSession {
         this.awaitingChallengeReply = false;
         Object.assign(this.state, {challengeTo: receiver, challengeSent: true, challengeNotice: ''});
         useRecentUser(this.storage, receiver);
-      } else if (
-        toID(format) === FORMAT ||
-        ([this.state.vgc?.id, this.state.vgcBo3?.id].includes(toID(format)) && this.vgcTeam())
-      ) {
+      } else {
         // A Gen 9 Random Battle challenge, or one in the VGC format the server offers now, best-of-three included,
-        // while a VGC team is chosen to answer it with. Challenges in any other format are left unanswered.
-        this.state.challengers = [...without(), sender];
-        this.state.challengeFormats = {...this.state.challengeFormats, [toID(sender)]: toID(format)};
+        // while a VGC team is chosen to answer it with, waits for his answer.
+        const played = [this.state.vgc?.id, this.state.vgcBo3?.id].includes(toID(format));
+        if (toID(format) === FORMAT || (played && this.vgcTeam())) {
+          this.state.challengers = [...without(), sender];
+          this.state.challengeFormats = {...this.state.challengeFormats, [toID(sender)]: toID(format)};
+        } else {
+          // v1.86.0 (Martin, 2026-12-27): a challenge the app cannot accept is declined at once, so the challenger does
+          // not wait, and he is told with a warning (onDeclined). That is a challenge in a format the app does not play
+          // ('format'), and one in a VGC format it plays that arrives while no team is picked ('team'). Before, the
+          // app showed nothing and sent no answer.
+          this.state.challengers = without();
+          this.send(`/reject ${sender}`);
+          this.onDeclined({
+            user: sender,
+            format: toID(format),
+            formatName: this.formatNames[toID(format)] || format,
+            reason: played ? 'team' : 'format',
+          });
+        }
       }
     } else if (toID(other) === toID(this.state.challengeTo)) {
       // "/nonotify NAME rejected the challenge." and "/text Challenge cancelled because REASON." arrive just before

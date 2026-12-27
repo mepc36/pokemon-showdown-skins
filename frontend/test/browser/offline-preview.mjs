@@ -1722,10 +1722,11 @@ export default async function () {
           (await page.locator('.error-entry').count()) === 1 &&
           (await page.locator('.error-entry p').innerText()) === 'Error: Test failure 1' &&
           (await page.locator('.error-stack').count()) === 0 &&
-          (await page.evaluate(() => document.activeElement.id)) === 'modal-close',
-        'The Errors view lists the error and opens with the cursor on close',
+          (await page.evaluate(() => document.activeElement.id)) === 'clear-errors' &&
+          (await page.evaluate(() => document.querySelector('#modal-close').getClientRects().length)) === 0 &&
+          (await page.locator('#modal-body [data-nav]').count()) === 1,
+        'The Errors view lists the error and opens with the cursor on Clear, its one button; it shows no × for the controller',
       );
-      await page.locator('#clear-errors').focus();
       await pad(page, 1);
       check(
         (await page.locator('.error-entry').count()) === 0 &&
@@ -1738,6 +1739,98 @@ export default async function () {
         (await page.locator('#modal-title').innerText()) === 'Menu' &&
           (await page.evaluate(() => document.activeElement.id)) === 'errors',
         'B on Errors goes back to the Select menu, with the cursor on the Errors button',
+      );
+      // The Errors view has four lines a page, and Up and Down turn the page (v1.87.0). Nine warnings make three pages.
+      await settled(page, async () => {
+        const {reportWarning} = await import('/src/views/errors.js');
+        for (let line = 1; line <= 9; line++)
+          reportWarning(
+            `test-page-${line}`,
+            line === 8 ? `Line 8 ${'is a long message that runs on and on. '.repeat(12)}` : `Line ${line} of nine.`,
+          );
+      });
+      await page.locator('#errors').click();
+      const errorsView = () =>
+        page.evaluate(() => {
+          const box = element => {
+            const rect = element.getBoundingClientRect();
+            return [rect.top, rect.bottom].map(Math.round).join('-');
+          };
+          const line = document.querySelector('#errors-page'),
+            body = document.querySelector('#modal-body'),
+            modal = document.querySelector('#modal').getBoundingClientRect();
+          return {
+            page: line.textContent,
+            arrows: `${line.dataset.before},${line.dataset.after}`,
+            lines: [...document.querySelectorAll('#errors-list .error-entry p')]
+              .map(text => text.textContent.slice(0, 6))
+              .join(),
+            places: [...document.querySelectorAll('#errors-list > *')].map(place => box(place)).join(),
+            pageLine: box(line),
+            clear: box(document.querySelector('#clear-errors')),
+            focus: document.activeElement.id,
+            scrolls: body.scrollHeight > body.clientHeight + 1 || getComputedStyle(body).overflowY !== 'hidden',
+            inside: document.querySelector('#clear-errors').getBoundingClientRect().bottom <= modal.bottom,
+            close: document.querySelector('#modal-close').getClientRects().length,
+          };
+        });
+      const firstErrors = await errorsView();
+      await page.keyboard.press('ArrowUp');
+      const upAtFirst = await errorsView();
+      await page.keyboard.press('ArrowDown');
+      const secondErrors = await errorsView();
+      await page.keyboard.press('ArrowLeft');
+      await page.keyboard.press('ArrowRight');
+      const sideways = await errorsView();
+      await page.keyboard.press('ArrowDown');
+      const thirdErrors = await errorsView();
+      await page.keyboard.press('ArrowDown');
+      const downAtLast = await errorsView();
+      await page.keyboard.press('ArrowUp');
+      const backErrors = await errorsView();
+      const sameLayout = [upAtFirst, secondErrors, sideways, thirdErrors, downAtLast, backErrors].every(
+        view =>
+          view.places === firstErrors.places &&
+          view.pageLine === firstErrors.pageLine &&
+          view.clear === firstErrors.clear &&
+          view.focus === 'clear-errors' &&
+          !view.scrolls &&
+          view.inside &&
+          view.close === 0,
+      );
+      check(
+        firstErrors.page === 'Page 1 of 3' &&
+          firstErrors.arrows === 'false,true' &&
+          firstErrors.lines === 'Line 9,Line 8,Line 7,Line 6' &&
+          firstErrors.focus === 'clear-errors' &&
+          JSON.stringify(upAtFirst) === JSON.stringify(firstErrors) &&
+          secondErrors.page === 'Page 2 of 3' &&
+          secondErrors.arrows === 'true,true' &&
+          secondErrors.lines === 'Line 5,Line 4,Line 3,Line 2' &&
+          JSON.stringify(sideways) === JSON.stringify(secondErrors) &&
+          thirdErrors.page === 'Page 3 of 3' &&
+          thirdErrors.arrows === 'true,false' &&
+          thirdErrors.lines === 'Line 1' &&
+          JSON.stringify(downAtLast) === JSON.stringify(thirdErrors) &&
+          backErrors.page === 'Page 2 of 3' &&
+          firstErrors.places.split(',').length === 4 &&
+          sameLayout &&
+          !(await fit(page)).length,
+        `The Errors view shows four lines a page, the newest first, with a page line and the cursor on Clear. Down shows the four before and Up the four after; the first and the last page are ends; Left and Right do nothing. The four places, the page line and Clear stand in one place on every page, a long message stays in its place, nothing scrolls, and no × shows: ${JSON.stringify([firstErrors, thirdErrors, sameLayout])}`,
+      );
+      await pad(page, 1);
+      check(
+        (await page.locator('.error-entry').count()) === 0 &&
+          (await page.locator('#errors-page').innerText()) === '' &&
+          (await page.locator('#clear-errors').isDisabled()) &&
+          (await page.evaluate(() => document.activeElement.id)) === 'modal',
+        'Clear on a later page empties the list; the page line is empty and the cursor stands on the view itself',
+      );
+      await pad(page, 0);
+      check(
+        (await page.locator('#modal-title').innerText()) === 'Menu' &&
+          (await page.evaluate(() => document.activeElement.id)) === 'errors',
+        'B on the emptied Errors view goes back to the Select menu, with the cursor on the Errors button',
       );
       await pad(page, 0);
       // The chat is opened with the key C now that it has no menu button.
@@ -1801,8 +1894,8 @@ export default async function () {
         (await chatTitle()) === shownTitle &&
           (await page.evaluate(() => document.querySelector('#modal').dataset.view)) === 'chat' &&
           chatRowBefore.off &&
-          chatRowBefore.focus === 'modal-close',
-        `With no battle on a server the chat's text box and Send are switched off, and Left and Right leave the cursor on the ×: ${JSON.stringify(chatRowBefore)}`,
+          chatRowBefore.focus === 'modal',
+        `With no battle on a server the chat's text box and Send are switched off, and the cursor stands on the view itself, which has no × for the controller: ${JSON.stringify(chatRowBefore)}`,
       );
       await pad(page, 13);
       check(!upMoved || (await chatTitle()) === openedTitle, 'Down returns to the opened turn');
@@ -2212,18 +2305,21 @@ export default async function () {
           check(
             (await page.locator('dialog[open]').count()) === 1 &&
               (await page.locator('#input-log').innerText()).includes('Button 1') &&
-              (await page.evaluate(() => document.activeElement.id)) === 'modal-close',
-            'The first A on the controller check shows its number and moves the cursor to a button',
+              (await page.evaluate(() => document.activeElement.id)) === 'save-ignored',
+            'The first A on the controller check shows its number and moves the cursor to Save, the one button the view has for the controller',
           );
+          const ignoredBefore = await page.evaluate(() => localStorage.getItem('ps-mve-ignored'));
           await pad(page, 1);
           check(
-            (await page.locator('dialog[open]').count()) === 0,
-            'A on the close button closes the controller check',
+            (await page.locator('dialog[open]').count()) === 0 &&
+              (await page.evaluate(() => JSON.parse(localStorage.getItem('ps-mve-ignored') || '[]').join())) ===
+                JSON.parse(ignoredBefore || '[]').join(),
+            'A on Save closes the controller check, where B only shows its number, and the list of ignored buttons is as it was',
           );
-          await page.keyboard.press('Tab');
-          await page.locator(`#${id}`).click();
         }
-        await page.locator('#modal-close').click();
+        // B goes back to the Select menu, and B again closes it: no view has a × for the controller (v1.87.0).
+        for (let presses = 0; presses < 3 && (await page.locator('dialog[open]').count()); presses++)
+          await pad(page, 0);
       }
       // Keyboard: Tab and Space open and close the two menus, I a page; 2 goes to their side and 1 back to yours.
       const titleNow = async () =>
