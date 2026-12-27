@@ -16,7 +16,8 @@ const sameUser = (first, second) =>
 // The series that is running, or null.
 const running = () => (!app.fixture && app.state.series && !app.state.series.over ? app.state.series : null);
 // The server has asked whether this player is ready for the next game, and the player has not answered yet. While
-// that is so, the cursor sits on the Ready button, the d-pad moves nothing, and A presses the button (act in main.js).
+// that is so, the cursor sits on the Ready button, and A presses the button (act in main.js). The d-pad takes the
+// cursor to the replay buttons of the game that just ended and back (moveFromReady), and nowhere else.
 // The chat, the Start menu and the Select menu still open.
 export const readyAsked = () => !!app.state.authenticated && running()?.ready === false;
 
@@ -56,6 +57,42 @@ const clockWords = series => {
 let returnTo = '';
 let restore = '';
 let asked = false;
+// The replay button the cursor stands on while the question waits; '' while it stands on the Ready button.
+let away = '';
+const replayButtons = () => [...document.querySelectorAll('.replay-row button[data-nav]:not(:disabled)')];
+const onReplayRow = () => {
+  const active = document.activeElement;
+  return active?.closest?.('.replay-row') ? active.id : '';
+};
+// The d-pad while the question waits (v1.92.0; Martin, 2026-12-27: "Allow us to navigate to the replay buttons when
+// in between games of a bo3 fortmat right now we cant we stay stuck on. start next game butotn"). Down from the Ready
+// button goes to the replay button right under it; Left and Right move along the replay buttons, round the ends as
+// on every row of the battle view; Up goes back to the Ready button. Down from the replay buttons goes nowhere:
+// the move row and the team rows stay out of reach until the question is answered. Before, the d-pad did nothing.
+export function moveFromReady(direction) {
+  const row = replayButtons(),
+    at = row.indexOf(document.activeElement),
+    middle = element => element.getBoundingClientRect().left + element.offsetWidth / 2;
+  let target = null;
+  if (at < 0) {
+    const from = middle($('series-ready'));
+    if (direction === 'down')
+      target = row.reduce(
+        (best, button) => (!best || Math.abs(middle(button) - from) < Math.abs(middle(best) - from) ? button : best),
+        null,
+      );
+  } else if (direction === 'up') target = $('series-ready');
+  else if (direction === 'left' || direction === 'right')
+    target = row[(at + (direction === 'left' ? -1 : 1) + row.length) % row.length];
+  if (!target) return;
+  target.focus({preventScroll: true});
+  away = onReplayRow();
+}
+// A while the question waits: it presses the replay button under the cursor, or else the Ready button.
+export function confirmAtReady() {
+  if (onReplayRow()) document.activeElement.click();
+  else pressReady();
+}
 // `covered`: an incoming challenge is on the field, and it comes first.
 export function drawSeries(covered = false) {
   const series = running(),
@@ -73,16 +110,24 @@ export function drawSeries(covered = false) {
   }
   // Where the cursor was is remembered when the question appears, and it goes back there once the question is
   // answered or gone (restoreAfterReady, after the screen is drawn again).
-  if (nowAsked && !asked) returnTo = document.activeElement?.id || '';
-  if (nowAsked && !modal.open && document.activeElement !== $('series-ready'))
+  if (nowAsked && !asked) {
+    returnTo = document.activeElement?.id || '';
+    away = '';
+  }
+  // The cursor on a replay button stays there when the view is drawn again, also when a finger put it there.
+  else if (nowAsked && !modal.open) away = onReplayRow();
+  if (nowAsked && !modal.open && !away && document.activeElement !== $('series-ready'))
     $('series-ready').focus({preventScroll: true});
   if (!nowAsked && asked) restore = returnTo;
   asked = nowAsked;
 }
 export function restoreAfterReady() {
-  // Drawing the controls can move the cursor. While the question waits, the cursor belongs on the Ready button.
+  // Drawing the controls can move the cursor. While the question waits, the cursor belongs on the Ready button, or
+  // on the replay button it was taken to.
   if (readyAsked() && !modal.open && $('series-overlay') && !$('series-overlay').hidden) {
-    $('series-ready').focus({preventScroll: true});
+    const replayButton = away ? $(away) : null;
+    if (!replayButton || replayButton.disabled) away = '';
+    (away ? replayButton : $('series-ready')).focus({preventScroll: true});
     return;
   }
   if (!restore) return;

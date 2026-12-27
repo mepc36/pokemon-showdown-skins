@@ -41,7 +41,7 @@ import {
   showFormatMenu,
   challengeDeclined,
 } from './views/start-menu.js';
-import {readyAsked, pressReady, tickSeries} from './views/series.js';
+import {readyAsked, moveFromReady, confirmAtReady, tickSeries} from './views/series.js';
 import {showTeams, turnTeamsPage, openTeamDetail, showTeamProblems} from './views/vgc-teams.js';
 import {showStats} from './views/ladder-stats.js';
 import {showInfo, navigateInfo, info} from './views/pages.js';
@@ -247,9 +247,11 @@ async function init() {
       return;
     }
     // Between two games of a best-of-three series the cursor sits on the Ready button until it is pressed: A presses
-    // it, and the d-pad, B and Y do nothing. X, Start and Select still open the chat and the menus.
+    // it. The d-pad takes the cursor to the replay buttons and back, and A presses a replay button (v1.92.0;
+    // moveFromReady in views/series.js). B and Y do nothing. X, Start and Select still open the chat and the menus.
     if (!modal.open && readyAsked() && !['chat', 'battle', 'tools'].includes(action)) {
-      if (action === 'confirm') pressReady();
+      if (['up', 'down', 'left', 'right'].includes(action)) moveFromReady(action);
+      else if (action === 'confirm') confirmAtReady();
       return;
     }
     if (['up', 'down', 'left', 'right'].includes(action)) {
