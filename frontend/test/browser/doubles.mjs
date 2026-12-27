@@ -915,7 +915,8 @@ export default async function () {
   // right trigger (button 7) and the key R put both rings back at once, and B on their row left both alone.
   // B on their row, with the cursor on their right Pokémon: the first B puts their ring back on their left Pokémon and
   // the cursor on its team button, and their row still shows ("the first b shoudl reset their side cursor to active
-  // mon, but still stay on their side"). The second B goes back to your moves. Your ring stays where it is.
+  // mon, but still stay on their side"). The second B goes back to your moves and puts your ring back in the same
+  // press ("It should still just be 3. 1. their side, active mon 2. my side, active mon 3. deselect move").
   await press('2');
   await doubles.waitForFunction(() => document.activeElement?.id === 'opponent-2');
   await doubles.locator('#opponent-1').focus();
@@ -935,13 +936,15 @@ export default async function () {
       stayed.names === 'opponent-2=Feraligatr/Sandaconda' &&
       stayed.rings.six === 'Sandaconda' &&
       stayed.theirRow &&
-      afterB.names === 'move-1=Feraligatr/Sandaconda' &&
+      afterB.names === 'move-1=Rillaboom/Sandaconda' &&
       afterB.rings.six === 'Sandaconda' &&
-      afterB.rings.buttons === 'switch-3,opponent-2',
-    `The first B on their row puts their ring back on their left Pokémon, with the cursor on its team button, and their row still shows; the second B goes back to your moves; your ring stays on your bench Pokémon: ${JSON.stringify(beforeB)} ${JSON.stringify(stayed)} ${JSON.stringify(afterB)}`,
+      afterB.rings.buttons === 'opponent-2',
+    `The first B on their row puts their ring back on their left Pokémon, with the cursor on its team button, and their row still shows; the second B goes back to your moves and puts your ring back on the Pokémon that is choosing: ${JSON.stringify(beforeB)} ${JSON.stringify(stayed)} ${JSON.stringify(afterB)}`,
   );
   // On your own row with both rings off rest, B takes two presses, one for each ring: theirs first, then yours. The
   // cursor stays on its move. A third B, with nothing left to put back and nothing picked, only goes to the first move.
+  // Your ring goes to a bench Pokémon first, and their ring to their right Pokémon; the bumpers leave both there.
+  await doubles.locator('#switch-3').focus();
   await press('2');
   await doubles.waitForFunction(() => document.activeElement?.id === 'opponent-2');
   await doubles.locator('#opponent-1').focus();

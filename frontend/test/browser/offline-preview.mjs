@@ -1111,8 +1111,8 @@ export default async function () {
         `From a Pokémon of your bench B puts your ring back and takes the cursor to your active Pokémon's first move: ${benchAgain} / ${JSON.stringify(restFromBench)}`,
       );
       // While their row shows, with the cursor on a move of their bench Pokémon and your ring on a bench Pokémon: the
-      // first B puts their ring back and stays on their row, the second B shows your row, and the third puts your
-      // ring back.
+      // first B puts their ring back and stays on their row; the second B shows your row and puts your ring back in
+      // the same press ("It should still just be 3. 1. their side, active mon 2. my side, active mon 3. deselect move").
       await page.locator('#switch-2').focus();
       await flip(page);
       await page.locator('#opponent-3').focus();
@@ -1136,18 +1136,17 @@ export default async function () {
       };
       await pad(page, 0);
       await page.waitForFunction(() => document.activeElement?.id === 'move-1');
-      const homeFromTheirRow = {
-        names: await bothNames(),
-        ring: await ringOf('#switch-2'),
-        theirRow: await page.locator('#opponent-roster').isVisible(),
-      };
-      await pad(page, 0);
       await page.waitForFunction(
         name => document.querySelector('#matchup-own .matchup-names > span')?.textContent === name,
         activeName,
         {timeout: 20000},
       );
-      const restAfterTheirRow = {names: await bothNames(), ring: await ringOf('#switch-2'), focus: await cursorId()};
+      const homeFromTheirRow = {
+        names: await bothNames(),
+        ring: await ringOf('#switch-2'),
+        theirRow: await page.locator('#opponent-roster').isVisible(),
+        focus: await cursorId(),
+      };
       check(
         onTheirBenchMove.names === `${benchName} | Rotom-Wash` &&
           onTheirBenchMove.owner === 'opponent-3' &&
@@ -1155,13 +1154,11 @@ export default async function () {
           restOnTheirRow.owner === activeFoe &&
           restOnTheirRow.rings === 'true,false,true' &&
           restOnTheirRow.theirRow &&
-          homeFromTheirRow.names === `${benchName} | Landorus` &&
-          homeFromTheirRow.ring === 'true' &&
+          homeFromTheirRow.names === `${activeName} | Landorus` &&
+          homeFromTheirRow.ring === 'false' &&
           !homeFromTheirRow.theirRow &&
-          restAfterTheirRow.names === `${activeName} | Landorus` &&
-          restAfterTheirRow.ring === 'false' &&
-          restAfterTheirRow.focus === 'move-1',
-        `From a move of their bench Pokémon the first B puts their ring back, takes the cursor to their active Pokémon's team button and shows its moves, and their row still shows; the second B shows your row, with the cursor on your first move and your ring still on your bench Pokémon; the third B puts your ring back: ${JSON.stringify([onTheirBenchMove, restOnTheirRow, homeFromTheirRow, restAfterTheirRow])}`,
+          homeFromTheirRow.focus === 'move-1',
+        `From a move of their bench Pokémon the first B puts their ring back, takes the cursor to their active Pokémon's team button and shows its moves, and their row still shows; the second B shows your row with the cursor on your first move and puts your ring back, so both rings are at rest after two presses: ${JSON.stringify([onTheirBenchMove, restOnTheirRow, homeFromTheirRow])}`,
       );
       // The bottom left trigger (button 6) and the key R do nothing now: the damage calc is on the bottom right
       // trigger, and B puts the rings back (v1.89.0).

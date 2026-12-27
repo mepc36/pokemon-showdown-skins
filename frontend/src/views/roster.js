@@ -203,17 +203,19 @@ export function showTeam(side) {
 //      from their side to mine, reset their side cursor to their active mon" for this step, saw it built as one press,
 //      and changed it the same day: "the first b shoudl reset their side cursor to active mon, but still stay on
 //      their side. l;eave everything else as is".
-//   2. From their row, with their ring at rest, B goes to your own row, as it always did.
-//   3. "reset my side cursor to my active mon".
-//   4. "deselect my active mon's chsoen move (and tera, if selected)". That one is in main.js, after this.
-// With both rings off rest on your own side that is two presses, one for each ring ("I think 2 right?"). From their
-// row with everything off rest and a choice sent, it is four presses.
+//   2. "reset my side cursor to my active mon". From their row that is one press with the way to your own row: your
+//      row shows, your ring goes back, and the cursor stands on your active Pokémon's first move. The second commit
+//      of v1.89.0 took two presses for it, and he said: "It should still just be 3. 1. their side, active mon 2. my
+//      side, active mon 3. deselect move".
+//   3. "deselect my active mon's chsoen move (and tera, if selected)". That one is in main.js, after this.
+// Three presses are the most. With both rings off rest on your own side the rings take two of them, one each ("I
+// think 2 right?").
 // The take-back is the last step, and he chose that over taking back first: "I really think that the last thing b
 // should take back is move selection. This would allow us to save time by not having to reselect move."
 // Until v1.89.0 the bottom right trigger (ZR) put both rings back at once (v1.83.0), and B took a choice back first.
-// This does steps 1 to 3 for a random battle and answers whether it did one; a VGC battle has its own (cancel in
-// doubles-view.js). The cursor goes where it went before: after step 2 to your active Pokémon's first move, and
-// after step 3 there too when it stood on the bench Pokémon your ring just left; otherwise it stays.
+// This does steps 1 and 2 for a random battle and answers whether it did one; a VGC battle has its own (cancel in
+// doubles-view.js). On your own row the cursor goes to your active Pokémon's first move after step 2 when it stood
+// on the bench Pokémon your ring just left; otherwise it stays.
 // Your active Pokémon is your Pokémon on the field whose move is being picked.
 export function restStep() {
   // A ring left on a Pokémon that has since come out on the field is at rest already.
@@ -228,6 +230,7 @@ export function restStep() {
     return true;
   }
   if (app.shownTeam === 'opponent') {
+    app.ownRing = null;
     showTeam('own');
     focusFirstMove();
     return true;

@@ -287,10 +287,10 @@ async function init() {
     }
     if (action === 'cancel') {
       // B on the battle screen puts the view back to rest, one step a press (v1.89.0): it puts their ring back, on
-      // whichever team row shows; from their team row it then goes to your own row; then it puts your ring back; and
-      // last it undoes a pending choice (and its Tera), or a Tera that is switched on with no choice sent yet, and
-      // puts the cursor on the active Pokémon's first move. With a menu, view or page open, B only closes it and
-      // leaves the rings as they are.
+      // whichever team row shows; then it puts your ring back, and from their team row it goes to your own row in
+      // that same press; and last it undoes a pending choice (and its Tera), or a Tera that is switched on with no
+      // choice sent yet, and puts the cursor on the active Pokémon's first move. With a menu, view or page open, B
+      // only closes it and leaves the rings as they are.
       // On the controller check it only shows its number.
       // B closes a move or Pokémon page and the chat too; Y (or I) and X (or C) also close the one they opened.
       if (modal.open && modal.dataset.view === 'diagnostics') return;
@@ -335,8 +335,8 @@ async function init() {
       // A doubles battle has its own B, with the same three steps (cancel in doubles-view.js).
       else if (doublesMode()) app.doublesView.cancel();
       // B puts the view back to rest, one step a press (v1.89.0; restStep in views/roster.js has his words): their
-      // ring, then your own row, then your ring, and only then the take-back of a choice, which was B's first job
-      // until now.
+      // ring, then your ring (from their row, with the way to your own row), and only then the take-back of a
+      // choice, which was B's first job until now.
       else if (!restStep()) {
         if (app.tera && !app.state.pending) {
           app.tera = false;
