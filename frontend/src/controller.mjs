@@ -8,11 +8,12 @@ export const BUTTONS = {
   3: 'chat',
   4: 'home',
   5: 'foe',
-  // The bottom right trigger (ZR, 7) opens and closes the damage calc view, and the bottom left one (ZL, 6) does
-  // nothing (v1.89.0; Martin, 2026-12-27: "Move the damage calc functionality to ZR. Leave ZL free."). In v1.83.0 to
-  // v1.88.0 ZL opened the damage calc and ZR put both rings back on the active Pokémon; B does that now, one ring a
-  // press (restStep in views/roster.js). In v1.82.0 both triggers opened the damage calc.
-  7: 'calc',
+  // The bottom left trigger (ZL, 6) opens and closes the damage calc view, and the bottom right one (ZR, 7) puts both
+  // rings back on the active Pokémon (v1.95.0; Martin, 2026-12-28: "Move damage calc to zl", "Pressign zr sets my
+  // sides cursor to my active mmpon and their sides cursor to their active mon"). That is how v1.83.0 to v1.88.0
+  // worked. In v1.89.0 to v1.94.0 ZR opened the damage calc, ZL did nothing, and B put the rings back one a press.
+  6: 'calc',
+  7: 'rest',
   8: 'tools',
   9: 'battle',
   12: 'up',
@@ -23,10 +24,10 @@ export const BUTTONS = {
 export const risingEdges = (current, previous) =>
   current.flatMap((pressed, index) => (pressed && !previous[index] ? [index] : []));
 
-// The keyboard has these keys and no others: the arrows, Enter (A), Escape (B), 1, 2, I, C, D, Tab and Space.
+// The keyboard has these keys and no others: the arrows, Enter (A), Escape (B), 1, 2, I, C, D, R, Tab and Space.
 // Every key that opens a view also closes it: Tab the Select menu, Space the Start menu, C the chat, D the damage
 // calc, and I the page of the move or Pokémon under the cursor. 1 goes to the own side and 2 to the opponent's,
-// like the top bumpers. The Controls view in the Select menu (CONTROLS in views/select-menu.js) lists all of this; keep it in step. Y on the controller only opens that page; B closes it.
+// like the top bumpers, and R puts both rings back on the active Pokémon, like ZR. The Controls view in the Select menu (CONTROLS in views/select-menu.js) lists all of this; keep it in step. Y on the controller only opens that page; B closes it.
 export function startController({action, diagnostic, ignored = () => new Set()}) {
   let previous = [],
     device = '',
@@ -46,6 +47,7 @@ export function startController({action, diagnostic, ignored = () => new Set()})
     2: 'foe',
     c: 'chat',
     d: 'calc',
+    r: 'rest',
   };
   document.addEventListener('keydown', event => {
     if (/INPUT|TEXTAREA|SELECT/.test(event.target.tagName)) return;

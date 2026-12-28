@@ -171,52 +171,42 @@ export default async function () {
     }),
     'The chosen move looks pressed in while the choice is pending (darker blue, inner shadow, heavier text), the same size as the other moves, and nothing else is marked chosen',
   );
-  // B puts the view back to rest before it takes a choice back (v1.89.0; Martin, 2026-12-27: "I really think that the
-  // last thing b should take back is move selection"). From their row, with their ring on a bench Pokémon: the first
-  // B puts their ring back and stays on their row, the second B shows your row, and the sent move stays sent through
-  // both. The third B takes it back.
+  // v1.95.0 (Martin, 2026-12-28: "Each button does only one thing u know p-- top bumpers move side to side, b undoes
+  // move selection, zr resets cursors, pressing a button multiple times either does nothing or the same thing"). B
+  // takes the sent move back only while your own row shows and the cursor is on your own moves. On their side, and
+  // on a Pokémon of your own bench, B does nothing. Until v1.94.0 B from their row went to your own row.
+  const undone = async () => (await cancel.locator('#test-commands').innerText()).includes('/undo |1');
+  const where = () =>
+    cancel.evaluate(
+      () =>
+        `${document.querySelector('.team-row[data-side="own"]').hidden ? 'theirs' : 'own'}:${document.activeElement.id}`,
+    );
+  const bWalk = [];
   await flip(cancel);
   await cancel.locator('#opponent-2').focus();
-  const undosSoFar = (await cancel.locator('#test-commands').innerText()).split('/undo |1').length - 1;
-  const battleNow = () =>
-    cancel.evaluate(() => ({
-      ownRow: !document.querySelector('.team-row[data-side="own"]').hidden,
-      theirRow: !document.querySelector('.team-row[data-side="opponent"]').hidden,
-      focus: document.activeElement.id,
-      pending: document.querySelector('#choices').dataset.pending,
-      theirRing: document.querySelector('#opponent-2').dataset.ring,
-      onActive: document.activeElement.dataset.active,
-    }));
   await cancel.keyboard.press('Escape');
-  const afterFirstB = await battleNow();
   await cancel.keyboard.press('Escape');
-  const afterSecondB = await battleNow();
-  const undosAfterTwo = (await cancel.locator('#test-commands').innerText()).split('/undo |1').length - 1;
+  bWalk.push(`${await where()}:${await undone()}`);
+  // The top bumper (the key 1) shows your own row, and the cursor lands on the sent move.
+  await cancel.keyboard.press('1');
+  bWalk.push(`${await where()}:${await undone()}`);
+  // On a Pokémon of your bench B does nothing; ZR (the key R) puts the cursor back on the sent move.
+  const benchId = await cancel.evaluate(
+    () => document.querySelector('#roster button[data-active="false"][data-fainted="false"]').id,
+  );
+  await cancel.locator(`#${benchId}`).focus();
+  await cancel.keyboard.press('Escape');
+  bWalk.push(`${(await where()) === `own:${benchId}` ? 'own:bench' : await where()}:${await undone()}`);
+  await cancel.keyboard.press('r');
+  bWalk.push(`${await where()}:${await undone()}`);
   check(
-    undosAfterTwo === undosSoFar &&
-      afterFirstB.theirRow &&
-      !afterFirstB.ownRow &&
-      afterFirstB.onActive === 'true' &&
-      /^opponent-\d$/.test(afterFirstB.focus) &&
-      afterFirstB.theirRing === 'false' &&
-      afterFirstB.pending === 'true' &&
-      afterSecondB.ownRow &&
-      !afterSecondB.theirRow &&
-      afterSecondB.focus === 'move-1' &&
-      afterSecondB.pending === 'true',
-    `With a move sent, the first B from their bench Pokémon puts their ring back, with the cursor on their active Pokémon, and their row still shows; the second B shows your row with the cursor on the first move; neither takes the move back: ${JSON.stringify([afterFirstB, afterSecondB])}`,
+    bWalk.join() === 'theirs:opponent-2:false,own:move-1:false,own:bench:false,own:move-1:false',
+    `With a move sent, B on their side does nothing, twice; the top bumper shows your own row with the cursor on the sent move; B on a Pokémon of your bench does nothing; ZR puts the cursor back on the sent move; nothing is taken back yet: ${bWalk.join()}`,
   );
   await cancel.keyboard.press('Escape');
   check(
-    (await cancel.locator('#test-commands').innerText()).split('/undo |1').length - 1 === undosSoFar + 1 &&
-      (await cancel.evaluate(
-        () =>
-          !document.querySelector('.team-row[data-side="own"]').hidden &&
-          document.querySelector('.team-row[data-side="opponent"]').hidden &&
-          document.querySelector('#choices').dataset.pending === 'false' &&
-          document.activeElement.id === 'move-1',
-      )),
-    'The next B, with both rings at rest, invokes Showdown undo and leaves the cursor on the first move',
+    (await undone()) && (await where()) === 'own:move-1',
+    'B with the cursor on your own moves invokes Showdown undo and leaves the cursor on the first move',
   );
   check(
     await cancel.evaluate(
@@ -234,6 +224,30 @@ export default async function () {
       washed.map(cell => cell.size).join('|'),
     ),
     'After the undo no move is marked chosen, and your row has its full colors back at the same sizes',
+  );
+  // v1.95.0 (Martin, 2026-12-28: "With a move sent, the cursor lands on that move ... yes i like this"): with the
+  // second move sent, the top bumper back from their row and ZR from a Pokémon of your bench both put the cursor on
+  // the second move, not on the first. B there takes it back, and the cursor goes to the first move.
+  await cancel.locator('#move-2').focus();
+  await cancel.keyboard.press('Enter');
+  await cancel.waitForFunction(() => document.querySelector('#choices').dataset.pending === 'true');
+  const sentLandings = [];
+  await cancel.keyboard.press('2');
+  await cancel.keyboard.press('1');
+  sentLandings.push(await cancel.evaluate(() => document.activeElement.id));
+  await cancel
+    .locator(
+      `#${await cancel.evaluate(() => document.querySelector('#roster button[data-active="false"][data-fainted="false"]').id)}`,
+    )
+    .focus();
+  await cancel.keyboard.press('r');
+  sentLandings.push(await cancel.evaluate(() => document.activeElement.id));
+  await cancel.keyboard.press('Escape');
+  await cancel.waitForFunction(() => document.querySelector('#choices').dataset.pending === 'false');
+  sentLandings.push(await cancel.evaluate(() => document.activeElement.id));
+  check(
+    sentLandings.join() === 'move-2,move-2,move-1',
+    `With the second move sent, the top bumper and the bottom right trigger land the cursor on that move, and B there takes it back and puts the cursor on the first move: ${sentLandings.join()}`,
   );
   // A chosen switch gives the incoming Pokémon's roster cell the same pressed blue, without resizing it.
   const rosterSizes = () =>
@@ -262,22 +276,6 @@ export default async function () {
       (await rosterSizes()) === sizesBeforeSwitch,
     'The Pokémon chosen to come in looks pressed in while the choice is pending; the active one is pale green and no roster cell changes size',
   );
-  // The cursor still stands on the bench Pokémon that was sent in, so your ring is on it. The first B puts your ring
-  // back and the cursor on the first move, and the switch stays sent; the second B takes the switch back (v1.89.0).
-  await cancel.keyboard.press('Escape');
-  const switchKept = await cancel.evaluate(() => ({
-    chosen: document.querySelectorAll('#choices [data-chosen="true"]').length,
-    pending: document.querySelector('#choices').dataset.pending,
-    focus: document.activeElement.id,
-    ring: document.querySelector('#switch-2').dataset.ring,
-  }));
-  check(
-    switchKept.chosen === 1 &&
-      switchKept.pending === 'true' &&
-      switchKept.focus === 'move-1' &&
-      switchKept.ring === 'false',
-    `With a switch sent and the cursor still on the bench Pokémon, the first B puts your ring back on your active Pokémon and the cursor on the first move, and the switch stays sent: ${JSON.stringify(switchKept)}`,
-  );
   await cancel.keyboard.press('Escape');
   check(
     await cancel.evaluate(
@@ -286,7 +284,7 @@ export default async function () {
         document.querySelector('#choices').dataset.pending === 'false' &&
         document.activeElement.id === 'move-1',
     ),
-    'The next B undoes the switch and clears the blue cell',
+    'Undoing the switch clears the blue cell',
   );
   check(
     (await cancel.locator('#foe-timer-value').innerText()) === '—' &&
@@ -2187,9 +2185,12 @@ export default async function () {
   await pad(locked, 1);
   offMove.sent = (await locked.locator('#test-commands').innerText()).includes('/choose move 2');
   offMove.after = await cursor();
+  // B on their side does nothing (v1.95.0), so the cursor stays there; the top left bumper goes home.
   await pad(locked, 5);
   await pad(locked, 0);
-  landings.bFromTheirSide = await cursor();
+  landings.bOnTheirSide = await cursor();
+  await pad(locked, 4);
+  landings.bumperHome = await cursor();
   await pad(locked, 1);
   await locked.waitForFunction(() => document.querySelector('#choices').dataset.pending === 'true');
   await pad(locked, 5);
@@ -2200,10 +2201,11 @@ export default async function () {
       landings.topLeftBumper === 'move-3' &&
       landings.down === 'switch-1' &&
       landings.upFromRoster === 'move-3' &&
-      landings.bFromTheirSide === 'move-3' &&
+      landings.bOnTheirSide === landings.theirSide &&
+      landings.bumperHome === 'move-3' &&
       landings.whileWaiting === 'move-3' &&
       (await locked.locator('#test-commands').innerText()).includes('/choose move 3|2'),
-    `With three of four moves disabled, the cursor lands on the one that can be chosen: from their side with the top left bumper and with B, up from the roster, and while the choice waits: ${JSON.stringify(landings)}`,
+    `With three of four moves disabled, the cursor lands on the one that can be chosen: from their side with the top left bumper (B does nothing there), up from the roster, and while the choice waits: ${JSON.stringify(landings)}`,
   );
   check(
     offMove.id === 'move-2' &&

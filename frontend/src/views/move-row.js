@@ -50,8 +50,11 @@ export function focusFirstMove() {
   }
   setPreview(null);
   setFoeMovePreview(null);
-  // The move row marks the move to land on (data-home, set in battle-screen.js): the first one that can be chosen.
+  // With a move sent, the cursor lands on that move, so it always shows what B would take back (v1.95.0; Martin,
+  // 2026-12-28: "yes i like this"). Otherwise the move row marks the move to land on (data-home): the one move a lock
+  // leaves, or else the first one.
   (
+    document.querySelector('#choices .moves > button[id^="move-"][data-chosen="true"]:not([hidden])') ||
     document.querySelector('#choices .moves > button[id^="move-"][data-home="true"]:not([hidden])') ||
     document.querySelector('#choices .moves > button[id^="move-"]:not([hidden])') ||
     document.querySelector('#choices .moves > button:not([hidden])')

@@ -2,7 +2,7 @@
 // tabs being closed and opened. A choice that was never made, or a value that cannot be read, falls back to its default.
 const KEY = 'ps-mve-options';
 // hideFoeChat: hide what the other player writes in the chat. Off by default, so chat shows.
-// damageCalc: ZR and the key D open the damage calc. On by default; a player who wants a harder game turns it off
+// damageCalc: ZL and the key D open the damage calc. On by default; a player who wants a harder game turns it off
 //   (v1.94.0; Martin, 2026-12-27: "LEave it enabled by default. But maybe someone wants to turn it off in order to
 //   challenge themselves").
 export const DEFAULT_OPTIONS = {hideFoeChat: false, damageCalc: true};

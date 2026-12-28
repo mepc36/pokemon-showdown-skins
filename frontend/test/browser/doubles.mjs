@@ -536,65 +536,13 @@ export default async function () {
     'ArrowLeft',
     'Enter',
   );
-  // B at team preview does its three steps too, with each team's first listed Pokémon as the resting place (v1.90.0;
-  // Martin, 2026-12-27: "Update fucntion ob b unset button to work durtinf team preview too. instead of their active
-  // mon or my active mon uese our first listed mon lef tot right imnstead"). In v1.89.0 B took the last pick back at
-  // once. Three are picked, your cursor is on your fourth Pokémon, and their row shows with the cursor on their
-  // fourth Pokémon.
-  const picked = (await row()).own.join();
-  await press('2', 'ArrowRight', 'ArrowRight', 'ArrowRight');
-  const previewOffRest = {focus: (await row()).focus, panels: await panelSays(), ring: await ringOnSix()};
-  await press('Escape');
-  const previewFirstB = {
-    focus: (await row()).focus,
-    foe: (await panelSays()).foe.names,
-    ring: await ringOnSix(),
-    theirRow: await doubles.locator('#opponent-roster').isVisible(),
-    own: (await row()).own.join(),
-  };
-  await press('Escape');
-  const previewSecondB = {
-    focus: (await row()).focus,
-    names: `${(await panelSays()).own.names}/${(await panelSays()).foe.names}`,
-    theirRow: await doubles.locator('#opponent-roster').isVisible(),
-    own: (await row()).own.join(),
-  };
   await press('Escape');
   shown = await row();
   check(
-    picked === 'Rillaboom:u1,Wyrdeer:u,Hawlucha:u,Feraligatr:u3,Infernape:u,Starmie:u2' &&
-      previewOffRest.focus === 'opponent-4' &&
-      previewOffRest.panels.own.names === 'Feraligatr' &&
-      previewOffRest.ring === 'Rampardos' &&
-      previewFirstB.focus === 'opponent-1' &&
-      previewFirstB.foe === 'Inteleon' &&
-      previewFirstB.ring === 'Inteleon' &&
-      previewFirstB.theirRow &&
-      previewFirstB.own === picked &&
-      previewSecondB.focus === 'switch-1' &&
-      previewSecondB.names === 'Rillaboom/Inteleon' &&
-      !previewSecondB.theirRow &&
-      previewSecondB.own === picked &&
-      shown.own.join() === 'Rillaboom:u1,Wyrdeer:u,Hawlucha:u,Feraligatr:u,Infernape:u,Starmie:u2' &&
+    shown.own.join() === 'Rillaboom:u1,Wyrdeer:u,Hawlucha:u,Feraligatr:u,Infernape:u,Starmie:u2' &&
       shown.focus === 'switch-1' &&
       (await previewLook()).start === 'Start(off)',
-    `Each pick numbers its team button. At team preview the first B puts their ring and the cursor back on their first listed Pokémon and their row still shows; the second B shows your row and puts your ring and the cursor on your first listed Pokémon; the third B takes the last pick back: ${JSON.stringify([previewOffRest.focus, previewFirstB, previewSecondB, shown.own.join()])}`,
-  );
-  // On your own row with the cursor on another Pokémon than the first, B first puts the cursor back on the first one,
-  // and the next B takes the last pick back.
-  await press('ArrowRight', 'ArrowRight', 'ArrowRight', 'Enter');
-  const repicked = (await row()).own.join();
-  await press('Escape');
-  const backToFirst = {focus: (await row()).focus, own: (await row()).own.join()};
-  await press('Escape');
-  shown = await row();
-  check(
-    repicked === picked &&
-      backToFirst.focus === 'switch-1' &&
-      backToFirst.own === picked &&
-      shown.own.join() === 'Rillaboom:u1,Wyrdeer:u,Hawlucha:u,Feraligatr:u,Infernape:u,Starmie:u2' &&
-      shown.focus === 'switch-1',
-    `On your own row at team preview, B with the cursor on your fourth Pokémon puts it back on your first and takes nothing back; B again takes the last pick back: ${JSON.stringify([backToFirst, shown.own.join()])}`,
+    'Each pick numbers its team button; B takes the last pick back',
   );
   await press('ArrowRight', 'ArrowRight', 'ArrowRight', 'Enter', 'ArrowLeft', 'ArrowLeft', 'Enter');
   shown = await row();
@@ -991,9 +939,9 @@ export default async function () {
   );
   // Their ring is left on Inteleon, their right Pokémon, and the bumper goes back to your moves.
   // v1.83.0 (Martin, 2026-12-26: "undo feature where flipping from their side to my side resets cursors to active mons;
-  // make ZR reset both side's cursor to active mons"): a ring stays where it was left when the bumper goes back to
-  // your row, as in v1.78.0 to v1.80.0. (In v1.81.0 and v1.82.0 the way back to your row put both back; from v1.83.0
-  // to v1.88.0 the bottom right trigger did; since v1.89.0 B does, one ring a press, further down.)
+  // make ZR reset both side's cursor to active mons"): a ring stays where it was left when the bumper or B goes back
+  // to your row, as in v1.78.0 to v1.80.0, and the bottom right trigger (button 7) or the key R puts both rings back
+  // to rest. (In v1.81.0 and v1.82.0 the way back to your row did that.)
   await doubles.locator('#opponent-1').focus();
   await press('1');
   await doubles.waitForFunction(() => document.activeElement?.id === 'move-1');
@@ -1032,99 +980,93 @@ export default async function () {
       benchKept.rings.buttons === 'switch-3,opponent-2',
     `The cursor on one of your Pokémon puts your ring there; your ring stays on a bench Pokémon while their row shows and their ring moves, and back on your moves both rings are where they were left: ${overMine.join()} | ${benchOverTheirs.join()} | ${JSON.stringify(benchKept)}`,
   );
-  // B puts the view back to rest, one step a press (v1.89.0; Martin, 2026-12-27: "repetitions of B would reset the UI
-  // view to its resting state"): their ring, then your ring, then the take-back. From v1.83.0 to v1.88.0 the bottom
-  // right trigger (button 7) and the key R put both rings back at once, and B on their row left both alone.
-  // B on their row, with the cursor on their right Pokémon: the first B puts their ring back on their left Pokémon and
-  // the cursor on its team button, and their row still shows ("the first b shoudl reset their side cursor to active
-  // mon, but still stay on their side"). The second B goes back to your moves and puts your ring back in the same
-  // press ("It should still just be 3. 1. their side, active mon 2. my side, active mon 3. deselect move").
+  // B on their row does nothing (v1.95.0: B only takes a choice back, from where you choose; until v1.94.0 it went
+  // back to your moves). The top bumper to your own row, the key 1, goes back and leaves both rings where they are.
   await press('2');
   await doubles.waitForFunction(() => document.activeElement?.id === 'opponent-2');
   await doubles.locator('#opponent-1').focus();
   const beforeB = await ringsNow();
   await press('Escape');
-  await doubles.waitForFunction(() => document.activeElement?.id === 'opponent-2');
-  const stayed = {
-    names: await namesNow(),
-    rings: await ringsNow(),
-    theirRow: await doubles.locator('#opponent-roster').isVisible(),
-  };
-  await press('Escape');
+  const cursorAfterB = await doubles.evaluate(() => document.activeElement.id);
+  await press('1');
   await doubles.waitForFunction(() => document.activeElement?.id === 'move-1');
   const afterB = {names: await namesNow(), rings: await ringsNow()};
   check(
     beforeB.six === 'Inteleon' &&
-      stayed.names === 'opponent-2=Feraligatr/Sandaconda' &&
-      stayed.rings.six === 'Sandaconda' &&
-      stayed.theirRow &&
-      afterB.names === 'move-1=Rillaboom/Sandaconda' &&
-      afterB.rings.six === 'Sandaconda' &&
-      afterB.rings.buttons === 'opponent-2',
-    `The first B on their row puts their ring back on their left Pokémon, with the cursor on its team button, and their row still shows; the second B goes back to your moves and puts your ring back on the Pokémon that is choosing: ${JSON.stringify(beforeB)} ${JSON.stringify(stayed)} ${JSON.stringify(afterB)}`,
+      cursorAfterB === 'opponent-1' &&
+      afterB.names === 'move-1=Feraligatr/Inteleon' &&
+      afterB.rings.six === 'Inteleon' &&
+      afterB.rings.buttons === 'switch-3,opponent-1',
+    `B on their row does nothing and the cursor stays on their Pokémon; the top bumper goes back to your moves and leaves both rings where they were: ${JSON.stringify(beforeB)} ${cursorAfterB} ${JSON.stringify(afterB)}`,
   );
-  // On your own row with both rings off rest, B takes two presses, one for each ring: theirs first, then yours. The
-  // cursor stays on its move. A third B, with nothing left to put back and nothing picked, only goes to the first move.
-  // Your ring goes to a bench Pokémon first, and their ring to their right Pokémon; the bumpers leave both there.
+  // B on a Pokémon of your own bench that you only look at does nothing (v1.95.0; Martin, 2026-12-28: "i think it
+  // should do nothing both on their side and my dside"). The top bumper puts the cursor back on your moves.
+  const linesBeforeB = (await sent()).length;
   await doubles.locator('#switch-3').focus();
-  await press('2');
-  await doubles.waitForFunction(() => document.activeElement?.id === 'opponent-2');
-  await doubles.locator('#opponent-1').focus();
+  await press('Escape');
+  await press('Escape');
+  const bOnOwnBench = `${await doubles.evaluate(() => document.activeElement.id)}:${(await sent()).length - linesBeforeB}:${await doubles.evaluate(() => document.querySelector('#choices .moves').dataset.step)}`;
   await press('1');
   await doubles.waitForFunction(() => document.activeElement?.id === 'move-1');
-  await press('ArrowRight');
-  const bothOff = await namesNow();
-  await pad(doubles, 0);
-  await doubles.waitForFunction(
-    () => document.querySelector('#matchup-foe .matchup-names > span')?.textContent === 'Sandaconda',
+  check(
+    bOnOwnBench === 'switch-3:0:preview',
+    `B on a Pokémon of your own bench does nothing, twice: the cursor stays, nothing is sent, and its moves stay in the move row: ${bOnOwnBench}`,
   );
-  const firstB = {names: await namesNow(), rings: await ringsNow()};
-  await pad(doubles, 0);
+  // The bottom right trigger (button 7) with the cursor on a move: both rings go back to rest, yours on the Pokémon
+  // that is choosing and theirs on their left Pokémon, and the cursor stays on the move.
+  await press('ArrowRight');
+  const moveBeforeRest = await doubles.evaluate(() => document.activeElement.id);
+  await pad(doubles, 7);
   await doubles.waitForFunction(
     () => document.querySelector('#matchup-own .matchup-names > span')?.textContent === 'Rillaboom',
   );
-  const secondB = {
+  const restOnMove = {
     names: await namesNow(),
     rings: await ringsNow(),
     open: await doubles.locator('dialog[open]').count(),
   };
-  await pad(doubles, 0);
-  await doubles.waitForFunction(() => document.activeElement?.id === 'move-1');
-  const thirdB = {names: await namesNow(), rings: await ringsNow(), step: (await row()).step};
   check(
-    bothOff === 'move-2=Feraligatr/Inteleon' &&
-      firstB.names === 'move-2=Feraligatr/Sandaconda' &&
-      firstB.rings.buttons === 'switch-3,opponent-2' &&
-      secondB.names === 'move-2=Rillaboom/Sandaconda' &&
-      secondB.rings.six === 'Sandaconda' &&
-      secondB.rings.buttons === 'opponent-2' &&
-      secondB.open === 0 &&
-      thirdB.names === 'move-1=Rillaboom/Sandaconda' &&
-      thirdB.step === 'move',
-    `With both rings off rest on your own row, the first B puts their ring back on their left Pokémon, the second B puts yours back on the Pokémon that is choosing, and both leave the cursor on its move; a third B only goes to the first move: ${JSON.stringify([bothOff, firstB, secondB, thirdB])}`,
+    moveBeforeRest === 'move-2' &&
+      restOnMove.names === 'move-2=Rillaboom/Sandaconda' &&
+      restOnMove.rings.six === 'Sandaconda' &&
+      restOnMove.rings.buttons === 'opponent-2' &&
+      restOnMove.open === 0,
+    `The bottom right trigger puts both rings back to rest, yours on the Pokémon that is choosing and theirs on their left Pokémon, opens nothing, and leaves the cursor on the move it stood on: ${JSON.stringify(restOnMove)}`,
   );
-  // From a Pokémon of your bench B puts your ring back and takes the cursor home, to the first move.
+  // From a Pokémon of your bench the key R, the trigger's key, also takes the cursor home, to the first move.
   await doubles.locator('#switch-3').focus();
   const onBench = await namesNow();
-  await press('Escape');
+  await press('r');
   await doubles.waitForFunction(() => document.activeElement?.id === 'move-1');
   const restFromBench = {names: await namesNow(), rings: await ringsNow()};
   check(
     onBench === 'switch-3=Feraligatr/Sandaconda' &&
       restFromBench.names === 'move-1=Rillaboom/Sandaconda' &&
       restFromBench.rings.buttons === 'opponent-2',
-    `From a Pokémon of your bench B puts your ring back on the Pokémon that is choosing and takes the cursor to its first move: ${onBench} / ${JSON.stringify(restFromBench)}`,
+    `From a Pokémon of your bench the key R puts your ring back on the Pokémon that is choosing and takes the cursor to its first move: ${onBench} / ${JSON.stringify(restFromBench)}`,
   );
-  // The bottom left trigger (button 6) and the key R do nothing now (v1.89.0).
-  await doubles.locator('#switch-3').focus();
-  await pad(doubles, 6);
-  await press('r');
-  const untouched = {names: await namesNow(), open: await doubles.locator('dialog[open]').count()};
-  await press('Escape');
-  await doubles.waitForFunction(() => document.activeElement?.id === 'move-1');
+  // While their row shows, from their right Pokémon the trigger takes the cursor to their left Pokémon's team button,
+  // and their row still shows. Pressed again there, it changes nothing.
+  await press('2');
+  await doubles.waitForFunction(() => document.activeElement?.id === 'opponent-2');
+  await doubles.locator('#opponent-1').focus();
+  const onTheirRight = await namesNow();
+  await pad(doubles, 7);
+  await doubles.waitForFunction(() => document.activeElement?.id === 'opponent-2');
+  const restOnTheirRow = {
+    names: await namesNow(),
+    rings: await ringsNow(),
+    theirRow: await doubles.locator('#opponent-roster').isVisible(),
+  };
+  await pad(doubles, 7);
+  const restAgain = await namesNow();
   check(
-    untouched.names === 'switch-3=Feraligatr/Sandaconda' && untouched.open === 0,
-    `The bottom left trigger and the key R do nothing: ${JSON.stringify(untouched)}`,
+    onTheirRight === 'opponent-1=Rillaboom/Inteleon' &&
+      restOnTheirRow.names === 'opponent-2=Rillaboom/Sandaconda' &&
+      restOnTheirRow.rings.six === 'Sandaconda' &&
+      restOnTheirRow.theirRow &&
+      restAgain === restOnTheirRow.names,
+    `While their row shows, the trigger pressed on their right Pokémon puts their ring back on their left Pokémon and the cursor on its team button, their row still shows, and a second press changes nothing: ${onTheirRight} / ${JSON.stringify(restOnTheirRow)} / ${restAgain}`,
   );
   await press('1');
   await doubles.waitForFunction(() => document.activeElement?.id === 'move-1');
@@ -1196,7 +1138,10 @@ export default async function () {
   const back = await awayLook();
   await press('2');
   await doubles.waitForFunction(() => document.activeElement?.id?.startsWith('opponent-'));
+  // B on their row does nothing there (v1.95.0); the bumper back shows the targets again.
   await press('Escape');
+  const bOnTheirRow = await awayLook();
+  await press('1');
   await doubles.waitForFunction(() => document.activeElement?.id === 'target-2');
   const backByB = await awayLook();
   check(
@@ -1209,10 +1154,12 @@ export default async function () {
       back.step === 'target' &&
       back.targets === 'target-1,target-2,target-4' &&
       back.names === 'Rillaboom>Inteleon' &&
+      bOnTheirRow.step === 'preview' &&
+      bOnTheirRow.focus.startsWith('opponent-') &&
       backByB.step === 'target' &&
       backByB.targets === 'target-1,target-2,target-4' &&
       !(await sent()).some(line => /\/choose move/.test(line)),
-    `While a target is picked, the bumper to their team row puts the target buttons away and keeps the picked move, and the bumper back or B shows them again with the cursor on the target it was on: ${JSON.stringify({away, awayNext, back, backByB})}`,
+    `While a target is picked, the bumper to their team row puts the target buttons away and keeps the picked move, B on their row does nothing, and the bumper back shows the targets again with the cursor on the target it was on: ${JSON.stringify({away, awayNext, back, bOnTheirRow, backByB})}`,
   );
   await press('ArrowDown');
   const afterDown = await doubles.evaluate(() => document.activeElement.id);
@@ -1472,32 +1419,24 @@ export default async function () {
       (await doubles.locator('#tera').getAttribute('aria-pressed')) === 'false',
     "B on a target goes back to that Pokémon's moves and takes Mega back with the move",
   );
-  // Their ring is still on Inteleon, where the cursor left it among the targets. So the next B puts their ring back on
-  // their left Pokémon and takes nothing back (v1.89.0), and the B after it goes back to the left Pokémon's moves.
-  const ringedBefore = (await panelSays()).foe.names;
-  await press('Escape');
-  await doubles.waitForFunction(
-    () => document.querySelector('#matchup-foe .matchup-names > span')?.textContent === 'Sandaconda',
-  );
-  shown = await row();
-  check(
-    ringedBefore === 'Inteleon' && shown.step === 'move' && shown.own[1] === 'Starmie:AT' && shown.focus === 'move-1',
-    `With their ring left on their right Pokémon, B on the move row first puts their ring back on their left Pokémon and takes nothing back: ${ringedBefore} / ${JSON.stringify(shown.own)}`,
-  );
   await press('Escape');
   shown = await row();
   check(
     shown.step === 'move' && shown.cells[0] === 'move-1:Grassy Glide' && shown.own[0] === 'Rillaboom:AT',
     "B again goes back to the left Pokémon's moves",
   );
-  // The left Pokémon's target is their left Pokémon. Their ring is back on it, so the targets open with the cursor
-  // there (a move's targets open with the cursor on their ringed Pokémon).
+  // The left Pokémon's target is their left Pokémon. Their ring is still on Inteleon here, where the cursor left it
+  // among the targets above (v1.83.0: a ring stays where it was left), so the targets open with the cursor on it. The
+  // key R puts both rings back to rest, and among a move's targets the cursor goes with their ring, to their left
+  // Pokémon's target button.
   await press('Enter');
+  const targetBeforeRest = await doubles.evaluate(() => document.activeElement?.id);
+  await press('r');
   await doubles.waitForFunction(() => document.activeElement?.id === 'target-1');
   said = await panelSays();
   check(
-    said.own.names === 'Rillaboom' && said.foe.names === 'Sandaconda',
-    `With their ring back at rest, a move's targets open with the cursor on their left Pokémon: ${said.own.names} / ${said.foe.names}`,
+    targetBeforeRest === 'target-2' && said.own.names === 'Rillaboom',
+    `A move's targets open with the cursor on their ringed Pokémon, and the key R there takes the cursor to their left Pokémon's target button, where their ring rests: ${targetBeforeRest} / ${said.own.names}`,
   );
   await press('Enter');
   await press('ArrowLeft', 'Enter', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'Enter');
