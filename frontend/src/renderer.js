@@ -385,7 +385,38 @@ export class Arena {
   ownTeraNow(pokemon, spent) {
     if (!this.finished) return {used: !!pokemon?.terastallized, spent};
     const side = this.battle?.mySide?.pokemon || [];
-    return {used: !!side.find(p => p.ident === pokemon?.ident)?.terastallized, spent: side.some(p => p.terastallized)};
+    return {
+      used: !!side.find(p => p.ident === pokemon?.ident)?.terastallized,
+      spent: this.teraUsedBy(this.battle?.mySide?.sideid),
+    };
+  }
+  // Whether a side ("p1", "p2") has Terastallized by the point the screen shows. A side does it once a battle, and
+  // the battle's lines are the only lasting record of it: Showdown empties a Pokémon's `terastallized` when it
+  // faints (Side.faint in battle.ts), so asking the side's Pokémon said "no" again from that faint on, and their Tera
+  // gems and Tera badges went back to color (v1.96.0; Martin, 2026-12-28: "When their tera has been sued also gray
+  // out all their side panels tera icons just like we do on mine"). Your own side asks the session the same way
+  // (teraSpent in battle-state.js). It follows the animation and a replay, and reads the lines again only when
+  // another line has played.
+  teraUsedBy(sideid) {
+    const battle = this.battle;
+    if (!battle || !sideid) return false;
+    if (this.teraLines?.battle !== battle || this.teraLines.step !== battle.currentStep) {
+      this.teraLines = {
+        battle,
+        step: battle.currentStep,
+        sides: new Set(
+          battle.stepQueue
+            .slice(0, battle.currentStep)
+            .filter(line => line.startsWith('|-terastallize|'))
+            .map(line => line.split('|')[2].slice(0, 2)),
+        ),
+      };
+    }
+    return this.teraLines.sides.has(sideid);
+  }
+  // Their Tera is used up: one of their Pokémon has Terastallized, whether or not it has fainted since.
+  theirTeraUsed() {
+    return this.teraUsedBy(this.battle?.farSide?.sideid);
   }
   currentOpponents() {
     const clues = this.itemClues();

@@ -290,8 +290,9 @@ export function renderMatchup() {
   );
   // Their Tera row. Once the type is known (it has Terastallized, or the battle has shown it), the row is drawn like
   // yours. Until then it holds the gems of every type the Pokémon's remaining sets allow, side by side with no words:
-  // in color while their side can still Terastallize, gray once another of their Pokémon has.
-  const foeSpent = app.arena.opponents().some(slot => slot.terastallized);
+  // in color while their side can still Terastallize, gray once another of their Pokémon has. The gems stay gray
+  // after the Pokémon that Terastallized has fainted, as yours do (v1.96.0; theirTeraUsed in renderer.js).
+  const foeSpent = app.arena.theirTeraUsed();
   const possibleTera =
     foeSlot && !foeSlot.teraType
       ? [

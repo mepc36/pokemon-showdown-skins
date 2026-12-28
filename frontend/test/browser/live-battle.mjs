@@ -242,12 +242,28 @@ export default async function () {
     .focus();
   await cancel.keyboard.press('r');
   sentLandings.push(await cancel.evaluate(() => document.activeElement.id));
+  // v1.96.0 (Martin, 2026-12-28: "pressing zr when cursor is in active mon's move slot should jump cursor to a
+  // selected move if a move has been selected, and to its first move otherwise"). With the second move sent and the
+  // cursor on the fourth move, the bottom right trigger (button 7) puts the cursor on the second move; pressed again
+  // it changes nothing. Until v1.95.0 the cursor stayed on the move it was on.
+  await cancel.locator('#move-4').focus();
+  await pad(cancel, 7);
+  sentLandings.push(await cancel.evaluate(() => document.activeElement.id));
+  await pad(cancel, 7);
+  sentLandings.push(await cancel.evaluate(() => document.activeElement.id));
   await cancel.keyboard.press('Escape');
   await cancel.waitForFunction(() => document.querySelector('#choices').dataset.pending === 'false');
   sentLandings.push(await cancel.evaluate(() => document.activeElement.id));
+  // With no move sent, the trigger takes the cursor from the third move to the first, and from the Tera button too.
+  await cancel.locator('#move-3').focus();
+  await pad(cancel, 7);
+  sentLandings.push(await cancel.evaluate(() => document.activeElement.id));
+  await cancel.locator('#tera').focus();
+  await cancel.keyboard.press('r');
+  sentLandings.push(await cancel.evaluate(() => document.activeElement.id));
   check(
-    sentLandings.join() === 'move-2,move-2,move-1',
-    `With the second move sent, the top bumper and the bottom right trigger land the cursor on that move, and B there takes it back and puts the cursor on the first move: ${sentLandings.join()}`,
+    sentLandings.join() === 'move-2,move-2,move-2,move-2,move-1,move-1,move-1',
+    `With the second move sent, the top bumper and the bottom right trigger land the cursor on that move, from a Pokémon of your bench and from another move, and B there takes it back and puts the cursor on the first move; with no move sent the trigger takes the cursor from the third move and from the Tera button to the first move: ${sentLandings.join()}`,
   );
   // A chosen switch gives the incoming Pokémon's roster cell the same pressed blue, without resizing it.
   const rosterSizes = () =>

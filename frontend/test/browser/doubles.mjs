@@ -1013,25 +1013,31 @@ export default async function () {
     `B on a Pokémon of your own bench does nothing, twice: the cursor stays, nothing is sent, and its moves stay in the move row: ${bOnOwnBench}`,
   );
   // The bottom right trigger (button 7) with the cursor on a move: both rings go back to rest, yours on the Pokémon
-  // that is choosing and theirs on their left Pokémon, and the cursor stays on the move.
+  // that is choosing and theirs on their left Pokémon, and the cursor goes to the first move, because no move is
+  // picked (v1.96.0; Martin, 2026-12-28: "pressing zr when cursor is in active mon's move slot should jump cursor to a
+  // selected move if a move has been selected, and to its first move otherwise"). Until v1.95.0 the cursor stayed.
   await press('ArrowRight');
   const moveBeforeRest = await doubles.evaluate(() => document.activeElement.id);
   await pad(doubles, 7);
   await doubles.waitForFunction(
     () => document.querySelector('#matchup-own .matchup-names > span')?.textContent === 'Rillaboom',
   );
+  await doubles.waitForFunction(() => document.activeElement?.id === 'move-1');
   const restOnMove = {
     names: await namesNow(),
     rings: await ringsNow(),
     open: await doubles.locator('dialog[open]').count(),
   };
+  await pad(doubles, 7);
+  const restOnMoveAgain = await namesNow();
   check(
     moveBeforeRest === 'move-2' &&
-      restOnMove.names === 'move-2=Rillaboom/Sandaconda' &&
+      restOnMove.names === 'move-1=Rillaboom/Sandaconda' &&
       restOnMove.rings.six === 'Sandaconda' &&
       restOnMove.rings.buttons === 'opponent-2' &&
-      restOnMove.open === 0,
-    `The bottom right trigger puts both rings back to rest, yours on the Pokémon that is choosing and theirs on their left Pokémon, opens nothing, and leaves the cursor on the move it stood on: ${JSON.stringify(restOnMove)}`,
+      restOnMove.open === 0 &&
+      restOnMoveAgain === restOnMove.names,
+    `The bottom right trigger puts both rings back to rest, yours on the Pokémon that is choosing and theirs on their left Pokémon, opens nothing, and takes the cursor from the second move to the first, because no move is picked; a second press changes nothing: ${JSON.stringify(restOnMove)} / ${restOnMoveAgain}`,
   );
   // From a Pokémon of your bench the key R, the trigger's key, also takes the cursor home, to the first move.
   await doubles.locator('#switch-3').focus();

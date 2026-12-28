@@ -22,7 +22,7 @@ export function renderRoster() {
   // The Pokémon chosen to come in is shaded until the server answers.
   const chosenSwitch =
     !app.fixture && app.state.pending && app.state.chosen?.kind === 'switch' ? (app.state.chosen.index ?? null) : null;
-  const foeTeraSpent = app.arena.opponents().some(slot => slot.terastallized);
+  const foeTeraSpent = app.arena.theirTeraUsed();
   checkSetsData();
   for (const rosterSide of ['own', 'opponent']) {
     const roster = $(rosterSide === 'own' ? 'roster' : 'opponent-roster');
@@ -116,7 +116,8 @@ export function renderRoster() {
         const teraType = shown ? p.teraType || inference?.teraType || '' : '';
         // Their Tera is used up once one of their Pokémon has Terastallized (Martin, 2026-12-03: it should be easier to tell).
         // From then on the Tera badge of every other Pokémon on the Foe row is gray with its type struck through, the look of
-        // your own Tera button once your Tera is used. The Pokémon that Terastallized keeps its badge in color.
+        // your own Tera button once your Tera is used. The Pokémon that Terastallized keeps its badge in color until it
+        // faints; the badges stay gray after that (v1.96.0).
         const teraSpentBadge = rosterSide === 'opponent' && foeTeraSpent && !p.terastallized;
         const teraBadge = teraType
           ? `<span class="type-badge roster-tera${!p.teraType && inference?.teraType ? ' inferred' : ''}" data-type="${escape(teraType)}" data-spent="${teraSpentBadge}" title="Tera ${escape(teraType)}${teraSpentBadge ? ', used up' : ''}">${escape(teraType)}</span>`
@@ -206,7 +207,11 @@ export function showTeam(side) {
 // mon"). The team row that shows stays ("Pressing zr does NOT move the view back to my own teams roster btns"). The
 // cursor moves only when it stands on what a ring just left: from a Pokémon of your bench it goes to your moves
 // (focusFirstMove: the sent move, or the first move), and from a Pokémon of their bench, or one of its moves, to
-// their active Pokémon's team button. Anywhere else it stays where it is. v1.83.0 to v1.88.0 had the same.
+// their active Pokémon's team button. v1.83.0 to v1.88.0 had the same.
+// v1.96.0 (Martin, 2026-12-28: "pressing zr when cursor is in active mon's move slot should jump cursor to a selected
+// move if a move has been selected, and to its first move otherwise"): with the cursor in your own move row, the Tera
+// button too, it goes where focusFirstMove puts it: on the sent move, or else on the first move (the one move a lock
+// leaves, when there is a lock). Before, it stayed on the move it was on. Anywhere else it stays where it is.
 // Your active Pokémon is your Pokémon on the field whose move is being picked; in a VGC battle that is the one that
 // is choosing (doubles-view.js).
 export function restRings() {
@@ -216,12 +221,13 @@ export function restRings() {
   }
   app.ownRing = null;
   app.foeRing = null;
+  const onOwnMoves = !!document.activeElement?.closest?.('#choices .moves');
   const theirActive =
     document.querySelector('#opponent-roster [data-active="true"]') ||
     document.querySelector('#opponent-roster button:first-child[data-fainted="true"]');
   if (app.shownTeam === 'opponent' && app.foeMoveIndex && theirActive?.id !== `opponent-${app.foeMoveIndex}`)
     showTeam('opponent');
-  else if (app.shownTeam !== 'opponent' && app.previewIndex) {
+  else if (app.shownTeam !== 'opponent' && (app.previewIndex || onOwnMoves)) {
     redraw();
     focusFirstMove();
   } else redraw();

@@ -715,6 +715,8 @@ export function createDoublesView(ctx) {
   // cursor moves only when it stands on what a ring just left: from a Pokémon of your bench it goes home, from one of
   // theirs to their left Pokémon's team button, and among a move's targets to the first one the move can hit.
   // v1.83.0 to v1.88.0 had the same; in v1.89.0 to v1.94.0 B put the rings back, one a press.
+  // v1.96.0: with the cursor in your own move row (Mega too) while a move is picked or a turn is sent, it goes home:
+  // onto the picked or sent move, or else onto the first move (restRings in views/roster.js has Martin's words).
   function rest() {
     const cursor = document.activeElement,
       ownWas = ownRing;
@@ -729,6 +731,9 @@ export function createDoublesView(ctx) {
         aimedId = '';
         wish = 'home';
       }
+    } else if (cursor?.closest?.('#choices .moves') && !atPreview() && ['move', 'wait'].includes(step().kind)) {
+      preview = null;
+      wish = 'home';
     } else if (ownWas && /^switch-\d+$/.test(cursor?.id || '')) {
       // At team preview home can be the Start button, so the cursor goes to your first Pokémon there instead.
       if (atPreview()) toFirstOwn = true;

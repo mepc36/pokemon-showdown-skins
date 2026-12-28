@@ -242,8 +242,8 @@ document.querySelector('#run').onclick = async () => {
       '|-enditem|p1a: Grumpig|Leftovers|[from] move: Knock Off|[of] p2a: Raichu', '|turn|18', '|win|Offline preview'], snapshot: true, request: demoRequest});
     await flush();
     const replayGrumpig = demoRequest.side.pokemon[0];
-    check(arena.ownItemNow(replayGrumpig).item === '' && arena.ownItemNow(replayGrumpig).previous === 'Leftovers' && arena.ownTeraNow(replayGrumpig, false).used,
-      'At the end of the battle your item row and Tera row read the field, which is newer than the last request');
+    check(arena.ownItemNow(replayGrumpig).item === '' && arena.ownItemNow(replayGrumpig).previous === 'Leftovers' && arena.ownTeraNow(replayGrumpig, false).used && arena.ownTeraNow(replayGrumpig, false).spent && !arena.theirTeraUsed(),
+      'At the end of the battle your item row and Tera row read the field, which is newer than the last request; your Tera is used and theirs is not');
     arena.seekTurn(1);
     const early = arena.own()?.[0];
     check(arena.replaying && early?.stats.spe === replayGrumpig.stats.spe && early.active && early.terastallized === '' && early.item === 'leftovers' && early.condition === '297/297',

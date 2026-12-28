@@ -1048,7 +1048,9 @@ export default async function () {
         `Your ring stays on a bench Pokémon while their row shows and after the bumper back to your moves, with the ring on its team button: ${activeName} / ${benchName} / ${JSON.stringify(benchOverTheirs)} / ${JSON.stringify(benchKept)}`,
       );
       // The bottom right trigger with the cursor on a move: both rings go back to the active Pokémon, and the cursor
-      // stays on the move.
+      // goes to the first move, because no move is sent (v1.96.0; Martin, 2026-12-28: "pressing zr when cursor is in
+      // active mon's move slot should jump cursor to a selected move if a move has been selected, and to its first
+      // move otherwise"). Until v1.95.0 the cursor stayed on the move.
       const activeFoe = await page.evaluate(() => document.querySelector('#opponent-roster [data-active="true"]').id);
       await page.locator('#move-2').focus();
       await pad(page, 7);
@@ -1064,11 +1066,11 @@ export default async function () {
         open: await page.locator('dialog[open]').count(),
       };
       check(
-        restFromMove.focus === 'move-2' &&
+        restFromMove.focus === 'move-1' &&
           restFromMove.names === `${activeName} | Landorus` &&
           restFromMove.rings === 'false,false,true' &&
           restFromMove.open === 0,
-        `The bottom right trigger (button 7) puts both rings back on the active Pokémon, yours and theirs, opens nothing, and leaves the cursor on the move it stood on: ${JSON.stringify(restFromMove)}`,
+        `The bottom right trigger (button 7) puts both rings back on the active Pokémon, yours and theirs, opens nothing, and takes the cursor from the second move to the first, because no move is sent: ${JSON.stringify(restFromMove)}`,
       );
       // With the cursor on a Pokémon of your bench, the trigger also takes the cursor to your active Pokémon's first
       // move: the ring just left the button the cursor stood on. The key R is the trigger on the keyboard.
@@ -2547,20 +2549,29 @@ export default async function () {
       );
       await page.keyboard.press('Tab');
       await page.locator('#controls').click();
+      const controlRows = (await page.locator('.controls-table tbody tr').allInnerTexts()).map(row =>
+        row.replace(/\s+/g, ' '),
+      );
       check(
         (await page.locator('#modal-title').innerText()) === 'Controls' &&
           (await page.locator('.controls-table thead th').allInnerTexts()).join('|') === '|Controller|Keyboard' &&
           (await page.locator('.controls-table tbody tr').count()) === 12 &&
+          !controlRows.some(row => row.includes('challenge A or B')) &&
           !(await page.locator('.controls-table').innerText()).includes('Flip') &&
-          (await page.locator('.controls-table tbody tr').allInnerTexts())
-            .map(row => row.replace(/\s+/g, ' '))
-            .includes("Go to your active Pokémon's first move Top left bumper 1") &&
-          (await page.locator('.controls-table tbody tr').allInnerTexts())
-            .map(row => row.replace(/\s+/g, ' '))
-            .includes('Open or close the damage calc of the move under the cursor ZL D') &&
-          (await page.locator('.controls-table tbody tr').allInnerTexts())
-            .map(row => row.replace(/\s+/g, ' '))
-            .includes("Reset both sides' cursors to the active Pokémon ZR R") &&
+          // v1.96.0 (Martin, 2026-12-28: "audit the controller page in the select menu ... fix any that arent"): the
+          // rows for B, the top bumpers, Y, Select and Start say what the app does now, and the row that said A or B
+          // answers a challenge is gone, because B does not.
+          [
+            'Close a view, or cancel a search or a sent challenge B Escape',
+            'Undo your choice, from your own moves or the Pokémon you sent in B Escape',
+            'Go to your side, to your sent move or your first move Top left bumper 1',
+            'Go to their side, to the Pokémon their cursor is on Top right bumper 2',
+            'Open or close the page of a move, a Pokémon or a team Y I',
+            'Open or close the Select menu Select Tab',
+            'Open or close the Start menu Start Space',
+          ].every(wanted => controlRows.includes(wanted)) &&
+          controlRows.includes('Open or close the damage calc of the move under the cursor ZL D') &&
+          controlRows.includes("Reset both sides' cursors to the active Pokémon ZR R") &&
           (await page.locator('#modal-body button').count()) === 0,
         `Controls lists each action with its controller button and keyboard key: ${(await page.locator('.controls-table tbody td').allInnerTexts()).join(',')}`,
       );

@@ -27,7 +27,7 @@ export const risingEdges = (current, previous) =>
 // The keyboard has these keys and no others: the arrows, Enter (A), Escape (B), 1, 2, I, C, D, R, Tab and Space.
 // Every key that opens a view also closes it: Tab the Select menu, Space the Start menu, C the chat, D the damage
 // calc, and I the page of the move or Pokémon under the cursor. 1 goes to the own side and 2 to the opponent's,
-// like the top bumpers, and R puts both rings back on the active Pokémon, like ZR. The Controls view in the Select menu (CONTROLS in views/select-menu.js) lists all of this; keep it in step. Y on the controller only opens that page; B closes it.
+// like the top bumpers, and R puts both rings back on the active Pokémon, like ZR. The Controls view in the Select menu (CONTROLS in views/select-menu.js) lists all of this; keep it in step. Y on the controller opens and closes that page too, and B closes it.
 export function startController({action, diagnostic, ignored = () => new Set()}) {
   let previous = [],
     device = '',

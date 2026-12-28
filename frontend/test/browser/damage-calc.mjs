@@ -156,10 +156,11 @@ export default async function () {
   );
   // Shadow Ball, with the controller's bottom left trigger (ZL, button 6). v1.95.0 (Martin, 2026-12-28: "Move damage
   // calc to zl"), as in v1.83.0 to v1.88.0: the bottom right one (ZR, button 7) puts both rings back on the active
-  // Pokémon and opens nothing. In v1.89.0 to v1.94.0 ZR opened the view and ZL did nothing.
-  await page.keyboard.press('ArrowRight');
+  // Pokémon and opens nothing. In v1.89.0 to v1.94.0 ZR opened the view and ZL did nothing. ZR is pressed before the
+  // cursor goes to Shadow Ball, because ZR in the move row puts the cursor back on the first move (v1.96.0).
   await pad(page, 7);
   const openedByRight = await page.locator('dialog[open]').count();
+  await page.keyboard.press('ArrowRight');
   await pad(page, 6);
   await opened(page);
   view = await calcView(page);

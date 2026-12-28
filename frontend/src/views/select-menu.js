@@ -72,20 +72,31 @@ function showOptions(focusId = '') {
   $(focusId || `option-${OPTIONS[0][0]}`).focus({preventScroll: true});
 }
 // Controls: what each controller button and keyboard key does, one row per action. Keep it in step with BUTTONS and
-// the keys in controller.mjs.
+// the keys in controller.mjs, and with `act` in main.js, which says what each action does.
+// v1.96.0 (Martin, 2026-12-28: "audit the controller page in the select menu the one that explains what each btn does
+// and mk sure its up tod ate. fix any that arent"). Seven rows were out of date:
+//   B                 also cancels a search and a sent challenge (v1.75.0, v1.83.0), and takes a choice back from the
+//                     Pokémon button that was pressed too (v1.95.0).
+//   A challenge       has no row any more. Its row said A or B accepts or declines it, and B does not: the cursor
+//                     stands on Accept or Decline and then on Yes or No, and A presses the one under it, which the
+//                     row for A already says. Thirteen rows do not fit a screen 540px tall, so the view has twelve.
+//   Top left bumper   lands on the sent move when one is sent (v1.95.0), not always on the first move.
+//   Top right bumper  lands on the Pokémon their cursor was left on (v1.83.0), not always on their active Pokémon.
+//   Y                 also opens and closes a team's Pokémon in the VGC team list.
+//   Select, Start     also close their own menu.
 const CONTROLS = [
   ['Move the cursor, page inside a view', 'D-pad or left stick', 'Arrow keys'],
   ['Press the button under the cursor', 'A', 'Enter'],
-  ['Close a view, or undo your choice from your own moves', 'B', 'Escape'],
-  ['Accept or decline a challenge, then A again to confirm', 'A or B', 'Enter or Escape'],
-  ["Go to your active Pokémon's first move", 'Top left bumper', '1'],
-  ['Go to their active Pokémon', 'Top right bumper', '2'],
-  ['Open or close a move or Pokémon page', 'Y', 'I'],
+  ['Close a view, or cancel a search or a sent challenge', 'B', 'Escape'],
+  ['Undo your choice, from your own moves or the Pokémon you sent in', 'B', 'Escape'],
+  ['Go to your side, to your sent move or your first move', 'Top left bumper', '1'],
+  ['Go to their side, to the Pokémon their cursor is on', 'Top right bumper', '2'],
+  ['Open or close the page of a move, a Pokémon or a team', 'Y', 'I'],
   ['Open or close the chat', 'X', 'C'],
   ['Open or close the damage calc of the move under the cursor', 'ZL', 'D'],
   ["Reset both sides' cursors to the active Pokémon", 'ZR', 'R'],
-  ['Open the Select menu', 'Select', 'Tab'],
-  ['Open the Start menu', 'Start', 'Space'],
+  ['Open or close the Select menu', 'Select', 'Tab'],
+  ['Open or close the Start menu', 'Start', 'Space'],
 ];
 function showControls() {
   showModal(
