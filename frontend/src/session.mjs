@@ -142,6 +142,7 @@ export class ShowdownSession {
     this.pendingSearch = null;
     this.players = []; // ids of the two players of the current battle, from its |player| lines
     this.endedBattle = null; // what the saved replays say about the battle that just ended, until its link arrives
+    this.ownPokemon = []; // the names of your own Pokémon in the current battle, from the newest request
     this.playerNames = new Map(); // each player's name as the |player| line wrote it, by id
     this.rated = false; // whether the current battle is a rated (ladder) battle, from its |rated| line
     const room = storage.getItem('ps-mve-room');
@@ -449,6 +450,7 @@ export class ShowdownSession {
       this.turn = 0;
       // The snapshot repeats the room's whole log, so the players, the rated line and the chat are read again from it.
       this.players = [];
+      this.ownPokemon = [];
       this.playerNames = new Map();
       this.rated = false;
       this.awaitingChallengeReply = false;
@@ -478,6 +480,12 @@ export class ShowdownSession {
           this.state.vgc = pickVgcFormat(value);
           this.state.vgcBo3 = pickVgcBo3Format(value);
           this.formatNames = formatNames(value);
+        } else if (type === 'popup' && /replay\.pokemonshowdown\.com\//.test(value)) {
+          // The server uploads the replay itself and answers /savereplay with a popup holding the link. It is read
+          // before the popups below (v1.93.0): a popup with a replay's link is never the answer to a search or a
+          // challenge, also while one of those answers is still awaited.
+          this.state.replayUrl = value.match(/https:\/\/replay\.pokemonshowdown\.com\/[\w-]+/)[0];
+          this.keepReplay();
         } else if (type === 'popup' && this.awaitingTeamCheck) {
           // The server checks the team when a search starts and refuses an illegal one with its reasons. Any other
           // refusal of that search arrives the same way and is shown in the server's own words.
@@ -486,10 +494,6 @@ export class ShowdownSession {
             searching: false,
             teamProblems: teamProblems(value) || [value.replace(/\|+/g, ' ').trim()],
           });
-        } else if (type === 'popup' && /replay\.pokemonshowdown\.com\//.test(value)) {
-          // The server uploads the replay itself and answers /savereplay with a popup holding the link.
-          this.state.replayUrl = value.match(/https:\/\/replay\.pokemonshowdown\.com\/[\w-]+/)[0];
-          this.keepReplay();
         } else if (type === 'popup' && this.awaitingChallengeReply) {
           // The server refuses a challenge or an accept with a popup: the user was not found, is not accepting
           // challenges, cancelled first, and so on. Its text is shown as it is.
@@ -545,6 +549,11 @@ export class ShowdownSession {
         if (type === 'request') {
           try {
             this.state.request = value ? JSON.parse(value) : null;
+            // Your own Pokémon by name, for the saved replay's row (replays.mjs). The request is gone when the battle
+            // ends, so the newest list is kept here: your six in a random battle, the four you brought in a VGC battle.
+            const mine = this.state.request?.side?.pokemon;
+            if (Array.isArray(mine) && mine.length)
+              this.ownPokemon = mine.map(pokemon => String(pokemon.details || '').split(',')[0]);
             this.state.pending = false;
             this.state.recovering = false;
             this.state.sent = '';
@@ -679,6 +688,7 @@ export class ShowdownSession {
             own: this.playerNames.get(toID(this.expectedUser)) || this.expectedUser,
             foe: this.playerNames.get(foe) || '',
             game: this.state.series?.games?.find(game => game.room === room)?.number || 0,
+            pokemon: this.ownPokemon,
             format: isRandomRoom(room) ? RANDOM.label : shortFormatName(this.formatNames[roomFormat(room)] || ''),
             result: type === 'tie' ? 'tied' : toID(value) === toID(this.expectedUser) ? 'won' : 'lost',
             time: Date.now(),

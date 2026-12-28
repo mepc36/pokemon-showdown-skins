@@ -1612,6 +1612,24 @@ export default async function () {
       (await doubles.evaluate(() => !document.querySelector('dialog[open] .error-entry'))),
     'The battle plays to its end with no error, saves its replay, and leaves the random battle wins and losses alone',
   );
+  // v1.93.0 (Martin, 2026-12-27: "CAn we also add a column that lists the icon sprites of the pokemon we used?"): once
+  // the server reports the replay's link, the saved replay holds the names of the four Pokémon you brought, with the
+  // VGC format's name. The server's line is handed to the app here, as the live battle's test does.
+  await doubles.evaluate(() =>
+    window.testSocket.onmessage({
+      data: '|popup|html <p>Your replay has been uploaded! It\'s available at:</p><p> <a href="https://replay.pokemonshowdown.com/gen9championsvgc2026regmc-4401">https://replay.pokemonshowdown.com/gen9championsvgc2026regmc-4401</a>',
+    }),
+  );
+  await doubles.waitForTimeout(200);
+  const vgcReplay = await doubles.evaluate(() => JSON.parse(localStorage.getItem('ps-mve-replays') || '[]')[0]);
+  check(
+    vgcReplay?.url === 'https://replay.pokemonshowdown.com/gen9championsvgc2026regmc-4401' &&
+      [...vgcReplay.pokemon].sort().join() === 'Feraligatr,Rillaboom,Starmie,Wyrdeer' &&
+      vgcReplay.format.startsWith('VGC ') &&
+      vgcReplay.game === 0 &&
+      ['won', 'lost'].includes(vgcReplay.result),
+    `A VGC battle's saved replay holds the names of the four Pokémon you brought and the VGC format's name: ${JSON.stringify(vgcReplay)}`,
+  );
   // v1.92.0 (Martin, 2026-12-27: "the unbrought pokemon should always be far right column"): once all four they
   // brought have been seen, the two they left behind stand in the right column, in gray. Two of the fainted lie in
   // the left column, where nobody stands any more, and the other two in the middle. (In v1.81.0 to v1.91.0 the two
