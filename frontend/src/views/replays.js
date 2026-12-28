@@ -2,19 +2,32 @@
 // replays automatically?", and "yes" to a Replays view in the Select menu). It lists the replays of the last seven
 // games (replays.mjs), the newest first, on one page ("we only want 1 page", "lets do 7 or 6"), in rows of the VGC
 // team list's size and layout: one
-// row for each replay, with a button in the first half that reads "YOUR NAME vs. THEIR NAME" and how the battle
-// went, then the format with the game's number in a series, then the day and the time the battle ended ("game (1st
-// 2nd 3rd), oiur name vs. their name, and time and date"). A opens the replay on Showdown's replay site in a new
-// tab. Up and Down stop at the first and the last row. B goes back to the Select menu.
+// row for each replay. Its columns stand in the team list's order, so what the two lists share is in the same
+// place (v1.93.0; Martin, 2026-12-27: "Order the columns as similarly as possible to the teams selection one"):
+//   the button    "YOUR NAME vs. THEIR NAME", then in small letters the format with the game's number in a series
+//                 ("game (1st 2nd 3rd), oiur name vs. their name"), where a team's button has its regulation
+//   the icons     your own Pokémon in that battle, where a team's row has its six
+//   the result    Won, Lost or Tie, in a column of its own ("break out the win/loss/tie into its own columns"); the
+//                 team list has no such column
+//   the time      the day and the time the battle ended, last, where a team's row has the day it was last used
+// A opens the replay on Showdown's replay site in a new tab. Up and Down stop at the first and the last row. B goes
+// back to the Select menu. In v1.92.0 the result stood in the button and the format in a column of its own.
+// The icons (v1.93.0; Martin, 2026-12-27: "CAn we also add a column that lists the icon sprites of the pokemon we
+// used? As similar as possible to what we do for team selection"): the team list's own cell of icons, right after
+// the button as there. A random battle's row has your six and a VGC battle's row the four you brought. A replay
+// saved before v1.93.0 has no names, and its cell is empty.
 import {readReplays, replayTimeLabel, REPLAYS_LIMIT} from '../replays.mjs';
 import {$, escape, btn, modal, showModal} from '../ui.js';
+import {pokemonIcons} from './vgc-teams.js';
 
 const RESULT_WORDS = {won: 'Won', lost: 'Lost', tied: 'Tie'};
 
-const replayButton = replay =>
-  `<span class="team-title">${escape(replay.own || 'You')} vs. ${escape(replay.foe || 'Opponent')}</span><small>${RESULT_WORDS[replay.result] || ''}</small>`;
+// The format reads as the team list's buttons read it, with no "VGC" before the regulation.
 const replayFormat = replay =>
-  `<span class="team-used">${replay ? escape([replay.format, replay.game ? `Game ${replay.game}` : ''].filter(Boolean).join(', ')) : ''}</span>`;
+  [replay.format.replace(/^VGC /, ''), replay.game ? `Game ${replay.game}` : ''].filter(Boolean).join(', ');
+const replayButton = replay =>
+  `<span class="team-title">${escape(replay.own || 'You')} vs. ${escape(replay.foe || 'Opponent')}</span><small>${escape(replayFormat(replay))}</small>`;
+const replayResult = replay => `<span class="team-used">${replay ? RESULT_WORDS[replay.result] || '' : ''}</span>`;
 const replayTime = replay => `<span class="team-used">${replay ? escape(replayTimeLabel(replay.time)) : ''}</span>`;
 
 export function showReplays() {
@@ -28,7 +41,8 @@ export function showReplays() {
             (shown[at]
               ? btn(`replay-${at + 1}`, replayButton(shown[at]), `replay-${at + 1}`)
               : `<button class="recent-empty" disabled aria-hidden="true"></button>`) +
-            replayFormat(shown[at]) +
+            pokemonIcons(shown[at]?.pokemon) +
+            replayResult(shown[at]) +
             replayTime(shown[at]),
         ).join('')}</div>
     <p class="small">A opens a replay on Showdown's replay site. The app keeps the replays of your last ${REPLAYS_LIMIT} games.</p>`

@@ -18,6 +18,7 @@ const replay = (number, more = {}) => ({
   own: 'mepc36363636',
   foe: 'Rival',
   format: 'Random Battle',
+  pokemon: ['Grumpig', 'Palossand', 'Excadrill', 'Amoonguss', 'Breloom', 'Iron Hands'],
   game: 0,
   result: 'won',
   time: 1000 + number,
@@ -34,6 +35,9 @@ test('a saved replay is kept with both names, the format, the game, the result a
     replay(2, {foe: 'toastifiedbread', format: 'VGC Reg M-C Bo3', game: 2, result: 'lost'}),
     replay(1),
   ]);
+  // A replay saved before v1.93.0 has no names of Pokémon, and reads with an empty list.
+  const older = storageOf({'ps-mve-replays': JSON.stringify([{url: link(9), own: 'A', foe: 'B'}])});
+  assert.deepEqual(readReplays(older)[0].pokemon, []);
   // A private replay's link ends in its password.
   rememberReplay(storage, {...replay(3), url: `${link(3)}-abc123pw`});
   assert.equal(readReplays(storage)[0].url, `${link(3)}-abc123pw`);
@@ -71,12 +75,31 @@ test("only a link to Showdown's replay site is kept, and a damaged list reads as
     'ps-mve-replays': JSON.stringify([
       null,
       {url: 'https://evil.example/x'},
-      {url: link(7), own: 'A\nB', foe: 12, format: null, game: 12, result: 'crushed', time: 'yesterday'},
+      {
+        url: link(7),
+        own: 'A\nB',
+        foe: 12,
+        format: null,
+        pokemon: ['Rillaboom', 7, '', 'Starmie', 'a', 'b', 'c', 'd', 'e'],
+        game: 12,
+        result: 'crushed',
+        time: 'yesterday',
+      },
       {url: link(7), foe: 'twice'},
     ]),
   });
   assert.deepEqual(readReplays(damaged), [
-    {url: link(7), own: 'A B', foe: '12', format: '', game: 0, result: '', time: 0},
+    // v1.93.0: at most six names of Pokémon, and only words.
+    {
+      url: link(7),
+      own: 'A B',
+      foe: '12',
+      format: '',
+      pokemon: ['Rillaboom', 'Starmie', 'a', 'b', 'c', 'd'],
+      game: 0,
+      result: '',
+      time: 0,
+    },
   ]);
 });
 

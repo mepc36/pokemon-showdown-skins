@@ -3797,8 +3797,12 @@ dialog[data-view='typechart'] #modal-body {
    other 2 columns take up 1/4 of modal"): the button with the team's name, the icons of its six Pokémon, and the
    day it was last used. Only the first is a button. The rows have the height of the recent users' rows; until
    v1.66.1 the list had their two columns of buttons. */
-#replay-list {
+#replay-list.recent-users {
   grid-template-rows: repeat(7, 48px);
+  /* v1.93.0: four columns in the team list's order, the button, the icons of your own Pokémon, the result and the
+     time. Six icons of 40px with 1px between them are 245px wide, and the two columns of words are as wide as their
+     longest words ("Lost", "Dec 27, 11:26 AM"); the button has the rest. */
+  grid-template-columns: minmax(0, 1fr) 245px 44px 140px;
 }
 :is(#team-list, #replay-list) {
   grid-auto-flow: row;
@@ -3825,7 +3829,7 @@ dialog[data-view='typechart'] #modal-body {
 /* The six icons stand in one row where the column is wide enough for them. In a narrower column they are three
    quarters of their size, and they go on to a second row when even that does not fit ("2 rows if necessary"); two
    such rows are as tall as the team's button. */
-#team-list .team-six {
+:is(#team-list, #replay-list) .team-six {
   container-type: inline-size;
   display: flex;
   flex-wrap: wrap;
@@ -3835,12 +3839,12 @@ dialog[data-view='typechart'] #modal-body {
   min-width: 0;
   overflow: hidden;
 }
-#team-list .team-six .picon {
+:is(#team-list, #replay-list) .team-six .picon {
   flex: 0 0 auto;
 }
 /* Six icons of 40px with 1px between them are 245px wide. */
 @container (max-width: 244px) {
-  #team-list .team-six .picon {
+  :is(#team-list, #replay-list) .team-six .picon {
     zoom: 0.75;
   }
 }

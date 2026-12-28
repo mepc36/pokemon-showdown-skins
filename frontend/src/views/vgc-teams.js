@@ -71,14 +71,16 @@ const vgcTeams = () =>
 // A last marked the team, or "Never". Only the button can be pressed; the other two are beside it, not in it.
 const teamButton = team =>
   `<span class="team-title">${escape(team.title)}</span><small>${escape(shortFormatName(team.formatName).replace(/^VGC /, ''))}</small>`;
-const teamSix = team =>
-  `<span class="team-six" role="img" aria-label="${escape((team?.pokemon || []).join(', '))}">${(team?.pokemon || [])
+// A row's cell of Pokémon icons, at most six. The Replays view draws its own Pokémon with it too (v1.93.0).
+export const pokemonIcons = (names = []) =>
+  `<span class="team-six" role="img" aria-label="${escape(names.join(', '))}">${names
     .slice(0, 6)
     .map(
       name =>
         `<span class="picon" aria-hidden="true" data-pokemon="${escape(name)}" style="${escape(app.arena?.icon(name) || '')}"></span>`,
     )
     .join('')}</span>`;
+const teamSix = team => pokemonIcons(team?.pokemon || []);
 const teamUsed = (team, used) =>
   `<span class="team-used">${team ? escape(lastUsedLabel(Number(used[team.id]))) : ''}</span>`;
 // `focusTeam` is the number of a team to put the cursor on: the one whose Pokémon were just looked at.

@@ -6,7 +6,8 @@
 // replay's link. Until v1.92.0 the app forgot that link when the next battle started, so the replay of a series'
 // first game could only be opened in the
 // 40 seconds before the next game. Each entry holds the link, both players' names, the format's name as the Start
-// menu shows it, the game's number in a best-of-three series (0 for a single battle), how the battle went ('won',
+// menu shows it, the names of your own Pokémon in the battle (v1.93.0: your six in a random battle, the four you
+// brought in a VGC battle), the game's number in a best-of-three series (0 for a single battle), how the battle went ('won',
 // 'lost' or 'tied') and when it ended (Martin, 2026-12-27: "game (1st 2nd 3rd), oiur name vs. their name, and time and
 // date").
 // A link already in the list is not added twice. When an eighth replay comes in, the oldest one drops off.
@@ -34,6 +35,10 @@ export function readReplays(storage) {
       own: clean(entry.own, 18),
       foe: clean(entry.foe, 18),
       game: Number.isInteger(entry.game) && entry.game > 0 && entry.game < 10 ? entry.game : 0,
+      pokemon: (Array.isArray(entry.pokemon) ? entry.pokemon : [])
+        .filter(name => typeof name === 'string' && name.trim())
+        .slice(0, 6)
+        .map(name => clean(name, 30)),
       format: clean(entry.format, 40),
       result: RESULTS.includes(entry.result) ? entry.result : '',
       time: Number.isFinite(entry.time) ? entry.time : 0,

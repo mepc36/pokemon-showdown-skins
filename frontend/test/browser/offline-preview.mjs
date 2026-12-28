@@ -1576,6 +1576,14 @@ export default async function () {
               url: `https://replay.pokemonshowdown.com/gen9championsvgc2026regmcbo3-90${number}`,
               own: 'mepc36363636',
               foe: `Rival ${number + 1}`,
+              // v1.93.0: your own Pokémon in the battle, the four brought in a VGC battle and six in a random one.
+              // The newest replay has none, as one saved before v1.93.0.
+              pokemon:
+                number === 0
+                  ? undefined
+                  : number < 3
+                    ? ['Rillaboom', 'Starmie', 'Wyrdeer', 'Feraligatr']
+                    : ['Grumpig', 'Palossand', 'Excadrill', 'Amoonguss', 'Breloom', 'Iron Hands'],
               format: number < 3 ? 'VGC Reg M-C Bo3' : 'Random Battle',
               game: number < 3 ? 3 - number : 0,
               result: ['won', 'lost', 'tied'][number % 3],
@@ -1592,10 +1600,43 @@ export default async function () {
           title: document.querySelector('#modal-title').textContent,
           view: document.querySelector('#modal').dataset.view,
           rows: [...document.querySelectorAll('#replay-list > button[id^="replay-"]')].map(button =>
-            [button, button.nextElementSibling, button.nextElementSibling.nextElementSibling]
+            [
+              button,
+              button.nextElementSibling.nextElementSibling,
+              button.nextElementSibling.nextElementSibling.nextElementSibling,
+            ]
               .map(cell => cell.textContent.trim())
               .join(' | '),
           ),
+          // v1.93.0: the columns stand in the team list's order: the button, the icons, the result, the time.
+          columns: (() => {
+            const lefts = [...document.querySelectorAll('#replay-list > *')]
+              .slice(0, 4)
+              .map(
+                cell =>
+                  `${cell.tagName === 'BUTTON' ? 'button' : cell.className}@${Math.round(cell.getBoundingClientRect().left)}`,
+              );
+            const places = lefts.map(found => Number(found.split('@')[1]));
+            return (
+              lefts.map(found => found.split('@')[0]).join() === 'button,team-six,team-used,team-used' &&
+              places.every((left, at) => !at || left > places[at - 1])
+            );
+          })(),
+          // v1.93.0: each row's icons, by the names their cell says, and how the icons of the first full row lie.
+          icons: [...document.querySelectorAll('#replay-list > button[id^="replay-"]')].map(button => {
+            const cell = button.nextElementSibling;
+            return `${cell.className}:${cell.getAttribute('aria-label')}:${cell.querySelectorAll('.picon').length}`;
+          }),
+          iconRow: (() => {
+            const cell = document.querySelector('#replay-4')?.nextElementSibling,
+              icons = [...(cell?.querySelectorAll('.picon') || [])].map(icon => icon.getBoundingClientRect()),
+              box = cell?.getBoundingClientRect();
+            return {
+              lines: new Set(icons.map(icon => Math.round(icon.top))).size,
+              inside: icons.every(icon => icon.left >= box.left - 1 && icon.right <= box.right + 1),
+              afterButton: !!box && box.left >= document.querySelector('#replay-4').getBoundingClientRect().right,
+            };
+          })(),
           places: document.querySelectorAll('#replay-list > button').length,
           focus: document.activeElement.id,
           close: document.querySelector('#modal-close').getClientRects().length,
@@ -1620,12 +1661,18 @@ export default async function () {
         replaysFirst.title === 'Replays' &&
           replaysFirst.view === 'replays' &&
           replaysFirst.rows.join(' / ') ===
-            'mepc36363636 vs. Rival 1Won | VGC Reg M-C Bo3, Game 3 | Jun 20, 3:04 PM / mepc36363636 vs. Rival 2Lost | VGC Reg M-C Bo3, Game 2 | Jun 19, 3:04 PM / mepc36363636 vs. Rival 3Tie | VGC Reg M-C Bo3, Game 1 | Jun 18, 3:04 PM / mepc36363636 vs. Rival 4Won | Random Battle | Jun 17, 3:04 PM / mepc36363636 vs. Rival 5Lost | Random Battle | Jun 16, 3:04 PM / mepc36363636 vs. Rival 6Tie | Random Battle | Jun 15, 3:04 PM / mepc36363636 vs. Rival 7Won | Random Battle | Jun 14, 3:04 PM' &&
+            'mepc36363636 vs. Rival 1Reg M-C Bo3, Game 3 | Won | Jun 20, 3:04 PM / mepc36363636 vs. Rival 2Reg M-C Bo3, Game 2 | Lost | Jun 19, 3:04 PM / mepc36363636 vs. Rival 3Reg M-C Bo3, Game 1 | Tie | Jun 18, 3:04 PM / mepc36363636 vs. Rival 4Random Battle | Won | Jun 17, 3:04 PM / mepc36363636 vs. Rival 5Random Battle | Lost | Jun 16, 3:04 PM / mepc36363636 vs. Rival 6Random Battle | Tie | Jun 15, 3:04 PM / mepc36363636 vs. Rival 7Random Battle | Won | Jun 14, 3:04 PM' &&
+          replaysFirst.columns &&
           replaysFirst.places === 7 &&
+          replaysFirst.icons.join(' / ') ===
+            'team-six::0 / team-six:Rillaboom, Starmie, Wyrdeer, Feraligatr:4 / team-six:Rillaboom, Starmie, Wyrdeer, Feraligatr:4 / team-six:Grumpig, Palossand, Excadrill, Amoonguss, Breloom, Iron Hands:6 / team-six:Grumpig, Palossand, Excadrill, Amoonguss, Breloom, Iron Hands:6 / team-six:Grumpig, Palossand, Excadrill, Amoonguss, Breloom, Iron Hands:6 / team-six:Grumpig, Palossand, Excadrill, Amoonguss, Breloom, Iron Hands:6' &&
+          replaysFirst.iconRow.lines === 1 &&
+          replaysFirst.iconRow.inside &&
+          replaysFirst.iconRow.afterButton &&
           replaysFirst.focus === 'replay-1' &&
           replaysFirst.close === 0 &&
           replaysFit,
-        `The Replays view of the Select menu lists the seven newest saved replays on one page, each with both names and the result on its button, then the format and the game's number, then the day and the time, with the cursor on the newest and no × for the controller; nothing scrolls: ${JSON.stringify(replaysFirst)}`,
+        `The Replays view of the Select menu lists the seven newest saved replays on one page, in the team list's order of columns: a button with both names and, in small letters, the format and the game's number, then the icons of your own Pokémon on one line (four of a VGC battle, six of a random battle, none of a replay saved without them), then Won, Lost or Tie in a column of its own, then the day and the time, with the cursor on the newest and no × for the controller; nothing scrolls: ${JSON.stringify(replaysFirst)}`,
       );
       check(
         replayWalk.join() ===

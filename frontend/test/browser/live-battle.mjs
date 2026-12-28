@@ -1768,9 +1768,11 @@ export default async function () {
       keptReplays[0].foe !== 'mepc36363636' &&
       keptReplays[0].format === 'Random Battle' &&
       keptReplays[0].game === 0 &&
+      keptReplays[0].pokemon.length === 6 &&
+      keptReplays[0].pokemon.every(name => typeof name === 'string' && /^[A-Z]/.test(name)) &&
       ['won', 'lost', 'tied'].includes(keptReplays[0].result) &&
       Math.abs(Date.now() - keptReplays[0].time) < 600000,
-    `The replay's link is kept with the saved replays once the server reports it, with both names, the format, the result and the time: ${JSON.stringify(keptReplays)}`,
+    `The replay's link is kept with the saved replays once the server reports it, with both names, the format, the names of your six Pokémon (v1.93.0), the result and the time: ${JSON.stringify(keptReplays)}`,
   );
   await cancel.locator('#end-turn').focus();
   await cancel.keyboard.press('ArrowRight');
