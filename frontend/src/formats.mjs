@@ -57,5 +57,35 @@ export const vgcRegulation = id => {
   const found = String(id || '').match(/^gen9championsvgc(\d{4})reg([a-z]+?)(?:bo3)?$/);
   return found ? {year: Number(found[1]), letters: found[2]} : null;
 };
+// A Random Battle challenge with a clock of its own (v1.96.0; Martin, 2026-12-28). Showdown gives a ladder battle 150
+// seconds of total time and at most 150 a turn, and a battle from a challenge 300 and 300 (server/room-battle.ts). A
+// challenge can carry custom rules after "@@@" (Dex.formats.validate in sim/dex-formats.ts), and three of them set
+// the clock: the total time a player starts with, the most a turn gets, and the most the first turn gets. This app
+// sets all three to the one number of the Options view ("Should your one number set both ...?" "yes").
+// A VGC format has its own clock in a challenge and on the ladder alike (the rule "VGC Timer"), so this is for
+// Random Battle only.
+export const randomChallengeFormat = seconds =>
+  `${RANDOM.id}@@@${['Timer Starting', 'Timer Max Per Turn', 'Timer Max First Turn'].map(rule => `${rule} = ${seconds}`).join(',')}`;
+// Every rule of Showdown that only changes a battle's clock (data/rulesets.ts), by its id.
+const TIMER_RULES = new Set([
+  'timerstarting',
+  'timergrace',
+  'timeraddperturn',
+  'timermaxperturn',
+  'timermaxfirstturn',
+  'timeoutautochoose',
+  'timeraccelerate',
+  'dctimer',
+  'dctimerbank',
+]);
+// Whether a challenge's format is a Random Battle this app can play: the plain format, or the format with custom
+// rules that all only change the clock ("Should the app accept a Random Battle challenge that carries timer rules?"
+// "yes accept it"). Any other custom rule changes the game, and the app does not play that.
+export function isRandomChallenge(format) {
+  const [name, rules, ...more] = String(format || '').split('@@@');
+  const id = text => text.toLowerCase().replace(/[^a-z0-9]+/g, '');
+  if (!RANDOM.matches(id(name)) || more.length) return false;
+  return rules === undefined || rules.split(',').every(rule => TIMER_RULES.has(id(rule.split('=')[0])));
+}
 // The format one of Showdown's ids belongs to, or null for a format this app does not play.
 export const formatOf = id => FORMATS.find(format => format.matches(id)) || null;

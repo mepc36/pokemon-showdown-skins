@@ -12,6 +12,7 @@ import {
   speciesInformation,
   natureEffect,
   championsStatRange,
+  statMarks,
   baseSpeciesId,
 } from '../information.mjs';
 import {sentNatures} from '../teams.mjs';
@@ -21,8 +22,9 @@ import {doublesMode, sets, inferSets, teraSpent, ownTeam, knownMoves, foeLockedM
 
 // The parts both kinds of battle build their side panels from. They only turn values into markup.
 // range: the value is a range like "101–133", which is drawn smaller so both numbers fit the box.
-const box = (label, value, estimate = false, cue = '', range = false) =>
-  `<div class="stat-box" data-stat="${cue}"${range ? ' data-range="true"' : ''}><small>${escape(label)}</small><strong>${value == null ? '—' : `${estimate ? '~' : ''}${escape(value)}`}</strong></div>`;
+// mark: ⚔️ or 🛡️ before the label, in a random battle's stat rows (statMarks in information.mjs).
+const box = (label, value, estimate = false, cue = '', range = false, mark = '') =>
+  `<div class="stat-box" data-stat="${cue}"${range ? ' data-range="true"' : ''}${mark ? ' data-mark="true"' : ''}><small>${mark ? `<span class="stat-mark" aria-hidden="true">${mark}</span>` : ''}${escape(label)}</small><strong>${value == null ? '—' : `${estimate ? '~' : ''}${escape(value)}`}</strong></div>`;
 // A panel is about one Pokémon, and its name alone stands at the top: yours on your panel, theirs on their panel
 // (v1.85.0; Martin, 2026-12-26: "Hide the name of attacker or defender on side panels. Only show either my Mon info
 // or their Mon info"). Before, both names stood there, the attacker's over ⚔️ and the defender's over 🛡️.
@@ -52,14 +54,23 @@ const SHOW_ROLE_LINE = false;
 // because both rows fitted at the smaller box size; he answered "no, I rather have kept speed row and lost the
 // atk/def and sp atk/spdef ones. This is why u have to ask me before u make calls like that on your own". So the two
 // rows are hidden and every format has its Speed row. Do not turn this back on without asking him.
-const SHOW_ATTACK_ROWS = false;
-// Feature flag (v1.81.0). true: a VGC battle's side panels have their Speed row, as a random battle's always do.
-// Martin asked on 2026-12-21 to "hide the speed row for now, but ONLY in doubles formats, not randbats", and took
-// that back the same evening once he saw it built beside the rows of Atk and SpA: "I rather have kept speed row". A
-// random battle's Speed row does not read this flag. false hides the row in a VGC battle; nothing else has to change.
-const SHOW_DOUBLES_SPEED = true;
-const attackRows = (first, second) =>
-  !SHOW_ATTACK_ROWS ? '' : `<div class="stat-pair">${first}</div><div class="stat-pair">${second}</div>`;
+// v1.96.0 (Martin, 2026-12-28: "add the rows for atk and sp atk and def and sp def back in. on both sides. above
+// speed ... mkl them look like speed does now"): true again, for a random battle. Each panel shows its own Pokémon's
+// four stats now (before v1.81.0 a panel showed the other Pokémon's Def and SpD), in white boxes with two marks and
+// one colored box (statMarks in information.mjs has his words and the rule).
+const SHOW_ATTACK_ROWS = true;
+// Feature flags for a VGC battle's stat boxes. Both are false since v1.96.0, so a VGC battle's side panels show no
+// stat at all (Martin, 2026-12-28: "In general we want VGC formats to simulate as much as poossible real life
+// circumstances"; about the boxes of Atk, Def, SpA, SpD and Speed: "do not show those either. Dont show a speed one
+// Either. If its showing now, get rid of it. again we want to simulate real life abttle conditions"). A player at a
+// real VGC event sees no stat of either Pokémon. Do not turn either back on without asking him.
+//   SHOW_DOUBLES_ATTACK_ROWS  the rows of Atk and Def and of SpA and SpD, colored as they were in v1.79.0.
+//   SHOW_DOUBLES_SPEED        the Speed row: your exact Speed, and theirs as the range an open sheet's nature allows.
+//                             It was true from v1.81.0 to v1.95.0.
+const SHOW_DOUBLES_ATTACK_ROWS = false;
+const SHOW_DOUBLES_SPEED = false;
+const attackRows = (first, second, shown = SHOW_ATTACK_ROWS) =>
+  !shown ? '' : `<div class="stat-pair">${first}</div><div class="stat-pair">${second}</div>`;
 // The colors of a pair of stat boxes: the higher of the two green and the lower red; a tie turns both yellow. A value
 // that is not known gets no color, and neither does its partner.
 const higher = (a, b) =>
@@ -229,12 +240,15 @@ export function renderMatchup() {
   const data = pokemon ? app.arena.matchup(pokemon.serverIndex, sets.snapshot, app.foeRing) : null;
   const own = data?.own || app.arena.ownStats?.(pokemon?.serverIndex) || {};
   const foe = data?.foe || {};
-  // Every column shows the higher of its pair green and the lower red; a tie turns both yellow. Unknowns get no cue.
-  const lower = higher;
-  const [ownAtk, ownSpa] = higher(own.atk, own.spa),
-    [foeDef, foeSpd] = lower(foe.def, foe.spd);
-  const [foeAtk, foeSpa] = higher(foe.atk, foe.spa),
-    [ownDef, ownSpd] = lower(own.def, own.spd);
+  // Each panel's four stats are its own Pokémon's (v1.96.0), with ⚔️ in its higher attacking stat, 🛡️ in its higher
+  // defending stat, and the ⚔️ box green or red by the other Pokémon's 🛡️ (statMarks in information.mjs).
+  const ownMarks = statMarks(own, foe),
+    foeMarks = statMarks(foe, own);
+  const statRows = (stats, marks, estimate) =>
+    attackRows(
+      `${box('Atk', stats.atk, estimate, marks.atk.cue, false, marks.atk.mark)}${box('Def', stats.def, estimate, '', false, marks.def.mark)}`,
+      `${box('SpA', stats.spa, estimate, marks.spa.cue, false, marks.spa.mark)}${box('SpD', stats.spd, estimate, '', false, marks.spd.mark)}`,
+    );
   const badge = side =>
     !data || data.first === 'tie'
       ? '<div class="speed-badge" data-first="true"><span aria-hidden="true">🐇</span>1</div>'
@@ -392,15 +406,9 @@ export function renderMatchup() {
   const ownAbility = abilityLine(abilityNames([pokemon?.ability || pokemon?.baseAbility]));
   const foeAbility = abilityLine(abilityNames(foeAbilities));
   const panels = {
-    own: `${role(!!pokemon, ownInference)}${nameLine(name)}${heldRow(ownItem)}${teraLine(ownTera)}${ownAbility}${attackRows(
-      `${box('Atk', own.atk, false, ownAtk)}${box('Def', foe.def, true, foeDef)}`,
-      `${box('SpA', own.spa, false, ownSpa)}${box('SpD', foe.spd, true, foeSpd)}`,
-    )}
+    own: `${role(!!pokemon, ownInference)}${nameLine(name)}${heldRow(ownItem)}${teraLine(ownTera)}${ownAbility}${statRows(own, ownMarks, false)}
     <div class="stat-pair">${box('Spe', own.spe)}${data ? badge('own') : box('Spe', null)}</div>${groups(ownEntries, false, true)}`,
-    foe: `${role(!!foeSlot, foeInference, true)}${nameLine(foeName)}${heldRow(foeItem)}${teraLine(foeTera)}${foeAbility}${attackRows(
-      `${box('Atk', foe.atk, true, foeAtk)}${box('Def', own.def, false, ownDef)}`,
-      `${box('SpA', foe.spa, true, foeSpa)}${box('SpD', own.spd, false, ownSpd)}`,
-    )}
+    foe: `${role(!!foeSlot, foeInference, true)}${nameLine(foeName)}${heldRow(foeItem)}${teraLine(foeTera)}${foeAbility}${statRows(foe, foeMarks, true)}
     <div class="stat-pair">${box('Spe', foe.spe, true)}${data ? badge('foe') : box('Spe', null)}</div>${groups(foeEntries, false, true)}`,
   };
   drawPanels(panels);
@@ -452,15 +460,15 @@ function renderDoublesMatchup() {
     item = heldRow(itemRow()),
     ability = abilityLine(),
     nature = natureLine(''),
-    attack = {},
-    defense = {},
+    stats = {},
     speed = '',
   }) => {
-    const [atk, spa] = higher(attack.atk?.sort ?? null, attack.spa?.sort ?? null),
-      [def, spd] = higher(defense.def?.sort ?? null, defense.spd?.sort ?? null);
+    const [atk, spa] = higher(stats.atk?.sort ?? null, stats.spa?.sort ?? null),
+      [def, spd] = higher(stats.def?.sort ?? null, stats.spd?.sort ?? null);
     return `${role(false)}${nameLine(attacker)}${item}${ability}${nature}${attackRows(
-      `${statBox('Atk', attack.atk, atk)}${statBox('Def', defense.def, def)}`,
-      `${statBox('SpA', attack.spa, spa)}${statBox('SpD', defense.spd, spd)}`,
+      `${statBox('Atk', stats.atk, atk)}${statBox('Def', stats.def, def)}`,
+      `${statBox('SpA', stats.spa, spa)}${statBox('SpD', stats.spd, spd)}`,
+      SHOW_DOUBLES_ATTACK_ROWS,
     )}${SHOW_DOUBLES_SPEED ? speedRow(speed) : ''}${list}`;
   };
   if (!aim) {
@@ -545,8 +553,7 @@ function renderDoublesMatchup() {
       attacker: userName,
       list: groups(ownList || [], !!hit?.ally, true),
       ...ownHeld,
-      attack: yours(own),
-      defense: partner ? yours(app.arena.ownStats(partner.serverIndex)) : theirs(client, slot?.nature),
+      stats: yours(own),
       speed: ownSpeed,
     });
     // Their panel: every move of theirs the battle knows into your Pokémon. With open team sheets that is all four
@@ -586,8 +593,7 @@ function renderDoublesMatchup() {
             ),
           ),
           nature: natureLine(natureMarks(slot?.nature)),
-          attack: theirs(client, slot?.nature),
-          defense: yours(own),
+          stats: theirs(client, slot?.nature),
           speed: speed ? statBox('Spe', speed, '') : '',
         })
       : panel({});
@@ -603,7 +609,7 @@ function renderDoublesMatchup() {
     ? targetRows(hits)
     : groups(app.arena.allyEntries(user.serverIndex, user.serverIndex, picked, typeOf) || [], false, true);
   drawPanels({
-    own: panel({attacker: userName, list, ...ownHeld, attack: yours(own), speed: ownSpeed}),
+    own: panel({attacker: userName, list, ...ownHeld, stats: yours(own), speed: ownSpeed}),
     foe: panel({}),
   });
 }

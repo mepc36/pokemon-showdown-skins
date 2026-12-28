@@ -454,13 +454,16 @@ test('a side that Terastallized stays recorded for the battle, and a new battle 
 
 const pm = (from, to, message) => `|pm|${from}|${to}|${message}`;
 const challengeLine = 'gen9randombattle|gen9randombattle|||';
+// v1.96.0: a Random Battle challenge carries the clock of the Options view as three of Showdown's custom rules.
+const timerRules = seconds =>
+  `@@@Timer Starting = ${seconds},Timer Max Per Turn = ${seconds},Timer Max First Turn = ${seconds}`;
 test('a challenge is sent with no team, confirmed by the server, and saved to the recent users', () => {
   const f = fixture();
   assert.throws(() => f.session.challenge('Rival'), 'not before the login is confirmed');
   f.authenticate();
   assert.throws(() => f.session.challenge(' | '), /Type a user name/);
   f.session.challenge(' Rival,| ');
-  assert.deepEqual(f.socket.sent.slice(-2), ['|/utm null', '|/challenge Rival, gen9randombattle']);
+  assert.deepEqual(f.socket.sent.slice(-2), ['|/utm null', `|/challenge Rival, gen9randombattle${timerRules(150)}`]);
   assert.equal(f.session.state.challengeTo, 'Rival');
   assert.equal(f.session.state.challengeSent, false);
   assert.equal(
@@ -1008,7 +1011,57 @@ test('a random battle challenge is unchanged by the VGC format and team', () => 
   withTeam(f);
   f.socket.sent.length = 0;
   f.session.challenge('Rival');
-  assert.deepEqual(f.socket.sent, ['|/utm null', '|/challenge Rival, gen9randombattle']);
+  assert.deepEqual(f.socket.sent, ['|/utm null', `|/challenge Rival, gen9randombattle${timerRules(150)}`]);
+});
+// v1.96.0 (Martin, 2026-12-28: "lets set a default. lets mk it 150 seconds default. Allow us yp change that default in
+// the options section of the select menu"). Showdown gives a challenge 300 seconds; the ladder has 150.
+test('a Random Battle challenge carries the clock typed in the Options view, and the server confirms it with its rules', () => {
+  const f = fixture();
+  f.authenticate();
+  f.values.set('ps-mve-options', JSON.stringify({challengeTimer: 90}));
+  f.session.challenge('Rival');
+  assert.equal(f.socket.sent.at(-1), `|/challenge Rival, gen9randombattle${timerRules(90)}`);
+  // The server writes the challenge back with its rules. It is this account's own challenge, confirmed.
+  const withRules = `gen9randombattle${timerRules(90)}`;
+  f.socket.receive(pm(' mepc36363636', ' Rival', `/challenge ${withRules}|${withRules}|||`));
+  assert.equal(f.session.state.challengeSent, true);
+  assert.deepEqual(f.session.state.challengers, []);
+  // A saved number this version would not save reads as 150.
+  f.socket.receive(pm(' mepc36363636', ' Rival', '/challenge'));
+  f.values.set('ps-mve-options', JSON.stringify({challengeTimer: 5}));
+  f.session.challenge('Rival');
+  assert.equal(f.socket.sent.at(-1), `|/challenge Rival, gen9randombattle${timerRules(150)}`);
+});
+test('a Random Battle challenge that carries only timer rules waits for an answer; any other custom rule is declined', () => {
+  const declined = [];
+  const f = fixture({onDeclined: told => declined.push(told)});
+  f.authenticate();
+  f.socket.sent.length = 0;
+  const withRules = `gen9randombattle${timerRules(150)}`;
+  f.socket.receive(pm(' Rival', ' mepc36363636', `/challenge ${withRules}|${withRules}|||`));
+  assert.deepEqual(f.session.state.challengers, ['Rival']);
+  assert.deepEqual(f.socket.sent, [], 'nothing is declined');
+  // It is accepted as the Random Battle it is: with no team.
+  f.session.acceptChallenge('Rival');
+  assert.deepEqual(f.socket.sent, ['|/utm null', '|/accept Rival']);
+  // Other rules of the clock count too, however they are spelled.
+  f.socket.sent.length = 0;
+  const other = 'gen9randombattle@@@Timer Grace=30, Timer Add Per Turn = 5,!Timer Accelerate,DC Timer Bank';
+  f.socket.receive(pm(' Slow', ' mepc36363636', `/challenge ${other}|${other}|||`));
+  assert.deepEqual(f.session.state.challengers, ['Slow']);
+  // A rule that changes the game is a format the app does not play.
+  const changed = 'gen9randombattle@@@Timer Starting = 150,Dynamax Clause';
+  f.socket.receive(pm(' Odd', ' mepc36363636', `/challenge ${changed}|${changed}|||`));
+  assert.deepEqual(f.session.state.challengers, ['Slow']);
+  assert.equal(f.socket.sent.at(-1), '|/reject Odd');
+  assert.deepEqual(declined, [
+    {user: 'Odd', format: 'gen9randombattletimerstarting150dynamaxclause', formatName: changed, reason: 'format'},
+  ]);
+  // Timer rules do not make another format one the app plays.
+  const ou = 'gen9ou@@@Timer Starting = 150';
+  f.socket.receive(pm(' Ou', ' mepc36363636', `/challenge ${ou}|${ou}|||`));
+  assert.equal(f.socket.sent.at(-1), '|/reject Ou');
+  assert.equal(declined.length, 2);
 });
 test('an incoming VGC challenge shows only for the current regulation and only with a team picked', () => {
   const declined = [];

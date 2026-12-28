@@ -268,6 +268,7 @@ export default async function () {
   };
   await closeViews();
   await press('Tab');
+  await doubles.locator('#admin').click();
   await doubles.locator('#errors').click();
   const noTeamLines = await declinedLines();
   const marksLeft = await warnings();
@@ -517,7 +518,7 @@ export default async function () {
     atPreview.panels.own.names === 'Rillaboom' &&
       atPreview.panels.foe.names === 'Inteleon' &&
       atPreview.panels.own.rows.split('|').length >= 2 &&
-      /^\d+$/.test(atPreview.panels.own.stats) &&
+      atPreview.panels.own.stats === '' &&
       atPreview.ring === 'Inteleon' &&
       previewSecond.panels.own.names === 'Rillaboom' &&
       previewSecond.ring === 'Sandaconda',
@@ -683,7 +684,7 @@ export default async function () {
   check(
     JSON.stringify(await panels()) === JSON.stringify(randomPanels) &&
       panelText ===
-        'Rillaboom Grassy Surge Nature: Neutral Spe 116 2x Grassy Glide 2x Wood Hammer 1x Fake Out 1x U-turn | Sandaconda Sand Spit / Shed Skin / Sand Veil Spe —',
+        'Rillaboom Grassy Surge Nature: Neutral 2x Grassy Glide 2x Wood Hammer 1x Fake Out 1x U-turn | Sandaconda Sand Spit / Shed Skin / Sand Veil',
     `In a doubles battle both side panels show at the size a random battle gives them; on the move row they compare the Pokémon that is choosing with their left Pokémon. Each panel reads, from the top, its own Pokémon's name, its ability (every ability theirs can have, while closed sheets tell none), the word "Nature:" before your nature, one Speed box, and the moves at the bottom (v1.85.0): ${panelText}`,
   );
   check(
@@ -802,10 +803,10 @@ export default async function () {
       said.own.chips === `${RED_CHIP}|${GREEN_CHIP}|${RED_CHIP}` &&
       said.foe.names === '—' &&
       said.foe.rows === '' &&
-      /^\d+$/.test(said.own.stats) &&
-      !/\d/.test(said.foe.stats) &&
+      said.own.stats === '' &&
+      said.foe.stats === '' &&
       (await doubles.evaluate(() => !!document.querySelector('#target-user'))),
-    `A move that hits everyone next to the user lists each Pokémon it hits in the left panel, with your partner's row colored the other way round, your own Speed as a number, and nothing in the right panel: ${JSON.stringify(said)}`,
+    `A move that hits everyone next to the user lists each Pokémon it hits in the left panel, with your partner's row colored the other way round, no stat box in either panel, and nothing in the right panel: ${JSON.stringify(said)}`,
   );
   // v1.64.0 (Martin, 2026-12-07): every Pokémon has a target button of its own with its icon, also for a move that
   // hits several ("still render 4 separate buttons. Just select more of them with the cursor"). The cursor stands on
@@ -894,7 +895,7 @@ export default async function () {
   check(
     said.own.names === 'Rillaboom' &&
       said.own.rows === '2x Grassy Glide|2x Wood Hammer|1x Fake Out|1x U-turn' &&
-      said.own.stats === '116' &&
+      said.own.stats === '' &&
       said.foe.names === 'Sandaconda',
     `Back among the moves the panels compare the Pokémon that is choosing with their left Pokémon, with all of its moves: ${JSON.stringify(said.own)} ${said.foe.names}`,
   );
@@ -1233,11 +1234,11 @@ export default async function () {
     said.own.names === 'Rillaboom' &&
       said.own.rows === '2x Grassy Glide|2x Wood Hammer|1x Fake Out|1x U-turn' &&
       said.own.chips === `${GREEN_CHIP}|${GREEN_CHIP}|${NO_CHIP}|${NO_CHIP}` &&
-      said.own.stats === '116' &&
+      said.own.stats === '' &&
       said.foe.names === 'Sandaconda' &&
-      said.foe.stats === '—' &&
+      said.foe.stats === '' &&
       said.foe.rows === '',
-    `With the cursor on one of their Pokémon the left panel shows all of your Pokémon's moves into it, with your Speed as a number, and the right panel shows that Pokémon against yours, with no moves while it has used none and no Speed while its sheet is closed: ${JSON.stringify(said)}`,
+    `With the cursor on one of their Pokémon the left panel shows all of your Pokémon's moves into it, and the right panel shows that Pokémon against yours, with no moves while it has used none; neither panel has a stat box (v1.96.0): ${JSON.stringify(said)}`,
   );
   await press('ArrowRight');
   await doubles.waitForFunction(() =>
@@ -1257,7 +1258,7 @@ export default async function () {
       onPartner.own.names === 'Rillaboom' &&
       onPartner.own.rows === '2x Grassy Glide|2x Wood Hammer|2x U-turn|1x Fake Out' &&
       onPartner.own.ally === 'true,true,true,true' &&
-      /^\d+$/.test(onPartner.own.stats) &&
+      onPartner.own.stats === '' &&
       onPartner.foe.names === '—' &&
       onPartner.foe.rows === '',
     `Moving the cursor to their other Pokémon flips both panels to it; on your own partner the left panel shows your moves into your partner, and the right panel is empty: ${JSON.stringify([onSecond.own, onPartner])}`,
@@ -1852,6 +1853,7 @@ export default async function () {
     `The same challenge again is declined again and adds a second warning: ${await warnings()}`,
   );
   await press('Tab');
+  await doubles.locator('#admin').click();
   await doubles.locator('#errors').click();
   const formatLines = await declinedLines();
   check(
@@ -2400,7 +2402,7 @@ export default async function () {
       startSizes.length === 3 &&
       longSizes.length === 3 &&
       menuSizes.length === 3 &&
-      selectSizes.length === 9 &&
+      selectSizes.length === 6 &&
       new Set([...startSizes, ...longSizes, ...menuSizes, ...selectSizes]).size === 1,
     `Every button of the Format view and of the Start menu is exactly the size of a Select menu button and stands in its own fixed place, and a long team name is cut and never widens its button: ${[...new Set([...startSizes, ...longSizes, ...menuSizes, ...selectSizes])].join(' / ')}`,
   );
@@ -2625,47 +2627,37 @@ export default async function () {
                 .map(name => getComputedStyle(name).fontSize)
                 .join(),
               factorFont: (factor => (factor ? getComputedStyle(factor).fontSize : ''))(list.querySelector('.factor')),
-              statFont: Math.max(
-                ...[...panel.querySelectorAll('.stat-box strong')].map(strong =>
-                  parseFloat(getComputedStyle(strong).fontSize),
-                ),
-              ),
               natureFont: Math.max(
                 0,
                 ...[...natureRow.querySelectorAll('.matchup-nature *')].map(part =>
                   parseFloat(getComputedStyle(part).fontSize),
                 ),
               ),
-              statHeights: [...panel.querySelectorAll('.stat-pair')].map(pair => Math.round(box(pair).height)).join(),
               heldHeight: Math.round(box(held).height),
-              // The list of moves stands right under the Speed row, at the bottom (v1.85.0).
-              listGap: Math.round(box(list).top - box([...panel.querySelectorAll('.stat-pair')].at(-1)).bottom),
-              // From the nature's row down to the first row of stats; the rows of stats themselves; and the boxes of
-              // Atk, Def, SpA and SpD as "label:value:color".
-              speedGap: Math.round(box(panel.querySelector('.stat-pair')).top - box(natureRow).bottom),
+              // The list of moves stands right under the nature's row, at the bottom (v1.96.0: a VGC battle's panels
+              // have no stat box; v1.85.0 to v1.95.0 had the Speed row between the two).
+              listGap: Math.round(box(list).top - box(natureRow).bottom),
+              // How many rows of stat boxes and how many stat boxes the panel holds: none (v1.96.0).
               stats: panel.querySelectorAll('.stat-pair').length,
-              statBoxes: [...panel.querySelectorAll('.stat-pair .stat-box')]
-                .map(
-                  stat =>
-                    `${stat.querySelector('small').textContent}:${stat.querySelector('strong').textContent}:${stat.dataset.stat}`,
-                )
-                .join(),
-              statsFit: [...panel.querySelectorAll('.stat-box strong')].every(
-                strong => strong.scrollWidth <= strong.clientWidth,
-              ),
+              statBoxes: panel.querySelectorAll('.stat-box, .speed-badge').length,
             },
           ];
         }),
       ),
     );
   let withSheets = await sheetPanels();
-  const ORDER = 'matchup-names,matchup-held,matchup-ability,nature-line,stat-pair,matchup-moves';
+  // v1.96.0 (Martin, 2026-12-28: "In general we want VGC formats to simulate as much as poossible real life
+  // circumstances"; about the boxes of Atk, Def, SpA, SpD and Speed: "do not show those either. Dont show a speed one
+  // Either. If its showing now, get rid of it"): a VGC battle's panels hold no stat box at all. v1.81.0 to v1.95.0
+  // showed one Speed box in each: your exact Speed, and theirs as the range an open sheet's nature allows.
+  const ORDER = 'matchup-names,matchup-held,matchup-ability,nature-line,matchup-moves';
   check(
     ['own', 'foe'].every(
       side =>
         withSheets[side].order === ORDER &&
-        withSheets[side].stats === 1 &&
-        withSheets[side].statLabels === 'Spe' &&
+        withSheets[side].stats === 0 &&
+        withSheets[side].statBoxes === 0 &&
+        withSheets[side].statLabels === '' &&
         withSheets[side].heldHeight === 40 &&
         withSheets[side].natureHeight === 30 &&
         withSheets[side].listGap >= 0 &&
@@ -2674,14 +2666,12 @@ export default async function () {
         withSheets[side].abilityGap <= 8 &&
         withSheets[side].natureGap >= 0 &&
         withSheets[side].natureGap <= 8 &&
-        withSheets[side].speedGap >= 0 &&
-        withSheets[side].speedGap <= 8 &&
         withSheets[side].itemAlone &&
         withSheets[side].inside,
     ) &&
       withSheets.own.ability === 'Grassy Surge' &&
       withSheets.foe.ability === 'Sand Spit',
-    `A VGC battle's side panels hold, from the top, their own Pokémon's name, the item's row, the ability's row, the nature's row, one Speed box and the moves at the bottom, each right under the one before, and no row of Atk, Def, SpA or SpD (v1.85.0; Martin, 2026-12-26: "name, item, Tera (if random battles), ability, nature, etc., but most important thing is to put moves at bottom"). A sheet tells their ability: ${withSheets.own.order} / ${withSheets.foe.order} / ${withSheets.own.ability} / ${withSheets.foe.ability}`,
+    `A VGC battle's side panels hold, from the top, their own Pokémon's name, the item's row, the ability's row, the nature's row and the moves at the bottom, each right under the one before, and no stat box: no row of Atk, Def, SpA or SpD and no Speed (v1.96.0; Martin, 2026-12-28: "we want to simulate real life abttle conditions"). A sheet tells their ability: ${withSheets.own.order} / ${withSheets.foe.order} / ${withSheets.own.ability} / ${withSheets.foe.ability}`,
   );
   check(
     withSheets.foe.rows === '1x Rock Slide|.5x High Horsepower|🌀 Coil|🌀 Protect' &&
@@ -2700,21 +2690,18 @@ export default async function () {
   // v1.81.0 (Martin, 2026-12-21: "make the move names in side panels bigger ... Also make speed/atk/def/etc. boxes
   // smaller. The mvoes are most important thing so they should be biggest and easiest to read"). The list's letters
   // are 18px (14px before) and nothing else in the panel under the names is as large: a multiplier is 12px (v1.85.0; 14px before), and the nature's
-  // marks and a stat box's number are 14px at most, and the Speed row's boxes are one line, under 26px tall (40px
-  // before). A name too wide for the panel still steps its own letters down (High Horsepower).
+  // marks are 14px at most. A name too wide for the panel still steps its own letters down (High Horsepower).
   check(
     ['own', 'foe'].every(
       side =>
         withSheets[side].listFont === '18px' &&
         withSheets[side].compact === 'false' &&
         withSheets[side].factorFont === '12px' &&
-        withSheets[side].statFont <= 14 &&
-        withSheets[side].natureFont <= 14 &&
-        withSheets[side].statHeights.split(',').every(height => Number(height) > 0 && Number(height) < 26),
+        withSheets[side].natureFont <= 14,
     ) &&
       withSheets.own.nameFonts === '18px,18px,18px,18px' &&
       withSheets.foe.nameFonts.split(',').filter(size => size === '18px').length === 3,
-    `The move names are 18px, larger than the multipliers, the nature's marks and the stat boxes' numbers, and a row of stat boxes is one line tall: ${JSON.stringify(['own', 'foe'].map(side => [withSheets[side].listFont, withSheets[side].nameFonts, withSheets[side].factorFont, withSheets[side].statFont, withSheets[side].natureFont, withSheets[side].statHeights]))}`,
+    `The move names are 18px, larger than the multipliers and the nature's marks: ${JSON.stringify(['own', 'foe'].map(side => [withSheets[side].listFont, withSheets[side].nameFonts, withSheets[side].factorFont, withSheets[side].natureFont]))}`,
   );
   // What he reported on 2026-12-21 with a picture of v1.80.0 on the iPad ("look at top right of screenshot, moves are
   // so small"): once a battle is over the replay's row takes 50px from the panels, and their four moves went to their
@@ -2789,17 +2776,6 @@ export default async function () {
     ['own', 'foe'].every(side => withSheets[side].natureLabel === 'Nature:' && withSheets[side].labelFirst),
     `The nature's row starts with the word "Nature:" in both panels, on the marks' own line: ${withSheets.own.natureLabel} / ${withSheets.foe.natureLabel}`,
   );
-  // Sandaconda has 71 base Speed and a Jolly nature: 100 with no stat points in Speed, 135 with all 32.
-  // v1.81.0: a VGC battle keeps its Speed row. Martin asked to hide it "for now" and took that back the same evening,
-  // once he saw it built: "I rather have kept speed row and lost the atk/def and sp atk/spdef ones".
-  check(
-    withSheets.foe.statBoxes === 'Spe:100–135:' &&
-      withSheets.own.statBoxes === 'Spe:116:' &&
-      withSheets.own.statsFit &&
-      withSheets.foe.statsFit &&
-      withSheets.foe.statHeights === withSheets.own.statHeights,
-    `Their Speed box shows the range their nature allows, from no stat points to all of them, in a box as tall as yours, and yours shows your exact Speed; every number fits its box: ${withSheets.foe.statBoxes} / ${withSheets.own.statBoxes}`,
-  );
   // The team's own text says "Serious Nature" for Rillaboom, a nature that changes no stat.
   check(
     withSheets.own.rows === '2x Grassy Glide|2x Wood Hammer|1x Fake Out|1x U-turn' &&
@@ -2816,16 +2792,15 @@ export default async function () {
     document.querySelector('#matchup-foe .matchup-names')?.textContent.startsWith('Inteleon'),
   );
   withSheets = await sheetPanels();
-  // Inteleon: 120 base Speed, Timid (more Speed, less Attack): 154 to 189.
   check(
     withSheets.foe.item === 'Focus Sash' &&
       withSheets.foe.nature === '+Spe:up,−Atk:down' &&
-      withSheets.foe.statBoxes === 'Spe:154–189:' &&
+      withSheets.foe.statBoxes === 0 &&
       withSheets.foe.marks === '' &&
       withSheets.foe.noMarks &&
       withSheets.foe.rows.split('|').length >= 3 &&
       withSheets.foe.order === ORDER,
-    `Moving the cursor to their other Pokémon shows that one's moves, item, nature and Speed range: ${JSON.stringify(withSheets.foe)}`,
+    `Moving the cursor to their other Pokémon shows that one's moves, item and nature, and still no stat box: ${JSON.stringify(withSheets.foe)}`,
   );
   // The opponent declines: the app still accepts, no sheet arrives, and their panel shows what closed sheets show.
   // The battle above is still running; the page must not come back into it.
@@ -2850,13 +2825,13 @@ export default async function () {
       declined.foe.item === '' &&
       declined.foe.nature === '' &&
       declined.foe.natureLabel === '' &&
-      declined.foe.statBoxes === 'Spe:—:' &&
+      declined.foe.statBoxes === 0 &&
       declined.foe.ability === 'Sand Spit / Shed Skin / Sand Veil' &&
       declined.foe.heldHeight === 40 &&
       declined.foe.natureHeight === 30 &&
       declined.own.nature === 'Neutral:none' &&
       declined.own.item === 'Miracle Seed',
-    `When the opponent declines, no sheet arrives: their panel has no moves, no item, no nature, no word "Nature:" and no Speed, in rows of the same size, and yours still shows your own item and nature: ${JSON.stringify(declined.foe)}`,
+    `When the opponent declines, no sheet arrives: their panel has no moves, no item, no nature, no word "Nature:" and no stat box, in rows of the same size, and yours still shows your own item and nature: ${JSON.stringify(declined.foe)}`,
   );
   check(!doublesErrors.length, `Open team sheets raise no error: ${doublesErrors.join(' ; ')}`);
   await doubles.close();

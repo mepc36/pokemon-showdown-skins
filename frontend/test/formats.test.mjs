@@ -1,7 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readdir, readFile} from 'node:fs/promises';
-import {FORMATS, RANDOM, VGC, VGC_BO3, formatOf, vgcRegulation} from '../src/formats.mjs';
+import {
+  FORMATS,
+  RANDOM,
+  VGC,
+  VGC_BO3,
+  formatOf,
+  vgcRegulation,
+  randomChallengeFormat,
+  isRandomChallenge,
+} from '../src/formats.mjs';
 import {isBattleRoom, isDoublesRoom, isRandomRoom, isVgcFormat} from '../src/protocol.mjs';
 
 test('every format has its own key, and an id belongs to one format at most', () => {
@@ -92,4 +101,31 @@ test('formats.mjs is the only source file whose code writes a format id', async 
     }
   }
   assert.deepEqual(written, []);
+});
+
+// v1.96.0: the clock of a Random Battle challenge, as custom rules after "@@@" (Dex.formats.validate on the server).
+test('a Random Battle challenge writes its clock as three timer rules, and only timer rules keep it a Random Battle', () => {
+  assert.equal(
+    randomChallengeFormat(150),
+    'gen9randombattle@@@Timer Starting = 150,Timer Max Per Turn = 150,Timer Max First Turn = 150',
+  );
+  for (const format of [
+    'gen9randombattle',
+    randomChallengeFormat(90),
+    'gen9randombattle@@@Timer Starting=300',
+    '[Gen 9] Random Battle@@@Timer Grace = 30,DC Timer,!Timer Accelerate,Timeout Auto Choose',
+  ])
+    assert.equal(isRandomChallenge(format), true, format);
+  for (const format of [
+    '',
+    null,
+    'gen9ou',
+    'gen9ou@@@Timer Starting = 150',
+    'gen9randombattle@@@Dynamax Clause',
+    'gen9randombattle@@@Timer Starting = 150,-Pikachu',
+    'gen9randombattle@@@',
+    'gen9randombattle@@@Timer Starting = 150@@@Dynamax Clause',
+    'gen9championsvgc2026regmc@@@Timer Starting = 150',
+  ])
+    assert.equal(isRandomChallenge(format), false, String(format));
 });

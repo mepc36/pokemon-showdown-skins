@@ -92,7 +92,8 @@ export default async function () {
   );
   await lobby.keyboard.press('Enter');
   check(
-    (await commands()).slice(-2).join(' ') === '|/utm null |/challenge Rival, gen9randombattle' &&
+    (await commands()).slice(-2).join(' ') ===
+      '|/utm null |/challenge Rival, gen9randombattle@@@Timer Starting = 150,Timer Max Per Turn = 150,Timer Max First Turn = 150' &&
       (await lobby.locator('#challenge-notice').innerText()) === 'Challenging Rival…' &&
       (await lobby.locator('#send-challenge').isDisabled()) &&
       (await lobby.locator('dialog[open]').count()) === 1,
@@ -183,7 +184,11 @@ export default async function () {
     'The challenge view opens with the cursor on the most recently used name and keeps its size',
   );
   const challengesToRival = async () =>
-    (await commands()).filter(line => line === '|/challenge Rival, gen9randombattle').length;
+    (await commands()).filter(
+      line =>
+        line ===
+        '|/challenge Rival, gen9randombattle@@@Timer Starting = 150,Timer Max Per Turn = 150,Timer Max First Turn = 150',
+    ).length;
   const challengesBefore = await challengesToRival();
   await lobby.keyboard.press('Enter');
   check(
@@ -765,7 +770,7 @@ export default async function () {
   check(
     optionOn.checked === 'true' &&
       optionOn.mark === '✓' &&
-      optionOn.saved === '{"hideFoeChat":true,"damageCalc":true}' &&
+      optionOn.saved === '{"hideFoeChat":true,"damageCalc":true,"challengeTimer":150}' &&
       optionOn.focus === 'option-hideFoeChat' &&
       (await modalBox()) === optionsBox &&
       (await checkBox()) === checkOff,
@@ -793,9 +798,74 @@ export default async function () {
   await lobby.locator('#options').click();
   await lobby.keyboard.press('Enter');
   check(
-    (await optionState()).saved === '{"hideFoeChat":false,"damageCalc":true}',
+    (await optionState()).saved === '{"hideFoeChat":false,"damageCalc":true,"challengeTimer":150}',
     'Switching the option off saves that too',
   );
+  // v1.96.0 (Martin, 2026-12-28: "lets set a default. lets mk it 150 seconds default. Allow us yp change that default in
+  // the options section of the select menu. Make it an input field we type in. Do validation like no negative
+  // numbers, and niothing above 300 seconds, and no letters, etc."). The Options view has a text field under its
+  // switches for the clock of a Random Battle challenge this app sends. It is typed into, with the iPad's own
+  // keyboard, and the controller's cursor never lands on it. Whole seconds from 10 to 300 are saved as they are
+  // typed; anything else is not saved and turns the line under the field red; leaving the field shows the saved
+  // number again. The view never changes size.
+  const timerField = () =>
+    lobby.evaluate(() => {
+      const field = document.querySelector('#option-challenge-timer'),
+        note = document.querySelector('#option-challenge-timer-note'),
+        modal = document.querySelector('#modal').getBoundingClientRect();
+      return {
+        value: field.value,
+        note: note.textContent,
+        bad: note.dataset.bad,
+        red: getComputedStyle(note).color,
+        saved: JSON.parse(localStorage.getItem('ps-mve-options') || '{}').challengeTimer,
+        box: [modal.left, modal.top, modal.width, modal.height].map(Math.round).join(),
+        focus: document.activeElement.id,
+      };
+    });
+  const timerAtFirst = await timerField();
+  // The d-pad from the last switch: Down goes nowhere, because the field is not a place for the cursor.
+  await lobby.keyboard.press('ArrowDown');
+  await lobby.keyboard.press('ArrowDown');
+  await lobby.keyboard.press('ArrowDown');
+  const cursorPastSwitches = await lobby.evaluate(() => document.activeElement.id);
+  const typed = {};
+  for (const text of ['90', 'abc', '-150', '9', '301', '15.5', '', '300', '10']) {
+    await lobby.locator('#option-challenge-timer').fill(text);
+    typed[text] = await timerField();
+  }
+  await lobby.locator('#option-challenge-timer').fill('12x');
+  const badBeforeLeaving = await timerField();
+  await lobby.locator('#option-challenge-timer').press('Enter');
+  const afterLeaving = await timerField();
+  check(
+    timerAtFirst.value === '150' &&
+      timerAtFirst.note === 'Whole seconds from 10 to 300.' &&
+      timerAtFirst.bad === 'false' &&
+      cursorPastSwitches === 'option-damageCalc' &&
+      (await fit(lobby)).length === 0,
+    `The Options view has a field for the clock of a Random Battle challenge, 150 seconds by default, with a line under it that says which numbers are taken; the cursor stops on the last switch and never lands on the field: ${JSON.stringify(timerAtFirst)} ${cursorPastSwitches}`,
+  );
+  check(
+    ['90', '300', '10'].every(text => typed[text].saved === Number(text) && typed[text].bad === 'false') &&
+      ['abc', '-150', '9', '301', '15.5', ''].every(
+        text => typed[text].saved === 90 && typed[text].bad === 'true' && typed[text].red === 'rgb(156, 30, 38)',
+      ) &&
+      Object.values(typed).every(state => state.box === timerAtFirst.box && state.note === timerAtFirst.note),
+    `Whole seconds from 10 to 300 are saved as they are typed; letters, a minus sign, a decimal point, an empty field, 9 and 301 are not saved and turn the line under the field red; the view never changes size: ${JSON.stringify(Object.fromEntries(Object.entries(typed).map(([text, state]) => [text, `${state.saved}:${state.bad}`])))}`,
+  );
+  check(
+    badBeforeLeaving.bad === 'true' &&
+      badBeforeLeaving.saved === 10 &&
+      afterLeaving.value === '10' &&
+      afterLeaving.bad === 'false' &&
+      afterLeaving.focus !== 'option-challenge-timer' &&
+      afterLeaving.box === timerAtFirst.box,
+    `Enter in the field leaves it, and the field shows the saved number again with its line no longer red: ${JSON.stringify(afterLeaving)}`,
+  );
+  // The next test sends challenges with the default clock again.
+  await lobby.locator('#option-challenge-timer').fill('150');
+  await lobby.locator('#option-hideFoeChat').focus();
   await lobby.keyboard.press('Escape');
   await lobby.keyboard.press('Escape');
   check(

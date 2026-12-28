@@ -1466,11 +1466,14 @@ export default async function () {
   // account's rating now and then), so the test finds the challenge by its text and never by its place at the end.
   const sentByRematch = async () => {
     const sent = (await cancel.locator('#test-commands').innerText()).split('\n').filter(Boolean),
-      at = sent.lastIndexOf('|/challenge Offline preview, gen9randombattle');
+      at = sent.lastIndexOf(
+        '|/challenge Offline preview, gen9randombattle@@@Timer Starting = 150,Timer Max Per Turn = 150,Timer Max First Turn = 150',
+      );
     return at < 1 ? sent.slice(-2) : sent.slice(at - 1, at + 1);
   };
   check(
-    (await sentByRematch()).join(' ') === '|/utm null |/challenge Offline preview, gen9randombattle' &&
+    (await sentByRematch()).join(' ') ===
+      '|/utm null |/challenge Offline preview, gen9randombattle@@@Timer Starting = 150,Timer Max Per Turn = 150,Timer Max First Turn = 150' &&
       (await savedUsers()) === savedBefore,
     `A on that name challenges the player of the battle that just ended, and the name is not saved before the server answers: ${(await sentByRematch()).join(' ')}`,
   );

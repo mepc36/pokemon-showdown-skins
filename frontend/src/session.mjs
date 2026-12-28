@@ -25,7 +25,8 @@ import {seriesGames, seriesScore, readyQuestion, readySeconds, READY_SECONDS} fr
 import {recordResult, recordElo, ratingChange} from './record.mjs';
 import {useRecentUser, cleanUserName} from './recent-users.mjs';
 import {rememberReplay} from './replays.mjs';
-import {RANDOM} from './formats.mjs';
+import {RANDOM, randomChallengeFormat, isRandomChallenge} from './formats.mjs';
+import {readOptions} from './options.mjs';
 
 const FORMAT = RANDOM.id;
 // The newest chat messages of a battle that are kept; older ones drop off.
@@ -765,9 +766,15 @@ export class ShowdownSession {
         // A Gen 9 Random Battle challenge, or one in the VGC format the server offers now, best-of-three included,
         // while a VGC team is chosen to answer it with, waits for his answer.
         const played = [this.state.vgc?.id, this.state.vgcBo3?.id].includes(toID(format));
-        if (toID(format) === FORMAT || (played && this.vgcTeam())) {
+        // A Random Battle challenge may carry rules that set its clock (v1.96.0; isRandomChallenge in formats.mjs):
+        // it is a Random Battle like any other, and the challenger's clock holds for both players.
+        const random = isRandomChallenge(format);
+        if (random || (played && this.vgcTeam())) {
           this.state.challengers = [...without(), sender];
-          this.state.challengeFormats = {...this.state.challengeFormats, [toID(sender)]: toID(format)};
+          this.state.challengeFormats = {
+            ...this.state.challengeFormats,
+            [toID(sender)]: random ? FORMAT : toID(format),
+          };
         } else {
           // v1.86.0 (Martin, 2026-12-27): a challenge the app cannot accept is declined at once, so the challenger does
           // not wait, and he is told with a warning (onDeclined). That is a challenge in a format the app does not play
@@ -822,7 +829,7 @@ export class ShowdownSession {
       return null;
     }
   }
-  // With `vgc` false this is a Gen 9 Random Battle challenge, sent at once. A VGC challenge reads the chosen team
+  // With `vgc` false this is a Gen 9 Random Battle challenge, sent at once with its clock's rules. A VGC challenge reads the chosen team
   // from the account first and is sent when the team's page arrives (receiveTeamPage). `vgc` is true for the VGC
   // format the server offers now, or 'bo3' for its best-of-three.
   challenge(name, vgc = false) {
@@ -838,7 +845,9 @@ export class ShowdownSession {
       this.send(`/join view-team-${this.pendingSearch.team}`);
     } else {
       this.send('/utm null');
-      this.send(`/challenge ${user}, ${FORMAT}`);
+      // The challenge carries the clock of the Options view, 150 seconds unless he typed another number (v1.96.0;
+      // randomChallengeFormat in formats.mjs). Showdown's own clock for a challenge is 300 seconds.
+      this.send(`/challenge ${user}, ${randomChallengeFormat(readOptions(this.storage).challengeTimer)}`);
     }
     this.awaitingChallengeReply = true;
     Object.assign(this.state, {challengeTo: user, challengeSent: false, challengeNotice: '', teamProblems: null});

@@ -14,6 +14,7 @@ import {
   FOE_SIX_WORDS,
   natureEffect,
   championsStatRange,
+  statMarks,
   baseSpeciesId,
   baseSpeciesName,
   megaFormOf,
@@ -923,4 +924,46 @@ test('a Mega Stone names the Mega its Pokémon becomes, and a form names its spe
   assert.equal(baseSpeciesName('Incineroar'), 'Incineroar');
   assert.equal(baseSpeciesName('Brandnewmon'), 'Brandnewmon');
   assert.equal(baseSpeciesName(''), '');
+});
+
+test('a random battle stat row marks the kind of attacker and defender, and colors the sword by the other side', () => {
+  const special = {atk: 132, def: 168, spa: 201, spd: 242},
+    physical = {atk: 234, def: 181, spa: 219, spd: 166};
+  // A special attacker into a Pokémon whose better defense is physical: the sword hits the weaker side.
+  assert.deepEqual(statMarks(special, physical), {
+    atk: {mark: '', cue: ''},
+    spa: {mark: '⚔️', cue: 'good'},
+    def: {mark: '', cue: ''},
+    spd: {mark: '🛡️', cue: ''},
+  });
+  // The other panel follows the same rule: its physical sword into a special shield is green too.
+  assert.deepEqual(statMarks(physical, special), {
+    atk: {mark: '⚔️', cue: 'good'},
+    spa: {mark: '', cue: ''},
+    def: {mark: '🛡️', cue: ''},
+    spd: {mark: '', cue: ''},
+  });
+  // A sword in the row of the other's shield is red.
+  assert.equal(statMarks(physical, {def: 200, spd: 100}).atk.cue, 'bad');
+  assert.equal(statMarks(special, {def: 100, spd: 200}).spa.cue, 'bad');
+  // Two equal stats both carry the mark, and each sword is colored by its own row.
+  const even = statMarks({atk: 150, def: 150, spa: 150, spd: 150}, physical);
+  assert.deepEqual(
+    [even.atk, even.spa],
+    [
+      {mark: '⚔️', cue: 'bad'},
+      {mark: '⚔️', cue: 'good'},
+    ],
+  );
+  assert.deepEqual([even.def.mark, even.spd.mark], ['🛡️', '🛡️']);
+  // Equal or unknown defenses on the other side leave the sword white; unknown stats of one's own carry no mark.
+  assert.equal(statMarks(physical, {def: 150, spd: 150}).atk.cue, '');
+  assert.deepEqual(statMarks(physical, {}).atk, {mark: '⚔️', cue: ''});
+  assert.deepEqual(statMarks({}, physical), {
+    atk: {mark: '', cue: ''},
+    spa: {mark: '', cue: ''},
+    def: {mark: '', cue: ''},
+    spd: {mark: '', cue: ''},
+  });
+  assert.deepEqual(statMarks().atk, {mark: '', cue: ''});
 });

@@ -50,6 +50,9 @@ export function updateTimer() {
   ownClock = counting;
   const clock = value => `${Math.floor(value / 60)}:${String(value % 60).padStart(2, '0')}`;
   $('timer-value').textContent = !on ? 'Timer off' : seconds == null ? 'Timer on' : clock(seconds);
+  // The words are wider than a clock, so they are drawn smaller and stay inside the timer's box (v1.96.0; the
+  // stylesheet's rule for data-words).
+  $('timer-value').dataset.words = String(!on || seconds == null);
   // The opponent's clock is only known from server warnings; it shows the last warned value, not a countdown.
   $('foe-timer-value').textContent = on && app.state.foeTimerSeconds != null ? clock(app.state.foeTimerSeconds) : '—';
   // A clock at or under 30 seconds turns red. Both rows follow the same rule; only the color changes, so nothing resizes.

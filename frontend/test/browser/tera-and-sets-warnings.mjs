@@ -242,6 +242,7 @@ export default async function () {
     `A second missing Pokémon adds no line: the app looks for newer data once per page load: ${await warningMark()}`,
   );
   await tera.keyboard.press('Tab');
+  await tera.locator('#admin').click();
   await tera.locator('#errors').click();
   const warningLines = await tera.evaluate(() =>
     [...document.querySelectorAll('.error-entry')].map(
@@ -308,6 +309,7 @@ export default async function () {
   await tera.waitForTimeout(500);
   check((await warningMark()) === '⚠️1', `A second sprite that does not load adds no line: ${await warningMark()}`);
   await tera.keyboard.press('Tab');
+  await tera.locator('#admin').click();
   await tera.locator('#errors').click();
   const spriteLines = await tera.evaluate(() =>
     [...document.querySelectorAll('.error-entry')].map(
@@ -376,6 +378,7 @@ export default async function () {
       `A second cry that does not load adds no line: ${await warningMark()}`,
     );
     await tera.keyboard.press('Tab');
+    await tera.locator('#admin').click();
     await tera.locator('#errors').click();
     const cryLines = await tera.evaluate(() =>
       [...document.querySelectorAll('.error-entry')].map(

@@ -74,6 +74,7 @@ export default async function () {
   };
   const errorLines = async opened => {
     await opened.keyboard.press('Tab');
+    await opened.locator('#admin').click();
     await opened.locator('#errors').click();
     const lines = await opened.evaluate(() =>
       [...document.querySelectorAll('.error-entry')].map(
