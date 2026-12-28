@@ -297,7 +297,8 @@ export function stepCalcSet(step) {
 // is a recorded battle and counts as one under way.
 const battleUnderWay = () => app.fixture || (!!app.state.room && !app.state.ended && !app.state.request?.teamPreview);
 export async function openCalc() {
-  if (!app.arena || !battleUnderWay()) return;
+  // With the option "Open the damage calc with ZR" switched off (v1.94.0) the button does nothing, as outside a battle.
+  if (!app.arena || !battleUnderWay() || !app.options.damageCalc) return;
   const picked = doublesMode() ? app.doublesView.calcPick() : randomPick();
   pick = picked;
   pickedSet = 0;

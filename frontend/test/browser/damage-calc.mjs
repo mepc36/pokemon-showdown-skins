@@ -104,6 +104,56 @@ export default async function () {
     (await page.evaluate(() => document.activeElement?.id)) === 'move-1',
     'D again closes the damage calc, and the cursor is back on the move',
   );
+  // v1.94.0 (Martin, 2026-12-27: "add option to enable dmg calc. LEave it enabled by default. But maybe someone
+  // wants to turn it off in order to challenge themselves"): the Options view of the Select menu has a second switch,
+  // "Open the damage calc with ZR", on by default. Switched off, D and ZR do nothing; switched on again, they open
+  // the view.
+  await page.keyboard.press('Tab');
+  await page.locator('#options').click();
+  const calcOption = () =>
+    page.evaluate(() => ({
+      label: document.querySelector('#option-damageCalc span:last-child').textContent.trim(),
+      checked: document.querySelector('#option-damageCalc').getAttribute('aria-checked'),
+      mark: document.querySelector('#option-damageCalc .option-check').textContent,
+      saved: JSON.parse(localStorage.getItem('ps-mve-options') || 'null')?.damageCalc,
+      order: [...document.querySelectorAll('.options-list button')].map(button => button.id).join(),
+    }));
+  const calcOptionOn = await calcOption();
+  await page.locator('#option-damageCalc').focus();
+  await page.keyboard.press('Enter');
+  const calcOptionOff = await calcOption();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await page.locator('#move-1').focus();
+  await page.keyboard.press('d');
+  await pad(page, 7);
+  const openedWhileOff = await page.locator('dialog[open]').count();
+  await page.keyboard.press('Tab');
+  await page.locator('#options').click();
+  await page.locator('#option-damageCalc').focus();
+  await page.keyboard.press('Enter');
+  const calcOptionBack = await calcOption();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await page.locator('#move-1').focus();
+  await page.keyboard.press('d');
+  await opened(page);
+  await page.keyboard.press('d');
+  await shut(page);
+  check(
+    calcOptionOn.label === 'Open the damage calc with ZR' &&
+      calcOptionOn.order === 'option-hideFoeChat,option-damageCalc' &&
+      calcOptionOn.checked === 'true' &&
+      calcOptionOn.mark === '✓' &&
+      calcOptionOn.saved === undefined &&
+      calcOptionOff.checked === 'false' &&
+      calcOptionOff.mark === '' &&
+      calcOptionOff.saved === false &&
+      openedWhileOff === 0 &&
+      calcOptionBack.checked === 'true' &&
+      calcOptionBack.saved === true,
+    `The Options view has the switch "Open the damage calc with ZR" under the chat's switch, on by default with nothing saved; switched off, D and ZR open no view, and switched on again D opens the damage calc: ${JSON.stringify({calcOptionOn, calcOptionOff, openedWhileOff, calcOptionBack})}`,
+  );
   // Shadow Ball, with the controller's bottom right trigger (ZR, button 7). v1.89.0 (Martin, 2026-12-27: "Move the
   // damage calc functionality to ZR. Leave ZL free."): the bottom left one (ZL, button 6) does nothing. In v1.83.0 to
   // v1.88.0 ZL opened the view and ZR put both rings back; in v1.82.0 both triggers opened the view.

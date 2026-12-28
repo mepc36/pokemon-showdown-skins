@@ -4,7 +4,7 @@ import {base, fromGitHub, openPage, check, readFile} from './support.mjs';
 export default async function () {
   // v1.53.0 (Martin, 2026-12-03): the sets data keeps itself up to date. After the app has opened, the browser asks GitHub whether
   // the sets file is newer than ours. Here it is: their Landorus has gained Surf. The app downloads the sets and the rules they were
-  // made from, saves them in the browser, uses them at once, and says "Sets data updated." with the ⚠️ mark.
+  // made from, saves them in the browser, uses them at once, and says which Pokémon's moves changed with the ⚠️ mark.
   const shippedSets = JSON.parse(
     await readFile(new URL('../../public/data/gen9randombattle.json', import.meta.url), 'utf8'),
   );
@@ -119,8 +119,10 @@ export default async function () {
   );
   const updatedLines = await errorLines(updates);
   check(
-    updatedLines.length === 1 && updatedLines[0] === 'warning|Sets data updated.' && (await markOf(updates)) === '',
-    `The Errors view says "Sets data updated.", and opening it takes the mark away: ${JSON.stringify(updatedLines)}`,
+    updatedLines.length === 1 &&
+      updatedLines[0] === 'warning|Sets data updated: Landorus added Surf.' &&
+      (await markOf(updates)) === '',
+    `The Errors view says which Pokémon's moves changed, "Sets data updated: Landorus added Surf." (v1.94.0; "Sets data updated." before), and opening it takes the mark away: ${JSON.stringify(updatedLines)}`,
   );
   // The next page load on the same day: the saved copy is used, GitHub is asked nothing, and nothing is said.
   githubAsked.length = 0;
@@ -212,15 +214,17 @@ export default async function () {
   const vgcUpdate = {mark: await markOf(newerVgc), asked: vgcAsked.length, saved: await savedVgc(newerVgc)};
   const vgcLines = await errorLines(newerVgc);
   check(
-    vgcUpdate.mark === '⚠️1' &&
+    // v1.94.0: one line for each Pokémon that changed, 20 at the most, and one line that counts the rest. The newer
+    // file here has Sandaconda alone, so every other Pokémon of the shipped file is gone.
+    vgcUpdate.mark === '⚠️21' &&
       vgcUpdate.asked === 2 &&
       vgcUpdate.saved.commit === 'c'.repeat(40) &&
       vgcUpdate.saved.pokemon === 'Sandaconda' &&
       vgcUpdate.saved.label === 'Coil Sweeper' &&
       vgcUpdate.saved.looked &&
-      vgcLines.length === 1 &&
-      vgcLines[0] === 'warning|VGC sets data updated.',
-    `A newer VGC sets file on GitHub: the app asks once, downloads the file, saves its sets in the browser, and says "VGC sets data updated." with the ⚠️ mark: ${JSON.stringify([vgcUpdate, vgcLines])}`,
+      vgcLines.join(' / ') ===
+        'warning|VGC sets data updated: Absol is gone. / warning|VGC sets data updated: Absol-Mega-Z is gone. / warning|VGC sets data updated: Aegislash is gone. / warning|VGC sets data updated: Aegislash-Blade is gone.',
+    `A newer VGC sets file on GitHub: the app asks once, downloads the file, saves its sets in the browser, and writes a line for each Pokémon that changed, by name, 20 and one line that counts the rest, with the ⚠️ mark: ${JSON.stringify([vgcUpdate, vgcLines])}`,
   );
   // The next page load on the same day uses the saved copy and asks GitHub nothing about it.
   vgcAsked.length = 0;

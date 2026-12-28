@@ -43,7 +43,7 @@ test('a saved replay is kept with both names, the format, the game, the result a
   assert.equal(readReplays(storage)[0].url, `${link(3)}-abc123pw`);
 });
 
-test('a link is kept once, and the list holds the last seven games', () => {
+test('a link is kept once, and the list holds the last 50 games', () => {
   const storage = storageOf();
   rememberReplay(storage, replay(1));
   rememberReplay(storage, replay(2));
@@ -54,14 +54,14 @@ test('a link is kept once, and the list holds the last seven games', () => {
     [link(1), link(2)],
   );
   assert.equal(readReplays(storage)[0].time, 5000);
-  for (let number = 3; number <= 30; number++) rememberReplay(storage, replay(number));
+  for (let number = 3; number <= 60; number++) rememberReplay(storage, replay(number));
   const kept = readReplays(storage);
-  assert.equal(REPLAYS_LIMIT, 7);
-  assert.equal(kept.length, 7);
-  assert.equal(kept[0].url, link(30));
-  assert.equal(kept.at(-1).url, link(24));
+  assert.equal(REPLAYS_LIMIT, 50);
+  assert.equal(kept.length, 50);
+  assert.equal(kept[0].url, link(60));
+  assert.equal(kept.at(-1).url, link(11));
   // What is written is the list at its limit.
-  assert.equal(JSON.parse(storage.kept['ps-mve-replays']).length, 7);
+  assert.equal(JSON.parse(storage.kept['ps-mve-replays']).length, 50);
 });
 
 test("only a link to Showdown's replay site is kept, and a damaged list reads as what is whole in it", () => {
