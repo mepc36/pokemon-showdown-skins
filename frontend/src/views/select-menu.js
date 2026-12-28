@@ -45,7 +45,10 @@ export function showMenu(back = '') {
 }
 // Options: one row per choice. Each row is a button that A switches on or off; a check mark shows which it is, and the
 // button's words never change, so nothing in the view moves. A choice is saved at once and read again on the next visit.
-const OPTIONS = [['hideFoeChat', 'Hide chat messages from the other player']];
+const OPTIONS = [
+  ['hideFoeChat', 'Hide chat messages from the other player'],
+  ['damageCalc', 'Open the damage calc with ZR'],
+];
 function showOptions(focusId = '') {
   showModal(
     'Options',

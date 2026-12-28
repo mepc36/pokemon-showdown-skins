@@ -1565,8 +1565,9 @@ export default async function () {
       );
       // v1.92.0 (Martin, 2026-12-27: "Should we save a certain amount of recent games' replays automatically?", "game
       // (1st 2nd 3rd), oiur name vs. their name, and time and date", "we only want 1 page" and "lets do 7 or 6"): the
-      // Replays view lists the saved replays, the newest first, on one page of seven rows laid out like the team
-      // list's. Nine are saved here by hand, so the two oldest are not listed.
+      // Replays view lists the saved replays, the newest first, seven rows a page, laid out like the team list's.
+      // Nine are saved here by hand, so the two oldest stand on a second page (v1.94.0: the app keeps the last 50,
+      // and Left and Right turn the page as in the team list; in v1.92.0 and v1.93.0 it kept seven on one page).
       await page.evaluate(() => {
         const at = (day, hour, minute) => new Date(new Date().getFullYear(), 5, day, hour, minute).getTime();
         localStorage.setItem(
@@ -1638,6 +1639,8 @@ export default async function () {
             };
           })(),
           places: document.querySelectorAll('#replay-list > button').length,
+          status: document.querySelector('#replays-status')?.textContent || '',
+          arrows: ['before', 'after'].map(side => document.querySelector('#replays-status')?.dataset[side]).join(),
           focus: document.activeElement.id,
           close: document.querySelector('#modal-close').getClientRects().length,
         }));
@@ -1646,10 +1649,14 @@ export default async function () {
       const replaysFirst = await replaysView();
       const replaysFit = await fit(page);
       const replayWalk = [];
-      // Up on the first row, Down twice, A, Left, Right, Down five times: the last row is an end.
-      for (const button of [12, 13, 13, 1, 14, 15, 13, 13, 13, 13, 13]) {
+      let replaysSecond = null;
+      // Up on the first row, Down twice, A, Left on the first page, Right, Right on the last page, Down on its last
+      // row, Left, then Down six times: every end is an end.
+      for (const button of [12, 13, 13, 1, 14, 15, 15, 13, 14, 13, 13, 13, 13, 13, 13]) {
         await pad(page, button);
-        replayWalk.push((await replaysView()).focus);
+        const now = await replaysView();
+        replayWalk.push(`${now.focus.replace('replay-', '')}@${now.status.replace('Page ', '').replace(' of 2', '')}`);
+        if (button === 15) replaysSecond = now;
       }
       const openedLinks = await page.evaluate(() => {
         const links = window.openedLinks;
@@ -1664,6 +1671,8 @@ export default async function () {
             'mepc36363636 vs. Rival 1Reg M-C Bo3, Game 3 | Won | Jun 20, 3:04 PM / mepc36363636 vs. Rival 2Reg M-C Bo3, Game 2 | Lost | Jun 19, 3:04 PM / mepc36363636 vs. Rival 3Reg M-C Bo3, Game 1 | Tie | Jun 18, 3:04 PM / mepc36363636 vs. Rival 4Random Battle | Won | Jun 17, 3:04 PM / mepc36363636 vs. Rival 5Random Battle | Lost | Jun 16, 3:04 PM / mepc36363636 vs. Rival 6Random Battle | Tie | Jun 15, 3:04 PM / mepc36363636 vs. Rival 7Random Battle | Won | Jun 14, 3:04 PM' &&
           replaysFirst.columns &&
           replaysFirst.places === 7 &&
+          replaysFirst.status === 'Page 1 of 2' &&
+          replaysFirst.arrows === 'false,true' &&
           replaysFirst.icons.join(' / ') ===
             'team-six::0 / team-six:Rillaboom, Starmie, Wyrdeer, Feraligatr:4 / team-six:Rillaboom, Starmie, Wyrdeer, Feraligatr:4 / team-six:Grumpig, Palossand, Excadrill, Amoonguss, Breloom, Iron Hands:6 / team-six:Grumpig, Palossand, Excadrill, Amoonguss, Breloom, Iron Hands:6 / team-six:Grumpig, Palossand, Excadrill, Amoonguss, Breloom, Iron Hands:6 / team-six:Grumpig, Palossand, Excadrill, Amoonguss, Breloom, Iron Hands:6' &&
           replaysFirst.iconRow.lines === 1 &&
@@ -1672,15 +1681,19 @@ export default async function () {
           replaysFirst.focus === 'replay-1' &&
           replaysFirst.close === 0 &&
           replaysFit,
-        `The Replays view of the Select menu lists the seven newest saved replays on one page, in the team list's order of columns: a button with both names and, in small letters, the format and the game's number, then the icons of your own Pokémon on one line (four of a VGC battle, six of a random battle, none of a replay saved without them), then Won, Lost or Tie in a column of its own, then the day and the time, with the cursor on the newest and no × for the controller; nothing scrolls: ${JSON.stringify(replaysFirst)}`,
+        `The Replays view of the Select menu lists the seven newest saved replays on its first page, under a page line, in the team list's order of columns: a button with both names and, in small letters, the format and the game's number, then the icons of your own Pokémon on one line (four of a VGC battle, six of a random battle, none of a replay saved without them), then Won, Lost or Tie in a column of its own, then the day and the time, with the cursor on the newest and no × for the controller; nothing scrolls: ${JSON.stringify(replaysFirst)}`,
       );
       check(
-        replayWalk.join() ===
-          'replay-1,replay-2,replay-3,replay-3,replay-3,replay-3,replay-4,replay-5,replay-6,replay-7,replay-7' &&
+        replayWalk.join() === '1@1,2@1,3@1,3@1,3@1,2@2,2@2,2@2,2@1,3@1,4@1,5@1,6@1,7@1,7@1' &&
           openedLinks === 'https://replay.pokemonshowdown.com/gen9championsvgc2026regmcbo3-902' &&
+          replaysSecond.status === 'Page 2 of 2' &&
+          replaysSecond.arrows === 'true,false' &&
+          replaysSecond.rows.length === 2 &&
+          replaysSecond.rows[0].startsWith('mepc36363636 vs. Rival 8') &&
+          replaysSecond.places === 7 &&
           (await page.evaluate(() => document.querySelector('#modal').dataset.view)) === 'menu' &&
           (await page.evaluate(() => document.activeElement.id)) === 'replays',
-        `In the Replays view Up on the first row and Down on the last go nowhere, Left and Right do nothing, A opens the replay under the cursor in a new tab, and B goes back to the Select menu with the cursor on Replays: ${replayWalk.join()} ${openedLinks}`,
+        `In the Replays view Up on the first row and Down on a page's last row go nowhere, A opens the replay under the cursor in a new tab, Right shows the next page with the cursor on its last row when the page is shorter, Left shows the page before, the first and the last page are ends, and B goes back to the Select menu with the cursor on Replays: ${replayWalk.join()} ${openedLinks} ${JSON.stringify(replaysSecond)}`,
       );
       const popup = page.waitForEvent('popup', {timeout: 5000});
       await page.locator('#github').focus();

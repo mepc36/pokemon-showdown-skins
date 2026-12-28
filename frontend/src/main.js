@@ -44,7 +44,7 @@ import {
 import {readyAsked, moveFromReady, confirmAtReady, tickSeries} from './views/series.js';
 import {showTeams, turnTeamsPage, openTeamDetail, showTeamProblems} from './views/vgc-teams.js';
 import {showStats} from './views/ladder-stats.js';
-import {replaysEnd} from './views/replays.js';
+import {turnReplaysPage} from './views/replays.js';
 import {showInfo, navigateInfo, info} from './views/pages.js';
 import {
   focusFirstMove,
@@ -274,7 +274,7 @@ async function init() {
         return;
       }
       if (modal.open && modal.dataset.view === 'teams' && turnTeamsPage(action)) return;
-      if (modal.open && modal.dataset.view === 'replays' && replaysEnd(action)) return;
+      if (modal.open && modal.dataset.view === 'replays' && turnReplaysPage(action)) return;
       // The Errors view: Up and Down turn its page, and the cursor never leaves Clear, its one button.
       if (modal.open && modal.dataset.view === 'errors') {
         if (action === 'up' || action === 'down') turnErrorsPage(action === 'down' ? 1 : -1);

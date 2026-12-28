@@ -41,6 +41,7 @@ import {startTouch} from './touch.mjs';
 import {incomingChallenger} from './views/start-menu.js';
 import {slideFoeMovesBy} from './views/move-row.js';
 import {turnTeamsPageBy} from './views/vgc-teams.js';
+import {turnReplaysPageBy} from './views/replays.js';
 import {stepChatSpot} from './views/chat.js';
 import {stepCalcSet} from './views/calc.js';
 
@@ -140,6 +141,7 @@ export function startFinger(act) {
         if (sideways) {
           if (modal.dataset.view === 'chat') stepChatSpot(direction === 'left' ? 1 : -1);
           else if (modal.dataset.view === 'teams') turnTeamsPageBy(direction === 'left' ? 1 : -1);
+          else if (modal.dataset.view === 'replays') turnReplaysPageBy(direction === 'left' ? 1 : -1);
           else if (modal.dataset.view === 'calc') stepCalcSet(direction === 'left' ? 1 : -1);
           return;
         }

@@ -761,7 +761,7 @@ export default async function () {
   check(
     optionOn.checked === 'true' &&
       optionOn.mark === '✓' &&
-      optionOn.saved === '{"hideFoeChat":true}' &&
+      optionOn.saved === '{"hideFoeChat":true,"damageCalc":true}' &&
       optionOn.focus === 'option-hideFoeChat' &&
       (await modalBox()) === optionsBox &&
       (await checkBox()) === checkOff,
@@ -788,7 +788,10 @@ export default async function () {
   await lobby.keyboard.press('Tab');
   await lobby.locator('#options').click();
   await lobby.keyboard.press('Enter');
-  check((await optionState()).saved === '{"hideFoeChat":false}', 'Switching the option off saves that too');
+  check(
+    (await optionState()).saved === '{"hideFoeChat":false,"damageCalc":true}',
+    'Switching the option off saves that too',
+  );
   await lobby.keyboard.press('Escape');
   await lobby.keyboard.press('Escape');
   check(

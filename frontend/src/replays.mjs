@@ -1,8 +1,9 @@
-// The replays of the last games, kept in local storage under one key, the newest first, at most 7 (v1.92.0; Martin,
-// 2026-12-27: "Should we save a certain amount of recent games' replays automatically?"). Seven is one page of the
-// Replays view ("we only want 1 page", "lets do 7 or 6"), and the list is for watching a game again soon after it,
-// not for keeping ("goal is jhust to rewatch then save it to reading list in chrpome so its no longer the apps
-// concern"). The app uploads a replay to Showdown when a battle ends (session.mjs), and the server answers with the
+// The replays of the last games, kept in local storage under one key, the newest first, at most 50 (v1.94.0; Martin,
+// 2026-12-27: "would it be possible to save all replays somehow? Or at least like so many recent ones so as to not
+// matter? Like 40 or 50? And that way actually keep all replay functionality on-app", then "Yes, raise the limit to
+// 50"). In v1.92.0 and v1.93.0 the list held seven, one page of the Replays view. An entry is a link and a few
+// words, so fifty take a few kilobytes. The app uploads a replay to Showdown when a battle ends (session.mjs), and
+// the server answers with the
 // replay's link. Until v1.92.0 the app forgot that link when the next battle started, so the replay of a series'
 // first game could only be opened in the
 // 40 seconds before the next game. Each entry holds the link, both players' names, the format's name as the Start
@@ -10,9 +11,9 @@
 // brought in a VGC battle), the game's number in a best-of-three series (0 for a single battle), how the battle went ('won',
 // 'lost' or 'tied') and when it ended (Martin, 2026-12-27: "game (1st 2nd 3rd), oiur name vs. their name, and time and
 // date").
-// A link already in the list is not added twice. When an eighth replay comes in, the oldest one drops off.
+// A link already in the list is not added twice. When a 51st replay comes in, the oldest one drops off.
 const KEY = 'ps-mve-replays';
-export const REPLAYS_LIMIT = 7;
+export const REPLAYS_LIMIT = 50;
 const LINK = /^https:\/\/replay\.pokemonshowdown\.com\/[\w-]+$/;
 const RESULTS = ['won', 'lost', 'tied'];
 const clean = (value, most) =>
