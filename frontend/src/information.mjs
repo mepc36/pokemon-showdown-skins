@@ -364,6 +364,40 @@ export function championsStatRange(base, natureName, stat) {
         : value;
   return [withNature(base + 20), withNature(base + 32 + 20)];
 }
+// A random battle's stat rows (v1.96.0; Martin, 2026-12-28). What he needs to see at a glance: "is my mon a physical
+// or a special attacker, is my mon a physical or a special defender, and same 2 qs for their mon? This is so I know
+// if ill do a lot of dmg or not". So a panel's four stat boxes are white and carry two marks, and one box has a color:
+//   ⚔️  stands in the higher of Atk and SpA: the kind of attacker the Pokémon is.
+//   🛡️  stands in the higher of Def and SpD: the side it defends best.
+//   The ⚔️ box is green ('good') when it hits the other Pokémon's weaker side, which is when the other's 🛡️ stands
+//   in the other row, and red ('bad') when the other's 🛡️ stands in the same row. Both sides follow this one rule
+//   ("Change their side to have the same rule", "So their sword box should be green when it hits my weaker side").
+// Atk and Def are the physical row, SpA and SpD the special row. Two equal stats both carry the mark. A ⚔️ box has
+// no color when the other Pokémon's Def and SpD are equal or not known. It compares stats and nothing else: not the
+// moves either Pokémon carries, and no boosts beyond what the stats already hold.
+// `mine` and `theirs` are {atk, def, spa, spd}, numbers or null. Returns, for the panel of `mine`,
+// {atk, def, spa, spd}, each {mark, cue}: mark is '⚔️', '🛡️' or '', and cue is 'good', 'bad' or ''.
+export function statMarks(mine = {}, theirs = {}) {
+  const known = value => Number.isFinite(value);
+  // Which row holds the higher of two stats: 'physical', 'special', 'both' for a tie, '' when one is not known.
+  const higherRow = (physical, special) =>
+    !known(physical) || !known(special)
+      ? ''
+      : physical === special
+        ? 'both'
+        : physical > special
+          ? 'physical'
+          : 'special';
+  const sword = higherRow(mine.atk, mine.spa),
+    shield = higherRow(mine.def, mine.spd),
+    theirShield = higherRow(theirs.def, theirs.spd);
+  const attack = row =>
+    sword !== row && sword !== 'both'
+      ? {mark: '', cue: ''}
+      : {mark: '⚔️', cue: !theirShield || theirShield === 'both' ? '' : theirShield === row ? 'bad' : 'good'};
+  const defense = row => ({mark: shield === row || shield === 'both' ? '🛡️' : '', cue: ''});
+  return {atk: attack('physical'), spa: attack('special'), def: defense('physical'), spd: defense('special')};
+}
 // The id of the species a Pokémon's name belongs to, whatever its form: "Charizard-Mega-Y" is "charizard".
 export const baseSpeciesId = name => toID(Dex.species.get(name || '').baseSpecies || name);
 

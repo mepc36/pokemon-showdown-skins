@@ -33,7 +33,7 @@ import {lookForNewerSets, lookForNewerVgcSets} from './sets-watch.js';
 import {updateTimer, replayRowHtml, wireReplayRow, redraw} from './views/battle-screen.js';
 import {openChat, showChat, refreshChat, stepChatSpot} from './views/chat.js';
 import {openCalc, stepCalcSet, loadCalc} from './views/calc.js';
-import {showMenu} from './views/select-menu.js';
+import {showMenu, showAdmin} from './views/select-menu.js';
 import {
   incomingChallenger,
   pressChallenge,
@@ -299,10 +299,12 @@ async function init() {
       // A view opened from the Select menu goes back to that menu; a second B closes the menu.
       else if (
         modal.open &&
-        ['stats', 'controls', 'errors', 'setup', 'typechart', 'options', 'replays'].includes(modal.dataset.view)
+        ['stats', 'controls', 'typechart', 'options', 'replays', 'admin'].includes(modal.dataset.view)
       )
         // The cursor lands on the button that opened the view B just left (v1.83.0).
         showMenu(modal.dataset.view);
+      // Errors and Setup are opened from the Admin view (v1.96.0), and go back to it the same way.
+      else if (modal.open && ['errors', 'setup'].includes(modal.dataset.view)) showAdmin(modal.dataset.view);
       // A view opened from the Start menu goes back to that menu the same way, with the cursor on the button that
       // opened it (v1.84.0): Challenge a user, the Format view, and the choice between a game and a series.
       else if (modal.open && modal.dataset.view === 'challenge') showBattleMenu('challenge');

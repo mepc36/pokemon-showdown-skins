@@ -196,6 +196,7 @@ export default async function () {
   const setupAccount = async () => {
     await closeViews();
     await signIn.keyboard.press('Tab');
+    await signIn.locator('#admin').click();
     await signIn.locator('#setup').click();
     return signIn.locator('#modal-body .small').innerText();
   };
@@ -238,6 +239,7 @@ export default async function () {
   await signedIn();
   await closeMenu();
   await signIn.keyboard.press('Tab');
+  await signIn.locator('#admin').click();
   await signIn.locator('#setup').click();
   const shownId = await signIn.locator('#client-id').inputValue();
   await signIn.locator('#client-id').fill('  another-app-id ');
@@ -264,6 +266,7 @@ export default async function () {
   // Clear saved sign-in.
   await closeMenu();
   await signIn.keyboard.press('Tab');
+  await signIn.locator('#admin').click();
   await signIn.locator('#setup').click();
   await signIn.locator('#sign-out').click();
   check(
@@ -277,6 +280,7 @@ export default async function () {
   // With no application ID at all, Sign in with Showdown opens Setup and asks Showdown nothing.
   await closeMenu();
   await signIn.keyboard.press('Tab');
+  await signIn.locator('#admin').click();
   await signIn.locator('#setup').click();
   await signIn.locator('#client-id').fill('');
   await signIn.locator('#save-setup').click();
@@ -301,17 +305,20 @@ export default async function () {
   for (let presses = 0; presses < 3 && (await signIn.locator('dialog[open]').count()); presses++)
     await signIn.keyboard.press('Escape');
   await signIn.keyboard.press('Tab');
+  await signIn.locator('#admin').click();
   await signIn.locator('#diagnostics').click();
   await signIn.locator('#ignored-buttons').fill('4, 5, x, 99, -1, 5, 2.5');
   await signIn.locator('#save-ignored').click();
   const ignoredSaved = await signIn.evaluate(() => localStorage.getItem('ps-mve-ignored'));
   const ignoredClosed = (await signIn.locator('dialog[open]').count()) === 0;
   await signIn.keyboard.press('Tab');
+  await signIn.locator('#admin').click();
   await signIn.locator('#diagnostics').click();
   const ignoredShown = await signIn.locator('#ignored-buttons').inputValue();
   await signIn.goto(`${base}/test/sign-in.html`);
   await signIn.waitForSelector('#switch-1');
   await signIn.keyboard.press('Tab');
+  await signIn.locator('#admin').click();
   await signIn.locator('#diagnostics').click();
   check(
     ignoredSaved === '[4,5]' &&

@@ -1,6 +1,6 @@
 // The Select menu and the views it opens that are not big enough for a file of their own: Options, Controls, the
-// type chart, Setup and the Controller check.
-import {writeOption} from '../options.mjs';
+// type chart, and the Admin view with Setup and the Controller check.
+import {writeOption, challengeTimerSeconds, CHALLENGE_TIMER} from '../options.mjs';
 import {typeChart} from '../move-groups.mjs';
 import {app} from '../app-state.js';
 import {$, escape, btn, modal, showModal, closeModal} from '../ui.js';
@@ -10,21 +10,22 @@ import {showStats} from './ladder-stats.js';
 import {showReplays} from './replays.js';
 import {redraw} from './battle-screen.js';
 
-// Menu: Select (or H) opens the secondary controls in a modal. There is no header row.
+// Menu: Select opens the secondary controls in a modal. There is no header row.
 // `back` is the view B just left (v1.83.0; Martin, 2026-12-26: "Pressing b to return to select menu from one of its
 // submenus puts cursor back on first button (ladder stats), not on the submenu button we were just looking at"): the
 // cursor goes to the button that opened that view. Each of those buttons has its view's name as its id.
+// v1.96.0 (Martin, 2026-12-28: "Id also like to reduce the number of buttons in this menu. We should shoot for 5 or
+// 6. I think we can fold some into an admin menu, like github and controlelr check"; to six buttons with an Admin
+// view: "yes build it"). The menu has six buttons in two rows of three: what he uses while he plays on top (Ladder
+// stats, Replays, Type chart), and Controls, Options and Admin under them. Until v1.95.0 it had nine, and Errors,
+// Setup, Controller check and GitHub stood here; they are in the Admin view now (showAdmin).
+// Chat is not here: X on the controller and C on the keyboard open it.
 export function showMenu(back = '') {
   const reopen = modal.open && modal.dataset.view === 'menu';
-  // Three buttons on each row, so the d-pad moves between rows instead of jumping to the close button. Replays is
-  // the third button of the third row since v1.92.0; before, Type chart and Options stood there as a pair in the
-  // middle.
-  // Chat is not here: X on the controller and C on the keyboard open it.
   showModal(
     'Menu',
-    `<div class="menu-grid">${btn('stats', 'Ladder stats', 'menu-1')}${btn('controls', 'Controls', 'menu-1')}${btn('errors', 'Errors', 'menu-1')}
-    ${btn('setup', 'Setup', 'menu-2')}${btn('diagnostics', 'Controller check', 'menu-2')}${btn('github', 'GitHub', 'menu-2')}
-    ${btn('typechart', 'Type chart', 'menu-3')}${btn('options', 'Options', 'menu-3')}${btn('replays', 'Replays', 'menu-3')}</div>`,
+    `<div class="menu-grid">${btn('stats', 'Ladder stats', 'menu-1')}${btn('replays', 'Replays', 'menu-1')}${btn('typechart', 'Type chart', 'menu-1')}
+    ${btn('controls', 'Controls', 'menu-2')}${btn('options', 'Options', 'menu-2')}${btn('admin', 'Admin', 'menu-2')}</div>`,
     'menu',
   );
   // Ladder stats opens on the format the Start menu is set to.
@@ -32,16 +33,32 @@ export function showMenu(back = '') {
     app.statsFormat = playFormat();
     showStats();
   };
-  $('controls').onclick = showControls;
-  $('errors').onclick = showErrors;
-  $('typechart').onclick = showTypeChart;
-  $('options').onclick = () => showOptions();
   $('replays').onclick = showReplays;
+  $('typechart').onclick = showTypeChart;
+  $('controls').onclick = showControls;
+  $('options').onclick = () => showOptions();
+  $('admin').onclick = () => showAdmin();
+  if (!reopen) ((back && $(back)) || $('stats')).focus({preventScroll: true});
+}
+// Admin (v1.96.0): what is needed to set the app up or to look into a fault, and not while playing. Errors lists the
+// app's errors and warnings; Setup holds the application ID, the signed-in account and the sign-out; Controller check
+// shows a button's number; GitHub opens the repository. Three buttons stand in the first row and GitHub alone in the
+// middle of the second, as the last row of every menu does. B in Errors or Setup comes back here with the cursor on
+// the button that opened it, and B here goes back to the Select menu with the cursor on Admin (`act` in main.js).
+// Errors and Setup are two views below the Select menu, which is the most a menu goes (the menu guidelines).
+export function showAdmin(back = '') {
+  showModal(
+    'Admin',
+    `<div class="menu-grid">${btn('errors', 'Errors', 'admin-1')}${btn('setup', 'Setup', 'admin-1')}${btn('diagnostics', 'Controller check', 'admin-1')}
+    ${btn('github', 'GitHub', 'admin-2')}</div>`,
+    'admin',
+  );
+  $('errors').onclick = showErrors;
   $('setup').onclick = setup;
   $('diagnostics').onclick = diagnostics;
   // GitHub opens the repository in a new tab. The source archive the build still makes is no longer linked from here.
   $('github').onclick = () => window.open('https://github.com/mepc36/pokemon-showdown-skins', '_blank', 'noopener');
-  if (!reopen) ((back && $(back)) || $('stats')).focus({preventScroll: true});
+  ((back && $(back)) || $('errors')).focus({preventScroll: true});
 }
 // Options: one row per choice. Each row is a button that A switches on or off; a check mark shows which it is, and the
 // button's words never change, so nothing in the view moves. A choice is saved at once and read again on the next visit.
@@ -49,6 +66,13 @@ const OPTIONS = [
   ['hideFoeChat', 'Hide chat messages from the other player'],
   ['damageCalc', 'Open the damage calc with ZL'],
 ];
+// The challenge timer is the one option that is a number (v1.96.0; Martin, 2026-12-28: "Make it an input field we
+// type in. Do validation like no negative numbers, and niothing above 300 seconds, and no letters, etc."). It is a
+// text field under the switches: a finger taps it and types on the iPad's own keyboard ("well just handle it with
+// input from the ipad's own virtual keyboard"), and the controller's cursor skips it, as it skips the chat's text
+// box. What is typed is saved the moment it is whole seconds from 10 to 300 (challengeTimerSeconds in options.mjs).
+// Anything else is not saved and turns the line under the field red; that line is always there, so nothing moves.
+// When the field is left, it shows the saved number again. session.mjs reads the number when a challenge is sent.
 function showOptions(focusId = '') {
   showModal(
     'Options',
@@ -60,7 +84,10 @@ function showOptions(focusId = '') {
         false,
         `role="switch" aria-checked="${!!app.options[name]}"`,
       ),
-    ).join('')}</div>`,
+    ).join(
+      '',
+    )}<label class="option-field" for="option-challenge-timer"><input id="option-challenge-timer" type="text" inputmode="numeric" maxlength="3" autocomplete="off" value="${app.options.challengeTimer}" aria-describedby="option-challenge-timer-note"><span>Seconds on the clock of a Random Battle challenge you send</span></label>
+    <p id="option-challenge-timer-note" class="option-note" data-bad="false">Whole seconds from ${CHALLENGE_TIMER.least} to ${CHALLENGE_TIMER.most}.</p></div>`,
     'options',
   );
   for (const [name] of OPTIONS)
@@ -69,23 +96,49 @@ function showOptions(focusId = '') {
       showOptions(`option-${name}`);
       redraw();
     };
+  const field = $('option-challenge-timer'),
+    note = $('option-challenge-timer-note');
+  field.oninput = () => {
+    const seconds = challengeTimerSeconds(field.value);
+    note.dataset.bad = String(seconds == null);
+    if (seconds != null) app.options = writeOption(localStorage, 'challengeTimer', seconds);
+  };
+  // Leaving the field, or Enter in it, shows the saved number again and puts the iPad's keyboard away.
+  field.onblur = () => {
+    field.value = app.options.challengeTimer;
+    note.dataset.bad = 'false';
+  };
+  field.onkeydown = event => {
+    if (event.key === 'Enter') field.blur();
+  };
   $(focusId || `option-${OPTIONS[0][0]}`).focus({preventScroll: true});
 }
 // Controls: what each controller button and keyboard key does, one row per action. Keep it in step with BUTTONS and
-// the keys in controller.mjs.
+// the keys in controller.mjs, and with `act` in main.js, which says what each action does.
+// v1.96.0 (Martin, 2026-12-28: "audit the controller page in the select menu the one that explains what each btn does
+// and mk sure its up tod ate. fix any that arent"). Seven rows were out of date:
+//   B                 also cancels a search and a sent challenge (v1.75.0, v1.83.0), and takes a choice back from the
+//                     Pokémon button that was pressed too (v1.95.0).
+//   A challenge       has no row any more. Its row said A or B accepts or declines it, and B does not: the cursor
+//                     stands on Accept or Decline and then on Yes or No, and A presses the one under it, which the
+//                     row for A already says. Thirteen rows do not fit a screen 540px tall, so the view has twelve.
+//   Top left bumper   lands on the sent move when one is sent (v1.95.0), not always on the first move.
+//   Top right bumper  lands on the Pokémon their cursor was left on (v1.83.0), not always on their active Pokémon.
+//   Y                 also opens and closes a team's Pokémon in the VGC team list.
+//   Select, Start     also close their own menu.
 const CONTROLS = [
   ['Move the cursor, page inside a view', 'D-pad or left stick', 'Arrow keys'],
   ['Press the button under the cursor', 'A', 'Enter'],
-  ['Close a view, or undo your choice from your own moves', 'B', 'Escape'],
-  ['Accept or decline a challenge, then A again to confirm', 'A or B', 'Enter or Escape'],
-  ["Go to your active Pokémon's first move", 'Top left bumper', '1'],
-  ['Go to their active Pokémon', 'Top right bumper', '2'],
-  ['Open or close a move or Pokémon page', 'Y', 'I'],
+  ['Close a view, or cancel a search or a sent challenge', 'B', 'Escape'],
+  ['Undo your choice, from your own moves or the Pokémon you sent in', 'B', 'Escape'],
+  ['Go to your side, to your sent move or your first move', 'Top left bumper', '1'],
+  ['Go to their side, to the Pokémon their cursor is on', 'Top right bumper', '2'],
+  ['Open or close the page of a move, a Pokémon or a team', 'Y', 'I'],
   ['Open or close the chat', 'X', 'C'],
   ['Open or close the damage calc of the move under the cursor', 'ZL', 'D'],
   ["Reset both sides' cursors to the active Pokémon", 'ZR', 'R'],
-  ['Open the Select menu', 'Select', 'Tab'],
-  ['Open the Start menu', 'Start', 'Space'],
+  ['Open or close the Select menu', 'Select', 'Tab'],
+  ['Open or close the Start menu', 'Start', 'Space'],
 ];
 function showControls() {
   showModal(

@@ -549,12 +549,12 @@ export default async function () {
       check(
         ['own', 'foe'].every(
           side =>
-            smallBoxes[side].labels === 'Spe' &&
-            smallBoxes[side].heights.split(',').every(height => Number(height) > 0 && Number(height) < 26) &&
+            /^(⚔️)?Atk,(⚔️)?SpA,Spe$/.test(smallBoxes[side].labels) &&
+            smallBoxes[side].heights === '20,20,20' &&
             smallBoxes[side].largest <= 14 &&
             smallBoxes[side].factor === Math.min(12, smallBoxes[side].listFont),
         ),
-        `A random battle's one row of stat boxes is the Speed row, one line tall with numbers of 14px at most, and the multipliers are 12px at most beside the larger names: ${JSON.stringify(smallBoxes)}`,
+        `A random battle's three rows of stat boxes (Atk and Def, SpA and SpD, Speed; v1.96.0) are each one line of 20px with numbers of 14px at most, and the multipliers are 12px at most beside the larger names: ${JSON.stringify(smallBoxes)}`,
       );
       // v1.81.0 (Martin, 2026-12-21: "make the move names in side panels bigger ... The mvoes are most important thing so
       // they should be biggest and easiest to read"): the list's full size is 18px (14px before). The shortest screen
@@ -580,13 +580,13 @@ export default async function () {
         ['own', 'foe'].every(
           side =>
             panels[side].held.order ===
-              'matchup-names,matchup-held,tera-line,matchup-ability,stat-pair,matchup-moves' &&
-            panels[side].stats.split('|').length === 1 &&
+              'matchup-names,matchup-held,tera-line,matchup-ability,stat-pair,stat-pair,stat-pair,matchup-moves' &&
+            panels[side].stats.split('|').length === 3 &&
             panels[side].held.speedLast &&
             panels[side].held.itemAlone &&
             panels[side].held.teraAlone,
         ),
-        `Each panel holds, from the top, its Pokémon's name, the item's row, the Tera type's row, the ability's row, the Speed row and the moves at the bottom, and no row of Atk, Def, SpA or SpD: ${panels.own.held.order} / ${panels.foe.held.order}`,
+        `Each panel holds, from the top, its Pokémon's name, the item's row, the Tera type's row, the ability's row, the row of Atk and Def, the row of SpA and SpD (both back in v1.96.0), the Speed row and the moves at the bottom: ${panels.own.held.order} / ${panels.foe.held.order}`,
       );
       check(
         ['own', 'foe'].every(
@@ -604,7 +604,7 @@ export default async function () {
             panels[side].held.statGaps.every(gap => gap >= 0 && gap <= 8) &&
             panels[side].held.height === 40 &&
             panels[side].held.teraHeight === 40 &&
-            panels[side].held.abilityHeight === 22,
+            panels[side].held.abilityHeight === 20,
         ),
         `In both panels each row starts right under the one before it, with no empty space between them, down to the moves under the Speed row: ${JSON.stringify(panels.own.held)} / ${JSON.stringify(panels.foe.held)}`,
       );
@@ -1048,7 +1048,9 @@ export default async function () {
         `Your ring stays on a bench Pokémon while their row shows and after the bumper back to your moves, with the ring on its team button: ${activeName} / ${benchName} / ${JSON.stringify(benchOverTheirs)} / ${JSON.stringify(benchKept)}`,
       );
       // The bottom right trigger with the cursor on a move: both rings go back to the active Pokémon, and the cursor
-      // stays on the move.
+      // goes to the first move, because no move is sent (v1.96.0; Martin, 2026-12-28: "pressing zr when cursor is in
+      // active mon's move slot should jump cursor to a selected move if a move has been selected, and to its first
+      // move otherwise"). Until v1.95.0 the cursor stayed on the move.
       const activeFoe = await page.evaluate(() => document.querySelector('#opponent-roster [data-active="true"]').id);
       await page.locator('#move-2').focus();
       await pad(page, 7);
@@ -1064,11 +1066,11 @@ export default async function () {
         open: await page.locator('dialog[open]').count(),
       };
       check(
-        restFromMove.focus === 'move-2' &&
+        restFromMove.focus === 'move-1' &&
           restFromMove.names === `${activeName} | Landorus` &&
           restFromMove.rings === 'false,false,true' &&
           restFromMove.open === 0,
-        `The bottom right trigger (button 7) puts both rings back on the active Pokémon, yours and theirs, opens nothing, and leaves the cursor on the move it stood on: ${JSON.stringify(restFromMove)}`,
+        `The bottom right trigger (button 7) puts both rings back on the active Pokémon, yours and theirs, opens nothing, and takes the cursor from the second move to the first, because no move is sent: ${JSON.stringify(restFromMove)}`,
       );
       // With the cursor on a Pokémon of your bench, the trigger also takes the cursor to your active Pokémon's first
       // move: the ring just left the button the cursor stood on. The key R is the trigger on the keyboard.
@@ -1304,19 +1306,71 @@ export default async function () {
         }),
         'Panel names clip with an ellipsis',
       );
-      // v1.71.0 hid the rows of Atk, Def, SpA and SpD behind a feature flag, v1.79.0 showed them again, and v1.81.0
-      // hides them again (Martin, 2026-12-21: "I rather have kept speed row and lost the atk/def and sp atk/spdef
-      // ones"). So the one row of stats is Speed: your Speed in your panel, their estimated Speed in theirs.
-      const speedRows = await page.evaluate(() =>
+      // v1.96.0 (Martin, 2026-12-28: "add the rows for atk and sp atk and def and sp def back in. on both sides. above
+      // speed ... mkl them look like speed does now"; "do not color boxes at all. just leave them white"). Each panel
+      // shows its own Pokémon's Atk and Def, then SpA and SpD, then the Speed row, yours exact and theirs estimated.
+      // ⚔️ stands in the higher of Atk and SpA and 🛡️ in the higher of Def and SpD; two equal stats both carry the
+      // mark. Only a ⚔️ box has a color: green when the other Pokémon's 🛡️ stands in the other row, red when it
+      // stands in the same row, on both sides alike. The preview's Grumpig has 150 in every stat, so it has both
+      // marks twice: its Atk runs into Landorus's 🛡️ on Def (red) and its SpA does not (green). Landorus's ⚔️ on
+      // Atk has no color, because Grumpig's Def and SpD are equal. (v1.81.0 to v1.95.0 showed the Speed row alone.)
+      const statRows = await page.evaluate(() =>
         ['own', 'foe'].map(side =>
-          [...document.querySelectorAll(`#matchup-${side} .stat-box`)]
-            .map(el => `${el.querySelector('small').textContent}:${el.querySelector('strong').textContent}`)
-            .join(),
+          [...document.querySelectorAll(`#matchup-${side} .stat-box`)].map(box => {
+            const css = getComputedStyle(box);
+            return {
+              text: `${box.querySelector('small').textContent}:${box.querySelector('strong').textContent}`,
+              cue: box.dataset.stat,
+              color: css.backgroundImage === 'none' ? css.backgroundColor : css.backgroundImage,
+              whole: box.scrollWidth <= box.clientWidth,
+              height: Math.round(box.getBoundingClientRect().height),
+            };
+          }),
         ),
       );
+      const WHITE = 'rgb(255, 255, 255)',
+        GREEN = 'rgb(201, 237, 214)',
+        RED = 'rgb(243, 196, 196)';
       check(
-        speedRows[0] === 'Spe:150' && /^Spe:~\d+$/.test(speedRows[1]),
-        `Each panel's one row of stats is Speed, yours exact and theirs estimated: ${speedRows.join(' / ')}`,
+        statRows[0].map(box => box.text).join() === '⚔️Atk:150,🛡️Def:150,⚔️SpA:150,🛡️SpD:150,Spe:150' &&
+          /^⚔️Atk:~\d+,🛡️Def:~\d+,SpA:~\d+,SpD:~\d+,Spe:~\d+$/.test(statRows[1].map(box => box.text).join()) &&
+          statRows[0].map(box => box.cue).join() === 'bad,,good,,' &&
+          statRows[0].map(box => box.color).join('|') === [RED, WHITE, GREEN, WHITE, WHITE].join('|') &&
+          statRows[1].every(box => box.cue === '' && box.color === WHITE) &&
+          statRows.flat().every(box => box.whole && box.height === 20),
+        `Each panel shows its own Pokémon's Atk, Def, SpA and SpD above its Speed, yours exact and theirs estimated, in white boxes of one line with ⚔️ in the higher attacking stat and 🛡️ in the higher defending stat; a ⚔️ box is red when the other Pokémon's 🛡️ is in its row, green when it is not, and white when the other's two defenses are equal; nothing is cut: ${JSON.stringify(statRows.map(side => side.map(box => `${box.text}:${box.cue}`)))}`,
+      );
+      // v1.96.0 (Martin, 2026-12-28: "the "Timer on" placeholder is not styled properly. it pops outside of the box
+      // holding it when the box shrinks. Fix that bug."): the words stand whole inside the timer's box, which is as
+      // tall as it is with a clock in it.
+      const timerWords = await page.evaluate(() => {
+        const timer = document.querySelector('#battle-timer'),
+          value = document.querySelector('#timer-value'),
+          box = timer.getBoundingClientRect(),
+          words = value.getBoundingClientRect(),
+          panel = document.querySelector('#matchup-own').getBoundingClientRect();
+        const withWords = box.height;
+        const kept = value.textContent;
+        value.textContent = '2:30';
+        value.dataset.words = 'false';
+        const withClock = timer.getBoundingClientRect().height;
+        value.textContent = kept;
+        value.dataset.words = 'true';
+        return {
+          text: kept,
+          inside: words.right <= box.right - 2 && words.left >= box.left,
+          whole: value.scrollWidth <= value.clientWidth,
+          inPanel: box.right <= panel.right,
+          sameHeight: Math.abs(withWords - withClock) < 0.5,
+        };
+      });
+      check(
+        timerWords.text === 'Timer on' &&
+          timerWords.inside &&
+          timerWords.whole &&
+          timerWords.inPanel &&
+          timerWords.sameHeight,
+        `The words "Timer on" stand whole inside the timer's box, the box stays inside your side panel, and it is as tall with the words as with a clock: ${JSON.stringify(timerWords)}`,
       );
       check(
         (await page.locator('#matchup-own .speed-badge').count()) === 1 &&
@@ -1474,37 +1528,33 @@ export default async function () {
           (await page.locator('#modal-title').innerText()) === 'Menu' &&
           (await page
             .locator(
-              '#modal #stats, #modal #controls, #modal #errors, #modal #setup, #modal #diagnostics, #modal #github, #modal #typechart, #modal #options',
+              '#modal #stats, #modal #replays, #modal #typechart, #modal #controls, #modal #options, #modal #admin',
             )
-            .count()) === 8 &&
+            .count()) === 6 &&
+          // v1.96.0: six buttons in two rows of three (nine in three rows before); Errors, Setup, Controller check and
+          // GitHub are in the Admin view.
           (await page.locator('.menu-grid button').allInnerTexts()).join(',') ===
-            'Ladder stats,Controls,Errors,Setup,Controller check,GitHub,Type chart,Options,Replays' &&
+            'Ladder stats,Replays,Type chart,Controls,Options,Admin' &&
+          (await page.locator('#modal #errors, #modal #setup, #modal #diagnostics, #modal #github').count()) === 0 &&
           (await page.evaluate(() => {
             const box = id => document.querySelector(id).getBoundingClientRect();
             return (
-              ['#controls', '#errors'].every(id => box(id).top === box('#stats').top) &&
-              box('#stats').left < box('#controls').left &&
-              box('#controls').left < box('#errors').left &&
-              box('#setup').top > box('#stats').top &&
-              box('#setup').left === box('#stats').left &&
-              ['#diagnostics', '#github'].every(id => box(id).top === box('#setup').top) &&
-              box('#diagnostics').left === box('#controls').left &&
-              box('#github').left === box('#errors').left &&
-              box('#typechart').top > box('#setup').top &&
-              box('#options').top === box('#typechart').top &&
-              box('#typechart').left === box('#setup').left &&
-              box('#options').left === box('#controls').left &&
-              box('#replays').top === box('#typechart').top &&
-              box('#replays').left === box('#errors').left &&
-              box('#typechart').width === box('#setup').width
+              ['#replays', '#typechart'].every(id => box(id).top === box('#stats').top) &&
+              box('#stats').left < box('#replays').left &&
+              box('#replays').left < box('#typechart').left &&
+              box('#controls').top > box('#stats').top &&
+              box('#controls').left === box('#stats').left &&
+              ['#options', '#admin'].every(id => box(id).top === box('#controls').top) &&
+              box('#options').left === box('#replays').left &&
+              box('#admin').left === box('#typechart').left &&
+              box('#admin').width === box('#stats').width
             );
           })),
-        'Select opens a menu modal with Ladder stats, Controls, Errors on the first row, Setup, Controller check, GitHub on the second, and Type chart, Options and Replays on the third (Replays since v1.92.0), and no Chat, Source, battle buttons or Open replay',
+        'Select opens a menu modal with Ladder stats, Replays and Type chart on the first row and Controls, Options and Admin on the second, and no Errors, Setup, Controller check, GitHub, Chat, Source, battle buttons or Open replay',
       );
       check(
-        (await rowCentered(page, 'stats', 'errors')) &&
-          (await rowCentered(page, 'setup', 'github')) &&
-          (await rowCentered(page, 'typechart', 'replays')) &&
+        (await rowCentered(page, 'stats', 'typechart')) &&
+          (await rowCentered(page, 'controls', 'admin')) &&
           (await page.evaluate(
             () =>
               new Set(
@@ -1654,24 +1704,85 @@ export default async function () {
           (await page.evaluate(() => document.activeElement.id)) === 'replays',
         `In the Replays view Up on the first row and Down on a page's last row go nowhere, A opens the replay under the cursor in a new tab, Right shows the next page with the cursor on its last row when the page is shorter, Left shows the page before, the first and the last page are ends, and B goes back to the Select menu with the cursor on Replays: ${replayWalk.join()} ${openedLinks} ${JSON.stringify(replaysSecond)}`,
       );
+      // v1.96.0 (Martin, 2026-12-28: "Id also like to reduce the number of buttons in this menu. We should shoot for
+      // 5 or 6. I think we can fold some into an admin menu, like github and controlelr check"): the Select menu has
+      // six buttons in two rows of three, and Errors, Setup, Controller check and GitHub are in the Admin view, three
+      // in its first row and GitHub alone in the middle of its second. B in the Admin view goes back to the Select
+      // menu with the cursor on Admin.
+      const menuButtons = () =>
+        page.evaluate(() => {
+          const grid = document.querySelector('#modal-body .menu-grid').getBoundingClientRect();
+          return [...document.querySelectorAll('#modal-body .menu-grid > button')].map(button => {
+            const box = button.getBoundingClientRect();
+            return `${button.id}:${button.textContent}:${Math.round(box.top - grid.top)}:${Math.round(box.left + box.width / 2 - grid.left - grid.width / 2)}`;
+          });
+        });
+      const selectButtons = await menuButtons();
+      await page.locator('#options').focus();
+      await pad(page, 12);
+      const upFromOptions = await page.evaluate(() => document.activeElement.id);
+      await pad(page, 13);
+      const downAgain = await page.evaluate(() => document.activeElement.id);
+      await page.locator('#admin').focus();
+      await pad(page, 1);
+      const adminView = {
+        title: await page.locator('#modal-title').innerText(),
+        view: await page.evaluate(() => document.querySelector('#modal').dataset.view),
+        focus: await page.evaluate(() => document.activeElement.id),
+        buttons: await menuButtons(),
+        fits: (await fit(page)).length === 0,
+      };
+      const rows = buttons => [...new Set(buttons.map(button => button.split(':')[2]))].length;
+      check(
+        selectButtons.map(button => button.split(':').slice(0, 2).join(':')).join() ===
+          'stats:Ladder stats,replays:Replays,typechart:Type chart,controls:Controls,options:Options,admin:Admin' &&
+          rows(selectButtons) === 2 &&
+          selectButtons.every((button, at) => button.split(':')[3] === selectButtons[at % 3].split(':')[3]) &&
+          upFromOptions === 'replays' &&
+          downAgain === 'options',
+        `The Select menu has six buttons in two rows of three, Ladder stats, Replays and Type chart over Controls, Options and Admin, and Up and Down go between the rows: ${selectButtons.join(' ')} ${upFromOptions} ${downAgain}`,
+      );
+      check(
+        adminView.title === 'Admin' &&
+          adminView.view === 'admin' &&
+          adminView.focus === 'errors' &&
+          adminView.buttons.map(button => button.split(':').slice(0, 2).join(':')).join() ===
+            'errors:Errors,setup:Setup,diagnostics:Controller check,github:GitHub' &&
+          rows(adminView.buttons) === 2 &&
+          adminView.buttons[3].split(':')[3] === '0' &&
+          adminView.buttons[1].split(':')[3] === '0' &&
+          adminView.fits,
+        `Admin opens the Admin view with the cursor on Errors: Errors, Setup and Controller check in one row and GitHub alone in the middle of the next, with nothing to scroll: ${JSON.stringify(adminView)}`,
+      );
       const popup = page.waitForEvent('popup', {timeout: 5000});
       await page.locator('#github').focus();
       await pad(page, 1);
       const opened = await popup;
       check(
         opened.url() === 'https://github.com/mepc36/pokemon-showdown-skins' &&
-          (await page.locator('#modal-title').innerText()) === 'Menu',
-        `GitHub opens the repository in a new tab and leaves the menu open: ${opened.url()}`,
+          (await page.locator('#modal-title').innerText()) === 'Admin',
+        `GitHub opens the repository in a new tab and leaves the Admin view open: ${opened.url()}`,
       );
       await opened.close();
-      await page.locator('#diagnostics').focus();
       await pad(page, 12);
-      check(
-        (await page.evaluate(() => document.activeElement.id)) === 'controls',
-        'Up from the second menu row lands on the button above, not the close button',
+      const upFromGitHub = await page.evaluate(() => document.activeElement.id);
+      // B in Setup comes back to the Admin view with the cursor on Setup; B there goes back to the Select menu with
+      // the cursor on Admin.
+      await page.locator('#setup').focus();
+      await pad(page, 1);
+      const inSetup = await page.evaluate(() => document.querySelector('#modal').dataset.view);
+      await pad(page, 0);
+      const backInAdmin = await page.evaluate(
+        () => `${document.querySelector('#modal').dataset.view}:${document.activeElement.id}`,
       );
-      await pad(page, 13);
-      check((await page.evaluate(() => document.activeElement.id)) === 'diagnostics', 'Down returns to the second row');
+      await pad(page, 0);
+      const backInMenu = await page.evaluate(
+        () => `${document.querySelector('#modal').dataset.view}:${document.activeElement.id}`,
+      );
+      check(
+        upFromGitHub === 'setup' && inSetup === 'setup' && backInAdmin === 'admin:setup' && backInMenu === 'menu:admin',
+        `Up from GitHub lands on the button above it; B in Setup goes back to the Admin view with the cursor on Setup, and B there goes back to the Select menu with the cursor on Admin: ${upFromGitHub} ${inSetup} ${backInAdmin} ${backInMenu}`,
+      );
       // Type chart: our own table, drawn from the type data, fills the view without scrolling, and B goes back to the menu.
       await page.locator('#typechart').focus();
       await pad(page, 1);
@@ -1871,6 +1982,7 @@ export default async function () {
         'B dismisses the error view and the cursor returns to where it was before the menu',
       );
       await page.keyboard.press('Tab');
+      await page.locator('#admin').click();
       await page.locator('#errors').click();
       check(
         (await page.locator('#modal-title').innerText()) === 'Errors' &&
@@ -1891,9 +2003,9 @@ export default async function () {
       );
       await pad(page, 0);
       check(
-        (await page.locator('#modal-title').innerText()) === 'Menu' &&
+        (await page.locator('#modal-title').innerText()) === 'Admin' &&
           (await page.evaluate(() => document.activeElement.id)) === 'errors',
-        'B on Errors goes back to the Select menu, with the cursor on the Errors button',
+        'B on Errors goes back to the Admin view, which opened it (v1.96.0), with the cursor on the Errors button',
       );
       // The Errors view has four lines a page, and Up and Down turn the page (v1.87.0). Nine warnings make three pages.
       await settled(page, async () => {
@@ -1983,9 +2095,16 @@ export default async function () {
       );
       await pad(page, 0);
       check(
-        (await page.locator('#modal-title').innerText()) === 'Menu' &&
+        (await page.locator('#modal-title').innerText()) === 'Admin' &&
           (await page.evaluate(() => document.activeElement.id)) === 'errors',
-        'B on the emptied Errors view goes back to the Select menu, with the cursor on the Errors button',
+        'B on the emptied Errors view goes back to the Admin view, with the cursor on the Errors button',
+      );
+      // B again goes back to the Select menu with the cursor on Admin, and a third B closes the menu.
+      await pad(page, 0);
+      check(
+        (await page.locator('#modal-title').innerText()) === 'Menu' &&
+          (await page.evaluate(() => document.activeElement.id)) === 'admin',
+        'B on the Admin view goes back to the Select menu, with the cursor on the Admin button',
       );
       await pad(page, 0);
       // The chat is opened with the key C now that it has no menu button.
@@ -2447,6 +2566,7 @@ export default async function () {
       await flip(page);
       for (const id of ['setup', 'diagnostics']) {
         await page.keyboard.press('Tab');
+        await page.locator('#admin').click();
         await page.locator(`#${id}`).click();
         check(!(await fit(page)).length, `${id} has no scrolling: ${await fit(page)}`);
         if (id === 'diagnostics') {
@@ -2472,8 +2592,9 @@ export default async function () {
             'A on Save closes the controller check, where B only shows its number, and the list of ignored buttons is as it was',
           );
         }
-        // B goes back to the Select menu, and B again closes it: no view has a × for the controller (v1.87.0).
-        for (let presses = 0; presses < 3 && (await page.locator('dialog[open]').count()); presses++)
+        // B goes back to the Admin view, then to the Select menu, and B again closes it: no view has a × for the
+        // controller (v1.87.0).
+        for (let presses = 0; presses < 4 && (await page.locator('dialog[open]').count()); presses++)
           await pad(page, 0);
       }
       // Keyboard: Tab and Space open and close the two menus, I a page; 2 goes to their side and 1 back to yours.
@@ -2547,20 +2668,29 @@ export default async function () {
       );
       await page.keyboard.press('Tab');
       await page.locator('#controls').click();
+      const controlRows = (await page.locator('.controls-table tbody tr').allInnerTexts()).map(row =>
+        row.replace(/\s+/g, ' '),
+      );
       check(
         (await page.locator('#modal-title').innerText()) === 'Controls' &&
           (await page.locator('.controls-table thead th').allInnerTexts()).join('|') === '|Controller|Keyboard' &&
           (await page.locator('.controls-table tbody tr').count()) === 12 &&
+          !controlRows.some(row => row.includes('challenge A or B')) &&
           !(await page.locator('.controls-table').innerText()).includes('Flip') &&
-          (await page.locator('.controls-table tbody tr').allInnerTexts())
-            .map(row => row.replace(/\s+/g, ' '))
-            .includes("Go to your active Pokémon's first move Top left bumper 1") &&
-          (await page.locator('.controls-table tbody tr').allInnerTexts())
-            .map(row => row.replace(/\s+/g, ' '))
-            .includes('Open or close the damage calc of the move under the cursor ZL D') &&
-          (await page.locator('.controls-table tbody tr').allInnerTexts())
-            .map(row => row.replace(/\s+/g, ' '))
-            .includes("Reset both sides' cursors to the active Pokémon ZR R") &&
+          // v1.96.0 (Martin, 2026-12-28: "audit the controller page in the select menu ... fix any that arent"): the
+          // rows for B, the top bumpers, Y, Select and Start say what the app does now, and the row that said A or B
+          // answers a challenge is gone, because B does not.
+          [
+            'Close a view, or cancel a search or a sent challenge B Escape',
+            'Undo your choice, from your own moves or the Pokémon you sent in B Escape',
+            'Go to your side, to your sent move or your first move Top left bumper 1',
+            'Go to their side, to the Pokémon their cursor is on Top right bumper 2',
+            'Open or close the page of a move, a Pokémon or a team Y I',
+            'Open or close the Select menu Select Tab',
+            'Open or close the Start menu Start Space',
+          ].every(wanted => controlRows.includes(wanted)) &&
+          controlRows.includes('Open or close the damage calc of the move under the cursor ZL D') &&
+          controlRows.includes("Reset both sides' cursors to the active Pokémon ZR R") &&
           (await page.locator('#modal-body button').count()) === 0,
         `Controls lists each action with its controller button and keyboard key: ${(await page.locator('.controls-table tbody td').allInnerTexts()).join(',')}`,
       );

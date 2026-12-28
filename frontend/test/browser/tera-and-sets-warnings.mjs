@@ -242,6 +242,7 @@ export default async function () {
     `A second missing Pokémon adds no line: the app looks for newer data once per page load: ${await warningMark()}`,
   );
   await tera.keyboard.press('Tab');
+  await tera.locator('#admin').click();
   await tera.locator('#errors').click();
   const warningLines = await tera.evaluate(() =>
     [...document.querySelectorAll('.error-entry')].map(
@@ -308,6 +309,7 @@ export default async function () {
   await tera.waitForTimeout(500);
   check((await warningMark()) === '⚠️1', `A second sprite that does not load adds no line: ${await warningMark()}`);
   await tera.keyboard.press('Tab');
+  await tera.locator('#admin').click();
   await tera.locator('#errors').click();
   const spriteLines = await tera.evaluate(() =>
     [...document.querySelectorAll('.error-entry')].map(
@@ -376,6 +378,7 @@ export default async function () {
       `A second cry that does not load adds no line: ${await warningMark()}`,
     );
     await tera.keyboard.press('Tab');
+    await tera.locator('#admin').click();
     await tera.locator('#errors').click();
     const cryLines = await tera.evaluate(() =>
       [...document.querySelectorAll('.error-entry')].map(
@@ -394,4 +397,99 @@ export default async function () {
       await tera.keyboard.press('Escape');
   }
   await tera.close();
+  // v1.96.0 (Martin, 2026-12-28: "When their tera has been sued also gray out all their side panels tera icons just
+  // like we do on mine"). Their Tera gems and Tera badges went gray when one of theirs Terastallized, and went back to
+  // color the moment that Pokémon fainted, because Showdown empties a fainted Pokémon's Tera. Now they stay gray for
+  // the rest of the battle, as yours do. Their Raichu Terastallizes and faints, and their Corviknight comes in.
+  const faint = await openPage({viewport: {width: 1000, height: 622}});
+  await faint.goto(`${base}/test/cancel.html`);
+  await faint.waitForSelector('#switch-1');
+  await faint.keyboard.press('Space');
+  await faint.locator('#primary').click();
+  await faint.waitForFunction(() => document.querySelector('#arena-wrap').dataset.room.includes('12345'));
+  await faint.waitForFunction(() => document.querySelector('#test-commands').textContent.includes('/timer on'));
+  const faintLines = lines =>
+    faint.evaluate(
+      lines => window.testSocket.onmessage({data: `>battle-gen9randombattle-12345\n${lines.join('\n')}`}),
+      lines,
+    );
+  // Their panel's Tera row: its state, the words in it, and each gem's type with whether it is gray.
+  const theirTera = () =>
+    faint.evaluate(() => {
+      const row = document.querySelector('#matchup-foe .matchup-tera');
+      return {
+        who: document.querySelector('#matchup-foe .matchup-names > span')?.textContent || '',
+        state: row.dataset.state,
+        possible: row.dataset.possible === 'true',
+        text: row.textContent,
+        gems: [...row.querySelectorAll('.tera-gem')].map(
+          gem => `${gem.title}:${getComputedStyle(gem).filter.includes('grayscale') ? 'gray' : 'color'}`,
+        ),
+      };
+    });
+  const theirBadges = () =>
+    faint.evaluate(() =>
+      [...document.querySelectorAll('#opponent-roster .roster-tera')]
+        .map(badge => `${badge.closest('button').querySelector('.mon-name').textContent} ${badge.dataset.spent}`)
+        .sort(),
+    );
+  const theirButton = name =>
+    faint.evaluate(
+      name =>
+        [...document.querySelectorAll('#opponent-roster button')].find(
+          button => button.querySelector('.mon-name')?.textContent === name,
+        )?.id || '',
+      name,
+    );
+  const panelIs = (who, state) =>
+    faint
+      .waitForFunction(
+        ([who, state]) =>
+          document.querySelector('#matchup-foe .matchup-names > span')?.textContent === who &&
+          document.querySelector('#matchup-foe .matchup-tera')?.dataset.state === state,
+        [who, state],
+        {timeout: 30000},
+      )
+      .catch(() => {});
+  await faintLines(['|switch|p2a: Raichu|Raichu, L88, M|100/100', '|turn|17', '|-terastallize|p2a: Raichu|Ice']);
+  await panelIs('Raichu', 'used');
+  const whileAlive = await theirTera();
+  await faintLines(['|faint|p2a: Raichu', '|switch|p2a: Corviknight|Corviknight, L80, M|100/100', '|turn|18']);
+  await panelIs('Corviknight', 'spent');
+  const afterFaint = await theirTera(),
+    badgesAfterFaint = await theirBadges();
+  check(
+    whileAlive.state === 'used' &&
+      whileAlive.gems.join() === 'Ice:color' &&
+      afterFaint.who === 'Corviknight' &&
+      afterFaint.state === 'spent' &&
+      afterFaint.gems.length >= 1 &&
+      afterFaint.gems.every(gem => gem.endsWith(':gray')),
+    `Once their Raichu has Terastallized and fainted, the Tera gem in their Corviknight's side panel stays gray: ${JSON.stringify(whileAlive)} / ${JSON.stringify(afterFaint)}`,
+  );
+  check(
+    badgesAfterFaint.length >= 2 &&
+      badgesAfterFaint.includes('Raichu true') &&
+      badgesAfterFaint.every(badge => badge.endsWith(' true')),
+    `Once their Raichu has Terastallized and fainted, every Tera badge on the Foe row stays gray, the fainted Raichu's too: ${JSON.stringify(badgesAfterFaint)}`,
+  );
+  // Each of their other Pokémon's panels: the fainted Raichu's gem is gray with no type's name, as your own fainted
+  // Pokémon's is, and a Pokémon whose Tera type is not known has every possible gem gray.
+  await faint.keyboard.press('2');
+  const others = [];
+  for (const name of ['Raichu', 'Landorus', 'Rotom-Wash']) {
+    await faint.locator(`#${await theirButton(name)}`).focus();
+    await panelIs(name, 'spent');
+    others.push(await theirTera());
+  }
+  check(
+    others.map(panel => panel.who).join() === 'Raichu,Landorus,Rotom-Wash' &&
+      others.every(
+        panel => panel.state === 'spent' && panel.text === '' && panel.gems.every(gem => gem.endsWith(':gray')),
+      ) &&
+      others[0].gems.join() === 'Ice:gray' &&
+      others.some(panel => panel.possible && panel.gems.length > 1),
+    `With their Tera used up, every Tera gem in their side panel is gray whichever of their Pokémon the panel is about: the fainted one that Terastallized, and one whose Tera type is not known: ${JSON.stringify(others)}`,
+  );
+  await faint.close();
 }

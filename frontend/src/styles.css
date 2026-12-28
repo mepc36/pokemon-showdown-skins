@@ -1450,10 +1450,10 @@ footer {
   bottom: 0;
   width: 16%;
   min-width: 120px;
-  padding: 8px 8px;
+  padding: 4px 8px 8px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 2px;
   background: #eef2f5e6;
   color: #27303b;
   z-index: 1;
@@ -1490,7 +1490,7 @@ footer {
   background: #fff;
   border: 1px solid #c4cdd5;
   border-radius: 6px;
-  padding: 2px 6px;
+  padding: 1px 6px;
   min-width: 0;
 }
 .stat-box small {
@@ -1572,10 +1572,9 @@ footer {
 @media (max-height: 620px) {
   .matchup {
     padding: 5px 6px;
-    gap: 4px;
   }
   .stat-box {
-    padding: 2px 5px;
+    padding: 1px 5px;
   }
 }
 
@@ -4612,7 +4611,7 @@ button {
 }
 .matchup-ability {
   flex: none;
-  height: 22px;
+  height: 20px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -4650,7 +4649,7 @@ button {
   width: auto;
 }
 .move-line {
-  margin: 0 0 4px;
+  margin: 0 0 2px;
 }
 .move-line .factor {
   min-width: 2.2em;
@@ -4788,4 +4787,99 @@ button {
 .matchup > .matchup-names,
 .matchup > .stat-pair {
   flex: none;
+}
+
+/* v1.96.0 (Martin, 2026-12-28: "add the rows for atk and sp atk and def and sp def back in. on both sides. above
+   speed ... mkl them look like speed does now. resize everything else accordingly if needed"). A random battle's
+   panels have their two stat rows again, right above the Speed row, in the Speed box's one-line shape.
+   Every stat box is white ("do not color boxes at all. just leave them white"). ⚔️ stands before the label of the
+   higher of Atk and SpA, and 🛡️ before the higher of Def and SpD. Only the ⚔️ box has a color: the green of a
+   Pokémon on the field when it hits the other Pokémon's weaker side, the red of a fainted one when the other's 🛡️
+   stands in its row (statMarks in information.mjs). The colors are the multipliers' own.
+   What got smaller so that the move names keep their 18px on the iPad (1080 by 672, and 1080 by 622 once a battle is
+   over), in both formats, because both formats share these rules: the gap between a panel's rows (6px to 2px, above
+   in .matchup), a stat box (22px to 20px, its padding 2px to 1px), the ability's row (22px to 20px), the panel's
+   top padding (8px to 4px) and the gap between two move rows (4px to 2px). The item's and the Tera type's pictures
+   keep their 34px, and what only a VGC battle has (the nature's row, both sixes) keeps its size. */
+.stat-box[data-mark='true'] {
+  align-items: center;
+  gap: 2px;
+  padding-left: 3px;
+  padding-right: 4px;
+}
+.stat-box .stat-mark {
+  margin-right: 1px;
+  font-size: 12px;
+  line-height: 1;
+}
+#matchup-own .stat-pair > .stat-box[data-stat='good'],
+#matchup-foe .stat-pair > .stat-box[data-stat='good'] {
+  background: #c9edd6;
+  border-color: #8fcfa8;
+}
+#matchup-own .stat-pair > .stat-box[data-stat='bad'],
+#matchup-foe .stat-pair > .stat-box[data-stat='bad'] {
+  background: #f3c4c4;
+  border-color: #dc9a9a;
+}
+
+/* v1.96.0 (Martin, 2026-12-28: "the "Timer on" placeholder is not styled properly. it pops outside of the box holding
+   it when the box shrinks. Fix that bug."). The timer's box is as wide as your side panel at most, and the words
+   "Timer on" and "Timer off" at the clock's 17px were wider than the room beside "You:" and the hourglass: on the
+   iPad (1080px wide) they ran over the box's right edge. The words are 12px now, on a line as tall as the clock's,
+   so the box keeps its height when a clock takes their place. On a panel too narrow even for that, a value is cut
+   with dots inside the box and never runs out of it. */
+#battle-timer {
+  max-width: calc(max(16%, 120px) - 16px);
+}
+.timer-row {
+  min-width: 0;
+  max-width: 100%;
+}
+#timer-value,
+#foe-timer-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#timer-value[data-words='true'] {
+  font-size: 12px;
+  line-height: calc(1.2 * 17px);
+}
+
+/* v1.96.0 (Martin, 2026-12-28: "Make it an input field we type in"): the Options view's one number, the clock of a
+   Random Battle challenge. Its row has an option button's height and letters, with the field where a button has its
+   check box, three digits wide. The line under it says which numbers are taken; it is always there, and turns red
+   when what is typed is not one of them, so nothing in the view moves. */
+#modal-body .option-field {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 56px;
+  margin: 0;
+  padding: 8px 16px;
+  font-size: 20px;
+  font-weight: 700;
+}
+#modal-body .option-field input {
+  flex: none;
+  width: 72px;
+  min-height: 40px;
+  padding: 4px 8px;
+  border: 2px solid #1d4e89;
+  border-radius: 6px;
+  font-size: 20px;
+  font-weight: 700;
+  text-align: center;
+}
+#modal-body .option-note {
+  margin: -8px 0 0;
+  padding: 0 16px 0 102px;
+  font-size: 14px;
+  line-height: 1.3;
+  color: var(--muted);
+}
+#modal-body .option-note[data-bad='true'] {
+  color: #9c1e26;
+  font-weight: 700;
 }

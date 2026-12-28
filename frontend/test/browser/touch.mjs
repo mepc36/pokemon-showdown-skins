@@ -412,6 +412,7 @@ export default async function () {
     for (let line = 1; line <= 5; line++) reportWarning(`touch-page-${line}`, `Line ${line} of five.`);
   });
   await page.locator('#finger-select').tap();
+  await page.locator('#admin').tap();
   await page.locator('#errors').tap();
   const errorsPage = () => page.locator('#errors-page').innerText();
   const closeShows = await page.locator('#modal-close').isVisible();
@@ -825,7 +826,8 @@ export default async function () {
   await searching.waitForFunction(() => document.querySelector('#challenge-overlay').hidden);
   check(
     afterStrayTap.shown &&
-      afterStrayTap.last === '|/challenge Rival, gen9randombattle' &&
+      afterStrayTap.last ===
+        '|/challenge Rival, gen9randombattle@@@Timer Starting = 150,Timer Max Per Turn = 150,Timer Max First Turn = 150' &&
       afterStrayTap.view !== 'battle' &&
       (await searchSent()).at(-1) === '|/cancelchallenge Rival' &&
       (await view(searching)) === 'battle' &&
