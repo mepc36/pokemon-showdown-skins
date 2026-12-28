@@ -55,7 +55,7 @@ import {
   setPreview,
 } from './views/move-row.js';
 import {panelSizes} from './views/side-panels.js';
-import {showTeam, restStep} from './views/roster.js';
+import {showTeam, restRings, takeBackChoice} from './views/roster.js';
 
 $('modal-close').onclick = closeModal;
 modal.addEventListener('cancel', event => {
@@ -290,11 +290,9 @@ async function init() {
       return;
     }
     if (action === 'cancel') {
-      // B on the battle screen puts the view back to rest, one step a press (v1.89.0): it puts their ring back, on
-      // whichever team row shows; then it puts your ring back, and from their team row it goes to your own row in
-      // that same press; and last it undoes a pending choice (and its Tera), or a Tera that is switched on with no
-      // choice sent yet, and puts the cursor on the active Pokémon's first move. With a menu, view or page open, B
-      // only closes it and leaves the rings as they are.
+      // B on the battle screen takes back a choice and does nothing else (v1.95.0): a pending choice (and its Tera),
+      // or a Tera that is switched on with no choice sent yet. It works from your own moves or from the Pokémon
+      // button you pressed, and nowhere else. With a menu, view or page open, B only closes it.
       // On the controller check it only shows its number.
       // B closes a move or Pokémon page and the chat too; Y (or I) and X (or C) also close the one they opened.
       if (modal.open && modal.dataset.view === 'diagnostics') return;
@@ -336,19 +334,10 @@ async function init() {
         app.session.cancelChallenge();
         showBattleMenu();
       }
-      // A doubles battle has its own B, with the same three steps (cancel in doubles-view.js).
+      // B on the battle view takes back a choice and does nothing else (v1.95.0; takeBackChoice in views/roster.js
+      // has his words and the places where it works). A doubles battle has its own (cancel in doubles-view.js).
       else if (doublesMode()) app.doublesView.cancel();
-      // B puts the view back to rest, one step a press (v1.89.0; restStep in views/roster.js has his words): their
-      // ring, then your ring (from their row, with the way to your own row), and only then the take-back of a
-      // choice, which was B's first job until now.
-      else if (!restStep()) {
-        if (app.tera && !app.state.pending) {
-          app.tera = false;
-          redraw();
-        } else $('undo')?.click();
-        showTeam('own');
-        focusFirstMove();
-      }
+      else takeBackChoice();
       return;
     }
     if (action === 'confirm') {
@@ -375,7 +364,7 @@ async function init() {
       closeModal();
       return;
     }
-    // The bottom right trigger (or D) opens the damage calc from the battle screen and closes it again; with anything
+    // The bottom left trigger (or D) opens the damage calc from the battle screen and closes it again; with anything
     // else open it does nothing.
     if (action === 'calc' && modal.open && modal.dataset.view === 'calc') {
       closeModal();
@@ -411,6 +400,8 @@ async function init() {
       battle: showBattleMenu,
       chat: openChat,
       calc: () => void openCalc().catch(error => reportError(error, 'damage calc')),
+      // The bottom right trigger (or R) puts both rings back on the active Pokémon (restRings in views/roster.js).
+      rest: restRings,
     })[action]?.();
   };
   startController({

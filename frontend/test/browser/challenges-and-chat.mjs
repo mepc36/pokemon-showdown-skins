@@ -12,11 +12,15 @@ export default async function () {
   // With no battle the damage calc's button does nothing and opens no view (v1.90.0; Martin, 2026-12-27: "ignore dmg
   // calc button outside of in progress battles. ie do not show no move selected modal just fail quietly"). Before,
   // the view opened and said "Move not selected.".
+  // v1.95.0: the bottom left trigger (ZL, button 6) is the damage calc's button again, and the bottom right one (ZR,
+  // button 7) puts both rings back, which opens nothing either.
   await lobby.keyboard.press('d');
+  await pad(lobby, 6);
+  const openedByCalc = await lobby.locator('dialog[open]').count();
   await pad(lobby, 7);
   check(
-    (await lobby.locator('dialog[open]').count()) === 0,
-    'With no battle, the key D and the bottom right trigger open nothing',
+    openedByCalc === 0 && (await lobby.locator('dialog[open]').count()) === 0,
+    'With no battle, the key D and the bottom left trigger open nothing, and neither does the bottom right trigger',
   );
   const server = data => lobby.evaluate(packet => window.testSocket.onmessage({data: packet}), data);
   const privately = (from, to, message) => server(`|pm|${from}|${to}|${message}`);

@@ -47,7 +47,7 @@ export function showMenu(back = '') {
 // button's words never change, so nothing in the view moves. A choice is saved at once and read again on the next visit.
 const OPTIONS = [
   ['hideFoeChat', 'Hide chat messages from the other player'],
-  ['damageCalc', 'Open the damage calc with ZR'],
+  ['damageCalc', 'Open the damage calc with ZL'],
 ];
 function showOptions(focusId = '') {
   showModal(
@@ -76,13 +76,14 @@ function showOptions(focusId = '') {
 const CONTROLS = [
   ['Move the cursor, page inside a view', 'D-pad or left stick', 'Arrow keys'],
   ['Press the button under the cursor', 'A', 'Enter'],
-  ['Close a view; reset their cursor, then your cursor, then undo a choice', 'B', 'Escape'],
+  ['Close a view, or undo your choice from your own moves', 'B', 'Escape'],
   ['Accept or decline a challenge, then A again to confirm', 'A or B', 'Enter or Escape'],
   ["Go to your active Pokémon's first move", 'Top left bumper', '1'],
   ['Go to their active Pokémon', 'Top right bumper', '2'],
   ['Open or close a move or Pokémon page', 'Y', 'I'],
   ['Open or close the chat', 'X', 'C'],
-  ['Open or close the damage calc of the move under the cursor', 'ZR', 'D'],
+  ['Open or close the damage calc of the move under the cursor', 'ZL', 'D'],
+  ["Reset both sides' cursors to the active Pokémon", 'ZR', 'R'],
   ['Open the Select menu', 'Select', 'Tab'],
   ['Open the Start menu', 'Start', 'Space'],
 ];

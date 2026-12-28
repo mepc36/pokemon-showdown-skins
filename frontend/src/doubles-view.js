@@ -68,9 +68,9 @@ export function createDoublesView(ctx) {
   //   foeRing   the number of their ringed Pokémon among their six; 0 is their left Pokémon, or their right one
   //             when the left place is empty. It stays across turns until the cursor moves it. A new turn takes it
   //             off a Pokémon that has fainted or that they did not bring (restRings).
-  // B puts a ring back to 0 (rest), their ring first and then yours, one a press (v1.89.0; cancel below). From
-  // v1.83.0 the bottom right trigger (ZR) did that for both at once, and in v1.81.0 and v1.82.0 going back to your
-  // own row did.
+  // The bottom right trigger (ZR) puts both rings back to 0 (rest) at once (v1.95.0, as in v1.83.0 to v1.88.0; rest
+  // below). In v1.89.0 to v1.94.0 B did that, one ring a press, and in v1.81.0 and v1.82.0 going back to your own row
+  // did.
   // At team preview both rings work the same way (v1.79.0); at rest they are on the first Pokémon of each team.
   // A random battle has the same two rings (app.ownRing and app.foeRing in app-state.js).
   let ownRing = 0,
@@ -694,7 +694,8 @@ export function createDoublesView(ctx) {
         ? document.querySelector('#roster button[data-unavailable="false"]') || firstInRow()
         : now.kind === 'target'
           ? $(aimedId) || ringTarget() || firstTarget()
-          : firstInRow()
+          : // With a move picked or sent, the cursor lands on that move (v1.95.0), so it shows what B takes back.
+            document.querySelector('#choices .moves > button[data-chosen="true"]:not(:disabled)') || firstInRow()
     )?.focus({preventScroll: true});
   }
   // Home is in a team row at team preview and while a fainted Pokémon is replaced; otherwise it is in the move row or
@@ -708,97 +709,69 @@ export function createDoublesView(ctx) {
       ctx.redraw();
     } else placeHome();
   }
-  // Whether their ring stands on another Pokémon than the one it rests on (their left one; ringedFoe).
-  const foeOffRest = () => {
-    const kept = foeRing;
-    if (!kept) return false;
+  // One button, one job (v1.95.0; restRings and takeBackChoice in views/roster.js have Martin's words of 2026-12-28).
+  // The bottom right trigger (ZR): both rings go back to rest, yours on the Pokémon that is choosing and theirs on
+  // their left Pokémon; at team preview, on each team's first listed Pokémon. The team row that shows stays. The
+  // cursor moves only when it stands on what a ring just left: from a Pokémon of your bench it goes home, from one of
+  // theirs to their left Pokémon's team button, and among a move's targets to the first one the move can hit.
+  // v1.83.0 to v1.88.0 had the same; in v1.89.0 to v1.94.0 B put the rings back, one a press.
+  function rest() {
+    const cursor = document.activeElement,
+      ownWas = ownRing;
+    ownRing = 0;
     foeRing = 0;
-    const rest = ringedFoe()?.index || 0;
-    foeRing = kept;
-    // ringedFoe takes the ring off a Pokémon that is not revealed, so it is asked again with the ring in place.
-    return (ringedFoe()?.index || 0) !== rest;
-  };
-  // B puts the view back to rest, one step a press, as in a random battle (v1.89.0; restStep in views/roster.js has
-  // Martin's words of 2026-12-27). Each press does the first of his three steps that changes something:
-  //   1. It puts their ring back on their left Pokémon, and the team row that shows stays ("the first b shoudl reset
-  //      their side cursor to active mon, but still stay on their side"). While their row shows, the cursor goes to
-  //      their left Pokémon's team button.
-  //   2. It puts your ring back on the Pokémon that is choosing. From their team row that is one press with the way
-  //      home to your own row ("It should still just be 3. 1. their side, active mon 2. my side, active mon 3.
-  //      deselect move"). On your own row the cursor goes home when it stood on the bench Pokémon the ring just left.
-  //   3. The take-back, as B always did: a sent choice is taken back; otherwise, with the cursor in the move row, one
-  //      step is undone: the picked move, then the left Pokémon's choice. From a team row B only goes home.
-  // Among a move's targets B skips steps 1 and 2 and takes the move back at once, as before, because the cursor there
-  // is how he picks and their ring only follows it (he said yes).
-  // At team preview B does the same three steps (v1.90.0; Martin, 2026-12-27: "Update fucntion ob b unset button to
-  // work durtinf team preview too. instead of their active mon or my active mon uese our first listed mon lef tot
-  // right imnstead"): their ring goes back to their first listed Pokémon, then yours to your first listed Pokémon,
-  // with the cursor on its team button, and then B takes back the last Pokémon picked. In v1.89.0 B at team preview
-  // took back the last pick at once.
-  // While their team row is shown over a picked move, B goes home, which is back among the target buttons; their
-  // ring is left alone there, because the cursor among the targets puts it where it stands anyway.
-  // While a fainted Pokémon is replaced, your ring follows the cursor over your own team, so step 2 does not apply
-  // on your own row there.
-  // Until v1.89.0 B took back first and the bottom right trigger (ZR) put both rings back at once (v1.83.0).
-  function cancel() {
-    const current = state(),
-      now = step(),
-      cursor = document.activeElement,
-      previewing = atPreview();
-    const takeBack = () => {
-      if (current.pending) {
-        ctx.safe(() => {
-          session.undo();
-          builder = request() ? startChoice(request()) : null;
-        });
-      } else if (
-        builder &&
-        !choicesOff() &&
-        !lookingAway(now) &&
-        (cursor?.closest?.('#choices .moves, #targets') || previewing)
-      )
-        builder = stepBack(builder);
-    };
-    // At team preview your ring rests on your first listed Pokémon, and home can be the Start button, so the cursor
-    // is put on that Pokémon's team button by hand.
-    const firstOwn = () => document.querySelector('#roster button');
-    const toFirstOwn = () => {
-      shownSide = 'own';
-      preview = null;
-      ownRing = 0;
-      ctx.redraw();
-      firstOwn()?.focus({preventScroll: true});
-    };
-    const ownOffRest = previewing ? !!ownRing && `switch-${ownRing}` !== firstOwn()?.id : !!ownRing && !homeInTeamRow();
-    if (now.kind === 'target' && !lookingAway(now)) takeBack();
-    else if (!lookingAway(now) && foeOffRest()) {
-      foeRing = 0;
-      if (shownSide === 'opponent') wish = 'foeOnField';
-      ctx.redraw();
-      return;
-    } else if (shownSide === 'opponent') {
-      // Their ring is at rest: B goes home, below, and your ring goes back with it. With their row over a picked
-      // move, home is back among the targets, and the rings are left alone.
-      if (previewing) {
-        toFirstOwn();
-        return;
+    const atRest = ringedFoe()?.index || 0;
+    let toFirstOwn = false;
+    if (shownSide === 'opponent') {
+      if (preview?.side === 'opponent' && preview.index !== atRest) wish = 'foeOnField';
+    } else if (cursor?.matches?.('#targets .target-cell[data-nav][data-foe="true"]')) {
+      if (rowTargets?.who[cursor.dataset.cells]?.index !== atRest) {
+        aimedId = '';
+        wish = 'home';
       }
-      if (!lookingAway(now)) ownRing = 0;
-    } else if (ownOffRest) {
-      if (previewing) {
-        toFirstOwn();
-        return;
-      }
-      const onBench = /^switch-\d+$/.test(cursor?.id || '');
-      ownRing = 0;
-      if (onBench) {
+    } else if (ownWas && /^switch-\d+$/.test(cursor?.id || '')) {
+      // At team preview home can be the Start button, so the cursor goes to your first Pokémon there instead.
+      if (atPreview()) toFirstOwn = true;
+      else {
         preview = null;
         wish = 'home';
       }
+    }
+    ctx.redraw();
+    if (toFirstOwn) document.querySelector('#roster button')?.focus({preventScroll: true});
+    // The cursor still on one of their Pokémon among the targets: their ring is on that Pokémon, as always.
+    const target = document.activeElement?.matches?.('#targets .target-cell[data-nav][data-foe="true"]')
+      ? rowTargets?.who[document.activeElement.dataset.cells]
+      : null;
+    if (target?.index && foeRing !== target.index) {
+      aimedId = document.activeElement.id;
+      foeRing = target.index;
       ctx.redraw();
-      return;
-    } else takeBack();
-    shownSide = 'own';
+    }
+  }
+  // B takes back, and does nothing else. It works only while your own team row shows and the cursor stands where
+  // you choose: in your move row, among a move's targets, or on the Pokémon button you picked for a switch. At team
+  // preview and while a fainted Pokémon is replaced your whole team row counts, and so does the Start button of the
+  // team preview. A sent choice is taken back; otherwise one step is undone: the picked move, then the other
+  // Pokémon's choice, or the last Pokémon picked. Each further press takes back one more, and with nothing left B
+  // does nothing.
+  // Everywhere else B does nothing: on a Pokémon of your bench that you only look at, and on their side, also while
+  // their team row shows over a picked move (the top bumper goes back among the targets).
+  function cancel() {
+    if (shownSide === 'opponent') return;
+    const current = state(),
+      cursor = document.activeElement;
+    const inMoveRow = !!cursor?.closest?.('#choices .moves, #targets'),
+      inOwnTeamRow = !!cursor?.closest?.('#roster') || cursor?.id === 'preview-start',
+      onPickedSwitch = !!cursor?.matches?.('#roster button[data-chosen="true"]');
+    if (!inMoveRow && !(inOwnTeamRow && (homeInTeamRow() || onPickedSwitch))) return;
+    if (current.pending) {
+      ctx.safe(() => {
+        session.undo();
+        builder = request() ? startChoice(request()) : null;
+      });
+    } else if (builder && !choicesOff()) builder = stepBack(builder);
+    else return;
     preview = null;
     wish = 'home';
     ctx.redraw();
@@ -995,5 +968,5 @@ export function createDoublesView(ctx) {
     foeRing = 0;
     lastMoves.clear();
   }
-  return {draw, reset, showTeam, focusHome, cancel, info, moveEntry, matchup, rings, calcPick};
+  return {draw, reset, showTeam, focusHome, cancel, rest, info, moveEntry, matchup, rings, calcPick};
 }

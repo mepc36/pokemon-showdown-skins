@@ -2,9 +2,9 @@
 // calc for the move that the cursor is currently on against the mon that the other cursor is currently on? And show
 // warnign modal saying "Move not selected" etc etc. if not possible bc cursor is not over move slot or sth.").
 //
-// What opens it: the bottom right trigger of the controller (ZR), and the key D. The same button closes it, and so
-// does B. (v1.89.0; Martin, 2026-12-27: "Move the damage calc functionality to ZR. Leave ZL free." In v1.83.0 to
-// v1.88.0 the bottom left trigger, ZL, opened it, and in v1.82.0 both triggers did.)
+// What opens it: the bottom left trigger of the controller (ZL), and the key D. The same button closes it, and so
+// does B. (v1.95.0; Martin, 2026-12-28: "Move damage calc to zl". ZL opened it in v1.83.0 to v1.88.0 too; in v1.89.0
+// to v1.94.0 the bottom right trigger, ZR, did, and in v1.82.0 both triggers did.)
 // What it calculates: the move under the cursor, into the Pokémon the other side's ring is on.
 //   one of your moves       your Pokémon into their ringed Pokémon
 //   one of their moves      their Pokémon into your ringed Pokémon (Martin, 2026-12-22: yes)
@@ -297,7 +297,7 @@ export function stepCalcSet(step) {
 // is a recorded battle and counts as one under way.
 const battleUnderWay = () => app.fixture || (!!app.state.room && !app.state.ended && !app.state.request?.teamPreview);
 export async function openCalc() {
-  // With the option "Open the damage calc with ZR" switched off (v1.94.0) the button does nothing, as outside a battle.
+  // With the option "Open the damage calc with ZL" switched off (v1.94.0) the button does nothing, as outside a battle.
   if (!app.arena || !battleUnderWay() || !app.options.damageCalc) return;
   const picked = doublesMode() ? app.doublesView.calcPick() : randomPick();
   pick = picked;
