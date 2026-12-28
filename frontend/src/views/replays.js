@@ -8,7 +8,7 @@
 //   the button    "YOUR NAME vs. THEIR NAME", then in small letters the format with the game's number in a series
 //                 ("game (1st 2nd 3rd), oiur name vs. their name"), where a team's button has its regulation
 //   the icons     your own Pokémon in that battle, where a team's row has its six
-//   the result    Won, Lost or Tie, in a column of its own ("break out the win/loss/tie into its own columns"); the
+//   the result    Won in green, Lost in red or Tie in gray, in a column of its own ("break out the win/loss/tie into its own columns"); the
 //                 team list has no such column
 //   the time      the day and the time the battle ended, last, where a team's row has the day it was last used
 // A opens the replay on Showdown's replay site in a new tab. Up and Down stop at the page's first and last row.
@@ -28,7 +28,10 @@ const replayFormat = replay =>
   [replay.format.replace(/^VGC /, ''), replay.game ? `Game ${replay.game}` : ''].filter(Boolean).join(', ');
 const replayButton = replay =>
   `<span class="team-title">${escape(replay.own || 'You')} vs. ${escape(replay.foe || 'Opponent')}</span><small>${escape(replayFormat(replay))}</small>`;
-const replayResult = replay => `<span class="team-used">${replay ? RESULT_WORDS[replay.result] || '' : ''}</span>`;
+// The result's word has its color (Martin, 2026-12-27: "Show "Won woird in green, lost word in red, and tie in
+// gray"): the stylesheet reads data-result.
+const replayResult = replay =>
+  `<span class="team-used" data-result="${replay?.result || ''}">${replay ? RESULT_WORDS[replay.result] || '' : ''}</span>`;
 const replayTime = replay => `<span class="team-used">${replay ? escape(replayTimeLabel(replay.time)) : ''}</span>`;
 
 export const REPLAY_ROWS = 7;

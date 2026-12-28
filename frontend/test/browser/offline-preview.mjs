@@ -1639,6 +1639,11 @@ export default async function () {
             };
           })(),
           places: document.querySelectorAll('#replay-list > button').length,
+          // The color of each row's result word (v1.94.0): Won, Lost and Tie are the first three rows here.
+          resultColors: [...document.querySelectorAll('#replay-list > button[id^="replay-"]')]
+            .slice(0, 3)
+            .map(button => getComputedStyle(button.nextElementSibling.nextElementSibling).color)
+            .join(' '),
           status: document.querySelector('#replays-status')?.textContent || '',
           arrows: ['before', 'after'].map(side => document.querySelector('#replays-status')?.dataset[side]).join(),
           focus: document.activeElement.id,
@@ -1671,6 +1676,7 @@ export default async function () {
             'mepc36363636 vs. Rival 1Reg M-C Bo3, Game 3 | Won | Jun 20, 3:04 PM / mepc36363636 vs. Rival 2Reg M-C Bo3, Game 2 | Lost | Jun 19, 3:04 PM / mepc36363636 vs. Rival 3Reg M-C Bo3, Game 1 | Tie | Jun 18, 3:04 PM / mepc36363636 vs. Rival 4Random Battle | Won | Jun 17, 3:04 PM / mepc36363636 vs. Rival 5Random Battle | Lost | Jun 16, 3:04 PM / mepc36363636 vs. Rival 6Random Battle | Tie | Jun 15, 3:04 PM / mepc36363636 vs. Rival 7Random Battle | Won | Jun 14, 3:04 PM' &&
           replaysFirst.columns &&
           replaysFirst.places === 7 &&
+          replaysFirst.resultColors === 'rgb(20, 107, 54) rgb(156, 30, 38) rgb(104, 116, 129)' &&
           replaysFirst.status === 'Page 1 of 2' &&
           replaysFirst.arrows === 'false,true' &&
           replaysFirst.icons.join(' / ') ===
@@ -1681,7 +1687,7 @@ export default async function () {
           replaysFirst.focus === 'replay-1' &&
           replaysFirst.close === 0 &&
           replaysFit,
-        `The Replays view of the Select menu lists the seven newest saved replays on its first page, under a page line, in the team list's order of columns: a button with both names and, in small letters, the format and the game's number, then the icons of your own Pokémon on one line (four of a VGC battle, six of a random battle, none of a replay saved without them), then Won, Lost or Tie in a column of its own, then the day and the time, with the cursor on the newest and no × for the controller; nothing scrolls: ${JSON.stringify(replaysFirst)}`,
+        `The Replays view of the Select menu lists the seven newest saved replays on its first page, under a page line, in the team list's order of columns: a button with both names and, in small letters, the format and the game's number, then the icons of your own Pokémon on one line (four of a VGC battle, six of a random battle, none of a replay saved without them), then Won in green, Lost in red or Tie in gray in a column of its own, then the day and the time, with the cursor on the newest and no × for the controller; nothing scrolls: ${JSON.stringify(replaysFirst)}`,
       );
       check(
         replayWalk.join() === '1@1,2@1,3@1,3@1,3@1,2@2,2@2,2@2,2@1,3@1,4@1,5@1,6@1,7@1,7@1' &&
