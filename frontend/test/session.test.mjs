@@ -193,6 +193,30 @@ test("the server's own word on registered bots is read from the settings of its 
   f.socket.receive('|updateuser|mepc36363636|1|1');
   assert.equal(f.session.state.botsBlocked, null, 'a later line with no settings is not taken for a yes');
 });
+// v1.102.0 (Martin, 2026-12-29: "move the bots option to the options section of the select menu", "Block them by
+// default"): the Options view's switch decides which of Showdown's two commands the app sends.
+test('the app opts out of bots by default, and opts in when the option is switched off', () => {
+  const blocked = fixture();
+  blocked.authenticate();
+  assert.equal(blocked.socket.sent.filter(line => line.includes('bots')).join(), '|/noreply /blockbots');
+  blocked.session.search();
+  assert.deepEqual(blocked.socket.sent.slice(-3), ['|/noreply /blockbots', '|/utm null', '|/search gen9randombattle']);
+  // Switched off before signing in: the sign-in and every search send /allowbots.
+  const allowed = fixture();
+  allowed.values.set('ps-mve-options', JSON.stringify({blockBots: false}));
+  allowed.authenticate();
+  assert.equal(allowed.socket.sent.filter(line => line.includes('bots')).join(), '|/noreply /allowbots');
+  allowed.session.search();
+  assert.deepEqual(allowed.socket.sent.slice(-3), ['|/noreply /allowbots', '|/utm null', '|/search gen9randombattle']);
+  // The switch pressed while signed in tells the server at once.
+  allowed.values.set('ps-mve-options', JSON.stringify({blockBots: true}));
+  allowed.session.applyBotsOption();
+  assert.equal(allowed.socket.sent.at(-1), '|/noreply /blockbots');
+  // Signed out, the switch sends nothing: the next sign-in does.
+  const signedOut = fixture();
+  signedOut.session.applyBotsOption();
+  assert.equal(signedOut.socket.sent.filter(line => line.includes('bots')).length, 0);
+});
 test('a name the server gives that is not the signed-in account does not unlock matchmaking', () => {
   const f = fixture();
   f.socket.receive('|updateuser|someoneelse|1|1');

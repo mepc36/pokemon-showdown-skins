@@ -346,6 +346,19 @@ export class ShowdownSession {
       this.retry = this.schedule(() => this.connect(), Math.min(1000 * 2 ** this.attempt++, 15000));
     };
   }
+  // What the app tells Showdown about registered bots on the ladder: the Options view's "Block bots on the ladder"
+  // (`blockBots` in options.mjs, on by default). `/blockbots` opts the account out, which is also how every account
+  // starts on the server, and `/allowbots` opts it in. `/noreply` keeps the server's answer out of the chat; the
+  // server reports the changed setting in its next |updateuser| line, which `botsBlocked` is read from.
+  // The official client's own checkbox sends the same two commands (panel-mainmenu.tsx).
+  botsCommand() {
+    return `/noreply /${readOptions(this.storage).blockBots ? 'blockbots' : 'allowbots'}`;
+  }
+  // The Options view calls this when its switch is pressed, so the server hears the new choice at once and not only
+  // at the next search. Signed out, nothing is sent: the sign-in sends it.
+  applyBotsOption() {
+    if (this.state.authenticated) this.send(this.botsCommand());
+  }
   stop() {
     this.stopped = true;
     ++this.epoch;
@@ -498,7 +511,7 @@ export class ShowdownSession {
             this.state.status = `Signed in as ${name}`;
             this.state.notice = '';
             this.attempt = 0;
-            this.send('/noreply /blockbots');
+            this.send(this.botsCommand());
             if (this.state.room && !this.state.ended) this.send(`/join ${this.state.room}`);
             if (this.seriesLive()) this.send(`/join ${this.state.series.room}`);
           }
@@ -963,7 +976,7 @@ export class ShowdownSession {
       teamProblems: null,
     });
     this.awaitingTeamCheck = !!team;
-    this.send('/noreply /blockbots');
+    this.send(this.botsCommand());
     this.send(`/utm ${team || 'null'}`);
     this.send(`/search ${format}`);
     this.state.searching = true;

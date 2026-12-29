@@ -198,31 +198,89 @@ export default async function () {
     await signIn.keyboard.press('Tab');
     await signIn.locator('#admin').click();
     await signIn.locator('#setup').click();
-    return signIn.locator('#modal-body .small').first().innerText();
+    return signIn.locator('#modal-body .small').innerText();
   };
-  // v1.102.0 (Martin, 2026-12-29: "How can we be sure it's working?", "Yes"): the Setup view says whether Showdown's
-  // server reports this account as blocked from registered bots, read from the settings of the server's own line.
-  const botsLine = () =>
-    signIn
-      .locator('#bots-blocked')
-      .evaluate(line => `${line.dataset.blocked}|${line.textContent.replace(/\s+/g, ' ').trim()}`);
+  // v1.102.0 (Martin, 2026-12-29: "How can we be sure it's working?", then "move the bots option to the options
+  // section of the select menu", "Block them by default"): the Options view has a switch "Block bots on the ladder",
+  // on by default, and under it a line with what Showdown's server itself reports about the signed-in account, read
+  // from the settings of the server's own line.
+  const botsOption = () =>
+    signIn.evaluate(() => {
+      const line = document.querySelector('#bots-blocked'),
+        button = document.querySelector('#option-blockBots'),
+        view = document.querySelector('#modal').getBoundingClientRect();
+      return {
+        line: `${line.dataset.blocked}|${line.textContent.replace(/\s+/g, ' ').trim()}`,
+        label: button.querySelector('span:last-child').textContent.trim(),
+        checked: button.getAttribute('aria-checked'),
+        saved: JSON.parse(localStorage.getItem('ps-mve-options') || 'null')?.blockBots,
+        order: [...document.querySelectorAll('.options-list button')].map(option => option.id).join(),
+        // The line stands right under its switch and above the timer's field.
+        under:
+          line.getBoundingClientRect().top >= button.getBoundingClientRect().bottom - 1 &&
+          line.getBoundingClientRect().bottom <=
+            document.querySelector('.option-field').getBoundingClientRect().top + 1,
+        box: [view.left, view.top, view.width, view.height].map(Math.round).join(),
+        focus: document.activeElement.id,
+      };
+    });
+  const openOptions = async () => {
+    await closeViews();
+    await signIn.keyboard.press('Tab');
+    await signIn.locator('#options').click();
+    return botsOption();
+  };
   const beforeAnyone = await setupAccount();
-  const botsBeforeAnyone = await botsLine();
+  const botsBeforeAnyone = await openOptions();
   await closeViews();
   showdown.grant = {assertion: 'good-1', token: 'token-9', user: 'someoneelse'};
   await startMenu();
   popup = await pressSignIn();
   await signedIn();
   const otherSaved = await saved();
-  const otherAccount = await setupAccount();
-  const botsSignedIn = await botsLine();
-  const setupFits = !(await fit(signIn)).length;
+  const botsSignedIn = await openOptions();
+  const optionsFit = !(await fit(signIn)).length;
   check(
-    botsBeforeAnyone === 'unknown|Bots blocked: not known yet. Showdown reports it once you are signed in.' &&
-      botsSignedIn === 'yes|Bots blocked: yes. Showdown reports this for registered bots.' &&
-      setupFits,
-    `The Setup view reads "Bots blocked: yes" from the settings Showdown's server sends about the signed-in account, and "not known yet" before anyone is signed in; the view still fits: ${JSON.stringify([botsBeforeAnyone, botsSignedIn, setupFits])}`,
+    botsBeforeAnyone.label === 'Block bots on the ladder' &&
+      botsBeforeAnyone.order === 'option-hideFoeChat,option-damageCalc,option-music,option-blockBots' &&
+      botsBeforeAnyone.checked === 'true' &&
+      botsBeforeAnyone.saved === undefined &&
+      botsBeforeAnyone.under &&
+      botsBeforeAnyone.line === 'unknown|Showdown reports this once you are signed in.' &&
+      botsSignedIn.checked === 'true' &&
+      botsSignedIn.line === 'yes|Showdown reports: bots are blocked.' &&
+      optionsFit &&
+      (await sentToServer()).includes('|/noreply /blockbots') &&
+      !(await sentToServer()).includes('|/noreply /allowbots') &&
+      (await signIn.locator('#modal #setup').count()) === 0,
+    `The Options view has a fourth switch, "Block bots on the ladder", on by default, and a line under it that reads what Showdown's server reports about the signed-in account: "bots are blocked" once signed in, and before that that the server reports it after the sign-in; the view still fits: ${JSON.stringify([botsBeforeAnyone, botsSignedIn, optionsFit])}`,
   );
+  // A on the switch allows bots: the app tells the server at once, and the line follows the server's answer while the
+  // view stays open. A again blocks them again. Nothing in the view moves.
+  await signIn.locator('#option-blockBots').focus();
+  await signIn.keyboard.press('Enter');
+  await signIn.waitForFunction(() => document.querySelector('#bots-blocked')?.dataset.blocked === 'no');
+  const botsAllowed = await botsOption();
+  const sentAllow = (await sentToServer()).at(-1);
+  await signIn.keyboard.press('Enter');
+  await signIn.waitForFunction(() => document.querySelector('#bots-blocked')?.dataset.blocked === 'yes');
+  const botsBlockedAgain = await botsOption();
+  check(
+    botsAllowed.checked === 'false' &&
+      botsAllowed.saved === false &&
+      botsAllowed.line === 'no|Showdown reports: bots are allowed.' &&
+      botsAllowed.focus === 'option-blockBots' &&
+      botsAllowed.box === botsSignedIn.box &&
+      sentAllow === '|/noreply /allowbots' &&
+      botsBlockedAgain.checked === 'true' &&
+      botsBlockedAgain.saved === true &&
+      botsBlockedAgain.line === 'yes|Showdown reports: bots are blocked.' &&
+      botsBlockedAgain.box === botsSignedIn.box &&
+      (await sentToServer()).at(-1) === '|/noreply /blockbots',
+    `A on "Block bots on the ladder" switches it off and sends Showdown /allowbots, and the line under it then reads "bots are allowed" from the server's answer; A again sends /blockbots and the line reads "bots are blocked"; the cursor stays on the switch and nothing moves: ${JSON.stringify([botsAllowed, sentAllow, botsBlockedAgain])}`,
+  );
+  // Setup is opened last, because the next step presses its "Clear saved sign-in".
+  const otherAccount = await setupAccount();
   check(
     (await renames()).at(-1) === '|/trn someoneelse,0,good-1' &&
       otherSaved?.token === 'token-9' &&
@@ -249,11 +307,6 @@ export default async function () {
 
   // The Setup view of the Select menu. Save with another application ID forgets the saved sign-in and disconnects.
   showdown.grant = {assertion: 'good-1', token: 'token-1', user: 'mepc36363636'};
-  // This time the server reports an account that allows matching into bots, as one does whose other tab ticked
-  // Showdown's own "Allow matching into bots".
-  await signIn.evaluate(() => {
-    window.testAllowsBots = true;
-  });
   await startMenu();
   await pressSignIn();
   await signedIn();
@@ -261,11 +314,6 @@ export default async function () {
   await signIn.keyboard.press('Tab');
   await signIn.locator('#admin').click();
   await signIn.locator('#setup').click();
-  const botsAllowed = await botsLine();
-  check(
-    botsAllowed === 'no|Bots blocked: no. Showdown reports this for registered bots.',
-    `When Showdown's server reports that the account allows bots, the Setup view reads "Bots blocked: no": ${botsAllowed}`,
-  );
   const shownId = await signIn.locator('#client-id').inputValue();
   await signIn.locator('#client-id').fill('  another-app-id ');
   await signIn.locator('#save-setup').click();

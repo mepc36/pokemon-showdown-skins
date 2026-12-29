@@ -33,7 +33,7 @@ import {lookForNewerSets, lookForNewerVgcSets} from './sets-watch.js';
 import {updateTimer, replayRowHtml, wireReplayRow, redraw} from './views/battle-screen.js';
 import {openChat, showChat, refreshChat, stepChatSpot} from './views/chat.js';
 import {openCalc, stepCalcSet, loadCalc} from './views/calc.js';
-import {showMenu, showAdmin} from './views/select-menu.js';
+import {showMenu, showAdmin, drawBotsReport} from './views/select-menu.js';
 import {
   incomingChallenger,
   pressChallenge,
@@ -180,6 +180,7 @@ async function init() {
       app.state = next;
       updateMusic();
       redraw();
+      drawBotsReport();
       if (problems) showTeamProblems(problems);
     },
     onBattle(packet) {

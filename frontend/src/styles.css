@@ -4882,6 +4882,12 @@ button {
   line-height: 1.3;
   color: var(--muted);
 }
+/* v1.102.0: the line under the "Block bots on the ladder" switch, which says what Showdown's server reports. It
+   starts where a switch's words start (16px of padding, a 30px check box and a 14px gap), and it is always there, so
+   nothing in the view moves when its words change. */
+#modal-body .option-note.switch-note {
+  padding-left: 60px;
+}
 #modal-body .option-note[data-bad='true'] {
   color: #9c1e26;
   font-weight: 700;
