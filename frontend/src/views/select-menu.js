@@ -175,6 +175,21 @@ function showTypeChart() {
     'typechart',
   );
 }
+// v1.102.0 (Martin, 2026-12-29: "How can we be sure it's working?", then "Yes" to a line in the Setup view that reads
+// "Bots blocked: yes" from the server's own line). The word comes from `state.botsBlocked`, which the session reads
+// from the settings Showdown's server sends about this account, so it is the server's answer and not the app's own
+// claim. It covers registered bots only: the server cannot tell an unregistered bot from a person.
+// Until an account is signed in on this connection the line reads "not known yet": a guest's settings say nothing
+// about the account he plays as.
+function botsLine() {
+  const said = app.state?.authenticated ? app.state.botsBlocked : null;
+  const blocked = said === true ? 'yes' : said === false ? 'no' : 'unknown';
+  return `<p class="small" id="bots-blocked" data-blocked="${blocked}">Bots blocked: <strong>${
+    blocked === 'unknown' ? 'not known yet' : blocked
+  }</strong>. ${
+    blocked === 'unknown' ? 'Showdown reports it once you are signed in.' : 'Showdown reports this for registered bots.'
+  }</p>`;
+}
 export function setup() {
   showModal(
     'Connect your account',
@@ -182,6 +197,7 @@ export function setup() {
     <p class="setup-origin">This origin: <code>${escape(location.origin)}</code></p>
     <label for="client-id">Public application ID</label><input id="client-id" type="text" autocomplete="off" value="${escape(app.auth.clientId)}" placeholder="Assigned by Pokémon Showdown">
     <p class="small">${app.auth.user() ? `Signed-in account: <strong>${escape(app.auth.user())}</strong>.` : 'No account is signed in.'} Authorization is saved in this browser. No password is stored.</p>
+    ${botsLine()}
     <div class="modal-actions">${btn('save-setup', 'Save setup', 'modal-actions')}${btn('sign-out', 'Clear saved sign-in', 'modal-actions')}</div>`,
     'setup',
   );

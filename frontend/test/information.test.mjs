@@ -810,43 +810,51 @@ test('each of their six Pokémon has one of five looks in their side panel', () 
   assert.deepEqual(Object.keys(FOE_SIX_WORDS).sort(), ['active', 'fainted', 'inactive', 'out', 'possible']);
 });
 
-// v1.92.0 (Martin, 2026-12-27: "the unbrought pokemon should always be far right column, the active pokemon should be
-// in far left column. pokemon in back in middle column. make sure rules for their 6 are the same"). In v1.81.0 to
-// v1.91.0 only the four they brought showed, in the team preview's order.
-test("a side panel's six stand by column: on the field, in the back, not brought", () => {
-  const places = states =>
-    sixPlaces(states.map((state, at) => ({name: String(at + 1), state, order: state === 'active' ? at : 0})))
-      .map(slot => `${slot.name}${slot.state[0]}@${slot.column}${slot.row}`)
-      .join(' ');
-  // Team preview, and the start before anybody is on the field: the team's order, three to a row.
-  assert.equal(places(Array(6).fill('possible')), '1p@11 2p@21 3p@31 4p@12 5p@22 6p@32');
-  // Your own side in a battle: the two on the field at the left, the two in the back in the middle, the two left
-  // behind at the right, each group in the team's order.
+// v1.102.0 (Martin, 2026-12-29: "Right now we send unbrought pokemon to far right. Instead I want to just delete their
+// sprites entirely. Some only show 4 not 6. Do same for my side. Keep other presentation rules. Except make my active
+// pokemon appear in far right column not far left. And my bench pokemon in left column not right column. That way mine
+// and theirs are mirrors of each other"). In v1.92.0 to v1.101.0 the ones not brought stood in the right column, and
+// both sides had the ones on the field at the left.
+test("a side panel's Pokémon stand by column, the ones not brought have no cell, and your side mirrors theirs", () => {
+  const places = (states, options) => {
+    const placed = sixPlaces(
+      states.map((state, at) => ({name: String(at + 1), state, order: state === 'active' ? at : 0})),
+      options,
+    );
+    return `${placed.map(slot => `${slot.name}${slot.state[0]}@${slot.column}${slot.row}`).join(' ')} in ${placed[0].columns}`;
+  };
+  // Team preview, and the start before anybody is on the field: all six in the team's order, three to a row, on both
+  // sides.
+  assert.equal(places(Array(6).fill('possible')), '1p@11 2p@21 3p@31 4p@12 5p@22 6p@32 in 3');
+  assert.equal(places(Array(6).fill('possible'), {mirror: true}), '1p@11 2p@21 3p@31 4p@12 5p@22 6p@32 in 3');
+  // Your own side in a battle: the two you left behind have no cell; the two in the back stand in the left column and
+  // the two on the field in the right one, each pair in the team's order.
   assert.equal(
-    places(['out', 'active', 'inactive', 'out', 'active', 'inactive']),
-    '2a@11 5a@12 3i@21 6i@22 1o@31 4o@32',
+    places(['out', 'active', 'inactive', 'out', 'active', 'inactive'], {mirror: true}),
+    '2a@21 5a@22 3i@11 6i@12 in 2',
   );
-  // Their side at the start: two on the field, and four nobody has seen fill the middle and then the right.
+  // Their side at the start: two on the field at the left, and four nobody has seen in the next two columns.
   assert.equal(
     places(['active', 'possible', 'active', 'possible', 'possible', 'possible']),
-    '1a@11 3a@12 2p@21 4p@22 5p@31 6p@32',
+    '1a@11 3a@12 2p@21 4p@22 5p@31 6p@32 in 3',
   );
-  // One of theirs in the back has been seen: it stands in the middle before the ones not seen.
+  // One of theirs in the back has been seen: it stands before the ones not seen.
   assert.equal(
     places(['active', 'possible', 'active', 'possible', 'inactive', 'possible']),
-    '1a@11 3a@12 5i@21 2p@22 4p@31 6p@32',
+    '1a@11 3a@12 5i@21 2p@22 4p@31 6p@32 in 3',
   );
+  // All four they brought are known: the two they left behind are gone, and four show in two columns.
+  assert.equal(places(['active', 'out', 'active', 'inactive', 'inactive', 'out']), '1a@11 3a@12 4i@21 5i@22 in 2');
   // A fainted one that was replaced lies in the back, after the ones that can still come in.
+  assert.equal(places(['fainted', 'out', 'active', 'out', 'active', 'inactive']), '3a@11 5a@12 6i@21 1f@22 in 2');
+  // One Pokémon left: a fainted one takes the empty place under it, "1 red 1 green", on their side at the left and on
+  // yours at the right.
+  assert.equal(places(['fainted', 'out', 'active', 'out', 'fainted', 'fainted']), '3a@11 1f@12 5f@21 6f@22 in 2');
   assert.equal(
-    places(['fainted', 'out', 'active', 'out', 'active', 'inactive']),
-    '3a@11 5a@12 6i@21 1f@22 2o@31 4o@32',
+    places(['fainted', 'out', 'active', 'out', 'fainted', 'fainted'], {mirror: true}),
+    '3a@21 1f@22 5f@11 6f@12 in 2',
   );
-  // One Pokémon left: a fainted one takes the empty place under it, "1 red 1 green in far left column".
-  assert.equal(
-    places(['fainted', 'out', 'active', 'out', 'fainted', 'fainted']),
-    '3a@11 1f@12 5f@21 6f@22 2o@31 4o@32',
-  );
-  // The places on the field decide the order in the left column.
+  // The places on the field decide the order in the first column.
   assert.equal(
     sixPlaces([
       {name: 'right', state: 'active', order: 1},

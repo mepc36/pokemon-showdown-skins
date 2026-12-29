@@ -411,7 +411,8 @@ export function foeSixState(slot) {
 // VGC (v1.92.0; Martin, 2026-12-27: "render my 6 mons underneath my moves in vgc doubles format"): the look of one
 // of your own six in your side panel. `slot` is an entry of the renderer's ownSix(). The looks are the ones their six
 // have (his words: "Active pokemon should always be green, unfainted revealed pench pokemon yellow, fainted revealed
-// pokemon red, unbrought pokemon gray"). All six stay: one you left behind keeps its cell, with the gray look.
+// pokemon red, unbrought pokemon gray"). Since v1.102.0 one you left behind has no cell during a battle (sixPlaces);
+// its 'out' look is still what says so.
 //   active    on the field                     in color, green, with a blue edge
 //   inactive  brought, not on the field        in color, yellow
 //   fainted   fainted                          gray picture, red
@@ -431,29 +432,42 @@ export function ownSixState(slot, atPreview = false) {
   return slot.active ? 'active' : 'inactive';
 }
 
-// Where each of a side's six stands in its side panel (v1.92.0; Martin, 2026-12-27: "the unbrought pokemon should
-// always be far right column, the active pokemon should be in far left column. pokemon in back in middle column. make
-// sure rules for their 6 are the same", and "If either of us has only 1 active pokemon left then there should be 1 red
-// 1 green in far left column"). The six stand in three columns of two, and both sides follow one rule:
-//   the left column    the Pokémon on the field, in the order of their places; a place nobody stands on any more
-//                      is taken by a fainted one, so one Pokémon left alone has a fainted one under it
-//   the middle column  the ones in the back: the ones that can still come in, then the fainted
-//   the right column   the ones that were not brought
-// One of theirs that has not been seen yet may be in the back or not brought, so those stand after the ones in the
-// back and fill the middle column before the right one. A side that brought more than four fills the same way.
-// At team preview, and until somebody has been on the field, the six stand in the team's order, three to a row.
+// Where each Pokémon of a side stands in its side panel, in columns of two.
+// v1.102.0 (Martin, 2026-12-29): a Pokémon that was not brought has no cell at all ("Right now we send unbrought
+// pokemon to far right. Instead I want to just delete their sprites entirely. Some only show 4 not 6. Do same for my
+// side. Keep other presentation rules"), and your own side is the mirror of theirs ("make my active pokemon appear in
+// far right column not far left. And my bench pokemon in left column not right column. That way mine and theirs are
+// mirrors of each other"). So each side's Pokémon on the field stand in the column next to the field.
+//   the first column   the Pokémon on the field, in the order of their places; a place nobody stands on any more
+//                      is taken by a fainted one, so one Pokémon left alone has a fainted one under it ("If either of
+//                      us has only 1 active pokemon left then there should be 1 red 1 green", 2026-12-27)
+//   the next columns   the ones in the back: the ones that can still come in, then the fainted, then the ones of
+//                      theirs that nobody has seen yet, which may be in the back or not brought
+// The first column is the left one on their side and the right one on your side (`mirror`).
+// Their side has three columns while one of theirs is not seen yet, and two once all four they brought are known,
+// because the two they left behind are gone from then on. Your own side has two columns for the whole battle.
+// At team preview, and until somebody has been on the field, all six stand in the team's order, three to a row, on
+// both sides, with no mirror.
 // `slots`: [{state, order}] in the team preview's order, `state` one of the five looks and `order` the place on the
-// field of one that is on it (0 or 1). Returns the same entries, each with its `column` and `row`, from 1.
-// In v1.64.0 to v1.91.0 their six stood in the team preview's order, and from v1.81.0 only the four brought showed.
-export function sixPlaces(slots) {
+// field of one that is on it (0 or 1). Returns the entries that have a cell, each with its `column` and `row`, from
+// 1, and `columns`, the number of columns the side uses (2 or 3), which says how the cells stand in the panel: two
+// columns stand in its middle (battle-screen.js).
+// History: in v1.64.0 to v1.91.0 their six stood in the team preview's order, and from v1.81.0 only the four brought
+// showed. In v1.92.0 to v1.101.0 the ones not brought stood in the right column, in gray, and your own side had the
+// same columns as theirs, with the ones on the field at the left.
+export function sixPlaces(slots, {mirror = false} = {}) {
   const of = state => slots.filter(slot => slot.state === state);
   if (!slots.some(slot => ['active', 'inactive', 'fainted'].includes(slot.state)))
-    return slots.map((slot, at) => ({...slot, column: (at % 3) + 1, row: Math.floor(at / 3) + 1}));
+    return slots.map((slot, at) => ({...slot, column: (at % 3) + 1, row: Math.floor(at / 3) + 1, columns: 3}));
   const fainted = of('fainted'),
     onField = of('active').sort((first, second) => (first.order || 0) - (second.order || 0));
-  const left = [...onField, ...fainted].slice(0, 2),
-    rest = [...of('inactive'), ...fainted.filter(slot => !left.includes(slot)), ...of('possible'), ...of('out')];
-  return [...left, ...rest].map((slot, at) => ({...slot, column: Math.floor(at / 2) + 1, row: (at % 2) + 1}));
+  const first = [...onField, ...fainted].slice(0, 2),
+    shown = [...first, ...of('inactive'), ...fainted.filter(slot => !first.includes(slot)), ...of('possible')];
+  const columns = Math.max(2, Math.ceil(shown.length / 2));
+  return shown.map((slot, at) => {
+    const column = Math.floor(at / 2) + 1;
+    return {...slot, column: mirror ? columns + 1 - column : column, row: (at % 2) + 1, columns};
+  });
 }
 
 // Their roster during a replay (Martin, 2026-11-30): everything the whole battle showed about their Pokémon is on screen

@@ -1,5 +1,5 @@
 // Signing in with Showdown, the Setup view and the Controller check's Save.
-import {base, openPage, check, readFile, rowCentered} from './support.mjs';
+import {base, openPage, check, readFile, rowCentered, fit} from './support.mjs';
 
 export default async function () {
   // Signing in with Showdown (src/auth.mjs and public/auth-callback.html), the Setup view, and Save in the Controller check
@@ -198,9 +198,16 @@ export default async function () {
     await signIn.keyboard.press('Tab');
     await signIn.locator('#admin').click();
     await signIn.locator('#setup').click();
-    return signIn.locator('#modal-body .small').innerText();
+    return signIn.locator('#modal-body .small').first().innerText();
   };
+  // v1.102.0 (Martin, 2026-12-29: "How can we be sure it's working?", "Yes"): the Setup view says whether Showdown's
+  // server reports this account as blocked from registered bots, read from the settings of the server's own line.
+  const botsLine = () =>
+    signIn
+      .locator('#bots-blocked')
+      .evaluate(line => `${line.dataset.blocked}|${line.textContent.replace(/\s+/g, ' ').trim()}`);
   const beforeAnyone = await setupAccount();
+  const botsBeforeAnyone = await botsLine();
   await closeViews();
   showdown.grant = {assertion: 'good-1', token: 'token-9', user: 'someoneelse'};
   await startMenu();
@@ -208,6 +215,14 @@ export default async function () {
   await signedIn();
   const otherSaved = await saved();
   const otherAccount = await setupAccount();
+  const botsSignedIn = await botsLine();
+  const setupFits = !(await fit(signIn)).length;
+  check(
+    botsBeforeAnyone === 'unknown|Bots blocked: not known yet. Showdown reports it once you are signed in.' &&
+      botsSignedIn === 'yes|Bots blocked: yes. Showdown reports this for registered bots.' &&
+      setupFits,
+    `The Setup view reads "Bots blocked: yes" from the settings Showdown's server sends about the signed-in account, and "not known yet" before anyone is signed in; the view still fits: ${JSON.stringify([botsBeforeAnyone, botsSignedIn, setupFits])}`,
+  );
   check(
     (await renames()).at(-1) === '|/trn someoneelse,0,good-1' &&
       otherSaved?.token === 'token-9' &&
@@ -234,6 +249,11 @@ export default async function () {
 
   // The Setup view of the Select menu. Save with another application ID forgets the saved sign-in and disconnects.
   showdown.grant = {assertion: 'good-1', token: 'token-1', user: 'mepc36363636'};
+  // This time the server reports an account that allows matching into bots, as one does whose other tab ticked
+  // Showdown's own "Allow matching into bots".
+  await signIn.evaluate(() => {
+    window.testAllowsBots = true;
+  });
   await startMenu();
   await pressSignIn();
   await signedIn();
@@ -241,6 +261,11 @@ export default async function () {
   await signIn.keyboard.press('Tab');
   await signIn.locator('#admin').click();
   await signIn.locator('#setup').click();
+  const botsAllowed = await botsLine();
+  check(
+    botsAllowed === 'no|Bots blocked: no. Showdown reports this for registered bots.',
+    `When Showdown's server reports that the account allows bots, the Setup view reads "Bots blocked: no": ${botsAllowed}`,
+  );
   const shownId = await signIn.locator('#client-id').inputValue();
   await signIn.locator('#client-id').fill('  another-app-id ');
   await signIn.locator('#save-setup').click();
