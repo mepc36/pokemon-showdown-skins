@@ -1,5 +1,6 @@
 import {moveInformation} from './information.mjs';
 import {possibleSets, knowsFourMoves} from './possible-sets.mjs';
+import {orderTheirMoves} from './move-order.mjs';
 import {Dex} from '@pkmn/dex';
 import uiData from './showdown-ui-data.json' with {type: 'json'};
 
@@ -77,7 +78,7 @@ export function rolePages(
   level,
   statsInfo = '',
   inference,
-  {known = {}, revealed = new Set(), certain = new Set()} = {},
+  {known = {}, revealed = new Set(), certain = new Set(), types = []} = {},
 ) {
   if (!store.snapshot)
     return [
@@ -133,20 +134,30 @@ export function rolePages(
     }
   const seenIds = [...revealed],
     sureIds = [...certain].filter(id => !revealed.has(id)).sort((a, b) => a.localeCompare(b));
-  const always = [
-    ...seenIds.map(id => ({id, revealed: true, certain: false, candidate: false})),
-    ...sureIds.map(id => ({id, revealed: false, certain: true, candidate: false})),
-  ];
+  // Both sections stand in the order of move-order.mjs (v1.101.0; Martin, 2026-12-29, "yes" to both sections following
+  // it); `types` are the types that give this Pokémon STAB. Before, "Definitely has" read the revealed moves and then
+  // the certain ones, and "Could have" put the moves that the most roles share first; that count still decides
+  // between two moves the order cannot tell apart.
+  const always = orderTheirMoves(
+    [
+      ...seenIds.map(id => ({id, revealed: true, certain: false, candidate: false})),
+      ...sureIds.map(id => ({id, revealed: false, certain: true, candidate: false})),
+    ],
+    {types},
+  );
   const knownIds = new Set([...seenIds, ...sureIds]);
   const could = knowsFourMoves(
     seenIds.map(id => ({id})),
     certain,
   )
     ? []
-    : [...roleCount.keys()]
-        .filter(id => !knownIds.has(id))
-        .sort((a, b) => roleCount.get(b) - roleCount.get(a) || a.localeCompare(b))
-        .map(id => ({id, revealed: false, certain: false, candidate: true}));
+    : orderTheirMoves(
+        [...roleCount.keys()]
+          .filter(id => !knownIds.has(id))
+          .sort((a, b) => roleCount.get(b) - roleCount.get(a) || a.localeCompare(b))
+          .map(id => ({id, revealed: false, certain: false, candidate: true})),
+        {types},
+      );
   const mismatch = sets.find(set => set.levelMismatch);
   const section = (kind, heading, moves, extra = '') =>
     `<div class="role-group" data-section="${kind}"><h3 class="role-heading">${heading}${extra}</h3>${moves.length ? moveList(moves) : '<p class="no-moves">None</p>'}</div>`;

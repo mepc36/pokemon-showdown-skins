@@ -12,6 +12,7 @@ import {
   fitFoePage,
 } from '../info-components.mjs';
 import {moveInformation, abilityInformation, effectName, speciesInformation} from '../information.mjs';
+import {orderTheirMoves, stabTypes} from '../move-order.mjs';
 import {app} from '../app-state.js';
 import {$, escape, modal, showModal} from '../ui.js';
 import {
@@ -146,9 +147,14 @@ export function showInfo(page) {
             ]
           : null;
       // A VGC battle is played with Pokémon Champions' data, which changes the type of a few moves.
-      const moves = knownMoves(page.side, page.index).map(move =>
+      // Their moves stand in the order of move-order.mjs, in every format (v1.101.0; Martin, 2026-12-29); your own
+      // stay as your move row has them.
+      const listed = knownMoves(page.side, page.index).map(move =>
         doublesMode() && championsData.moves[move.id]?.type ? {...move, type: championsData.moves[move.id].type} : move,
       );
+      const moves = own
+        ? listed
+        : orderTheirMoves(listed, {types: stabTypes(slot), changes: doublesMode() ? championsData.moves : null});
       const count = Math.max(1, Math.ceil(moves.length / 4));
       pages = Array.from({length: count}, (_, i) => ({
         key: `overview:${i}`,
@@ -190,6 +196,7 @@ export function showInfo(page) {
             },
             revealed: new Set(moves.filter(m => !m.copied).map(m => moveInformation(m.id).id)),
             certain: certainMoves(sets.snapshot, inference),
+            types: stabTypes(slot),
           },
         );
       }

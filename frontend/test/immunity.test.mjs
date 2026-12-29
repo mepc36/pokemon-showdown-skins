@@ -464,3 +464,31 @@ test('among the rows of one multiplier, a known move stands above a possible one
     ['2x [Fire] ✅', '2x [Ice] ❓'],
   );
 });
+
+// v1.101.0 (Martin, 2026-12-29): their panel in a VGC battle lists their moves in the order of move-order.mjs, damaging
+// and status moves mixed, and not by multiplier. Every other panel keeps the multipliers on top.
+test('ordered rows stand in the order their moves came in, with no sort by multiplier and status rows in between', () => {
+  const entries = [
+    {id: 'followme', name: 'Follow Me', category: 'Status', type: 'Normal'},
+    {id: 'highhorsepower', name: 'High Horsepower', category: 'Physical', type: 'Ground', factor: 0.5},
+    {id: 'rockslide', name: 'Rock Slide', category: 'Physical', type: 'Rock', factor: 2},
+    {id: 'coil', name: 'Coil', category: 'Status', type: 'Poison'},
+    {id: 'protect', name: 'Protect', category: 'Status', type: 'Normal'},
+  ];
+  const names = rows => rows.map(row => `${row.kind === 'type' ? row.label : '🌀'} ${row.name}`);
+  assert.deepEqual(names(panelRows(entries, {named: true, ordered: true})), [
+    '🌀 Follow Me',
+    '.5x High Horsepower',
+    '2x Rock Slide',
+    '🌀 Coil',
+    '🌀 Protect',
+  ]);
+  // Without `ordered` the multipliers come first, the highest on top, and the status rows after them.
+  assert.deepEqual(names(panelRows(entries, {named: true})), [
+    '2x Rock Slide',
+    '.5x High Horsepower',
+    '🌀 Follow Me',
+    '🌀 Coil',
+    '🌀 Protect',
+  ]);
+});

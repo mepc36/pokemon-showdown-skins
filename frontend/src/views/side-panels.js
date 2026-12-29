@@ -6,6 +6,7 @@ import {narrowSets, certainMoves, knowsFourMoves} from '../possible-sets.mjs';
 import {itemIcon} from '../info-components.mjs';
 import {moveGroup} from '../move-groups.mjs';
 import {panelRows, factorLabel, hitsEachTarget} from '../immunity.mjs';
+import {orderTheirMoves, stabTypes} from '../move-order.mjs';
 import {
   moveInformation,
   effectName,
@@ -112,8 +113,9 @@ const moveName = row =>
 const typeChip = row =>
   `<span class="move-chip type-chip" data-type="${escape(row.type)}" role="img" aria-label="${escape(row.type)}">${escape(row.type)}</span>`;
 const KNOWN_MOVES = entry => entry.cue !== '❓';
-const groups = (entries, ally = false, centered = false) =>
-  `<div class="matchup-moves${centered ? ' centered' : ''}">${panelRows(entries, {named: KNOWN_MOVES})
+// `ordered` keeps the rows in the order the moves came in (their panel in a VGC battle; panelRows has the reason).
+const groups = (entries, ally = false, centered = false, ordered = false) =>
+  `<div class="matchup-moves${centered ? ' centered' : ''}">${panelRows(entries, {named: KNOWN_MOVES, ordered})
     .map(row =>
       row.kind === 'type'
         ? `<p class="move-line type-row${row.name ? ' name-row' : ''}"${ally ? ' data-ally="true"' : ''} data-factor="${row.label}" data-uncertain="${row.uncertain}" data-type="${escape(row.type)}" data-out="${row.out}"><b class="factor">${row.label}${row.uncertain ? '?' : ''}</b>${row.name ? moveName(row) : typeChip(row)}<span class="row-cues">${row.cues.join('')}</span></p>`
@@ -343,17 +345,26 @@ export function renderMatchup() {
   // Locked into one move by its Choice item: every other move is `out`, and a row of only such moves is grayed out
   // until their Pokémon leaves the field (v1.59.0; Martin, 2026-12-07).
   const foeLock = foeLockedMove(foeSlot);
+  // Their moves arrive in the order of move-order.mjs (v1.101.0; Martin, 2026-12-29). The panel's rows still run from
+  // the highest multiplier down, with a known move above a possible one (panelRows), so that order shows among the
+  // rows of one multiplier and of one mark, and among the status rows of one mark.
   const foeMoves = foeSlot
-    ? [
-        ...(foeSlot.moves || []).map(move => ({id: move.id, name: move.name, cue: '✅'})),
-        ...[
-          ...new Map(
-            candidates
-              .filter(move => !seen.has(move.id))
-              .map(move => [move.id, {id: move.id, name: move.name, cue: certainFoeMoves.has(move.id) ? '✅' : '❓'}]),
-          ).values(),
+    ? orderTheirMoves(
+        [
+          ...(foeSlot.moves || []).map(move => ({id: move.id, name: move.name, cue: '✅'})),
+          ...[
+            ...new Map(
+              candidates
+                .filter(move => !seen.has(move.id))
+                .map(move => [
+                  move.id,
+                  {id: move.id, name: move.name, cue: certainFoeMoves.has(move.id) ? '✅' : '❓'},
+                ]),
+            ).values(),
+          ],
         ],
-      ].map(move => ({...move, out: !!foeLock && moveInformation(move.id).id !== foeLock}))
+        {types: stabTypes(foeSlot)},
+      ).map(move => ({...move, out: !!foeLock && moveInformation(move.id).id !== foeLock}))
     : [];
   // While their ability is not revealed, every ability their remaining sets allow is tried; with no sets data, every ability of the species.
   // A known ability is passed too: during a replay the roster knows it from the end of the battle before the field does.
@@ -566,7 +577,12 @@ function renderDoublesMatchup() {
     // gor moves in open sheet formats right? rm those"). A VGC battle has no sets data, so it never lists a move that
     // is only possible: every move here is one they have, with a sheet or without, and a ✅ on each said nothing. A
     // random battle keeps its marks, where ✅ and ❓ tell a known move from a possible one.
-    const used = (slot?.moves || []).map(move => ({id: move.id, name: move.name}));
+    // They stand in the order of move-order.mjs and in no other (v1.101.0; Martin, 2026-12-29): a VGC battle's panel
+    // does not sort their moves by multiplier, so Fake Out and Follow Me are first and Protect is last.
+    const used = orderTheirMoves(
+      (slot?.moves || []).map(move => ({id: move.id, name: move.name})),
+      {types: stabTypes(slot), changes: championsData.moves},
+    );
     // Their Speed. A sheet tells the nature and never the stat points, so their Speed is a range: none of the 32
     // stat points to all of them (championsStatRange in information.mjs). Boosts, items and the field are not in it.
     // With closed sheets the nature is not known and the box stays a dash.
@@ -578,6 +594,7 @@ function renderDoublesMatchup() {
             app.arena.panelEntries('foe', user.serverIndex, null, used, abilitiesOf(client), {foe: client, typeOf}) ||
               [],
             false,
+            true,
             true,
           ),
           item: heldRow(

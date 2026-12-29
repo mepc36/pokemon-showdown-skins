@@ -241,12 +241,19 @@ export function factorLabel(factor) {
 // one multiplier, a row whose moves are all only possible (❓ alone) stands under every other row. So their "2x"
 // move that we know they have (✅) is above the "2x" row of a type they may have (❓). Rows of one kind keep the
 // order they came in, and a row with no mark (your own moves, a VGC battle's moves) counts as known and never moves.
-export function panelRows(entries, {named = false} = {}) {
+// ordered (v1.101.0; Martin, 2026-12-29): the rows stand in the order their moves came in, damaging and status rows
+// mixed, with no sort by multiplier. Their panel in a VGC battle asks for it, because its moves arrive in the order
+// of move-order.mjs, where Follow Me stands above the damaging moves and Protect is last. A random battle's panels
+// and your own panel do not: "still adhere to 4x/2x/1x/.5x/.25x order top to bottom for opponent moves in rand bats
+// side panel".
+export function panelRows(entries, {named = false, ordered = false} = {}) {
   const isNamed = typeof named === 'function' ? named : () => !!named;
   const damaging = new Map(),
-    status = [];
+    status = [],
+    sequence = [];
   for (const entry of entries) {
     if (entry.category === 'Status') {
+      sequence.push(status.length);
       status.push({
         kind: 'status',
         id: entry.id,
@@ -261,7 +268,8 @@ export function panelRows(entries, {named = false} = {}) {
     }
     const byName = !!entry.name && isNamed(entry);
     const key = byName ? `move|${entry.id}` : `${entry.factor}|${entry.type}|${entry.uncertain ? '?' : ''}`;
-    if (!damaging.has(key))
+    if (!damaging.has(key)) {
+      sequence.push(key);
       damaging.set(key, {
         kind: 'type',
         factor: entry.factor,
@@ -273,6 +281,7 @@ export function panelRows(entries, {named = false} = {}) {
         moves: [],
         ...(byName ? {name: entry.name} : {}),
       });
+    }
     const row = damaging.get(key);
     row.moves.push(entry.id);
     if (!entry.out) row.out = false;
@@ -281,6 +290,7 @@ export function panelRows(entries, {named = false} = {}) {
   const order = ['✅', '❓'];
   const rows = [...damaging.values()];
   for (const row of rows) if (row.cues.includes('✅')) row.cues = ['✅'];
+  if (ordered) return sequence.map(at => (typeof at === 'number' ? status[at] : damaging.get(at)));
   // From the highest multiplier down; inside one multiplier, the rows of only possible moves (❓) come last.
   const onlyPossible = row => (row.cues.includes('❓') ? 1 : 0);
   rows.sort((first, second) => second.factor - first.factor || onlyPossible(first) - onlyPossible(second));

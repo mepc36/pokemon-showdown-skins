@@ -435,11 +435,12 @@ export default async function () {
     'B closes the damage calc and leaves the picked move picked',
   );
   await doubles.keyboard.press('Escape');
-  // One of their moves, from the open sheet: their row, Up to their move row, Right to High Horsepower.
+  // One of their moves, from the open sheet: their row, then Up to their move row, whose first move is High
+  // Horsepower, their Sandaconda's STAB move (v1.101.0: their moves stand in the order of move-order.mjs; before, it
+  // was the sheet's second move, one press to the right).
   await doubles.keyboard.press('2');
   await doubles.waitForFunction(() => /^opponent-\d$/.test(document.activeElement?.id || ''));
   await doubles.keyboard.press('ArrowUp');
-  await doubles.keyboard.press('ArrowRight');
   const theirs = await doubles.evaluate(() => ({
     id: document.activeElement?.id || '',
     name: document.activeElement?.querySelector('strong')?.textContent || '',

@@ -2674,9 +2674,12 @@ export default async function () {
     `A VGC battle's side panels hold, from the top, their own Pokémon's name, the item's row, the ability's row, the nature's row and the moves at the bottom, each right under the one before, and no stat box: no row of Atk, Def, SpA or SpD and no Speed (v1.96.0; Martin, 2026-12-28: "we want to simulate real life abttle conditions"). A sheet tells their ability: ${withSheets.own.order} / ${withSheets.foe.order} / ${withSheets.own.ability} / ${withSheets.foe.ability}`,
   );
   check(
-    withSheets.foe.rows === '1x Rock Slide|.5x High Horsepower|🌀 Coil|🌀 Protect' &&
+    // Their moves stand in the order of move-order.mjs and not by multiplier (v1.101.0; Martin, 2026-12-29): the STAB
+    // move High Horsepower, then Rock Slide, then Coil, which raises its damage, then Protect, which is always last.
+    // Before v1.101.0 the 1x row stood above the .5x row.
+    withSheets.foe.rows === '.5x High Horsepower|1x Rock Slide|🌀 Coil|🌀 Protect' &&
       withSheets.foe.nameBoxes ===
-        'Rock Slide:Rock:rgb(189, 165, 90):2px,High Horsepower:Ground:rgb(214, 181, 90):2px' &&
+        'High Horsepower:Ground:rgb(214, 181, 90):2px,Rock Slide:Rock:rgb(189, 165, 90):2px' &&
       withSheets.foe.namesFit &&
       withSheets.foe.marks === '' &&
       withSheets.foe.noMarks &&

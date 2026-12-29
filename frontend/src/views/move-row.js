@@ -2,6 +2,7 @@
 import {availableChoices} from '../protocol.mjs';
 import {certainMoves, knowsFourMoves} from '../possible-sets.mjs';
 import {moveInformation} from '../information.mjs';
+import {orderTheirMoves, stabTypes} from '../move-order.mjs';
 import {app} from '../app-state.js';
 import {$, escape, setHtml} from '../ui.js';
 import {
@@ -92,7 +93,18 @@ export function foeMoveSlots(slot, offset = 0) {
     .filter(move => !full || !move.candidate)
     .sort((first, second) => Number(first.candidate) - Number(second.candidate));
   // `all` is every revealed move and every candidate; `moves` is the four the row shows now.
-  const all = [...revealed, ...candidates],
+  // The moves they are known to have (✅: revealed, or in every remaining set) stand first and the possible ones (❓)
+  // after them, each part in the order of move-order.mjs (v1.101.0; Martin, 2026-12-29: "yes, always list checkmark
+  // moves first"). Before, the row read: the revealed moves in the order they were shown, then the certain ones, then
+  // the possible ones.
+  const types = stabTypes(slot);
+  const all = [
+      ...orderTheirMoves([...revealed, ...candidates.filter(move => !move.candidate)], {types}),
+      ...orderTheirMoves(
+        candidates.filter(move => move.candidate),
+        {types},
+      ),
+    ],
     before = Math.max(0, Math.min(offset, all.length - 4));
   return {
     moves: all.slice(before, before + 4),

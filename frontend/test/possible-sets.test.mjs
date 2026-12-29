@@ -1,3 +1,4 @@
+import {Dex} from '@pkmn/dex';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -301,13 +302,16 @@ test('the role page sorts moves into "Definitely has" and "Could have", and drop
     return rolePages({snapshot}, name, level, '', inference, {
       revealed: new Set(moves.map(move => move.id)),
       certain: certainMoves(snapshot, inference),
+      types: Dex.species.get(name).types,
     })[0];
   };
   // Dragonite has three roles that all have Dragon Dance, Earthquake and Outrage; the fourth move is Roost, Iron Head or Tera Blast.
+  // Both sections stand in the order of move-order.mjs (v1.101.0; Martin, 2026-12-29): the STAB move Outrage, then
+  // Earthquake, then Dragon Dance; Iron Head and Tera Blast before Roost, which heals and so stands in the last group.
   const dragonite = page('Dragonite', []);
   assert.deepEqual(sections(dragonite.content), {
-    always: ['dragondance', 'earthquake', 'outrage'],
-    could: ['ironhead', 'roost', 'terablast'],
+    always: ['outrage', 'earthquake', 'dragondance'],
+    could: ['ironhead', 'terablast', 'roost'],
   });
   assert.doesNotMatch(
     dragonite.content,
@@ -326,7 +330,7 @@ test('the role page sorts moves into "Definitely has" and "Could have", and drop
   );
   // Roost is seen: the role is identified, four moves are known, and nothing is left to list as possible.
   const roosted = page('Dragonite', [{id: 'roost'}]);
-  assert.deepEqual(sections(roosted.content), {always: ['roost', 'dragondance', 'earthquake', 'outrage']});
+  assert.deepEqual(sections(roosted.content), {always: ['outrage', 'earthquake', 'dragondance', 'roost']});
   assert.equal(roosted.title, `Dragonite · Lv ${snapshot.pokemon.Dragonite.level} · ✅ Bulky Setup`);
   assert.equal(`${roosted.titleLead}${roosted.roleLabel}`, roosted.title);
   assert.equal(roosted.identified, true);
@@ -338,7 +342,8 @@ test('the role page sorts moves into "Definitely has" and "Could have", and drop
     {id: 'gigadrain'},
     {id: 'strengthsap'},
   ]);
-  assert.deepEqual(sections(vileplume.content), {always: ['sleeppowder', 'sludgebomb', 'gigadrain', 'strengthsap']});
+  // Its two STAB moves stand first, the stronger one before the weaker, then the sleep move, then the healing move.
+  assert.deepEqual(sections(vileplume.content), {always: ['sludgebomb', 'gigadrain', 'sleeppowder', 'strengthsap']});
   assert.doesNotMatch(vileplume.content, /leechseed/);
   // v1.54.0 (Martin, 2026-12-04): a section with no move keeps its heading and prints "None" under it.
   const emptySection = (content, kind) =>
@@ -363,7 +368,7 @@ test('the role page sorts moves into "Definitely has" and "Could have", and drop
   // Before the fourth move is known, both of Vileplume's last-slot moves are still possible.
   assert.deepEqual(sections(page('Vileplume', [{id: 'sludgebomb'}]).content), {
     always: ['sludgebomb', 'gigadrain', 'strengthsap'],
-    could: ['leechseed', 'sleeppowder'],
+    could: ['sleeppowder', 'leechseed'],
   });
   // The four-move count: seen moves and moves every remaining set has, without copied moves and Struggle.
   assert.equal(knowsFourMoves([{id: 'roost'}, {id: 'outrage'}], new Set(['dragondance', 'earthquake'])), true);
