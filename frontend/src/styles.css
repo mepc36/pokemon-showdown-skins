@@ -4661,8 +4661,11 @@ button {
 .row-cues:not(:empty) {
   margin-left: 2px;
 }
+/* The space between the last damaging move and the first status move: 5px in all (this margin and the 2px under
+   every row), where two rows of one kind stand 2px apart. It was 8px (v1.98.0; Martin, 2026-12-28: "There is a
+   slightly too large gap bw last damaging move and first status move"). */
 .move-line:not(.status-row) + .move-line.status-row {
-  margin-top: 6px;
+  margin-top: 3px;
 }
 .move-chip {
   --chip: #ada594;
