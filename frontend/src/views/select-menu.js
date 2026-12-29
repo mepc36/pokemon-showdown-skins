@@ -3,6 +3,7 @@
 import {writeOption, challengeTimerSeconds, CHALLENGE_TIMER} from '../options.mjs';
 import {typeChart} from '../move-groups.mjs';
 import {app} from '../app-state.js';
+import {updateMusic} from '../battle-state.js';
 import {$, escape, btn, modal, showModal, closeModal} from '../ui.js';
 import {showErrors} from './errors.js';
 import {playFormat} from './start-menu.js';
@@ -65,6 +66,9 @@ export function showAdmin(back = '') {
 const OPTIONS = [
   ['hideFoeChat', 'Hide chat messages from the other player'],
   ['damageCalc', 'Open the damage calc with ZL'],
+  // v1.100.0 (Martin, 2026-12-29: "add option to turn off music. add it into options menu ins select menu"). On by
+  // default. Switched off, the tune stops at once; switched on again during a battle, it goes on from where it stopped.
+  ['music', 'Play battle music'],
 ];
 // The challenge timer is the one option that is a number (v1.96.0; Martin, 2026-12-28: "Make it an input field we
 // type in. Do validation like no negative numbers, and niothing above 300 seconds, and no letters, etc."). It is a
@@ -94,6 +98,7 @@ function showOptions(focusId = '') {
     $(`option-${name}`).onclick = () => {
       app.options = writeOption(localStorage, name, !app.options[name]);
       showOptions(`option-${name}`);
+      updateMusic();
       redraw();
     };
   const field = $('option-challenge-timer'),

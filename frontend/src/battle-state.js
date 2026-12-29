@@ -20,7 +20,8 @@ export const moveRequests = createRequestHistory();
 export const doublesMode = () => !app.fixture && !!app.doublesView && isDoublesRoom(app.state.room);
 // The opponent's roster: a random battle fills gaps from its sets data, a doubles battle reads the renderer alone.
 export const foes = () => (doublesMode() ? app.arena.opponentsPlain() : app.arena.opponents());
-// Music is always enabled, including on devices with the old saved mute setting.
+// The old saved mute setting ('ps-mve-music') is never read. The music switch of the Options view decides whether the
+// tune plays (app.options.music, v1.100.0; updateMusic below).
 // A tune or a cry that does not load from the assets bucket adds one warning line that names the file, as a picture
 // does (main.js): the ⚠️ mark shows, the battle carries on, and the app has no second place to load the sound from.
 // One line per page load, for the first sound that did not load. Pictures have their own line.
@@ -161,6 +162,7 @@ export function updateMusic() {
       hidden: document.hidden,
       stopped: app.session.stopped,
       replaying: app.replayMusic,
+      switchedOff: !app.options.music,
     }),
   );
 }
