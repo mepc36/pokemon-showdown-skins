@@ -86,10 +86,14 @@ export function cryFile({baseSpecies, formeid, isMega}) {
   return `${ASSETS_BASE}audio/cries/${base}${suffix}.mp3`;
 }
 
-export function musicActive(state, {fixture = false, hidden = false, stopped = false, replaying = false} = {}) {
+export function musicActive(
+  state,
+  {fixture = false, hidden = false, stopped = false, replaying = false, switchedOff = false} = {},
+) {
   // Authentication drops during reconnect; the battle itself has not ended.
   // After the battle, music plays only while a replay of it plays.
-  return !fixture && !hidden && !stopped && !!state.room && (!state.ended || replaying);
+  // switchedOff: the Options view's music switch is off (v1.100.0), so no tune plays, in a battle or in a replay.
+  return !switchedOff && !fixture && !hidden && !stopped && !!state.room && (!state.ended || replaying);
 }
 
 // Replay music runs from the moment a replay begins until the replay reaches its last step or the finished

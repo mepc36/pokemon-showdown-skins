@@ -171,7 +171,7 @@ test('background updates, explicit sign out and ended battles stay silent; recon
   const battle = {room: 'battle-gen9randombattle-1', authenticated: true};
   assert.equal(musicActive(battle), true);
   assert.equal(musicActive({...battle, authenticated: false, recovering: true}), true);
-  for (const options of [{hidden: true}, {fixture: true}, {stopped: true}])
+  for (const options of [{hidden: true}, {fixture: true}, {stopped: true}, {switchedOff: true}])
     assert.equal(musicActive(battle, options), false);
   assert.equal(musicActive({...battle, ended: true}), false);
   assert.equal(musicActive({}), false);
@@ -182,6 +182,8 @@ test('after the battle, music plays only while its replay plays', () => {
   assert.equal(musicActive(ended, {replaying: true}), true);
   assert.equal(musicActive(ended, {replaying: false}), false);
   assert.equal(musicActive(ended, {replaying: true, hidden: true}), false);
+  // With the Options view's music switch off, a replay plays no tune either (v1.100.0).
+  assert.equal(musicActive(ended, {replaying: true, switchedOff: true}), false);
 });
 
 test('rewind restarts the song from its very beginning, intro included', async () => {

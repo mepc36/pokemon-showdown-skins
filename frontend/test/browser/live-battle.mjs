@@ -1420,6 +1420,73 @@ export default async function () {
   check(await cancel.locator('#tera').isVisible(), 'Tera shows during the battle');
   const fieldBattle = await cancel.locator('#arena-wrap').boundingBox();
   const duringBattle = engineName === 'chromium' ? await tune() : null;
+  // v1.100.0 (Martin, 2026-12-29: "add option to turn off music. add it into options menu ins select menu"). The
+  // Options view of the Select menu has a third switch, "Play battle music", on by default. Switched off during a
+  // battle, the tune stops at once; switched on again, it starts again, and not from its beginning. The view never
+  // changes size.
+  const musicOption = () =>
+    cancel.evaluate(() => {
+      const button = document.querySelector('#option-music'),
+        view = document.querySelector('#modal').getBoundingClientRect();
+      return {
+        label: button.querySelector('span:last-child').textContent.trim(),
+        checked: button.getAttribute('aria-checked'),
+        mark: button.querySelector('.option-check').textContent,
+        saved: JSON.parse(localStorage.getItem('ps-mve-options') || 'null')?.music,
+        order: [...document.querySelectorAll('.options-list button')].map(option => option.id).join(),
+        focus: document.activeElement.id,
+        box: [view.left, view.top, view.width, view.height].map(Math.round).join(),
+        playing: window.tuneLog.playing,
+        starts: window.tuneLog.starts.length,
+      };
+    });
+  await cancel.keyboard.press('Tab');
+  await cancel.locator('#options').click();
+  await cancel.locator('#option-music').focus();
+  const musicOn = await musicOption(),
+    musicFits = (await fit(cancel)).length === 0;
+  await cancel.keyboard.press('Enter');
+  const musicOff = await musicOption();
+  await cancel.keyboard.press('Escape');
+  await cancel.keyboard.press('Escape');
+  const musicOffInBattle = engineName === 'chromium' ? await tune() : null;
+  await cancel.keyboard.press('Tab');
+  await cancel.locator('#options').click();
+  await cancel.locator('#option-music').focus();
+  await cancel.keyboard.press('Enter');
+  if (engineName === 'chromium') await cancel.waitForFunction(() => window.tuneLog.playing, null, {timeout: 15000});
+  const musicBack = await musicOption(),
+    musicBackTune = engineName === 'chromium' ? await tune() : null;
+  await cancel.keyboard.press('Escape');
+  await cancel.keyboard.press('Escape');
+  check(
+    musicOn.label === 'Play battle music' &&
+      musicOn.order === 'option-hideFoeChat,option-damageCalc,option-music' &&
+      musicOn.checked === 'true' &&
+      musicOn.mark === '✓' &&
+      musicOn.saved === undefined &&
+      musicFits &&
+      musicOff.checked === 'false' &&
+      musicOff.mark === '' &&
+      musicOff.saved === false &&
+      musicOff.focus === 'option-music' &&
+      musicOff.box === musicOn.box &&
+      musicBack.checked === 'true' &&
+      musicBack.saved === true &&
+      musicBack.box === musicOn.box,
+    `The Options view has a third switch, "Play battle music", on by default; A switches it off and on, saves it, keeps the cursor on it, and moves nothing: ${JSON.stringify({musicOn, musicOff, musicBack})}`,
+  );
+  if (engineName === 'chromium')
+    check(
+      musicOn.playing &&
+        !musicOff.playing &&
+        !musicOffInBattle.playing &&
+        musicOffInBattle.starts.length === duringBattle.starts.length &&
+        musicBackTune.playing &&
+        musicBackTune.starts.length === duringBattle.starts.length + 1 &&
+        musicBackTune.starts.at(-1) > 0,
+      `With the music switched off the tune stops at once and stays off during the battle; switched on again, it goes on from where it stopped: ${JSON.stringify({musicOn: musicOn.playing, musicOff: musicOff.playing, musicOffInBattle, musicBackTune})}`,
+    );
   await cancel.evaluate(() => window.testSocket.onmessage({data: '>battle-gen9randombattle-12345\n|win|Opponent'}));
   await cancel.waitForSelector('.replay-row #replay');
   // Once the battle is over, the damage calc's button does nothing and opens no view (v1.90.0).

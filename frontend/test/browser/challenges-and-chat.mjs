@@ -770,7 +770,7 @@ export default async function () {
   check(
     optionOn.checked === 'true' &&
       optionOn.mark === '✓' &&
-      optionOn.saved === '{"hideFoeChat":true,"damageCalc":true,"challengeTimer":150}' &&
+      optionOn.saved === '{"hideFoeChat":true,"damageCalc":true,"music":true,"challengeTimer":150}' &&
       optionOn.focus === 'option-hideFoeChat' &&
       (await modalBox()) === optionsBox &&
       (await checkBox()) === checkOff,
@@ -798,7 +798,7 @@ export default async function () {
   await lobby.locator('#options').click();
   await lobby.keyboard.press('Enter');
   check(
-    (await optionState()).saved === '{"hideFoeChat":false,"damageCalc":true,"challengeTimer":150}',
+    (await optionState()).saved === '{"hideFoeChat":false,"damageCalc":true,"music":true,"challengeTimer":150}',
     'Switching the option off saves that too',
   );
   // v1.96.0 (Martin, 2026-12-28: "lets set a default. lets mk it 150 seconds default. Allow us yp change that default in
@@ -824,11 +824,13 @@ export default async function () {
       };
     });
   const timerAtFirst = await timerField();
-  // The d-pad from the last switch: Down goes nowhere, because the field is not a place for the cursor.
-  await lobby.keyboard.press('ArrowDown');
-  await lobby.keyboard.press('ArrowDown');
-  await lobby.keyboard.press('ArrowDown');
-  const cursorPastSwitches = await lobby.evaluate(() => document.activeElement.id);
+  // The d-pad walks the three switches (the third is the music's, v1.100.0) and goes from the last one back to the
+  // first. It never lands on the field, because the field is not a place for the cursor.
+  const cursorPastSwitches = [];
+  for (let press = 0; press < 3; press++) {
+    await lobby.keyboard.press('ArrowDown');
+    cursorPastSwitches.push(await lobby.evaluate(() => document.activeElement.id));
+  }
   const typed = {};
   for (const text of ['90', 'abc', '-150', '9', '301', '15.5', '', '300', '10']) {
     await lobby.locator('#option-challenge-timer').fill(text);
@@ -842,9 +844,9 @@ export default async function () {
     timerAtFirst.value === '150' &&
       timerAtFirst.note === 'Whole seconds from 10 to 300.' &&
       timerAtFirst.bad === 'false' &&
-      cursorPastSwitches === 'option-damageCalc' &&
+      cursorPastSwitches.join() === 'option-damageCalc,option-music,option-hideFoeChat' &&
       (await fit(lobby)).length === 0,
-    `The Options view has a field for the clock of a Random Battle challenge, 150 seconds by default, with a line under it that says which numbers are taken; the cursor stops on the last switch and never lands on the field: ${JSON.stringify(timerAtFirst)} ${cursorPastSwitches}`,
+    `The Options view has a field for the clock of a Random Battle challenge, 150 seconds by default, with a line under it that says which numbers are taken; Down walks the three switches and goes from the last back to the first, and the cursor never lands on the field: ${JSON.stringify(timerAtFirst)} ${cursorPastSwitches}`,
   );
   check(
     ['90', '300', '10'].every(text => typed[text].saved === Number(text) && typed[text].bad === 'false') &&
