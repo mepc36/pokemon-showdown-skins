@@ -236,6 +236,11 @@ export function factorLabel(factor) {
 // possible (❓) cannot be named, because nobody knows which of the possible moves they have, so such moves keep
 // sharing a row for their multiplier and type. The order is the same: from the highest multiplier down, and rows
 // with one multiplier in the order their first move came.
+// Known above possible (v1.97.0; Martin, 2026-12-28: "when there are two moves in the same effectiveness category in
+// the side panels, that if one of them is definitely known, it always appears above the other"): among the rows of
+// one multiplier, a row whose moves are all only possible (❓ alone) stands under every other row. So their "2x"
+// move that we know they have (✅) is above the "2x" row of a type they may have (❓). Rows of one kind keep the
+// order they came in, and a row with no mark (your own moves, a VGC battle's moves) counts as known and never moves.
 export function panelRows(entries, {named = false} = {}) {
   const isNamed = typeof named === 'function' ? named : () => !!named;
   const damaging = new Map(),
@@ -274,8 +279,11 @@ export function panelRows(entries, {named = false} = {}) {
     if (entry.cue && !row.cues.includes(entry.cue)) row.cues.push(entry.cue);
   }
   const order = ['✅', '❓'];
-  const rows = [...damaging.values()].sort((first, second) => second.factor - first.factor);
+  const rows = [...damaging.values()];
   for (const row of rows) if (row.cues.includes('✅')) row.cues = ['✅'];
+  // From the highest multiplier down; inside one multiplier, the rows of only possible moves (❓) come last.
+  const onlyPossible = row => (row.cues.includes('❓') ? 1 : 0);
+  rows.sort((first, second) => second.factor - first.factor || onlyPossible(first) - onlyPossible(second));
   // Their status moves: the ones we know they have (✅) stand above the ones they may have (❓) (Martin, 2026-12-04).
   // The sort keeps the order inside each mark, and your own status rows carry no mark, so they stay as they came.
   status.sort((first, second) => order.indexOf(first.cue) - order.indexOf(second.cue));
