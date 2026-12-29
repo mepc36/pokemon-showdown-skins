@@ -342,8 +342,8 @@ test('the role page sorts moves into "Definitely has" and "Could have", and drop
     {id: 'gigadrain'},
     {id: 'strengthsap'},
   ]);
-  // Its two STAB moves stand first, the weaker one before the stronger, then the sleep move, then the healing move.
-  assert.deepEqual(sections(vileplume.content), {always: ['gigadrain', 'sludgebomb', 'sleeppowder', 'strengthsap']});
+  // Its two STAB moves stand first, the stronger one before the weaker, then the sleep move, then the healing move.
+  assert.deepEqual(sections(vileplume.content), {always: ['sludgebomb', 'gigadrain', 'sleeppowder', 'strengthsap']});
   assert.doesNotMatch(vileplume.content, /leechseed/);
   // v1.54.0 (Martin, 2026-12-04): a section with no move keeps its heading and prints "None" under it.
   const emptySection = (content, kind) =>
@@ -367,7 +367,7 @@ test('the role page sorts moves into "Definitely has" and "Could have", and drop
   );
   // Before the fourth move is known, both of Vileplume's last-slot moves are still possible.
   assert.deepEqual(sections(page('Vileplume', [{id: 'sludgebomb'}]).content), {
-    always: ['gigadrain', 'sludgebomb', 'strengthsap'],
+    always: ['sludgebomb', 'gigadrain', 'strengthsap'],
     could: ['sleeppowder', 'leechseed'],
   });
   // The four-move count: seen moves and moves every remaining set has, without copied moves and Struggle.

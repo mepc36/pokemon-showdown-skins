@@ -18,11 +18,17 @@
 //      "yes dragon tail circle throw join roar. they ignore stab moves"): Roar, Whirlwind, Dragon Tail, Circle Throw.
 //   2. Damaging moves of one of the Pokémon's own types (STAB).
 //   3. Every other damaging move.
-//      Inside 2 and inside 3: the ordinary moves first, the weaker one first ("We should put the LESS damaging move
-//      first when theyre int he same category"; Throat Chop before Flare Blitz); then the priority moves ("if mon
-//      knows wave crash and aqua jet, wave crash goes first"); then the moves that switch their user out, last
-//      ("Switching moves go last. That overrules the least to msot damaging rule"; U-turn, Flip Turn, Volt Switch).
-//      His example for a Basculegion: Last Respects, Wave Crash, Aqua Jet, Flip Turn.
+//      Inside 2 and inside 3: the ordinary moves first, the stronger one first (Flare Blitz before Throat Chop);
+//      then the priority moves ("if mon knows wave crash and aqua jet, wave crash goes first"); then the moves that
+//      switch their user out, last ("Switching moves go last. That overrules the least to msot damaging rule";
+//      U-turn, Flip Turn, Volt Switch). Inside the priority moves and inside the switching moves the stronger one
+//      is first too.
+//      His example for a Basculegion: Wave Crash, Last Respects, Aqua Jet, Flip Turn.
+//      Stronger first replaced weaker first the same day. At 11:17 he asked for the weaker move first ("We should
+//      put the LESS damaging move first when theyre int he same category"), and the first commit of v1.101.0 was
+//      built that way. At 15:05 he saw it spelled out with its examples: "we need to revisit the weaker first rule
+//      ... I think that is the wrong rule". Asked whether the stronger move should stand first, he said "I think
+//      so", and "Yes" to the three examples with the stronger move first. Do not go back to weaker first.
 //      A move whose power changes counts as its base power ("variable moves like rage fist last respects etc should
 //      be treated as their bsae non variable dmg"). Perish Song counts as a damaging move ("Perish song is treated as
 //      a damaging move for our purpsoes").
@@ -36,7 +42,9 @@
 // What Claude chose, and he said "yes" to on 2026-12-29:
 //   - STAB means the move's type is one of the Pokémon's types, its Tera type included once it has Terastallized.
 //   - Only a move with priority above zero counts as a priority move.
-//   - A move with no base power (Seismic Toss, Night Shade, Perish Song) stands first in its group.
+//   - A move with no base power (Seismic Toss, Night Shade, Perish Song) counts as power 0. With weaker first that
+//     put it first in its group, which is what he said "yes" to; with stronger first it stands after the ordinary
+//     moves that have a power, and he was told.
 //   - Parting Shot counts as a move that switches its user out, so it stands in the last group and not beside Charm.
 //   - Stealth Rock and Spikes stand right under Will-O-Wisp; Yawn stands with the sleep moves, under them.
 import {Dex} from '@pkmn/dex';
@@ -177,7 +185,8 @@ export function moveOrderKey(id, {types = [], changes = null} = {}) {
   }
   if (move.forceSwitch) return [LEAD, 2, 0];
   const tier = move.selfSwitch ? 2 : move.priority > 0 ? 1 : 0;
-  return [types.includes(move.type) ? STAB : DAMAGING, tier, move.basePower || 0];
+  // The stronger move first: the key is compared the lower first, so the power counts down.
+  return [types.includes(move.type) ? STAB : DAMAGING, tier, -(move.basePower || 0)];
 }
 
 // Their moves in their order. `moves` holds anything with a move's id or name; `idOf` reads it. The list that comes

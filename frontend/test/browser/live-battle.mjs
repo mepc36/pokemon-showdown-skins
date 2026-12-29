@@ -1305,8 +1305,8 @@ export default async function () {
   const beforeFourth = await moveSections();
   check(
     // Both sections stand in the order of move-order.mjs (v1.101.0): an Ice and Fairy Pokémon's two STAB moves, the
-    // weaker Moonblast first, then Aurora Veil; and Freeze-Dry, a damaging move, before Encore before Nasty Plot.
-    beforeFourth.always === 'moonblast,blizzard,auroraveil' &&
+    // stronger Blizzard first, then Aurora Veil; and Freeze-Dry, a damaging move, before Encore before Nasty Plot.
+    beforeFourth.always === 'blizzard,moonblast,auroraveil' &&
       beforeFourth.could === 'freezedry?,encore?,nastyplot?' &&
       (await cancel.locator('#modal-title').innerText()).includes('❓ 2 possible roles'),
     `With three moves known, their Ninetales lists them under "Definitely has" and its three possible fourth moves under "Could have": ${JSON.stringify(beforeFourth)}`,
@@ -1341,14 +1341,14 @@ export default async function () {
     panel: [...document.querySelectorAll('#matchup-foe .move-line')].map(line => line.textContent.trim()).join(' / '),
   }));
   check(
-    fullRow.moves === 'Moonblast,Blizzard,Encore,Aurora Veil' &&
+    fullRow.moves === 'Blizzard,Moonblast,Encore,Aurora Veil' &&
       fullRow.candidates === 0 &&
       fullRow.more === 0 &&
       fullRow.panel.includes('✅') &&
       !fullRow.panel.includes('❓') &&
       // Their side panel keeps its multipliers on top and lists the status moves in the same order (v1.101.0).
       fullRow.panel.endsWith('🌀Encore✅ / 🌀Aurora Veil✅'),
-    `With four moves known, the move buttons along the bottom show those four in their order (v1.101.0: the two STAB moves, the weaker first, then Encore, then Aurora Veil) with no ❓ and no count of further moves, and their side panel has no ❓ row and lists its status moves the same way: ${JSON.stringify(fullRow)}`,
+    `With four moves known, the move buttons along the bottom show those four in their order (v1.101.0: the two STAB moves, the stronger first, then Encore, then Aurora Veil) with no ❓ and no count of further moves, and their side panel has no ❓ row and lists its status moves the same way: ${JSON.stringify(fullRow)}`,
   );
   check(
     fullRow.focus === 'preview-move-2',
@@ -1363,7 +1363,7 @@ export default async function () {
   );
   const afterFourth = await moveSections();
   check(
-    afterFourth.always === 'moonblast,blizzard,encore,auroraveil' &&
+    afterFourth.always === 'blizzard,moonblast,encore,auroraveil' &&
       afterFourth.could === '' &&
       (await cancel.locator('#info-content .compact-move[data-candidate="true"]').count()) === 0 &&
       !(await fit(cancel)).length &&
@@ -1387,7 +1387,7 @@ export default async function () {
           .find(fact => fact.querySelector('dt').textContent.includes('PP'))
           ?.querySelector('dd').textContent || '',
     );
-  // Their row reads Moonblast, Blizzard, Encore, Aurora Veil (v1.101.0), so Encore is the third button.
+  // Their row reads Blizzard, Moonblast, Encore, Aurora Veil (v1.101.0), so Encore is the third button.
   await cancel.locator('#preview-move-3').focus();
   await cancel.keyboard.press('i');
   await cancel.waitForFunction(() => document.querySelector('dialog[open] #modal-title')?.textContent === 'Encore');

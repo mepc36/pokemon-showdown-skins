@@ -7,22 +7,24 @@ import {orderTheirMoves, moveOrderKey, statusKind, stabTypes} from '../src/move-
 // buttons. This should be true for any format"). The examples below are the ones he was shown and corrected.
 const order = (types, moves, options = {}) => orderTheirMoves(moves, {types, ...options});
 
-test('Fake Out stands first, and the weaker of two moves of one group stands before the stronger', () => {
-  // His words: "in this example, I want throat chop first. We should put the LESS damaging move first when theyre int
-  // he same category".
-  assert.deepEqual(order(['Fire', 'Dark'], ['Flare Blitz', 'Throat Chop', 'Fake Out', 'Parting Shot']), [
+test('Fake Out stands first, and the stronger of two moves of one group stands before the weaker', () => {
+  // He first asked for the weaker move first (11:17: "I want throat chop first. We should put the LESS damaging move
+  // first when theyre int he same category"), saw it spelled out at 15:05 ("I think that is the wrong rule"), and
+  // said "Yes" to these three examples with the stronger move first.
+  assert.deepEqual(order(['Fire', 'Dark'], ['Throat Chop', 'Flare Blitz', 'Fake Out', 'Parting Shot']), [
     'Fake Out',
-    'Throat Chop',
     'Flare Blitz',
+    'Throat Chop',
     'Parting Shot',
   ]);
 });
 test('inside a group the priority move stands after the ordinary moves, and a move that switches its user out is last', () => {
-  // "ur right, id want last respects first not wave crash. variable moves like rage fist last respects etc should be
-  // treated as their bsae non variable dmg", "Switching moves go last. That overrules the least to msot damaging rule".
-  assert.deepEqual(order(['Water', 'Ghost'], ['Wave Crash', 'Flip Turn', 'Last Respects', 'Aqua Jet']), [
-    'Last Respects',
+  // "variable moves like rage fist last respects etc should be treated as their bsae non variable dmg", so Last
+  // Respects counts as 50 and stands under Wave Crash. "Switching moves go last. That overrules the least to msot
+  // damaging rule".
+  assert.deepEqual(order(['Water', 'Ghost'], ['Last Respects', 'Flip Turn', 'Wave Crash', 'Aqua Jet']), [
     'Wave Crash',
+    'Last Respects',
     'Aqua Jet',
     'Flip Turn',
   ]);
@@ -34,15 +36,15 @@ test('inside a group the priority move stands after the ordinary moves, and a mo
   ]);
   // A move with priority below zero is an ordinary move.
   assert.deepEqual(order(['Ice'], ['Ice Shard', 'Avalanche', 'Icicle Crash']), [
-    'Avalanche',
     'Icicle Crash',
+    'Avalanche',
     'Ice Shard',
   ]);
 });
 test('STAB moves stand before the other damaging moves, then status moves, then the last group', () => {
   assert.deepEqual(
     order(['Fire', 'Dark'], ['Flare Blitz', 'Knock Off', 'Close Combat', 'Will-O-Wisp', 'Parting Shot', 'Earthquake']),
-    ['Knock Off', 'Flare Blitz', 'Earthquake', 'Close Combat', 'Will-O-Wisp', 'Parting Shot'],
+    ['Flare Blitz', 'Knock Off', 'Close Combat', 'Earthquake', 'Will-O-Wisp', 'Parting Shot'],
   );
   // "really it should be moonblast, encore, tailwind, protet. encore is considered more of a damaging move then tailwind".
   assert.deepEqual(order(['Grass', 'Fairy'], ['Moonblast', 'Tailwind', 'Encore', 'Protect']), [
@@ -134,13 +136,13 @@ test('the last group reads healing moves, Substitute, moves that switch their us
   ])
     assert.equal(statusKind(Dex.moves.get(name)), 'protects', name);
 });
-test('Perish Song and a move with no base power count as damaging moves and stand first in their group', () => {
-  assert.deepEqual(order(['Ghost'], ['Shadow Ball', 'Night Shade', 'Perish Song', 'Thunderbolt', 'Seismic Toss']), [
-    'Night Shade',
+test('Perish Song and a move with no base power count as damaging moves of power 0, after the ones with a power', () => {
+  assert.deepEqual(order(['Ghost'], ['Night Shade', 'Shadow Ball', 'Perish Song', 'Seismic Toss', 'Thunderbolt']), [
     'Shadow Ball',
+    'Night Shade',
+    'Thunderbolt',
     'Perish Song',
     'Seismic Toss',
-    'Thunderbolt',
   ]);
 });
 test('two moves the order cannot tell apart keep the order they came in, and the list given is not changed', () => {
@@ -161,11 +163,11 @@ test('two moves the order cannot tell apart keep the order they came in, and the
   assert.deepEqual(order([], ['Protect', 'No Such Move', 'Surf']), ['Surf', 'No Such Move', 'Protect']);
 });
 test("a format's changes to a move's power and type are read", () => {
-  // Pokémon Champions gives Anchor Shot 90 power (src/champions-moves.json); it has 80 in Gen 9.
-  assert.deepEqual(order(['Steel'], ['Anchor Shot', 'Iron Head']), ['Anchor Shot', 'Iron Head']);
-  assert.deepEqual(order(['Steel'], ['Anchor Shot', 'Iron Head'], {changes: {anchorshot: {basePower: 90}}}), [
-    'Iron Head',
+  // Pokémon Champions gives Anchor Shot 90 power (src/champions-moves.json); it has 80 in Gen 9, as Iron Head has.
+  assert.deepEqual(order(['Steel'], ['Iron Head', 'Anchor Shot']), ['Iron Head', 'Anchor Shot']);
+  assert.deepEqual(order(['Steel'], ['Iron Head', 'Anchor Shot'], {changes: {anchorshot: {basePower: 90}}}), [
     'Anchor Shot',
+    'Iron Head',
   ]);
   assert.equal(moveOrderKey('surf', {types: ['Fire'], changes: {surf: {type: 'Fire'}}})[0], 1);
 });
