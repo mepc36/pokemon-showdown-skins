@@ -63,6 +63,16 @@ export default async function () {
                   lineTops: [...list.querySelectorAll('.move-line')].map(line =>
                     Math.round(line.getBoundingClientRect().top),
                   ),
+                  // The space between each row and the row before it, and whether the row is a status move.
+                  gaps: [...list.querySelectorAll('.move-line')].slice(1).map((line, index) => ({
+                    px:
+                      Math.round(
+                        (line.getBoundingClientRect().top -
+                          list.querySelectorAll('.move-line')[index].getBoundingClientRect().bottom) *
+                          10,
+                      ) / 10,
+                    status: line.matches('.status-row'),
+                  })),
                   // Every row's parts: where the multiplier starts, where the move's box starts, and the box's size.
                   rows: [...list.querySelectorAll('.move-line')].map(line => {
                     const factor = line.querySelector('.factor'),
@@ -284,6 +294,15 @@ export default async function () {
           (!rowSides.includes('own') || panels.own.lineTops.length === 4) &&
           rowSides.every(side => new Set(panels[side].lineTops).size === panels[side].lineTops.length),
         `Every row takes a line of its own (${rowSides.join(' and ')}): ${panels.own.lineTops} / ${panels.foe.lineTops}`,
+      );
+      // v1.99.0 (Martin, 2026-12-28: "I DO want the px between all moves to be the same"): the first status move
+      // stands as far under the last damaging move as any row stands under the row before it, which is 4px.
+      check(
+        rowSides.every(
+          side =>
+            panels[side].gaps.some(gap => gap.status) && panels[side].gaps.every(gap => Math.abs(gap.px - 4) < 0.6),
+        ),
+        `Every move row stands 4px under the row before it, the first status move too (${rowSides.join(' and ')}): ${JSON.stringify(panels.own.gaps.map(gap => gap.px))} / ${JSON.stringify(panels.foe.gaps.map(gap => gap.px))}`,
       );
       // Uniform rows: in a panel every multiplier starts at the list's left edge, and every box, a move's name or a
       // type's name, starts at the same place and is the same size, whatever the size of its letters; no name is cut.

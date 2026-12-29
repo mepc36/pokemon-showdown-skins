@@ -4648,8 +4648,13 @@ button {
   align-self: stretch;
   width: auto;
 }
+/* Every move row stands 4px under the row before it, the first status move under the last damaging move too
+   (v1.99.0; Martin, 2026-12-28: "I DO want the px between all moves to be the same", "2px seems small. Maybe 4px?").
+   Measured at the iPad's size: during a battle both lists keep rows of full height, four rows on your side and seven
+   on theirs. Once a battle is over, their seven rows are 25px tall where they were 27px, with the letters at 18px.
+   v1.96.0 had 2px between two rows, and 8px (v1.98.0: 5px) above the first status move. */
 .move-line {
-  margin: 0 0 2px;
+  margin: 0 0 4px;
 }
 .move-line .factor {
   min-width: 2.2em;
@@ -4660,12 +4665,6 @@ button {
 }
 .row-cues:not(:empty) {
   margin-left: 2px;
-}
-/* The space between the last damaging move and the first status move: 5px in all (this margin and the 2px under
-   every row), where two rows of one kind stand 2px apart. It was 8px (v1.98.0; Martin, 2026-12-28: "There is a
-   slightly too large gap bw last damaging move and first status move"). */
-.move-line:not(.status-row) + .move-line.status-row {
-  margin-top: 3px;
 }
 .move-chip {
   --chip: #ada594;
@@ -4774,9 +4773,6 @@ button {
 /* A list in its compact form (several moves to a line) draws its boxes tighter, so that as many moves fit as before. */
 .matchup-moves[data-compact='true'] .move-line {
   margin-bottom: 1px;
-}
-.matchup-moves[data-compact='true'] .move-line:not(.status-row) + .move-line.status-row {
-  margin-top: 0;
 }
 .matchup-moves[data-compact='true'] .move-chip {
   padding: 0 3px;
