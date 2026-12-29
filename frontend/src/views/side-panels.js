@@ -86,6 +86,8 @@ const role = (present, inference, marked = false) =>
 // of a move they may have. Possible moves with the same multiplier and type share one row, and a row with both kinds
 // of move shows the ✅ alone (panelRows in immunity.mjs). A "?" after the multiplier means their ability is not
 // revealed and the abilities they can still have disagree.
+// Among the rows of one multiplier, a move they are known to have (✅) stands above a row of possible moves (❓)
+// (v1.97.0; Martin, 2026-12-28), as the known status moves already stand above the possible ones.
 // A status move has the status moves' icon 🌀 where the multiplier would be. When the target is immune to the move,
 // or the move fails against it, "0x" stands there instead, colored like the 0x of a damaging row.
 // A status row carries the mark of its move after the name, by the same rule as a damaging move's type (Martin,

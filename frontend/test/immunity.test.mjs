@@ -389,23 +389,25 @@ test('a named move has a row of its own with its name, and possible moves still 
     row.kind === 'type'
       ? `${row.label} ${row.name || `[${row.type}]`} ${row.cues.join('')}`.trim()
       : `🌀 ${row.name} ${row.cue}`.trim();
-  // Every move named: one row for each damaging move, from the highest multiplier down, in the order they came.
+  // Every move named: one row for each damaging move, from the highest multiplier down. Among the rows of one
+  // multiplier the known moves (✅) stand above the possible one (❓), in the order they came (v1.97.0).
   assert.deepEqual(panelRows(entries, {named: true}).map(words), [
     '4x Earthquake',
     '2x Fire Blast ✅',
-    '2x Eruption ❓',
     '2x Flamethrower ✅',
+    '2x Eruption ❓',
     '.5x Surf ❓',
     '.5x Hydro Pump ❓',
     '🌀 Recover ✅',
   ]);
   // Known moves named, possible ones not: the two possible Water moves share the row of their type, and the
-  // possible Fire move has that type's row to itself, beside the two Fire moves that are known by name.
+  // possible Fire move has that type's row to itself, under the two Fire moves that are known by name (v1.97.0;
+  // before, it stood between them, where its move came in the list).
   assert.deepEqual(panelRows(entries, {named: entry => entry.cue !== '❓'}).map(words), [
     '4x Earthquake',
     '2x Fire Blast ✅',
-    '2x [Fire] ❓',
     '2x Flamethrower ✅',
+    '2x [Fire] ❓',
     '.5x [Water] ❓',
     '🌀 Recover ✅',
   ]);
@@ -417,5 +419,48 @@ test('a named move has a row of its own with its name, and possible moves still 
   assert.equal(
     panelRows([{id: 'surf', type: 'Water', category: 'Special', factor: 1}], {named: true})[0].name,
     undefined,
+  );
+});
+
+// v1.97.0 (Martin, 2026-12-28: "if one of them is definitely known, it always appears above the other").
+test('among the rows of one multiplier, a known move stands above a possible one', () => {
+  const words = row => `${row.label} ${row.name || `[${row.type}]`} ${row.cues.join('')}`.trim();
+  const named = entry => entry.cue !== '❓';
+  // His example: two moves that are 2x into his Pokémon, the possible one listed first. The known one goes on top.
+  assert.deepEqual(
+    panelRows(
+      [
+        {id: 'icebeam', name: 'Ice Beam', cue: '❓', type: 'Ice', category: 'Special', factor: 2},
+        {id: 'surf', name: 'Surf', cue: '❓', type: 'Water', category: 'Special', factor: 4},
+        {id: 'thunderbolt', name: 'Thunderbolt', cue: '✅', type: 'Electric', category: 'Special', factor: 2},
+        {id: 'psychic', name: 'Psychic', cue: '❓', type: 'Psychic', category: 'Special', factor: 2},
+        {id: 'earthpower', name: 'Earth Power', cue: '✅', type: 'Ground', category: 'Special', factor: 2},
+      ],
+      {named},
+    ).map(words),
+    // A possible move of a higher multiplier stays above a known move of a lower one: only rows of one multiplier
+    // change places. The known rows keep the order they came in, and so do the possible ones.
+    ['4x [Water] ❓', '2x Thunderbolt ✅', '2x Earth Power ✅', '2x [Ice] ❓', '2x [Psychic] ❓'],
+  );
+  // Rows with no mark (your own moves, a VGC battle's moves) count as known and keep the order they came in.
+  assert.deepEqual(
+    panelRows(
+      [
+        {id: 'surf', name: 'Surf', cue: '', type: 'Water', category: 'Special', factor: 2},
+        {id: 'icebeam', name: 'Ice Beam', cue: '', type: 'Ice', category: 'Special', factor: 2},
+        {id: 'scald', name: 'Scald', cue: '', type: 'Water', category: 'Special', factor: 2},
+      ],
+      {named: true},
+    ).map(words),
+    ['2x Surf', '2x Ice Beam', '2x Scald'],
+  );
+  // A row that holds a known move and a possible one of the same type shows ✅ alone and counts as known.
+  assert.deepEqual(
+    panelRows([
+      {id: 'icebeam', name: 'Ice Beam', cue: '❓', type: 'Ice', category: 'Special', factor: 2},
+      {id: 'eruption', name: 'Eruption', cue: '❓', type: 'Fire', category: 'Special', factor: 2},
+      {id: 'fireblast', name: 'Fire Blast', cue: '✅', type: 'Fire', category: 'Special', factor: 2},
+    ]).map(words),
+    ['2x [Fire] ✅', '2x [Ice] ❓'],
   );
 });
