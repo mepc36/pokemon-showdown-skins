@@ -12,6 +12,9 @@ export default async function () {
     () => document.querySelectorAll('#choices .moves .move-preview:not(.unknown-move)').length === 4,
   );
   // ✅ marks a move we know they have, seen or not; ❓ marks a possible one. Every Bulky Support set has Brave Bird and Roost.
+  // Each part stands in the order of move-order.mjs (v1.101.0; Martin, 2026-12-29): among the possible moves Body
+  // Press, a damaging move, then U-turn, which switches its user out, then Defog, a status move. Before v1.101.0
+  // Defog stood before U-turn.
   const marksKnown = await slide.evaluate(() => ({
     row: [...document.querySelectorAll('#choices .moves .move-preview')].map(
       button =>
@@ -22,7 +25,7 @@ export default async function () {
       .sort(),
   }));
   check(
-    marksKnown.row.join() === 'Brave Bird✅,Roost✅,Body Press❓,Defog❓' &&
+    marksKnown.row.join() === 'Brave Bird✅,Roost✅,Body Press❓,U-turn❓' &&
       marksKnown.panel.join() === 'Bug❓,Fighting❓,Flying✅',
     `Moves every remaining set has carry ✅ without having been seen and come first; possible moves carry ❓, in their move row and in their side panel: ${JSON.stringify(marksKnown)}`,
   );
@@ -93,7 +96,7 @@ export default async function () {
   const slideStart = await press(['ArrowUp', 'ArrowRight', 'ArrowRight', 'ArrowRight']);
   check(
     slideStart.focus === 'preview-move-4' &&
-      slideStart.names.join() === 'Brave Bird,Roost,Body Press,Defog' &&
+      slideStart.names.join() === 'Brave Bird,Roost,Body Press,U-turn' &&
       slideStart.before === '' &&
       slideStart.after === '+1▶' &&
       slideStart.marks === 1 &&
@@ -103,7 +106,7 @@ export default async function () {
   const slid = await press(['ArrowRight']);
   check(
     slid.focus === 'preview-move-4' &&
-      slid.names.join() === 'Roost,Body Press,Defog,U-turn' &&
+      slid.names.join() === 'Roost,Body Press,U-turn,Defog' &&
       slid.before === '◀1' &&
       slid.after === '' &&
       slid.boxes === slideStart.boxes &&
@@ -117,7 +120,7 @@ export default async function () {
   await slide.waitForFunction(() => !document.querySelector('dialog[open]'));
   const afterInfo = await slideState();
   check(
-    slidInfo.includes('U-turn') && afterInfo.names.join() === slid.names.join() && afterInfo.focus === 'preview-move-4',
+    slidInfo.includes('Defog') && afterInfo.names.join() === slid.names.join() && afterInfo.focus === 'preview-move-4',
     `The move page opens for the move the row slid to, and the row stays where it was after the page closes: ${slidInfo.split('\n')[0]} / ${JSON.stringify(afterInfo.names)}`,
   );
   // At either end the cursor stops: right at their last move and left at their first move do nothing.

@@ -11,6 +11,7 @@
 import {escapeHtml as escape, itemIcon, regionalForm} from './info-components.mjs';
 import {effectName} from './information.mjs';
 import championsData from './champions-moves.json';
+import {orderTheirMoves, stabTypes} from './move-order.mjs';
 import {holds, setHtml} from './ui.js';
 import {
   startChoice,
@@ -454,10 +455,11 @@ export function createDoublesView(ctx) {
       const moves =
         preview.side === 'own'
           ? knownMoves(ctx.ownTeam()[preview.index - 1])
-          : (arena.opponentsPlain().find(slot => slot.index === preview.index)?.moves || []).map((move, at) => ({
-              ...move,
-              index: at + 1,
-            }));
+          : // Their moves stand in the order of move-order.mjs (v1.101.0; Martin, 2026-12-29).
+            (slot =>
+              orderTheirMoves(slot?.moves || [], {types: stabTypes(slot), changes: championsData.moves}).map(
+                (move, at) => ({...move, index: at + 1}),
+              ))(arena.opponentsPlain().find(slot => slot.index === preview.index));
       rowMoves = moves;
       return {kind: 'preview', html: fourCells(moves.slice(0, 4).map(previewMove), at => previewMove(null, at))};
     }

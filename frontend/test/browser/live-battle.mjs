@@ -570,16 +570,20 @@ export default async function () {
     }),
     'On an opponent\'s page a seen move and an unseen move that every remaining set has stand under "Definitely has", and every other unseen move under "Could have"',
   );
+  // v1.101.0 (Martin, 2026-12-29): each section stands in the order of move-order.mjs, so a seen move no longer stands
+  // before an unseen one that every remaining set has. The check that seen moves come first is gone with that; the
+  // Ninetales checks below read the order itself.
   check(
     await cancel.evaluate(() => {
-      const items = [...document.querySelectorAll('.compact-move:not(.unknown-move)')];
-      const firstUnseen = items.findIndex(li => li.dataset.revealed !== 'true');
+      const sections = [...document.querySelectorAll('.compact-move:not(.unknown-move)')].map(
+        li => li.closest('[data-section]')?.dataset.section,
+      );
       return (
-        items[0]?.dataset.revealed === 'true' &&
-        items.slice(Math.max(firstUnseen, 0)).every(li => firstUnseen < 0 || li.dataset.revealed !== 'true')
+        sections.includes('always') &&
+        (!sections.includes('could') || sections.lastIndexOf('always') < sections.indexOf('could'))
       );
     }),
-    'Seen moves come first in the role page move list',
+    'On an opponent\'s page every move under "Definitely has" stands before every move under "Could have"',
   );
   await cancel.keyboard.press('i');
   await cancel.locator('#opponent-3').focus();
@@ -1300,8 +1304,10 @@ export default async function () {
     );
   const beforeFourth = await moveSections();
   check(
-    beforeFourth.always === 'auroraveil,blizzard,moonblast' &&
-      beforeFourth.could === 'encore?,freezedry?,nastyplot?' &&
+    // Both sections stand in the order of move-order.mjs (v1.101.0): an Ice and Fairy Pokémon's two STAB moves, the
+    // weaker Moonblast first, then Aurora Veil; and Freeze-Dry, a damaging move, before Encore before Nasty Plot.
+    beforeFourth.always === 'moonblast,blizzard,auroraveil' &&
+      beforeFourth.could === 'freezedry?,encore?,nastyplot?' &&
       (await cancel.locator('#modal-title').innerText()).includes('❓ 2 possible roles'),
     `With three moves known, their Ninetales lists them under "Definitely has" and its three possible fourth moves under "Could have": ${JSON.stringify(beforeFourth)}`,
   );
@@ -1335,12 +1341,14 @@ export default async function () {
     panel: [...document.querySelectorAll('#matchup-foe .move-line')].map(line => line.textContent.trim()).join(' / '),
   }));
   check(
-    fullRow.moves === 'Encore,Aurora Veil,Blizzard,Moonblast' &&
+    fullRow.moves === 'Moonblast,Blizzard,Encore,Aurora Veil' &&
       fullRow.candidates === 0 &&
       fullRow.more === 0 &&
       fullRow.panel.includes('✅') &&
-      !fullRow.panel.includes('❓'),
-    `With four moves known, the move buttons along the bottom show those four with no ❓ and no count of further moves, and their side panel has no ❓ row: ${JSON.stringify(fullRow)}`,
+      !fullRow.panel.includes('❓') &&
+      // Their side panel keeps its multipliers on top and lists the status moves in the same order (v1.101.0).
+      fullRow.panel.endsWith('🌀Encore✅ / 🌀Aurora Veil✅'),
+    `With four moves known, the move buttons along the bottom show those four in their order (v1.101.0: the two STAB moves, the weaker first, then Encore, then Aurora Veil) with no ❓ and no count of further moves, and their side panel has no ❓ row and lists its status moves the same way: ${JSON.stringify(fullRow)}`,
   );
   check(
     fullRow.focus === 'preview-move-2',
@@ -1355,7 +1363,7 @@ export default async function () {
   );
   const afterFourth = await moveSections();
   check(
-    afterFourth.always === 'encore,auroraveil,blizzard,moonblast' &&
+    afterFourth.always === 'moonblast,blizzard,encore,auroraveil' &&
       afterFourth.could === '' &&
       (await cancel.locator('#info-content .compact-move[data-candidate="true"]').count()) === 0 &&
       !(await fit(cancel)).length &&
@@ -1379,7 +1387,8 @@ export default async function () {
           .find(fact => fact.querySelector('dt').textContent.includes('PP'))
           ?.querySelector('dd').textContent || '',
     );
-  await cancel.locator('#preview-move-1').focus();
+  // Their row reads Moonblast, Blizzard, Encore, Aurora Veil (v1.101.0), so Encore is the third button.
+  await cancel.locator('#preview-move-3').focus();
   await cancel.keyboard.press('i');
   await cancel.waitForFunction(() => document.querySelector('dialog[open] #modal-title')?.textContent === 'Encore');
   const encorePP = await ppShown(cancel);
@@ -1387,7 +1396,7 @@ export default async function () {
   await cancel.keyboard.press('ArrowRight');
   const afterRight = await cancel.locator('dialog[open] #modal-title').innerText();
   await cancel.keyboard.press('i');
-  await cancel.locator('#preview-move-2').focus();
+  await cancel.locator('#preview-move-4').focus();
   await cancel.keyboard.press('i');
   await cancel.waitForFunction(
     () => document.querySelector('dialog[open] #modal-title')?.textContent === 'Aurora Veil',
