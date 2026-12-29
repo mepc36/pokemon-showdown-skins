@@ -1470,7 +1470,7 @@ export default async function () {
   await cancel.keyboard.press('Escape');
   check(
     musicOn.label === 'Play battle music' &&
-      musicOn.order === 'option-hideFoeChat,option-damageCalc,option-music' &&
+      musicOn.order === 'option-hideFoeChat,option-damageCalc,option-music,option-blockBots' &&
       musicOn.checked === 'true' &&
       musicOn.mark === '✓' &&
       musicOn.saved === undefined &&

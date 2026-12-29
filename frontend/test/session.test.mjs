@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {ShowdownSession} from '../src/session.mjs';
+import {ShowdownSession, botsBlockedIn} from '../src/session.mjs';
 import {choiceCommand, availableChoices, parsePacket, isBattleEvent} from '../src/protocol.mjs';
 import {risingEdges} from '../src/controller.mjs';
 import {demoRequest} from '../src/demo.mjs';
@@ -168,6 +168,54 @@ test('search is gated on server-confirmed identity and blocks registered bots fi
   f.authenticate();
   f.session.search();
   assert.deepEqual(f.socket.sent.slice(-3), ['|/noreply /blockbots', '|/utm null', '|/search gen9randombattle']);
+});
+// v1.102.0 (Martin, 2026-12-29: "How can we be sure it's working?"): the app keeps what Showdown's server itself says
+// about registered bots, from the settings at the end of its |updateuser| line (getUpdateuserText in server/users.ts).
+test("the server's own word on registered bots is read from the settings of its updateuser line", () => {
+  const line = settings => `mepc36363636|1|1|${JSON.stringify(settings)}`;
+  assert.equal(botsBlockedIn(line({blockChallenges: false, allowLadderBots: false, language: null})), true);
+  assert.equal(botsBlockedIn(line({allowLadderBots: true})), false);
+  // A line with no settings, with settings that do not say, or with broken settings tells nothing.
+  assert.equal(botsBlockedIn('mepc36363636|1|1'), null);
+  assert.equal(botsBlockedIn(line({blockPMs: true})), null);
+  assert.equal(botsBlockedIn('mepc36363636|1|1|{not json'), null);
+  // A status message with a bar in the settings does not cut them short.
+  assert.equal(botsBlockedIn(line({statusNote: 'a|b', allowLadderBots: false})), true);
+  const f = fixture();
+  assert.equal(f.session.state.botsBlocked, null, 'nothing is known before the server has said');
+  f.socket.receive(`|updateuser|${line({allowLadderBots: true})}`);
+  assert.equal(f.session.state.botsBlocked, false);
+  assert.equal(f.session.state.authenticated, true, 'the settings do not get in the way of the sign-in');
+  // The app opts out on sign-in, and the server answers with the changed settings.
+  assert.ok(f.socket.sent.includes('|/noreply /blockbots'));
+  f.socket.receive(`|updateuser|${line({allowLadderBots: false})}`);
+  assert.equal(f.session.state.botsBlocked, true);
+  f.socket.receive('|updateuser|mepc36363636|1|1');
+  assert.equal(f.session.state.botsBlocked, null, 'a later line with no settings is not taken for a yes');
+});
+// v1.102.0 (Martin, 2026-12-29: "move the bots option to the options section of the select menu", "Block them by
+// default"): the Options view's switch decides which of Showdown's two commands the app sends.
+test('the app opts out of bots by default, and opts in when the option is switched off', () => {
+  const blocked = fixture();
+  blocked.authenticate();
+  assert.equal(blocked.socket.sent.filter(line => line.includes('bots')).join(), '|/noreply /blockbots');
+  blocked.session.search();
+  assert.deepEqual(blocked.socket.sent.slice(-3), ['|/noreply /blockbots', '|/utm null', '|/search gen9randombattle']);
+  // Switched off before signing in: the sign-in and every search send /allowbots.
+  const allowed = fixture();
+  allowed.values.set('ps-mve-options', JSON.stringify({blockBots: false}));
+  allowed.authenticate();
+  assert.equal(allowed.socket.sent.filter(line => line.includes('bots')).join(), '|/noreply /allowbots');
+  allowed.session.search();
+  assert.deepEqual(allowed.socket.sent.slice(-3), ['|/noreply /allowbots', '|/utm null', '|/search gen9randombattle']);
+  // The switch pressed while signed in tells the server at once.
+  allowed.values.set('ps-mve-options', JSON.stringify({blockBots: true}));
+  allowed.session.applyBotsOption();
+  assert.equal(allowed.socket.sent.at(-1), '|/noreply /blockbots');
+  // Signed out, the switch sends nothing: the next sign-in does.
+  const signedOut = fixture();
+  signedOut.session.applyBotsOption();
+  assert.equal(signedOut.socket.sent.filter(line => line.includes('bots')).length, 0);
 });
 test('a name the server gives that is not the signed-in account does not unlock matchmaking', () => {
   const f = fixture();

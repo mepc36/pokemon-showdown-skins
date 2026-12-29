@@ -69,7 +69,33 @@ const OPTIONS = [
   // v1.100.0 (Martin, 2026-12-29: "add option to turn off music. add it into options menu ins select menu"). On by
   // default. Switched off, the tune stops at once; switched on again during a battle, it goes on from where it stopped.
   ['music', 'Play battle music'],
+  // v1.102.0 (Martin, 2026-12-29: "move the bots option to the options section of the select menu", "Block them by
+  // default"). On, the app opts the account out of registered bots on the ladder; off, it opts it in (botsCommand in
+  // session.mjs). The line under this switch is not a choice: it shows what Showdown's server itself reports.
+  ['blockBots', 'Block bots on the ladder'],
 ];
+// The line under the "Block bots on the ladder" switch (v1.102.0; Martin, 2026-12-29: "How can we be sure it's
+// working?", and "Yes" to showing the server's own word). It reads `state.botsBlocked`, which the session takes from
+// the settings Showdown's server sends about this account, so it is the server's answer and not the app's own claim.
+// It covers registered bots only: the server cannot tell an unregistered bot from a person. Until an account is
+// signed in on this connection it says so: a guest's settings say nothing about the account he plays as.
+// It first stood in the Setup view, for an hour; he had it moved here.
+const botsReport = () => {
+  const said = app.state?.authenticated ? app.state.botsBlocked : null;
+  return said === true
+    ? ['yes', 'Showdown reports: bots are blocked.']
+    : said === false
+      ? ['no', 'Showdown reports: bots are allowed.']
+      : ['unknown', 'Showdown reports this once you are signed in.'];
+};
+// Called whenever the session's state changes, so the line follows the server while the Options view is open.
+export function drawBotsReport() {
+  const line = $('bots-blocked');
+  if (!line) return;
+  const [blocked, words] = botsReport();
+  line.dataset.blocked = blocked;
+  if (line.textContent !== words) line.textContent = words;
+}
 // The challenge timer is the one option that is a number (v1.96.0; Martin, 2026-12-28: "Make it an input field we
 // type in. Do validation like no negative numbers, and niothing above 300 seconds, and no letters, etc."). It is a
 // text field under the switches: a finger taps it and types on the iPad's own keyboard ("well just handle it with
@@ -90,7 +116,7 @@ function showOptions(focusId = '') {
       ),
     ).join(
       '',
-    )}<label class="option-field" for="option-challenge-timer"><input id="option-challenge-timer" type="text" inputmode="numeric" maxlength="3" autocomplete="off" value="${app.options.challengeTimer}" aria-describedby="option-challenge-timer-note"><span>Seconds on the clock of a Random Battle challenge you send</span></label>
+    )}<p id="bots-blocked" class="option-note switch-note" data-blocked="${botsReport()[0]}">${escape(botsReport()[1])}</p><label class="option-field" for="option-challenge-timer"><input id="option-challenge-timer" type="text" inputmode="numeric" maxlength="3" autocomplete="off" value="${app.options.challengeTimer}" aria-describedby="option-challenge-timer-note"><span>Seconds on the clock of a Random Battle challenge you send</span></label>
     <p id="option-challenge-timer-note" class="option-note" data-bad="false">Whole seconds from ${CHALLENGE_TIMER.least} to ${CHALLENGE_TIMER.most}.</p></div>`,
     'options',
   );
@@ -99,6 +125,7 @@ function showOptions(focusId = '') {
       app.options = writeOption(localStorage, name, !app.options[name]);
       showOptions(`option-${name}`);
       updateMusic();
+      if (name === 'blockBots') app.session?.applyBotsOption();
       redraw();
     };
   const field = $('option-challenge-timer'),

@@ -109,11 +109,13 @@ function drawOverlays() {
   // VGC (v1.64.0; Martin, 2026-12-07): their six Pokémon from the team preview stand in their side panel, in three
   // columns of two, right above the names. Each shows by its look whether it is on the field, seen, fainted, not seen
   // yet or not brought (foeSixState in information.mjs). The place is fixed, so they also show while a target is
-  // picked. v1.92.0: the ones on the field stand in the left column, the ones in the back in the middle, and the ones
-  // not brought in the right column, in gray (sixPlaces in information.mjs; Martin, 2026-12-27). In v1.81.0 to
-  // v1.91.0 the ones they left behind were gone once all four brought had been seen.
+  // picked. v1.102.0 (Martin, 2026-12-29): the ones on the field stand in the left column and the ones in the back
+  // after them; one they did not bring has no cell, so once all four they brought are known only four show (sixPlaces
+  // in information.mjs). A cell is two of the grid's six tracks wide: three columns start at tracks 1, 3 and 5, and
+  // two columns stand in the panel's middle, at tracks 2 and 4, each cell as wide as among six.
+  const track = slot => (slot.columns === 2 ? 2 * slot.column : 2 * slot.column - 1);
   const cell = (slot, words, ringed) =>
-    `<span class="six-cell" data-state="${slot.state}" data-ring="${ringed}" style="grid-column:${slot.column};grid-row:${slot.row}" role="img" aria-label="${escape(slot.name)}, ${words[slot.state]}"><span class="picon" aria-hidden="true" style="${escape(app.arena.icon(slot.name))}"></span></span>`;
+    `<span class="six-cell" data-state="${slot.state}" data-ring="${ringed}" style="grid-column:${track(slot)} / span 2;grid-row:${slot.row}" role="img" aria-label="${escape(slot.name)}, ${words[slot.state]}"><span class="picon" aria-hidden="true" style="${escape(app.arena.icon(slot.name))}"></span></span>`;
   const theirs = doublesMode() && app.arena ? app.arena.opponentsPlain().filter(slot => slot.revealed) : [];
   const six = sixPlaces(
     theirs.map(slot => ({...slot, state: foeSixState(slot), order: slot.position === 'right' ? 1 : 0})),
@@ -125,7 +127,9 @@ function drawOverlays() {
   $('foe-six').hidden = !six.length;
   // VGC (v1.92.0; Martin, 2026-12-27: "render my 6 mons underneath my moves in vgc doubles format"): your own six
   // stand in your side panel, under the move list, by the rule their six follow and with the same looks (ownSixState
-  // and sixPlaces in information.mjs). The two you left behind stand in the right column, in gray. Your ring is drawn
+  // and sixPlaces in information.mjs). v1.102.0 (Martin, 2026-12-29): the two you left behind have no cell, and your
+  // side is the mirror of theirs, with the ones on the field in the right column and the ones in the back in the
+  // left one. At team preview all six still show, in the team's order. Your ring is drawn
   // round the one your side panel is about. Once the battle is over they are not shown: the replay's row takes 50px
   // from the panel, and four moves at their full size, the six and the row of Select, Start and Chat do not fit in
   // what is left (he said yes to that on 2026-12-27).
@@ -135,6 +139,7 @@ function drawOverlays() {
     doublesMode() && app.arena && !over
       ? app.arena.ownSix().map(slot => ({...slot, state: ownSixState(slot, atPreview)}))
       : [],
+    {mirror: true},
   );
   const ringedIdent = mine.length ? app.doublesView?.rings().ownIdent || '' : '';
   setHtml(

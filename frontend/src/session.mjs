@@ -49,6 +49,23 @@ const chatRefusalText = value =>
     )
     .trim();
 
+// What an |updateuser| line says about registered bots on the ladder (v1.102.0; Martin, 2026-12-29: "How can we be
+// sure it's working?", and "Yes" to showing the server's own word in the Setup view). `value` is the line after
+// "|updateuser|": NAME|NAMED|AVATAR|SETTINGS, where SETTINGS is the account's settings as JSON. Its `allowLadderBots`
+// is false for an account that the server never matches with a registered bot (`matchmakingOK` in Showdown's
+// server/ladders.ts), which is how every account starts. Returns true when bots are blocked, false when they are
+// allowed, and null when the line has no settings or does not say.
+export function botsBlockedIn(value) {
+  const settings = String(value).split('|').slice(3).join('|');
+  if (!settings) return null;
+  try {
+    const allowed = JSON.parse(settings)?.allowLadderBots;
+    return typeof allowed === 'boolean' ? !allowed : null;
+  } catch {
+    return null;
+  }
+}
+
 export class ShowdownSession {
   // packTeam turns a team's export text into the packed line "/utm" takes (main.js passes Showdown's own packer).
   constructor({
@@ -89,6 +106,11 @@ export class ShowdownSession {
       // on whichever account signs in (v1.88.0). '' until somebody has signed in on this browser.
       user: username || '',
       authenticated: false,
+      // botsBlocked: what Showdown's server says about this connection's account and registered bots on the ladder
+      // (v1.102.0). true: the account does not match into them; false: it allows it; null: the server has not said.
+      // It is read from the settings the server sends with every |updateuser| line (`allowLadderBots`,
+      // getUpdateuserText in Showdown's server/users.ts), never from what the app itself sent.
+      botsBlocked: null,
       challenge: '',
       room: '',
       request: null,
@@ -262,6 +284,7 @@ export class ShowdownSession {
     Object.assign(this.state, {
       status: 'Connecting…',
       authenticated: false,
+      botsBlocked: null,
       challenge: '',
       request: null,
       pending: false,
@@ -309,6 +332,7 @@ export class ShowdownSession {
       Object.assign(this.state, {
         status: 'Disconnected · reconnecting…',
         authenticated: false,
+        botsBlocked: null,
         challenge: '',
         request: null,
         pending: false,
@@ -322,6 +346,19 @@ export class ShowdownSession {
       this.retry = this.schedule(() => this.connect(), Math.min(1000 * 2 ** this.attempt++, 15000));
     };
   }
+  // What the app tells Showdown about registered bots on the ladder: the Options view's "Block bots on the ladder"
+  // (`blockBots` in options.mjs, on by default). `/blockbots` opts the account out, which is also how every account
+  // starts on the server, and `/allowbots` opts it in. `/noreply` keeps the server's answer out of the chat; the
+  // server reports the changed setting in its next |updateuser| line, which `botsBlocked` is read from.
+  // The official client's own checkbox sends the same two commands (panel-mainmenu.tsx).
+  botsCommand() {
+    return `/noreply /${readOptions(this.storage).blockBots ? 'blockbots' : 'allowbots'}`;
+  }
+  // The Options view calls this when its switch is pressed, so the server hears the new choice at once and not only
+  // at the next search. Signed out, nothing is sent: the sign-in sends it.
+  applyBotsOption() {
+    if (this.state.authenticated) this.send(this.botsCommand());
+  }
   stop() {
     this.stopped = true;
     ++this.epoch;
@@ -331,6 +368,7 @@ export class ShowdownSession {
     Object.assign(this.state, {
       status: 'Offline',
       authenticated: false,
+      botsBlocked: null,
       challenge: '',
       request: null,
       searching: false,
@@ -466,13 +504,14 @@ export class ShowdownSession {
           if (this.auth.hasToken()) void this.login();
         } else if (type === 'updateuser') {
           const [name, named] = value.split('|');
+          this.state.botsBlocked = botsBlockedIn(value);
           const authenticated = named === '1' && !!toID(name) && toID(name) === toID(this.expectedUser);
           if (authenticated && !this.state.authenticated) {
             this.state.authenticated = true;
             this.state.status = `Signed in as ${name}`;
             this.state.notice = '';
             this.attempt = 0;
-            this.send('/noreply /blockbots');
+            this.send(this.botsCommand());
             if (this.state.room && !this.state.ended) this.send(`/join ${this.state.room}`);
             if (this.seriesLive()) this.send(`/join ${this.state.series.room}`);
           }
@@ -937,7 +976,7 @@ export class ShowdownSession {
       teamProblems: null,
     });
     this.awaitingTeamCheck = !!team;
-    this.send('/noreply /blockbots');
+    this.send(this.botsCommand());
     this.send(`/utm ${team || 'null'}`);
     this.send(`/search ${format}`);
     this.state.searching = true;

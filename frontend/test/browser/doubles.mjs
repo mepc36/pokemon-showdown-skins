@@ -402,9 +402,10 @@ export default async function () {
         ),
       };
     }, side);
-  const sixInPlace = six =>
+  // `columns`: three while one of theirs is not seen yet, and two once the two they left behind are gone (v1.102.0).
+  const sixInPlace = (six, columns = 3) =>
     six.rows === 2 &&
-    six.columns === 3 &&
+    six.columns === columns &&
     six.icons &&
     six.box[0] >= six.panel[0] + 7 &&
     six.box[2] <= six.panel[2] - 7 &&
@@ -424,9 +425,10 @@ export default async function () {
   // v1.92.0 (Martin, 2026-12-27: "render my 6 mons underneath my moves in vgc doubles format"): your own six stand in
   // your side panel, under the list of moves and above the place of a finger's Select, Start and Chat (126px up from
   // the battle view's bottom edge), in cells as wide as theirs. At team preview nobody is picked yet.
-  const ownSixInPlace = own =>
+  // `columns`: three at team preview, and two during a battle, when only the four you brought show (v1.102.0).
+  const ownSixInPlace = (own, columns = 3) =>
     own.rows === 2 &&
-    own.columns === 3 &&
+    own.columns === columns &&
     own.icons &&
     own.cell === cellAmongSix &&
     own.box[0] >= own.panel[0] + 7 &&
@@ -605,18 +607,25 @@ export default async function () {
   });
   // v1.92.0 (Martin, 2026-12-27: "the unbrought pokemon should always be far right column, the active pokemon should be
   // in far left column. pokemon in back in middle column. make sure rules for their 6 are the same"): the two on the
-  // field stand in the left column, and the four nobody has seen fill the middle and the right. Your own six follow
-  // the same rule: the two on the field, the two in the back, and at the right the two you left behind, in gray.
+  // field stand in the left column, and the four nobody has seen fill the middle and the right.
+  // v1.102.0 (Martin, 2026-12-29: "I want to just delete their sprites entirely. Some only show 4 not 6. Do same for my
+  // side", "make my active pokemon appear in far right column not far left. And my bench pokemon in left column"): of
+  // your own, only the four you brought show, as the mirror of theirs: the two in the back in the left column, the two
+  // on the field in the right one. The four stand in the middle of the six's box, each cell as wide as among six.
+  const ownCellAtPreview = ownSix.cell;
   ownSix = await sixOf('own');
   check(
     ownSix.states ===
-      'Rillaboom, on the field | Starmie, on the field | Wyrdeer, not on the field | Feraligatr, not on the field | Hawlucha, not brought | Infernape, not brought' &&
-      ownSix.places === '11,12,21,22,31,32' &&
+      'Rillaboom, on the field | Starmie, on the field | Wyrdeer, not on the field | Feraligatr, not on the field' &&
+      ownSix.places === '21,22,11,12' &&
+      ownSix.columns === 2 &&
+      ownSix.offMiddle === 0 &&
+      ownSix.cell === ownCellAtPreview &&
       ownSix.ringed === 'Rillaboom, on the field' &&
-      ownSixInPlace(ownSix) &&
+      ownSixInPlace(ownSix, 2) &&
       JSON.stringify(ownSix.box) === ownSixAtPreview &&
       (await doubles.evaluate(() =>
-        ['on the field', 'not on the field', 'not brought']
+        ['on the field', 'not on the field']
           .map(words => {
             const cell = [...document.querySelectorAll('#own-six .six-cell')].find(found =>
               found.getAttribute('aria-label').endsWith(`, ${words}`),
@@ -624,8 +633,8 @@ export default async function () {
             return getComputedStyle(cell).backgroundColor;
           })
           .join(' '),
-      )) === 'rgb(201, 237, 214) rgb(251, 238, 181) rgb(231, 235, 239)',
-    `In the battle your own six stand by column, the two on the field at the left in green, the two in the back in the middle in yellow and the two you left behind at the right in gray, in the place they had at team preview, with your ring round the one that is choosing: ${JSON.stringify(ownSix)}`,
+      )) === 'rgb(201, 237, 214) rgb(251, 238, 181)',
+    `In the battle only the four you brought show in your side panel, the two in the back at the left in yellow and the two on the field at the right in green, in the middle of the place the six had at team preview and each as wide as then, with your ring round the one that is choosing: ${JSON.stringify(ownSix)}`,
   );
   check(
     six.states ===
@@ -1586,17 +1595,19 @@ export default async function () {
   await doubles.waitForFunction(
     () => document.querySelectorAll('#foe-six .six-cell[data-state="fainted"]').length === 4,
   );
+  // v1.102.0 (Martin, 2026-12-29: "I want to just delete their sprites entirely. Some only show 4 not 6"): the two
+  // they left behind have no cell any more, so four show, in two columns in the middle of the six's box, each cell
+  // as wide as among six. (In v1.92.0 to v1.101.0 those two stood in the right column, in gray.)
   six = await sixOf();
   check(
-    six.states ===
-      'Inteleon, fainted | Sandaconda, fainted | Farfetch’d, fainted | Rampardos, fainted | Malamar, not brought | Wyrdeer, not brought' &&
-      six.places === '11,12,21,22,31,32' &&
+    six.states === 'Inteleon, fainted | Sandaconda, fainted | Farfetch’d, fainted | Rampardos, fainted' &&
+      six.places === '11,12,21,22' &&
+      six.columns === 2 &&
+      six.offMiddle === 0 &&
       six.cell === cellAmongSix &&
-      sixInPlace(six) &&
-      (await doubles.evaluate(
-        () => getComputedStyle(document.querySelector('#foe-six .six-cell[data-state="out"]')).backgroundColor,
-      )) === 'rgb(231, 235, 239)',
-    `Once all four they brought have been seen, the two they left behind stand in the right column of their six, in gray, and the fainted fill the left and the middle column: ${JSON.stringify(six)}`,
+      sixInPlace(six, 2) &&
+      (await doubles.locator('#foe-six .six-cell[data-state="out"]').count()) === 0,
+    `Once all four they brought have been seen, the two they left behind have no cell: four show in two columns in the middle of the six's box, each as wide as among six: ${JSON.stringify(six)}`,
   );
   // Your own six are not shown once the battle is over: the replay's row takes their room (v1.92.0).
   check(

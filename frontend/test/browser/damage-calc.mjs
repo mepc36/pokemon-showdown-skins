@@ -142,7 +142,7 @@ export default async function () {
   await shut(page);
   check(
     calcOptionOn.label === 'Open the damage calc with ZL' &&
-      calcOptionOn.order === 'option-hideFoeChat,option-damageCalc,option-music' &&
+      calcOptionOn.order === 'option-hideFoeChat,option-damageCalc,option-music,option-blockBots' &&
       calcOptionOn.checked === 'true' &&
       calcOptionOn.mark === '✓' &&
       calcOptionOn.saved === undefined &&

@@ -39,7 +39,18 @@ window.WebSocket = class {
     messages.textContent += message + '\n';
     // The server takes an assertion that starts with "good" and gives the connection the name that was asked for.
     const renamed = message.match(/^\|\/trn (\w+),0,good/);
-    if (renamed) queueMicrotask(() => this.onmessage?.({data: `|updateuser| ${renamed[1]}|1|1`}));
+    // The real server ends the line with the account's settings as JSON; `allowLadderBots` is false for an account
+    // that does not match into registered bots, which is how every account starts. /blockbots and /allowbots change
+    // it, and the server then sends the line again (v1.102.0, the Options view's "Block bots on the ladder").
+    const bots = message.match(/^\|\/noreply \/(block|allow)bots$/);
+    if (renamed) this.named = renamed[1];
+    if (bots) this.allowsBots = bots[1] === 'allow';
+    if ((renamed || bots) && this.named)
+      queueMicrotask(() =>
+        this.onmessage?.({
+          data: `|updateuser| ${this.named}|1|1|${JSON.stringify({blockChallenges: false, allowLadderBots: this.allowsBots === true, language: null})}`,
+        }),
+      );
   }
   close() { this.readyState = 3; }
 };
