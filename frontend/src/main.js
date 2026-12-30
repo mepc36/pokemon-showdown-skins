@@ -17,8 +17,7 @@ import {demoLines, demoRequest} from './demo.mjs';
 import {app} from './app-state.js';
 import {$, modal, closeModal} from './ui.js';
 import {
-  lastMovesByPokemon,
-  moveRequests,
+  clearBattleNotes,
   doublesMode,
   music,
   sets,
@@ -45,6 +44,9 @@ import {readyAsked, moveFromReady, confirmAtReady, tickSeries} from './views/ser
 import {showTeams, turnTeamsPage, openTeamDetail, showTeamProblems} from './views/vgc-teams.js';
 import {showStats} from './views/ladder-stats.js';
 import {turnReplaysPage} from './views/replays.js';
+import {readReplays} from './replays.mjs';
+import {loadReplayLogs, saveReplayLog} from './replay-logs.js';
+import {watchedState, fillWatched} from './saved-battle.js';
 import {showInfo, navigateInfo, info} from './views/pages.js';
 import {
   focusFirstMove,
@@ -141,18 +143,27 @@ async function init() {
     storage: localStorage,
     packTeam,
     onDeclined: challengeDeclined,
-    onState(next) {
+    // A battle's messages arrive with its replay's link, and are kept so the app can play the battle again
+    // (v1.104.0, replay-logs.js). Only the battles of the saved replays stay kept.
+    onReplay(battle) {
+      void saveReplayLog(
+        battle,
+        readReplays(localStorage).map(replay => replay.url),
+      );
+    },
+    onState(live) {
+      // A search, or a battle of your own that is under way, puts a saved battle that is being played again away
+      // (v1.104.0), as a search puts a finished battle away.
+      if (app.watch && ((live.room && !live.ended) || live.searching)) app.watch = null;
+      // While a saved battle is played again, its own fields lie over the live session's state (saved-battle.js).
+      const next = watchedState(live);
       const problems = next.teamProblems && next.teamProblems !== app.state.teamProblems ? next.teamProblems : null;
       if (next.room !== app.state.room) app.doublesView?.reset();
-      if (app.state.room && !next.room) {
-        app.lastRequest = null;
-        app.lastMovesRequest = null;
-        lastMovesByPokemon.clear();
-        moveRequests.clear();
-        app.ownOrder = [];
-      }
-      if (next.room && next.room !== musicRoom) {
-        musicRoom = next.room;
+      if (app.state.room && !next.room) clearBattleNotes();
+      // A saved battle that is played again is no new battle to the music: the tune stays the one it was, so the
+      // next battle of your own still gets another one.
+      if (live.room && live.room !== musicRoom) {
+        musicRoom = live.room;
         music.newBattle();
       }
       // A new battle starts on your active Pokémon: nothing from the last battle stays previewed, and the cursor
@@ -178,6 +189,8 @@ async function init() {
       )
         closeModal();
       app.state = next;
+      // A saved battle that was just opened has its requests noted now, before the battle view is drawn.
+      fillWatched();
       updateMusic();
       redraw();
       drawBotsReport();
@@ -185,12 +198,14 @@ async function init() {
     },
     onBattle(packet) {
       try {
-        if (app.arena.room !== packet.room) {
-          app.lastRequest = null;
-          app.lastMovesRequest = null;
-          lastMovesByPokemon.clear();
-          moveRequests.clear();
-          app.ownOrder = [];
+        // While a saved battle is played again (v1.104.0), a late line of the last real battle's room is left out:
+        // the field shows the saved battle. A room's whole log is a battle of your own starting, which puts the
+        // saved battle away.
+        if (app.watch && !packet.snapshot) return;
+        const other = !!app.watch || app.arena.room !== packet.room;
+        app.watch = null;
+        if (other) {
+          clearBattleNotes();
           if (modal.open && app.infoPage) closeModal();
         }
         app.arena.receive(packet);
@@ -200,6 +215,8 @@ async function init() {
     },
   });
   app.state = app.session.state;
+  // Which saved replays have their battle kept in this browser, so A on one plays it in the app.
+  void loadReplayLogs();
   app.doublesView = createDoublesView({
     session: app.session,
     arena: app.arena,

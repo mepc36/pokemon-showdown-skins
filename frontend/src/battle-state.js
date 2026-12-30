@@ -7,6 +7,7 @@ import {PossibleSets, narrowSets} from './possible-sets.mjs';
 import {VgcSets} from './vgc-sets.mjs';
 import {demoRequest} from './demo.mjs';
 import {knownOwnMoves, stableOwnOrder, isChoiceItem} from './information.mjs';
+import {sentNatures} from './teams.mjs';
 import {createRequestHistory} from './request-history.mjs';
 import {assetPath, missingAssetWarning} from './assets.mjs';
 import {app} from './app-state.js';
@@ -142,14 +143,40 @@ export function refreshMoveHints() {
 // offline preview is a recorded battle, and there it is that battle's own player. Until v1.88.0 this was one name in
 // public/config.json.
 export const ownUser = () => (app.fixture ? demoRequest.side?.name || '' : app.state?.user || '');
-export function startLive() {
-  app.fixture = false;
-  app.localNotice = '';
+// The account whose battle is on the battle view: the one that played the saved battle while the app plays one again
+// (v1.104.0), otherwise the account the app plays as.
+export const battleUser = () => app.watch?.user || ownUser();
+// The natures of your team in the battle on the battle view, as [species, nature]: the ones kept with a saved battle
+// while the app plays it again, otherwise those of the team the app last sent (teams.mjs).
+export const ownNatures = () => (app.watch ? app.watch.natures : sentNatures(localStorage));
+// What the app keeps from one battle's requests: your team, the last list of moves, each Pokémon's last moves, the
+// move lists by turn, and the order of your team. A new battle starts with none of it.
+export function clearBattleNotes() {
   app.lastRequest = null;
   app.lastMovesRequest = null;
   lastMovesByPokemon.clear();
   moveRequests.clear();
   app.ownOrder = [];
+}
+// Keeps what one request of a random battle tells. redraw() calls it with the request in force, and a saved battle
+// that is played again hands it every request the battle had (saved-battle.js). `turn` is the newest turn the server
+// has named.
+export function noteRequest(request, turn) {
+  if (request?.side) app.lastRequest = request;
+  if (request?.active?.[0]?.moves?.length) {
+    app.lastMovesRequest = request;
+    const ident = request.side?.pokemon?.find(pokemon => pokemon.active)?.ident;
+    if (ident) lastMovesByPokemon.set(ident, request.active[0].moves);
+  }
+  // Every move list is kept with its turn, for the replay's move row.
+  if (!app.fixture) moveRequests.note(request, turn);
+}
+export function startLive() {
+  app.fixture = false;
+  app.localNotice = '';
+  // Connecting puts a saved battle that is being played again away.
+  app.watch = null;
+  clearBattleNotes();
   app.selectedMoveId = '';
   app.arena.reset(DEMO_ROOM);
   app.session.connect();

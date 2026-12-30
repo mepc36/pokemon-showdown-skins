@@ -15,6 +15,14 @@ export const app = {
   state: {},
   // True while the offline preview shows its test battle; false once the app has connected to Showdown.
   fixture: true,
+  // The saved battle the app is playing again (v1.104.0, saved-battle.js); null when it plays none. While it is set,
+  // `state` above is the session's state with this battle's own fields laid over it (watchedState).
+  //   url      the replay's link, which the battle is kept under
+  //   user     the account that played it
+  //   state    the fields of a session's state that are about one battle, as they were when the battle ended
+  //   natures  the natures of the team sent for it, as [species, nature]; [] for a random battle
+  //   steps    every request of the battle with its turn, until fillWatched has read them; null after that
+  watch: null,
   // Tera is switched on for the next move.
   tera: false,
   lastRequest: undefined,

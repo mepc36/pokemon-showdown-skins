@@ -16,10 +16,18 @@ import {
   statMarks,
   baseSpeciesId,
 } from '../information.mjs';
-import {sentNatures} from '../teams.mjs';
 import {app} from '../app-state.js';
 import {$, escape, nameTag} from '../ui.js';
-import {doublesMode, sets, inferSets, teraSpent, ownTeam, knownMoves, foeLockedMove} from '../battle-state.js';
+import {
+  doublesMode,
+  sets,
+  inferSets,
+  teraSpent,
+  ownTeam,
+  knownMoves,
+  foeLockedMove,
+  ownNatures,
+} from '../battle-state.js';
 
 // The parts both kinds of battle build their side panels from. They only turn values into markup.
 // range: the value is a range like "101–133", which is drawn smaller so both numbers fit the box.
@@ -514,8 +522,7 @@ function renderDoublesMatchup() {
   // Your item and your nature. The nature is the one the team had when the app sent it (teams.mjs); the server's
   // request never tells it.
   const ownItemNow = app.arena.ownItemNow(user);
-  const ownNature =
-    sentNatures(localStorage).find(([species]) => baseSpeciesId(species) === baseSpeciesId(userName))?.[1] || '';
+  const ownNature = ownNatures().find(([species]) => baseSpeciesId(species) === baseSpeciesId(userName))?.[1] || '';
   const ownHeld = {
     item: heldRow(ownItemNow.item ? itemRow({held: ownItemNow.item}) : itemRow({lost: ownItemNow.previous})),
     ability: abilityLine(abilityNames([user.ability || user.baseAbility])),

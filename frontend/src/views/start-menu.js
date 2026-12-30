@@ -293,7 +293,10 @@ export function showForfeitChoice() {
 // shouldn't kep track of every recent user if we haven't successfully rematched them, or asked for them by name").
 const lastOpponent = () => {
   const {live, inSeries} = menuState();
-  return live && !!app.state.room && !!app.state.ended && !inSeries ? app.arena?.foeName(ownUser()) || '' : '';
+  // A saved battle that is played again is no battle that just ended, so it names nobody here (v1.104.0).
+  return live && !app.watch && !!app.state.room && !!app.state.ended && !inSeries
+    ? app.arena?.foeName(ownUser()) || ''
+    : '';
 };
 // Whether the app accepts open team sheets in a VGC battle (session.mjs reads the same key). Closed until he opens them.
 const sheetsOpen = () => localStorage.getItem(SHEETS_KEY) === 'open';

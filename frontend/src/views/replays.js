@@ -17,13 +17,15 @@
 //   Time        the day and the time the battle ended, like "Dec 30, 11:26 AM", last
 // The button, the icons and the time stand in the team list's order (the design guideline about columns two lists
 // share); the columns the team list does not have stand between them.
-// A opens the replay on Showdown's replay site in a new tab. Up and Down stop at the page's first and last row.
+// A plays the replay in the app when its battle is kept (v1.104.0), and otherwise opens it on Showdown's replay site
+// in a new tab. Up and Down stop at the page's first and last row.
 // B goes back to the Select menu. Until v1.103.0 the button read "YOUR NAME vs. THEIR NAME" with the format in small
 // letters, and the list had no headers and no team's name.
 import {readReplays, replayTimeLabel} from '../replays.mjs';
 import {RANDOM} from '../formats.mjs';
 import {$, escape, btn, modal, showModal} from '../ui.js';
 import {pokemonIcons} from './vgc-teams.js';
+import {canWatch, watchReplay} from '../saved-battle.js';
 
 const RESULT_WORDS = {won: 'Won', lost: 'Lost', tied: 'Tie'};
 
@@ -75,8 +77,15 @@ export function showReplays() {
       : '<p class="empty-info">No replay is saved yet.</p>',
     'replays',
   );
+  // A plays the replay in the app when its battle is kept in this browser and no battle, search, challenge or series
+  // of your own is under way (v1.104.0, saved-battle.js). Otherwise A opens it on Showdown's replay site in a new
+  // tab, as A always did: a replay saved before v1.104.0 has no battle kept. Which of the two it is, is decided in
+  // the press itself, because a browser opens a new tab only then.
   shown.forEach((replay, at) => {
-    $(`replay-${at + 1}`).onclick = () => window.open(replay.url, '_blank', 'noopener');
+    $(`replay-${at + 1}`).onclick = () => {
+      if (canWatch(replay)) void watchReplay(replay);
+      else window.open(replay.url, '_blank', 'noopener');
+    };
   });
   // The cursor stands on the newest replay. After a page turn it keeps its row, or takes the page's last row when
   // the page is shorter. With no replay it stands on the view itself.

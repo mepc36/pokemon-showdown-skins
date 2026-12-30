@@ -48,7 +48,10 @@
 - `vgc-teams.js` holds the VGC team list and one team's six Pokémon.
 - `series.js` holds what a best-of-three series shows: the overlay over the field between two games, with the last game's result and the "Ready for game N" button, and the words of the name lines at the bottom of their side panel (`nameLines`): two names in a single battle, and "Set:" over each name with its won games in a game of a series.
 - `ladder-stats.js` holds the Ladder stats view.
+- `replays.js` holds the Replays view of the Select menu: a row of headers and one row for each saved replay (their name, the format, the icons, your team's name, the result, the time), seven a page. A on a row plays the battle again in the app when its battle is kept (`canWatch` and `watchReplay` of `src/saved-battle.js`), and otherwise opens the replay on Showdown's site.
 - `errors.js` holds the error view, the Errors view, the warning mark, and `safe`. The Errors view shows four lines a page with one button, Clear, which has the cursor; Up and Down turn the page (`turnErrorsPage`, v1.87.0).
+- `src/saved-battle.js` plays a saved battle again on the battle view (v1.104.0). It reads the battle's kept messages through a session of its own that has no connection, gives the field the battle's lines, and puts the battle's own fields of the session's state into `app.watch`; `watchedState` lays them over the live session's state, which `onState` in `main.js` does for every state, and `fillWatched` notes the battle's requests before the battle view is drawn. A battle of your own that starts, and connecting, put the saved battle away (`app.watch = null` in `main.js` and in `startLive`).
+- `src/replay-logs.js` keeps each battle's messages in the browser's IndexedDB, by its replay's link, and knows at once which links have a battle kept (`hasReplayLog`). The session hands a battle's messages over when its replay's link arrives (`onReplay` in `src/session.mjs`), and only the battles of the saved replays stay kept.
 - `src/doubles-view.js` holds the controls of a VGC doubles battle. The views hand a doubles battle to it. It also holds the two rings: the one Pokémon of each side that the side panels compare (`ownRing`, `foeRing`, `matchup`, `rings`).
 - A view may import another view. No view imports `main.js`.
 
@@ -78,6 +81,7 @@
 - `src/rating.mjs` reads the public ladder rating.
 - `src/record.mjs` keeps wins, losses and the peak Elo in the browser.
 - `src/recent-users.mjs` keeps the users last challenged.
+- `src/replays.mjs` keeps the list of saved replays in local storage: for each of the last 50 games its link and a few words (both names, the format, your team's name, your Pokémon, the game of a series, the result, the time). `replayTimeLabel` words the time of a row.
 - `src/options.mjs` keeps the choices of the Options view: four switches (`music` says whether the battle's tune plays; `updateMusic` in `src/battle-state.js` reads it; `blockBots` says which of Showdown's two bot commands the session sends) and the challenge timer, whole seconds from 10 to 300 with 150 as the default (`challengeTimerSeconds` says what a typed text means).
 
 ## Rules of the game, with no screen in them

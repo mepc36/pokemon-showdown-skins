@@ -91,7 +91,8 @@ let chatRead = {room: '', keys: new Set()};
 // typed in would close the keyboard.
 let chatError = '';
 let chatOwnBefore = null;
-const canChat = () => !app.fixture && !!app.session?.canChat();
+// A saved battle that is played again has no room on the server to write to (v1.104.0).
+const canChat = () => !app.fixture && !app.watch && !!app.session?.canChat();
 const ownChatCount = () => (app.state.chat || []).filter(message => message.own).length;
 function sendChat() {
   const box = $('chat-text');
