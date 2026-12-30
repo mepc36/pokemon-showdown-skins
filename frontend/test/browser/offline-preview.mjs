@@ -1608,6 +1608,10 @@ export default async function () {
                     ? ['Rillaboom', 'Starmie', 'Wyrdeer', 'Feraligatr']
                     : ['Grumpig', 'Palossand', 'Excadrill', 'Amoonguss', 'Breloom', 'Iron Hands'],
               format: number < 3 ? 'VGC Reg M-C Bo3' : 'Random Battle',
+              // v1.103.0: the name of the team sent for a VGC battle. The newest replay has none, as one saved
+              // before v1.103.0, and a random battle never has one.
+              team:
+                number === 1 ? 'Sun room v3' : number === 2 ? 'Rain balance with Pelipper and Archaludon' : undefined,
               game: number < 3 ? 3 - number : 0,
               result: ['won', 'lost', 'tied'][number % 3],
               time: at(20 - number, 15, 4),
@@ -1622,49 +1626,65 @@ export default async function () {
         page.evaluate(() => ({
           title: document.querySelector('#modal-title').textContent,
           view: document.querySelector('#modal').dataset.view,
-          rows: [...document.querySelectorAll('#replay-list > button[id^="replay-"]')].map(button =>
-            [
-              button,
-              button.nextElementSibling.nextElementSibling,
-              button.nextElementSibling.nextElementSibling.nextElementSibling,
-            ]
+          // v1.103.0: a row is the button with their name, the format, the icons, your team's name, the result and
+          // the time. The icons have no words, so a row reads as its five cells of words.
+          rows: [...document.querySelectorAll('#replay-list > button[id^="replay-"]')].map(button => {
+            const cells = [button];
+            for (let at = 0; at < 5; at++) cells.push(cells.at(-1).nextElementSibling);
+            return cells
+              .filter(cell => cell.className !== 'team-six')
               .map(cell => cell.textContent.trim())
-              .join(' | '),
-          ),
-          // v1.93.0: the columns stand in the team list's order: the button, the icons, the result, the time.
+              .join(' | ');
+          }),
+          // v1.103.0: a row of headers stands over the list, one over each column.
+          headers: [...document.querySelectorAll('#replay-list > .replay-head')].map(head => head.textContent).join(),
+          // The columns stand in this order, the button, the icons and the time as in the team list (v1.93.0), and
+          // each header starts where its column starts and stands above the first row.
           columns: (() => {
-            const lefts = [...document.querySelectorAll('#replay-list > *')]
-              .slice(0, 4)
-              .map(
-                cell =>
-                  `${cell.tagName === 'BUTTON' ? 'button' : cell.className}@${Math.round(cell.getBoundingClientRect().left)}`,
-              );
-            const places = lefts.map(found => Number(found.split('@')[1]));
+            const cells = [...document.querySelectorAll('#replay-list > *')],
+              heads = cells.slice(0, 6).map(cell => cell.getBoundingClientRect()),
+              first = cells.slice(6, 12);
+            const places = first.map(cell => Math.round(cell.getBoundingClientRect().left));
             return (
-              lefts.map(found => found.split('@')[0]).join() === 'button,team-six,team-used,team-used' &&
-              places.every((left, at) => !at || left > places[at - 1])
+              first.map(cell => (cell.tagName === 'BUTTON' ? 'button' : cell.className)).join() ===
+                'button,team-used,team-six,team-used,team-used,team-used' &&
+              places.every((left, at) => !at || left > places[at - 1]) &&
+              heads.every((head, at) => Math.round(head.left) === places[at]) &&
+              heads.every(head => head.bottom <= first[0].getBoundingClientRect().top)
             );
           })(),
+          // v1.103.0: no words of a column end in dots but a user name or a team's name that is too long for its
+          // column: the format, the result and the time always show whole, and so does every header.
+          cut: [...document.querySelectorAll('#replay-list > .team-used, #replay-list > .replay-head')]
+            .filter(cell => cell.scrollWidth > cell.clientWidth)
+            .map(cell => cell.textContent)
+            .join(),
           // v1.93.0: each row's icons, by the names their cell says, and how the icons of the first full row lie.
           icons: [...document.querySelectorAll('#replay-list > button[id^="replay-"]')].map(button => {
-            const cell = button.nextElementSibling;
+            const cell = button.nextElementSibling.nextElementSibling;
             return `${cell.className}:${cell.getAttribute('aria-label')}:${cell.querySelectorAll('.picon').length}`;
           }),
           iconRow: (() => {
-            const cell = document.querySelector('#replay-4')?.nextElementSibling,
+            const cell = document.querySelector('#replay-4')?.nextElementSibling.nextElementSibling,
               icons = [...(cell?.querySelectorAll('.picon') || [])].map(icon => icon.getBoundingClientRect()),
               box = cell?.getBoundingClientRect();
             return {
               lines: new Set(icons.map(icon => Math.round(icon.top))).size,
               inside: icons.every(icon => icon.left >= box.left - 1 && icon.right <= box.right + 1),
               afterButton: !!box && box.left >= document.querySelector('#replay-4').getBoundingClientRect().right,
+              // v1.103.0: the icons are three quarters of their size, so six stand on one line beside five other columns.
+              width: Math.round(icons[0]?.width || 0),
             };
           })(),
           places: document.querySelectorAll('#replay-list > button').length,
           // The color of each row's result word (v1.94.0): Won, Lost and Tie are the first three rows here.
           resultColors: [...document.querySelectorAll('#replay-list > button[id^="replay-"]')]
             .slice(0, 3)
-            .map(button => getComputedStyle(button.nextElementSibling.nextElementSibling).color)
+            .map(
+              button =>
+                getComputedStyle(button.nextElementSibling.nextElementSibling.nextElementSibling.nextElementSibling)
+                  .color,
+            )
             .join(' '),
           status: document.querySelector('#replays-status')?.textContent || '',
           arrows: ['before', 'after'].map(side => document.querySelector('#replays-status')?.dataset[side]).join(),
@@ -1695,8 +1715,10 @@ export default async function () {
         replaysFirst.title === 'Replays' &&
           replaysFirst.view === 'replays' &&
           replaysFirst.rows.join(' / ') ===
-            'mepc36363636 vs. Rival 1Reg M-C Bo3, Game 3 | Won | Jun 20, 3:04 PM / mepc36363636 vs. Rival 2Reg M-C Bo3, Game 2 | Lost | Jun 19, 3:04 PM / mepc36363636 vs. Rival 3Reg M-C Bo3, Game 1 | Tie | Jun 18, 3:04 PM / mepc36363636 vs. Rival 4Random Battle | Won | Jun 17, 3:04 PM / mepc36363636 vs. Rival 5Random Battle | Lost | Jun 16, 3:04 PM / mepc36363636 vs. Rival 6Random Battle | Tie | Jun 15, 3:04 PM / mepc36363636 vs. Rival 7Random Battle | Won | Jun 14, 3:04 PM' &&
+            'Rival 1 | Reg M-C Bo3, Game 3 |  | Won | Jun 20, 3:04 PM / Rival 2 | Reg M-C Bo3, Game 2 | Sun room v3 | Lost | Jun 19, 3:04 PM / Rival 3 | Reg M-C Bo3, Game 1 | Rain balance with Pelipper and Archaludon | Tie | Jun 18, 3:04 PM / Rival 4 | Random Battle | N/A | Won | Jun 17, 3:04 PM / Rival 5 | Random Battle | N/A | Lost | Jun 16, 3:04 PM / Rival 6 | Random Battle | N/A | Tie | Jun 15, 3:04 PM / Rival 7 | Random Battle | N/A | Won | Jun 14, 3:04 PM' &&
+          replaysFirst.headers === 'Opponent,Format,Mons,Team Name,Result,Time' &&
           replaysFirst.columns &&
+          replaysFirst.cut === 'Rain balance with Pelipper and Archaludon' &&
           replaysFirst.places === 7 &&
           replaysFirst.resultColors === 'rgb(20, 107, 54) rgb(156, 30, 38) rgb(104, 116, 129)' &&
           replaysFirst.status === 'Page 1 of 2' &&
@@ -1709,7 +1731,7 @@ export default async function () {
           replaysFirst.focus === 'replay-1' &&
           replaysFirst.close === 0 &&
           replaysFit,
-        `The Replays view of the Select menu lists the seven newest saved replays on its first page, under a page line, in the team list's order of columns: a button with both names and, in small letters, the format and the game's number, then the icons of your own Pokémon on one line (four of a VGC battle, six of a random battle, none of a replay saved without them), then Won in green, Lost in red or Tie in gray in a column of its own, then the day and the time, with the cursor on the newest and no × for the controller; nothing scrolls: ${JSON.stringify(replaysFirst)}`,
+        `The Replays view of the Select menu lists the seven newest saved replays on its first page, under a page line and a row of headers (Opponent, Format, Mons, Team Name, Result, Time), each header over its column: a button with their user name alone, then the format and the game's number, then the icons of your own Pokémon on one line (four of a VGC battle, six of a random battle, none of a replay saved without them), then your team's name (N/A in a random battle, nothing for a VGC replay saved without it), then Won in green, Lost in red or Tie in gray, then the day and the time with a comma between them; only a team's name too long for its column ends in dots; the cursor is on the newest, there is no × for the controller, and nothing scrolls: ${JSON.stringify(replaysFirst)}`,
       );
       check(
         replayWalk.join() === '1@1,2@1,3@1,3@1,3@1,2@2,2@2,2@2,2@1,3@1,4@1,5@1,6@1,7@1,7@1' &&
@@ -1717,7 +1739,7 @@ export default async function () {
           replaysSecond.status === 'Page 2 of 2' &&
           replaysSecond.arrows === 'true,false' &&
           replaysSecond.rows.length === 2 &&
-          replaysSecond.rows[0].startsWith('mepc36363636 vs. Rival 8') &&
+          replaysSecond.rows[0].startsWith('Rival 8 | Random Battle | N/A | ') &&
           replaysSecond.places === 7 &&
           (await page.evaluate(() => document.querySelector('#modal').dataset.view)) === 'menu' &&
           (await page.evaluate(() => document.activeElement.id)) === 'replays',

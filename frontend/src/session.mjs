@@ -37,6 +37,8 @@ export const CHAT_MESSAGE_LIMIT = 300;
 // (v1.72.0; the Sheets button of the Start menu sets it). 'open' accepts; anything else, also nothing, declines, as the
 // app always did before.
 export const SHEETS_KEY = 'ps-mve-vgc-sheets';
+// The name of the team last sent for a VGC battle (v1.103.0), kept for that battle's row in the list of saved replays.
+const SENT_TEAM_KEY = 'ps-mve-vgc-sent-team';
 // The server's reason for not posting a chat message, when it arrives as HTML and not as an |error| line: only the
 // text inside the marked element is read, and it is shown as plain text.
 //   |html|<div class="message-error">You must be registered to chat in temporary rooms (like battles).</div>…
@@ -730,6 +732,8 @@ export class ShowdownSession {
             game: this.state.series?.games?.find(game => game.room === room)?.number || 0,
             pokemon: this.ownPokemon,
             format: isRandomRoom(room) ? RANDOM.label : shortFormatName(this.formatNames[roomFormat(room)] || ''),
+            // The name of the team sent for this VGC battle (v1.103.0); a random battle has none.
+            team: isRandomRoom(room) ? '' : this.storage.getItem(SENT_TEAM_KEY) || this.vgcTeam()?.title || '',
             result: type === 'tie' ? 'tied' : toID(value) === toID(this.expectedUser) ? 'won' : 'lost',
             time: Date.now(),
           };
@@ -1069,8 +1073,12 @@ export class ShowdownSession {
       }
       return;
     }
-    // The team is about to be sent for a VGC battle. Its natures are kept for the side panels (teams.mjs).
+    // The team is about to be sent for a VGC battle. Its natures are kept for the side panels (teams.mjs), and its
+    // name for the battle's row in the list of saved replays (v1.103.0).
     rememberNatures(this.storage, page.text);
+    // The name the team list shows for it, when the picked team is still this one.
+    const picked = this.vgcTeam();
+    this.storage.setItem(SENT_TEAM_KEY, (picked?.id === id && picked.title) || page.title || '');
     if (search.kind === 'challenge') {
       this.send(`/utm ${packed}`);
       this.send(`/challenge ${search.user}, ${search.format}`);

@@ -1577,13 +1577,18 @@ export default async function () {
   );
   await doubles.waitForTimeout(200);
   const vgcReplay = await doubles.evaluate(() => JSON.parse(localStorage.getItem('ps-mve-replays') || '[]')[0]);
+  // v1.103.0 (Martin, 2026-12-30: "add a column for the name of my team"): the saved replay also holds the name of
+  // the team that was sent for the battle, as the team list shows it.
+  const pickedTeam = await doubles.evaluate(() => JSON.parse(localStorage.getItem('ps-mve-vgc-team') || 'null')?.title);
   check(
     vgcReplay?.url === 'https://replay.pokemonshowdown.com/gen9championsvgc2026regmc-4401' &&
       [...vgcReplay.pokemon].sort().join() === 'Feraligatr,Rillaboom,Starmie,Wyrdeer' &&
       vgcReplay.format.startsWith('VGC ') &&
+      !!vgcReplay.team &&
+      vgcReplay.team === pickedTeam &&
       vgcReplay.game === 0 &&
       ['won', 'lost'].includes(vgcReplay.result),
-    `A VGC battle's saved replay holds the names of the four Pokémon you brought and the VGC format's name: ${JSON.stringify(vgcReplay)}`,
+    `A VGC battle's saved replay holds the names of the four Pokémon you brought, the VGC format's name and the name of the team you sent ("${pickedTeam}"): ${JSON.stringify(vgcReplay)}`,
   );
   // v1.92.0 (Martin, 2026-12-27: "the unbrought pokemon should always be far right column"): once all four they
   // brought have been seen, the two they left behind stand in the right column, in gray. Two of the fainted lie in

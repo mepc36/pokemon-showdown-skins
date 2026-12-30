@@ -1,23 +1,27 @@
 // The Replays view of the Select menu (v1.92.0; Martin, 2026-12-27: "Should we save a certain amount of recent games'
 // replays automatically?", and "yes" to a Replays view in the Select menu). It lists the saved replays (replays.mjs),
-// the newest first, seven a page, in rows of the VGC team list's size and layout. Since v1.94.0 the app keeps the
+// the newest first, seven a page, in rows of the VGC team list's size. Since v1.94.0 the app keeps the
 // last 50, so the view has pages, turned with Left and Right as the team list's are (Martin: "yes do that"); a line
-// over the list says which page is on, like "◀ Page 2 of 8 ▶". Up and Down walk the page's rows. One
-// row for each replay. Its columns stand in the team list's order, so what the two lists share is in the same
-// place (v1.93.0; Martin, 2026-12-27: "Order the columns as similarly as possible to the teams selection one"):
-//   the button    "YOUR NAME vs. THEIR NAME", then in small letters the format with the game's number in a series
-//                 ("game (1st 2nd 3rd), oiur name vs. their name"), where a team's button has its regulation
-//   the icons     your own Pokémon in that battle, where a team's row has its six
-//   the result    Won in green, Lost in red or Tie in gray, in a column of its own ("break out the win/loss/tie into its own columns"); the
-//                 team list has no such column
-//   the time      the day and the time the battle ended, last, where a team's row has the day it was last used
+// over the list says which page is on, like "◀ Page 2 of 8 ▶". Up and Down walk the page's rows.
+// Since v1.103.0 a row of headers stands over the list (Martin, 2026-12-30: "add column headers at top, like
+// Opponent, Mons, Team Name, Result, Time, etc."), and each replay's row has six columns:
+//   Opponent    the button, with their user name alone ("we dont need MY_USER_NAME vs. THEIR_USER_NAME, just write
+//               their user name")
+//   Format      the format with the game's number in a series, as plain words ("Put the format in its own column,
+//               not as a label on the game button"); with no "VGC" before the regulation, as in the team list
+//   Mons        the icons of your own Pokémon in that battle: your six in a random battle, the four you brought in a
+//               VGC battle (v1.93.0); a replay saved before v1.93.0 has none
+//   Team Name   the name of the team you sent for a VGC battle, and "N/A" in a random battle ("For team name imn
+//               random battles jsut write N/A"); a VGC replay saved before v1.103.0 has no name, and its cell is empty
+//   Result      Won in green, Lost in red or Tie in gray
+//   Time        the day and the time the battle ended, like "Dec 30, 11:26 AM", last
+// The button, the icons and the time stand in the team list's order (the design guideline about columns two lists
+// share); the columns the team list does not have stand between them.
 // A opens the replay on Showdown's replay site in a new tab. Up and Down stop at the page's first and last row.
-// B goes back to the Select menu. In v1.92.0 the result stood in the button and the format in a column of its own.
-// The icons (v1.93.0; Martin, 2026-12-27: "CAn we also add a column that lists the icon sprites of the pokemon we
-// used? As similar as possible to what we do for team selection"): the team list's own cell of icons, right after
-// the button as there. A random battle's row has your six and a VGC battle's row the four you brought. A replay
-// saved before v1.93.0 has no names, and its cell is empty.
+// B goes back to the Select menu. Until v1.103.0 the button read "YOUR NAME vs. THEIR NAME" with the format in small
+// letters, and the list had no headers and no team's name.
 import {readReplays, replayTimeLabel} from '../replays.mjs';
+import {RANDOM} from '../formats.mjs';
 import {$, escape, btn, modal, showModal} from '../ui.js';
 import {pokemonIcons} from './vgc-teams.js';
 
@@ -26,8 +30,14 @@ const RESULT_WORDS = {won: 'Won', lost: 'Lost', tied: 'Tie'};
 // The format reads as the team list's buttons read it, with no "VGC" before the regulation.
 const replayFormat = replay =>
   [replay.format.replace(/^VGC /, ''), replay.game ? `Game ${replay.game}` : ''].filter(Boolean).join(', ');
-const replayButton = replay =>
-  `<span class="team-title">${escape(replay.own || 'You')} vs. ${escape(replay.foe || 'Opponent')}</span><small>${escape(replayFormat(replay))}</small>`;
+const replayButton = replay => `<span class="team-title">${escape(replay.foe || 'Opponent')}</span>`;
+// A column of plain words. An empty place of the page keeps its cells, with nothing in them.
+const replayWords = text => `<span class="team-used">${escape(text || '')}</span>`;
+// A random battle has no team of your own.
+const replayTeam = replay => (replay.format === RANDOM.label ? 'N/A' : replay.team);
+const HEADERS = ['Opponent', 'Format', 'Mons', 'Team Name', 'Result', 'Time'];
+const replayHeaders = () =>
+  HEADERS.map(word => `<span class="replay-head" role="columnheader">${word}</span>`).join('');
 // The result's word has its color (Martin, 2026-12-27: "Show "Won woird in green, lost word in red, and tie in
 // gray"): the stylesheet reads data-result.
 const replayResult = replay =>
@@ -50,13 +60,15 @@ export function showReplays() {
     'Replays',
     all.length
       ? `<p id="replays-status" class="challenge-notice" role="status" data-quiet="true" data-before="${replaysPage > 0}" data-after="${replaysPage < pages - 1}">${pages > 1 ? `Page ${replaysPage + 1} of ${pages}` : ''}</p>
-    <div id="replay-list" class="recent-users" aria-label="The replays of your last games, the newest first">${Array.from(
+    <div id="replay-list" class="recent-users" aria-label="The replays of your last games, the newest first">${replayHeaders()}${Array.from(
       {length: REPLAY_ROWS},
       (_, at) =>
         (shown[at]
           ? btn(`replay-${at + 1}`, replayButton(shown[at]), `replay-${at + 1}`)
           : `<button class="recent-empty" disabled aria-hidden="true"></button>`) +
+        replayWords(shown[at] ? replayFormat(shown[at]) : '') +
         pokemonIcons(shown[at]?.pokemon) +
+        replayWords(shown[at] ? replayTeam(shown[at]) : '') +
         replayResult(shown[at]) +
         replayTime(shown[at]),
     ).join('')}</div>`
