@@ -1445,3 +1445,105 @@ test('accepting a challenge during a series gives the whole series up once the n
   const record = JSON.parse(f.values.get(`ps-mve-record:${BO3}`));
   assert.deepEqual([record.wins, record.losses], [0, 1]);
 });
+// v1.104.0 (Martin, 2026-12-30: "I want to be able to rewatch old replays within our UI", then "build it" to the app
+// saving each battle's log in the browser when the battle ends).
+const replayPopup = id =>
+  `|popup|html <p>Your replay has been uploaded! It's available at:</p><p> <a href="https://replay.pokemonshowdown.com/${id}">https://replay.pokemonshowdown.com/${id}</a>`;
+test("a battle's messages are handed over with its replay's link, and reading them again gives the same battle", () => {
+  const kept = [];
+  const f = fixture({onReplay: battle => kept.push(battle)});
+  f.authenticate();
+  f.battle();
+  f.socket.receive(`>${room}\n|turn|1`);
+  f.socket.receive(`>${room}\n|c|☆Opponent|gl hf`);
+  f.socket.receive(
+    `>${room}\n|-terastallize|p1a: Grumpig|Psychic\n|turn|2\n|request|${JSON.stringify({...request(), rqid: 2})}`,
+  );
+  // A message that is not the battle room's is no part of the battle.
+  f.socket.receive('|pm| Rival| mepc36363636|hello');
+  f.socket.receive(`>${room}\n|win|mepc36363636`);
+  assert.equal(kept.length, 0, 'nothing is handed over before the link arrives');
+  f.socket.receive(replayPopup('gen9randombattle-12345'));
+  assert.equal(kept.length, 1);
+  const [battle] = kept;
+  assert.equal(battle.url, 'https://replay.pokemonshowdown.com/gen9randombattle-12345');
+  assert.equal(battle.room, room);
+  assert.equal(battle.user, 'mepc36363636');
+  assert.deepEqual(battle.natures, [], 'a random battle has no natures to keep');
+  assert.equal(battle.messages.length, 5, "one entry for each of the room's messages");
+  assert.deepEqual(battle.messages[1], ['|turn|1']);
+  assert.ok(battle.messages[0].includes('|init|battle') && battle.messages[4].includes('|win|mepc36363636'));
+  // The list of saved replays holds the link and a few words, never the messages.
+  assert.ok(!f.values.get('ps-mve-replays').includes('init'));
+  // The link arriving a second time hands nothing over again.
+  f.socket.receive(replayPopup('gen9randombattle-12345'));
+  assert.equal(kept.length, 1);
+  // A session with no connection and a storage of its own reads the messages (saved-battle.js does this).
+  const own = new Map(),
+    lines = [];
+  const player = new ShowdownSession({
+    url: '',
+    username: battle.user,
+    Socket: null,
+    auth: {hasToken: () => false},
+    storage: {
+      getItem: key => (own.has(key) ? own.get(key) : null),
+      setItem: (key, value) => own.set(key, value),
+      removeItem: key => own.delete(key),
+    },
+    schedule: () => 0,
+    cancel: () => {},
+    onBattle: packet => lines.push(...packet.lines),
+  });
+  for (const message of battle.messages) player.receive(`>${battle.room}\n${message.join('\n')}`);
+  for (const field of ['room', 'ended', 'request', 'pending', 'teraSides', 'chat', 'notice'])
+    assert.deepEqual(player.state[field], f.session.state[field], field);
+  assert.equal(player.state.ended, true);
+  assert.deepEqual(player.state.chat, [{turn: 1, name: 'Opponent', text: 'gl hf', own: false}]);
+  assert.equal(player.turn, f.session.turn);
+  assert.deepEqual(lines, battle.messages.flat());
+  // Reading them again keeps no replay and hands nothing over: the link never arrives there.
+  assert.equal(own.has('ps-mve-replays'), false);
+});
+test("a battle that starts before the last one's link arrives does not take the last battle's messages", () => {
+  const kept = [];
+  const f = fixture({onReplay: battle => kept.push(battle)});
+  f.authenticate();
+  f.battle('', {rated: false});
+  f.socket.receive(`>${room}\n|win|Opponent`);
+  const next = 'battle-gen9randombattle-777';
+  f.battle('', {rated: false, id: next});
+  f.socket.receive(`>${next}\n|turn|1`);
+  f.socket.receive(replayPopup('gen9randombattle-12345'));
+  assert.equal(kept.length, 1);
+  assert.equal(kept[0].room, room);
+  assert.equal(kept[0].messages.length, 2);
+  assert.ok(kept[0].messages.flat().includes('|win|Opponent') && !kept[0].messages.flat().includes('|turn|1'));
+  // The new battle's own messages are handed over when its own link arrives.
+  f.socket.receive(`>${next}\n|win|mepc36363636`);
+  f.socket.receive(replayPopup('gen9randombattle-777'));
+  assert.equal(kept.length, 2);
+  assert.equal(kept[1].room, next);
+  assert.deepEqual(
+    kept[1].messages.map(message => message.at(-1)),
+    [kept[1].messages[0].at(-1), '|turn|1', '|win|mepc36363636'],
+  );
+});
+test('a finished battle can be put away without a search, and its replay is still kept when the link arrives', () => {
+  const kept = [];
+  const f = fixture({onReplay: battle => kept.push(battle)});
+  f.authenticate();
+  f.battle();
+  // A battle that is under way is never put away.
+  f.session.leaveEndedBattle();
+  assert.equal(f.session.state.room, room);
+  f.socket.receive(`>${room}\n|win|mepc36363636`);
+  f.socket.sent.length = 0;
+  f.session.leaveEndedBattle();
+  assert.deepEqual(f.socket.sent, [`${room}|/leave`]);
+  assert.deepEqual([f.session.state.room, f.session.state.ended, f.session.state.replayUrl], ['', false, '']);
+  assert.equal(f.session.canStartBattle(), true);
+  f.socket.receive(replayPopup('gen9randombattle-12345'));
+  assert.equal(JSON.parse(f.values.get('ps-mve-replays')).length, 1);
+  assert.equal(kept.length, 1);
+});

@@ -104,7 +104,12 @@ export function createDoublesView(ctx) {
       restRings(!!builder?.request?.teamPreview && !current.teamPreview);
       builder = startChoice(current);
     }
-    for (const [slot, active] of (current.active || []).entries()) {
+    note(current);
+  }
+  // Keeps each of your Pokémon's move list from one request. sync() calls it with the request in force, and a saved
+  // battle that is played again hands it every request the battle had (saved-battle.js).
+  function note(current) {
+    for (const [slot, active] of (current?.active || []).entries()) {
       const ident = current.side?.pokemon?.[slot]?.ident;
       if (ident && active?.moves?.length) lastMoves.set(ident, active.moves);
     }
@@ -975,5 +980,5 @@ export function createDoublesView(ctx) {
     foeRing = 0;
     lastMoves.clear();
   }
-  return {draw, reset, showTeam, focusHome, cancel, rest, info, moveEntry, matchup, rings, calcPick};
+  return {draw, reset, note, showTeam, focusHome, cancel, rest, info, moveEntry, matchup, rings, calcPick};
 }

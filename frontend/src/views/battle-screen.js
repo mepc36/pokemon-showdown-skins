@@ -7,15 +7,14 @@ import {FOE_SIX_WORDS, OWN_SIX_WORDS, foeSixState, ownSixState, sixPlaces} from 
 import {app} from '../app-state.js';
 import {$, escape, btn, modal, closeModal, holds, setHtml} from '../ui.js';
 import {
-  lastMovesByPokemon,
-  moveRequests,
+  noteRequest,
   doublesMode,
   currentRequest,
   music,
   teraSpent,
   refreshMoveHints,
   updateMusic,
-  ownUser,
+  battleUser,
 } from '../battle-state.js';
 import {safe} from './errors.js';
 import {chatStamp, updateChatUnread, showChat} from './chat.js';
@@ -100,7 +99,8 @@ function drawOverlays() {
   // The two names stand at the bottom of their side panel on three lines: your own, "vs.", theirs (Martin, 2026-12-05:
   // names can help him tell whether the opponent is a bot). The panel always keeps the room for them, so they move
   // nothing (styles.css).
-  const own = ownUser(),
+  // While a saved battle is played again, your name is the name of the account that played it (v1.104.0).
+  const own = battleUser(),
     name = (own && app.arena?.foeName(own)) || '',
     mark = $('foe-name');
   setHtml(mark, name ? nameLines(own, name) : '');
@@ -266,14 +266,7 @@ export function redraw() {
     return;
   }
   const request = app.fixture ? demoRequest : app.state.request;
-  if (request?.side) app.lastRequest = request;
-  if (request?.active?.[0]?.moves?.length) {
-    app.lastMovesRequest = request;
-    const ident = request.side?.pokemon?.find(p => p.active)?.ident;
-    if (ident) lastMovesByPokemon.set(ident, request.active[0].moves);
-  }
-  // Every move list is kept with its turn, for the replay's move row.
-  if (!app.fixture) moveRequests.note(request, app.session.turn);
+  noteRequest(request, app.session.turn);
   if (request !== selectedRequest) {
     selectedRequest = request;
     app.tera = false;

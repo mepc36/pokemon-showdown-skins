@@ -1810,6 +1810,76 @@ export default async function () {
   await press('Escape');
   check((await doubles.locator('#modal-title').innerText()) === 'Menu', 'B in Ladder stats returns to the Select menu');
   await press('Escape');
+  // v1.104.0 (Martin, 2026-12-30: "I want to be able to rewatch old replays within our UI"): the VGC battle above was
+  // kept when the server reported its replay's link, and A on its row of the Replays view plays it again in the app.
+  // The battle view then shows what it showed right after the battle, at its last turn and at its first. Here the
+  // saved battle is the one that is still on the battle view, so everything the app had noted from it is thrown away
+  // and noted again from the kept messages. (Once a VGC battle is over both side panels hold a dash, played again
+  // or not, so they say nothing here about the natures that are kept with the battle.)
+  const vgcView = async () => {
+    const read = () =>
+      doubles.evaluate(() => ({
+        room: document.querySelector('#arena-wrap').dataset.room,
+        turn: document.querySelector('#arena .turn')?.innerText || '',
+        own: [...document.querySelectorAll('#roster button')]
+          .map(button => `${button.innerText.trim()}[${button.dataset.active},${button.dataset.fainted}]`)
+          .join(' / '),
+        theirSix: [...document.querySelectorAll('#foe-six .six-cell')]
+          .map(cell => `${cell.getAttribute('aria-label') || ''}:${cell.dataset.state}`)
+          .join(' / '),
+        moves: [...document.querySelectorAll('#choices .moves > button')]
+          .filter(button => button.offsetParent)
+          .map(button => button.innerText.trim())
+          .join(' / '),
+        ownPanel: document.querySelector('#matchup-own').innerText,
+        foePanel: document.querySelector('#matchup-foe').innerText,
+        names: document.querySelector('#foe-name').innerText,
+        lines: document.querySelectorAll('#hidden-log .inner > *').length,
+      }));
+    const at = async button => {
+      await doubles.locator(button).click();
+      await doubles.waitForTimeout(500);
+      return read();
+    };
+    await press('1', 'r');
+    const last = await at('#end-turn');
+    const first = await at('#first-turn');
+    await doubles.locator('#end-turn').click();
+    await doubles.waitForTimeout(500);
+    return {last, first};
+  };
+  const liveVgc = await vgcView();
+  await doubles.evaluate(() => {
+    window.openedLinks = [];
+    window.realOpen = window.open;
+    window.open = link => window.openedLinks.push(link);
+  });
+  await press('Tab');
+  await doubles.waitForSelector('#modal #replays');
+  await doubles.locator('#replays').focus();
+  await press('Enter');
+  await doubles.waitForSelector('#replay-1');
+  await press('Enter');
+  await doubles.waitForFunction(
+    () => !document.querySelector('#modal').open && document.activeElement?.id === 'replay',
+  );
+  const watchedVgc = await vgcView();
+  // The finished battle of your own was put away first, as a search puts it away: the app left its room.
+  const leftRoom = (await sent()).at(-1);
+  const vgcOpened = await doubles.evaluate(() => {
+    const links = window.openedLinks.join();
+    window.open = window.realOpen;
+    return links;
+  });
+  check(
+    JSON.stringify(watchedVgc) === JSON.stringify(liveVgc) &&
+      vgcOpened === '' &&
+      /^battle-[\w-]+\|\/leave$/.test(leftRoom) &&
+      liveVgc.first.turn !== liveVgc.last.turn &&
+      liveVgc.last.moves.length > 0 &&
+      liveVgc.last.theirSix.length > 0,
+    `A saved VGC battle that is played again opens no tab, leaves the room of the finished battle that was on the battle view (${leftRoom}) and shows what the battle view showed right after the battle, at its last turn and at its first: the turn, your team's buttons, their four or six, your move row, both side panels, the names and the number of log lines: live ${JSON.stringify(liveVgc)}, played again ${JSON.stringify(watchedVgc)}`,
+  );
   // Battle 2 starts from a challenge. First this account challenges a user in VGC, then it accepts one.
   await doubles.goto(`${base}/test/doubles.html?battle=2`);
   await doubles.waitForSelector('#switch-1');

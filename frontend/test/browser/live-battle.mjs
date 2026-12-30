@@ -2134,6 +2134,39 @@ export default async function () {
     ),
     'Replay controls lead with their emojis',
   );
+  // v1.104.0: what the battle view shows of this ended battle, at its last turn and at its first, read here so the
+  // same battle played again from the saved replays can be compared with it (further down). Both rings are put
+  // back first (ZR), your own row shows, and the cursor is on a replay button, so nothing but the battle decides it.
+  const battleView = async () => {
+    const read = () =>
+      cancel.evaluate(() => ({
+        room: document.querySelector('#arena-wrap').dataset.room,
+        turn: document.querySelector('#arena .turn')?.innerText || '',
+        own: [...document.querySelectorAll('#roster button')]
+          .map(button => `${button.innerText.trim()}[${button.dataset.active},${button.dataset.fainted}]`)
+          .join(' / '),
+        moves: [...document.querySelectorAll('#choices .moves > button')]
+          .filter(button => button.offsetParent)
+          .map(button => button.innerText.trim())
+          .join(' / '),
+        ownPanel: document.querySelector('#matchup-own').innerText,
+        foePanel: document.querySelector('#matchup-foe').innerText,
+        names: document.querySelector('#foe-name').innerText,
+        lines: document.querySelectorAll('#hidden-log .inner > *').length,
+      }));
+    await cancel.keyboard.press('1');
+    await pad(cancel, 7);
+    await cancel.locator('#end-turn').click();
+    await cancel.waitForTimeout(500);
+    const last = await read();
+    await cancel.locator('#first-turn').click();
+    await cancel.waitForTimeout(500);
+    const first = await read();
+    await cancel.locator('#end-turn').click();
+    await cancel.waitForTimeout(500);
+    return {last, first};
+  };
+  const liveView = await battleView();
   // Leave the finished battle with the cursor on a benched Pokémon (slot 3, also benched in the next battle), which previews it.
   // The next battle must not start on that slot or its preview.
   await cancel.locator('#switch-3').focus();
@@ -2188,8 +2221,115 @@ export default async function () {
     menuAfterCancel.view === 'battle' && menuAfterCancel.focus === 'primary' && menuAfterCancel.first === 'Find Battle',
     `B that cancels a search opens the Start menu, with the cursor on Find Battle, which can be pressed again: ${JSON.stringify(menuAfterCancel)}`,
   );
+  // v1.104.0 (Martin, 2026-12-30: "I want to be able to rewatch old replays within our UI ... watchable in our UI just
+  // like replays right after a battle has ended can be watched", then "build it" to the app saving each battle's log
+  // in the browser when the battle ends). The battle above was kept when the server reported its replay's link. A on
+  // its row of the Replays view plays it again in the app; A on a replay with no battle kept, like one saved before
+  // v1.104.0, opens it on Showdown's site as before. Such a replay is added by hand here, as the second row.
+  await cancel.keyboard.press('Escape');
+  await cancel.waitForFunction(() => !document.querySelector('#modal').open);
+  await cancel.evaluate(() => {
+    const list = JSON.parse(localStorage.getItem('ps-mve-replays'));
+    list.push({
+      ...list[0],
+      url: 'https://replay.pokemonshowdown.com/gen9randombattle-1',
+      foe: 'Older',
+      time: list[0].time - 60000,
+    });
+    localStorage.setItem('ps-mve-replays', JSON.stringify(list));
+    window.openedLinks = [];
+    window.realOpen = window.open;
+    window.open = link => window.openedLinks.push(link);
+  });
+  const savedThings = () => cancel.evaluate(() => JSON.stringify(Object.entries(localStorage).sort()));
+  const commandsSent = async () => (await cancel.locator('#test-commands').innerText()).trim();
+  const storedBefore = await savedThings(),
+    commandsBefore = await commandsSent();
+  await cancel.keyboard.press('Tab');
+  await cancel.waitForSelector('#modal #replays');
+  await cancel.locator('#replays').focus();
+  await pad(cancel, 1);
+  await cancel.waitForSelector('#replay-list');
+  const replayRows = await cancel.locator('#replay-list > button[id^="replay-"]').allInnerTexts();
+  await pad(cancel, 13);
+  await pad(cancel, 1);
+  const afterOlder = await cancel.evaluate(() => ({
+    view: document.querySelector('#modal').open ? document.querySelector('#modal').dataset.view : '',
+    opened: window.openedLinks.join(),
+  }));
+  await pad(cancel, 12);
+  await pad(cancel, 1);
+  await cancel.waitForFunction(() => !document.querySelector('#modal').open && !!document.querySelector('.replay-row'));
+  const watched = await cancel.evaluate(() => ({
+    // The replay plays from the battle's start at once ("Shouldnt A just start the replay playing from turn 0?"):
+    // the field is not at the battle's last turn, and it is not paused.
+    turn: document.querySelector('#arena .turn')?.innerText || '',
+    opened: window.openedLinks.join(),
+    focus: document.activeElement?.id || '',
+    buttons: document.querySelectorAll('.replay-row > button').length,
+    openReplayOff: document.querySelector('#open-replay').disabled,
+    overlay: !document.querySelector('#search-overlay').hidden,
+  }));
+  const watchedView = await battleView();
+  check(
+    replayRows.join() === 'Offline preview,Older' &&
+      afterOlder.view === 'replays' &&
+      afterOlder.opened === 'https://replay.pokemonshowdown.com/gen9randombattle-1' &&
+      watched.opened === afterOlder.opened &&
+      watched.focus === 'replay' &&
+      watched.turn !== liveView.last.turn &&
+      watched.buttons === 7 &&
+      !watched.openReplayOff &&
+      !watched.overlay,
+    `In the Replays view A on a replay with no battle kept opens it on Showdown's site and leaves the view open; A on the replay of the battle that was kept opens no tab, closes the view and plays that battle on the battle view from its start, with the replay's row, Open replay on and the cursor on Replay battle: rows ${replayRows.join()}, ${JSON.stringify(afterOlder)}, ${JSON.stringify(watched)}`,
+  );
+  check(
+    JSON.stringify(watchedView) === JSON.stringify(liveView) &&
+      liveView.first.turn !== liveView.last.turn &&
+      liveView.last.moves.length > 0 &&
+      liveView.last.own.length > 0,
+    `A saved battle that is played again shows what the battle view showed right after the battle, at its last turn and at its first: the turn, your team's buttons, your move row, both side panels, the names and the number of log lines: live ${JSON.stringify(liveView)}, played again ${JSON.stringify(watchedView)}`,
+  );
+  // Open replay opens the played battle on Showdown's site, which is the page to share. The chat cannot be written
+  // in, nothing is saved or counted again, and no command goes to the server.
+  await cancel.locator('#open-replay').click();
+  await cancel.keyboard.press('c');
+  await cancel.waitForSelector('#send-chat');
+  const watchedChat = await cancel.evaluate(
+    () => document.querySelector('#send-chat').disabled && document.querySelector('#chat-text').disabled,
+  );
+  await cancel.keyboard.press('c');
+  const openedWhileWatching = await cancel.evaluate(() => {
+    const links = window.openedLinks.join();
+    window.open = window.realOpen;
+    return links;
+  });
+  check(
+    openedWhileWatching ===
+      'https://replay.pokemonshowdown.com/gen9randombattle-1,https://replay.pokemonshowdown.com/gen9randombattle-2711033563' &&
+      watchedChat &&
+      (await savedThings()) === storedBefore &&
+      (await commandsSent()) === commandsBefore,
+    `While a saved battle is played again, Open replay opens its link on Showdown's site, the chat's text box and Send are off, nothing saved in the browser changed and no command went to the server: ${openedWhileWatching}, chat off ${watchedChat}`,
+  );
+  // Find Battle still works from the Start menu, and a battle of your own puts the saved battle away (the checks of
+  // the next battle below).
+  await cancel.keyboard.press('Space');
+  await cancel.waitForFunction(() => document.querySelector('#modal').open && !!document.querySelector('#primary'));
+  const menuWhileWatching = await cancel.evaluate(
+    () =>
+      `${document.querySelector('#primary').textContent}${document.querySelector('#primary').disabled ? '(off)' : ''}`,
+  );
+  check(
+    menuWhileWatching === 'Find Battle',
+    `While a saved battle is played again the Start menu's first button is Find Battle and can be pressed: ${menuWhileWatching}`,
+  );
   await cancel.locator('#primary').click();
   await cancel.waitForFunction(() => !document.querySelector('#search-overlay').hidden);
+  check(
+    (await cancel.locator('.replay-row').count()) === 0,
+    "A search puts a saved battle that is being played again away, as it puts a finished battle away: the replay's row is gone under the words that say the app is finding an opponent",
+  );
   const battleTunes = tunes.length,
     firstTune = tunes.at(-1);
   await settled(cancel, async () => {
@@ -2205,6 +2345,9 @@ export default async function () {
     () => document.querySelector('#arena-wrap').dataset.room.includes('67890') && document.querySelector('#move-1'),
   );
   const nextBattle = await cancel.evaluate(() => ({
+    // v1.104.0: the saved battle that was being played again is gone: no replay's row, and the new battle's room.
+    replayRow: document.querySelectorAll('.replay-row').length,
+    room: document.querySelector('#arena-wrap').dataset.room,
     preview: document.querySelector('#choices .moves').dataset.preview,
     previews: document.querySelectorAll('.move-preview').length,
     moves: [...document.querySelectorAll('#choices .moves > button[id^="move-"]')]
@@ -2218,10 +2361,12 @@ export default async function () {
       previewedBefore[1] === 4 &&
       nextBattle.preview === 'false' &&
       nextBattle.previews === 0 &&
+      nextBattle.replayRow === 0 &&
+      nextBattle.room === 'battle-gen9randombattle-67890' &&
       nextBattle.moves.join(',') === 'Nasty Plot,Shadow Ball,Dazzling Gleam,Psyshock' &&
       nextBattle.panel === 'Grumpig' &&
       nextBattle.cursor === 'move-1',
-    `A new battle starts with the cursor on the active Pokémon's first move, not on the slot or preview left from the last battle: ${JSON.stringify(nextBattle)}`,
+    `A new battle starts with the cursor on the active Pokémon's first move, not on the slot or preview left from the last battle, and it puts a saved battle that was being played again away (v1.104.0): ${JSON.stringify(nextBattle)}`,
   );
   // Audio unlock from Playwright key presses is only known to work in Chromium.
   if (engineName === 'chromium') {

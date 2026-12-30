@@ -32,9 +32,8 @@
 import championsData from '../champions-moves.json';
 import {app} from '../app-state.js';
 import {$, escape, btn, nameTag, modal, showModal, setHtml} from '../ui.js';
-import {doublesMode, ownTeam, knownMoves, sets, vgcSets, inferSets, teraSpent} from '../battle-state.js';
+import {doublesMode, ownTeam, knownMoves, sets, vgcSets, inferSets, teraSpent, ownNatures} from '../battle-state.js';
 import {moveInformation, megaFormOf, isMegaForm, baseSpeciesId, baseSpeciesName} from '../information.mjs';
-import {sentNatures} from '../teams.mjs';
 import {roomFormat} from '../protocol.mjs';
 import {vgcRegulation} from '../formats.mjs';
 import {setsFor} from '../vgc-sets.mjs';
@@ -112,7 +111,7 @@ function work(picked) {
   // tells: it is the one of the team the app sent.
   const nature =
     format === 'vgc'
-      ? sentNatures(localStorage).find(([species]) => baseSpeciesId(species) === baseSpeciesId(own.name))?.[1] || ''
+      ? ownNatures().find(([species]) => baseSpeciesId(species) === baseSpeciesId(own.name))?.[1] || ''
       : '';
   const spread =
     format === 'vgc'

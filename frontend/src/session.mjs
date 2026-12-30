@@ -19,6 +19,7 @@ import {
   parseTeamPage,
   teamProblems,
   rememberNatures,
+  sentNatures,
   shortFormatName,
 } from './teams.mjs';
 import {seriesGames, seriesScore, readyQuestion, readySeconds, READY_SECONDS} from './series.mjs';
@@ -81,6 +82,7 @@ export class ShowdownSession {
     onState = () => {},
     onBattle = () => {},
     onDeclined = () => {},
+    onReplay = () => {},
     packTeam = () => '',
   }) {
     Object.assign(this, {
@@ -94,6 +96,7 @@ export class ShowdownSession {
       onState,
       onBattle,
       onDeclined,
+      onReplay,
       packTeam,
     });
     // The server's name for each format it lists, by the format's id (teams.mjs formatNames).
@@ -167,6 +170,13 @@ export class ShowdownSession {
     this.pendingSearch = null;
     this.players = []; // ids of the two players of the current battle, from its |player| lines
     this.endedBattle = null; // what the saved replays say about the battle that just ended, until its link arrives
+    // Every message the server sent for the current battle's room, in order, each as its lines (v1.104.0). When the
+    // battle's replay link arrives they are handed to `onReplay`, so the app can keep them and play the battle
+    // again later exactly as this session saw it, requests included (saved-battle.js). `logRoom` is the room they
+    // belong to, and `endedLog` holds an ended battle's messages until its link arrives.
+    this.roomLog = [];
+    this.logRoom = '';
+    this.endedLog = null;
     this.ownPokemon = []; // the names of your own Pokémon in the current battle, from the newest request
     this.playerNames = new Map(); // each player's name as the |player| line wrote it, by id
     this.rated = false; // whether the current battle is a rated (ladder) battle, from its |rated| line
@@ -486,6 +496,12 @@ export class ShowdownSession {
         sent: '',
       });
       this.storage.setItem('ps-mve-room', room);
+      // A new battle starts a new list of its room's messages. The same room's log sent again (after a reconnect)
+      // is added to the list it has, so the requests from before the reconnect are kept.
+      if (this.logRoom !== room) {
+        this.logRoom = room;
+        this.roomLog = [];
+      }
       // A battle that is no game of a series puts a finished series away.
       if (this.state.series?.over && !isSeriesGameRoom(room)) this.state.series = null;
       this.turn = 0;
@@ -737,6 +753,15 @@ export class ShowdownSession {
             result: type === 'tie' ? 'tied' : toID(value) === toID(this.expectedUser) ? 'won' : 'lost',
             time: Date.now(),
           };
+          // The room's messages so far, for playing this battle again in the app (v1.104.0). They are read now for
+          // the same reason: the next game of a series starts a new list. `natures` are the natures of the team
+          // that was sent, which no message of the server tells.
+          this.endedLog = {
+            room,
+            user: this.expectedUser,
+            messages: room === this.logRoom ? this.roomLog : [],
+            natures: isRandomRoom(room) ? [] : sentNatures(this.storage),
+          };
           // Save the replay right away; the replay row's Open replay button enables once the upload finishes.
           this.state.replayUrl = '';
           this.roomCommand('/savereplay');
@@ -776,7 +801,10 @@ export class ShowdownSession {
         battleLines.push(line);
       }
     }
-    if (battleLines.length) this.onBattle({room, lines: battleLines, snapshot, request: this.state.request});
+    if (battleLines.length) {
+      if (room === this.logRoom) this.roomLog.push(battleLines);
+      this.onBattle({room, lines: battleLines, snapshot, request: this.state.request});
+    }
     // Publish after the entire packet, including a restored sentchoice.
     this.emit();
   }
@@ -987,6 +1015,30 @@ export class ShowdownSession {
     this.state.notice = '';
     this.emit();
   }
+  // Puts the finished battle away without looking for a new one, as a search does for it: its room is left, and the
+  // battle view is free. The app does this before it plays a saved battle again (v1.104.0, saved-battle.js), so
+  // nothing of the finished battle is left behind the saved one. The finished battle's replay is still kept when its
+  // link arrives. It does not publish the state; the caller does.
+  leaveEndedBattle() {
+    if (!this.state.room || !this.state.ended) return;
+    try {
+      this.send('/leave', this.state.room);
+    } catch {}
+    Object.assign(this.state, {
+      room: '',
+      ended: false,
+      request: null,
+      pending: false,
+      replayUrl: '',
+      timer: '',
+      timerOn: false,
+      timerPending: false,
+      timerSeconds: null,
+      timerRunning: false,
+      foeTimerSeconds: null,
+      teraSides: [],
+    });
+  }
   cancelSearch() {
     if (this.pendingSearch?.kind === 'search') this.pendingSearch = null;
     this.send('/cancelsearch');
@@ -1174,7 +1226,10 @@ export class ShowdownSession {
   keepReplay() {
     if (!this.endedBattle || !this.state.replayUrl) return;
     rememberReplay(this.storage, {url: this.state.replayUrl, ...this.endedBattle});
+    // The battle's messages go to the app with the link they are kept under (v1.104.0).
+    if (this.endedLog?.messages.length) this.onReplay({url: this.state.replayUrl, ...this.endedLog});
     this.endedBattle = null;
+    this.endedLog = null;
   }
   // The server answers /savereplay with the log; the client uploads it, as the official client does.
   async uploadReplay(json) {
