@@ -3796,13 +3796,6 @@ dialog[data-view='typechart'] #modal-body {
    other 2 columns take up 1/4 of modal"): the button with the team's name, the icons of its six Pokémon, and the
    day it was last used. Only the first is a button. The rows have the height of the recent users' rows; until
    v1.66.1 the list had their two columns of buttons. */
-#replay-list.recent-users {
-  grid-template-rows: repeat(7, 48px);
-  /* v1.93.0: four columns in the team list's order, the button, the icons of your own Pokémon, the result and the
-     time. Six icons of 40px with 1px between them are 245px wide, and the two columns of words are as wide as their
-     longest words ("Lost", "Dec 27, 11:26 AM"); the button has the rest. */
-  grid-template-columns: minmax(0, 1fr) 245px 44px 140px;
-}
 :is(#team-list, #replay-list) {
   grid-auto-flow: row;
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
@@ -3854,6 +3847,35 @@ dialog[data-view='typechart'] #modal-body {
   white-space: nowrap;
   font-size: 17px;
   color: #3e5063;
+}
+/* v1.103.0 (Martin, 2026-12-30: "Put the format in its own column", "add a column for the name of my team", "add
+   column headers at top"): a row of headers over the seven rows, and six columns: the button with their name, the
+   format, the icons of your own Pokémon, your team's name, the result and the time. The three columns of fixed
+   words are as wide as their longest words at 16px ("Reg M-D Bo3, Game 2", "Lost" under the header "RESULT",
+   "Dec 30, 11:26 AM"), six icons at three quarters of their size are 185px wide, and the button and the team's name
+   share the rest. Only a user name or a team's name can end in dots. These rules stand after the team list's and
+   win over them. */
+#replay-list.recent-users {
+  grid-template-rows: 20px repeat(7, 48px);
+  grid-template-columns: minmax(0, 1.3fr) 164px 186px minmax(0, 1fr) 52px 136px;
+  column-gap: 14px;
+}
+#replay-list .replay-head {
+  align-self: end;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  white-space: nowrap;
+}
+/* A user name of 17 letters fits the button at 18px. */
+#replay-list.recent-users button {
+  align-items: center;
+  font-size: 18px;
+}
+#replay-list .team-used {
+  font-size: 16px;
 }
 /* A replay's result has its color (v1.94.0; Martin, 2026-12-27): Won in the green and Lost in the red of the Speed
    badges' words, Tie in gray. */

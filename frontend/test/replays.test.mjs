@@ -20,6 +20,7 @@ const replay = (number, more = {}) => ({
   format: 'Random Battle',
   pokemon: ['Grumpig', 'Palossand', 'Excadrill', 'Amoonguss', 'Breloom', 'Iron Hands'],
   game: 0,
+  team: '',
   result: 'won',
   time: 1000 + number,
   ...more,
@@ -30,11 +31,15 @@ test('a saved replay is kept with both names, the format, the game, the result a
   const storage = storageOf();
   assert.deepEqual(readReplays(storage), []);
   rememberReplay(storage, replay(1));
-  rememberReplay(storage, replay(2, {foe: 'toastifiedbread', format: 'VGC Reg M-C Bo3', game: 2, result: 'lost'}));
-  assert.deepEqual(readReplays(storage), [
-    replay(2, {foe: 'toastifiedbread', format: 'VGC Reg M-C Bo3', game: 2, result: 'lost'}),
-    replay(1),
-  ]);
+  // v1.103.0 (Martin, 2026-12-30: "add a column for the name of my team"): a VGC battle's replay holds the name of
+  // the team that was sent, and a random battle's holds none.
+  const vgc = {foe: 'toastifiedbread', format: 'VGC Reg M-C Bo3', game: 2, team: 'Sun room v3', result: 'lost'};
+  rememberReplay(storage, replay(2, vgc));
+  assert.deepEqual(readReplays(storage), [replay(2, vgc), replay(1)]);
+  // A replay saved before v1.103.0 has no team's name, and reads with an empty one.
+  const before = replay(4, {format: 'VGC Reg M-C'});
+  delete before.team;
+  assert.equal(readReplays(storageOf({'ps-mve-replays': JSON.stringify([before])}))[0].team, '');
   // A replay saved before v1.93.0 has no names of Pokémon, and reads with an empty list.
   const older = storageOf({'ps-mve-replays': JSON.stringify([{url: link(9), own: 'A', foe: 'B'}])});
   assert.deepEqual(readReplays(older)[0].pokemon, []);
@@ -82,6 +87,7 @@ test("only a link to Showdown's replay site is kept, and a damaged list reads as
         format: null,
         pokemon: ['Rillaboom', 7, '', 'Starmie', 'a', 'b', 'c', 'd', 'e'],
         game: 12,
+        team: ['a', 'b'],
         result: 'crushed',
         time: 'yesterday',
       },
@@ -97,17 +103,23 @@ test("only a link to Showdown's replay site is kept, and a damaged list reads as
       format: '',
       pokemon: ['Rillaboom', 'Starmie', 'a', 'b', 'c', 'd'],
       game: 0,
+      team: 'a,b',
       result: '',
       time: 0,
     },
   ]);
 });
 
-test("a replay's row says the day and the time, with the year when it is not this year", () => {
-  const now = new Date(2026, 11, 27, 16, 0).getTime();
-  assert.equal(replayTimeLabel(new Date(2026, 11, 27, 15, 24).getTime(), now), 'Dec 27, 3:24 PM');
-  assert.equal(replayTimeLabel(new Date(2026, 0, 3, 9, 5).getTime(), now), 'Jan 3, 9:05 AM');
-  assert.equal(replayTimeLabel(new Date(2025, 11, 31, 23, 59).getTime(), now), 'Dec 31, 2025, 11:59 PM');
-  assert.equal(replayTimeLabel(0, now), '');
-  assert.equal(replayTimeLabel(NaN, now), '');
+// v1.103.0 (Martin, 2026-12-30: "In Time column get rid of the at, replace with comma. Also why are there ellipsses,
+// dont do seconds, just hours:minutes"). Until then the label had the year when it was not this year, which was too
+// wide for the time's column.
+test('a replay\'s row says the day and the time with a comma between them, and no "at", seconds or year', () => {
+  assert.equal(replayTimeLabel(new Date(2026, 11, 27, 15, 24, 59).getTime()), 'Dec 27, 3:24 PM');
+  assert.equal(replayTimeLabel(new Date(2026, 0, 3, 9, 5).getTime()), 'Jan 3, 9:05 AM');
+  assert.equal(replayTimeLabel(new Date(2025, 11, 31, 23, 59).getTime()), 'Dec 31, 11:59 PM');
+  assert.equal(replayTimeLabel(new Date(2026, 5, 20, 0, 0).getTime()), 'Jun 20, 12:00 AM');
+  for (const month of Array.from({length: 12}, (_, at) => at))
+    assert.match(replayTimeLabel(new Date(2026, month, 28, 11, 26).getTime()), /^[A-Z][a-z]{2} 28, 11:26 AM$/);
+  assert.equal(replayTimeLabel(0), '');
+  assert.equal(replayTimeLabel(NaN), '');
 });

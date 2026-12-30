@@ -10,7 +10,8 @@
 // menu shows it, the names of your own Pokémon in the battle (v1.93.0: your six in a random battle, the four you
 // brought in a VGC battle), the game's number in a best-of-three series (0 for a single battle), how the battle went ('won',
 // 'lost' or 'tied') and when it ended (Martin, 2026-12-27: "game (1st 2nd 3rd), oiur name vs. their name, and time and
-// date").
+// date"), and since v1.103.0 the name of the team you sent for a VGC battle ('' for a random battle, and for a replay
+// saved before v1.103.0; Martin, 2026-12-30: "add a column for the name of my team").
 // A link already in the list is not added twice. When a 51st replay comes in, the oldest one drops off.
 const KEY = 'ps-mve-replays';
 export const REPLAYS_LIMIT = 50;
@@ -41,6 +42,7 @@ export function readReplays(storage) {
         .slice(0, 6)
         .map(name => clean(name, 30)),
       format: clean(entry.format, 40),
+      team: clean(entry.team, 60),
       result: RESULTS.includes(entry.result) ? entry.result : '',
       time: Number.isFinite(entry.time) ? entry.time : 0,
     });
@@ -56,17 +58,18 @@ export function rememberReplay(storage, entry) {
   storage.setItem(KEY, JSON.stringify(readReplays(storage)));
 }
 
-// When a battle ended, as a saved replay's row says it: the day and the time, like "Dec 27, 3:24 PM", with the year
-// when it is not this year. `time` and `now` are times in milliseconds.
-export function replayTimeLabel(time, now = Date.now()) {
+// When a battle ended, as a saved replay's row says it: the day and the time, like "Dec 27, 3:24 PM". `time` is a
+// time in milliseconds.
+// v1.103.0 (Martin, 2026-12-30: "In Time column get rid of the at, replace with comma. Also why are there ellipsses,
+// dont do seconds, just hours:minutes"): the day and the clock are worded apart and joined here with a comma. Worded
+// in one go, some browsers write "Dec 27 at 3:24 PM", which was too wide for the time's column and ended in dots.
+// No year is written any more: with it ("Dec 31, 2025, 11:59 PM") the words were too wide for the column as well,
+// and the list holds only the last 50 games.
+export function replayTimeLabel(time) {
   if (!Number.isFinite(time) || time <= 0) return '';
-  const ended = new Date(time),
-    sameYear = ended.getFullYear() === new Date(now).getFullYear();
-  return new Intl.DateTimeFormat('en-US', {
-    month: 'short',
-    day: 'numeric',
-    ...(sameYear ? {} : {year: 'numeric'}),
-    hour: 'numeric',
-    minute: '2-digit',
-  }).format(ended);
+  const ended = new Date(time);
+  const day = new Intl.DateTimeFormat('en-US', {month: 'short', day: 'numeric'}).format(ended),
+    clock = new Intl.DateTimeFormat('en-US', {hour: 'numeric', minute: '2-digit'}).format(ended);
+  // Some browsers put a narrow no-break space before AM and PM; a plain space keeps the words the same everywhere.
+  return `${day}, ${clock}`.replace(/[\u202f\u00a0]/g, ' ');
 }
