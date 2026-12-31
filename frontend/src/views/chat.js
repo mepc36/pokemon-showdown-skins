@@ -208,13 +208,27 @@ function piecesHtml(pieces) {
     })
     .join('');
 }
+// A cell's two marks (v1.105.0; Martin, 2026-12-30: "Add ordinal nubmers 1st 2nd 3rd etc. above sprites in caht",
+// "Can we also indicate priroity bracket?", and "I like option A" to the mockup): the Pokémon's place in the order
+// the turn's Pokémon acted in, in the cell's top left corner, and the priority bracket of its move in the top right
+// corner when that is not 0 ("+1", "−6"). Both lie over the cell and move nothing in it. A Pokémon that has not
+// acted has no number. Both marks show in every format: he said "yes" to the bracket in a VGC battle's chat too
+// (2026-12-30), because the chat shows what already happened and a player at a real event knows a move's priority.
+const ORDINALS = ['', '1st', '2nd', '3rd', '4th', '5th', '6th'];
+const bracketWord = bracket => `${bracket > 0 ? '+' : '−'}${Math.abs(bracket)}`;
+const spotMarks = spot =>
+  `${spot.nth && ORDINALS[spot.nth] ? `<span class="spot-nth" aria-label="Acted ${ORDINALS[spot.nth]}">${ORDINALS[spot.nth]}</span>` : ''}${
+    spot.bracket
+      ? `<span class="spot-bracket" aria-label="Priority ${bracketWord(spot.bracket)}">${bracketWord(spot.bracket)}</span>`
+      : ''
+  }`;
 const spotHtml = (spot, picked) =>
   spot.empty
     ? '<span class="chat-spot" data-empty="true" aria-hidden="true">—</span>'
     : `<button type="button" class="chat-spot" id="chat-spot-${spot.key}" tabindex="-1" data-key="${spot.key}" data-fainted="${!!spot.fainted}" aria-pressed="${picked}">${
         spot.end
           ? '<strong>End of turn</strong>'
-          : `<span class="spot-side">${app.arena?.spotIsTheirs(spot.key) ? 'Foe' : 'You'}</span><span class="picon" aria-hidden="true" style="${escape(app.arena?.icon(spot.species) || '')}"></span><span class="spot-name">${escape(spot.name)}</span>`
+          : `${spotMarks(spot)}<span class="spot-side">${app.arena?.spotIsTheirs(spot.key) ? 'Foe' : 'You'}</span><span class="picon" aria-hidden="true" style="${escape(app.arena?.icon(spot.species) || '')}"></span><span class="spot-name">${escape(spot.name)}</span>`
       }</button>`;
 // The letters are as large as fit: 18px, and smaller only for a spot whose lines would not fit under the row.
 function fitChat() {

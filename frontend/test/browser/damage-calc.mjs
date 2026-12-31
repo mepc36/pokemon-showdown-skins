@@ -168,10 +168,14 @@ export default async function () {
     openedByRight === 0 &&
       view.pair === 'Grumpig Shadow Ball → Landorus 31% HP' &&
       RANGE.test(view.result) &&
+      // v1.105.0: the damage is a share of the 31% their Landorus has left. This hit takes about 26 to 31% of its
+      // full HP, which is about 84 to 100% of what is left.
+      parseFloat(view.result) > 70 &&
+      parseFloat(view.result) < 100 &&
       view.kos.length >= 1 &&
       view.kos.every(Boolean) &&
       view.focus === 'calc-set-1',
-    `The bottom right trigger opens nothing, and the bottom left trigger opens the damage calc for the move under the cursor: the pair, the HP their Pokémon has now, the damage as a share of its full HP, and the knockout, with the cursor on the first set button: ${JSON.stringify([view.pair, view.result, view.kos, view.focus])}`,
+    `The bottom right trigger opens nothing, and the bottom left trigger opens the damage calc for the move under the cursor: the pair, the HP their Pokémon has now, the damage as a share of the HP it has left, and the knockout, with the cursor on the first set button: ${JSON.stringify([view.pair, view.result, view.kos, view.focus])}`,
   );
   check(
     view.attacker.name === 'Grumpig' &&

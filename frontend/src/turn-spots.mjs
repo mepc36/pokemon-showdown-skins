@@ -18,6 +18,19 @@
 //
 // A spot's key is the place its Pokémon stood on when the turn started: "p1a", "p1b", "p2a", "p2b". Its first two
 // letters say whose Pokémon it is. The end of the turn has the key "end".
+//
+// The order the Pokémon acted in, and why (v1.105.0; Martin, 2026-12-30: "Add ordinal nubmers 1st 2nd 3rd etc. above
+// sprites in caht so we drive home. Can we also indicate priroity bracket? For example if rillaboom is slower usually
+// than gengar but moves first bc grassy glide is +1 priority but gengar uses a +0 priroity mv like shadow ball"):
+//   nth      on the cell of a Pokémon that acted: 1 for the first to act in the turn, 2 for the second, and so on. A
+//            switch by hand and a turn lost to sleep or a flinch are actions. A Pokémon that has not acted has none,
+//            and neither have the leads of the battle's first lines, which come out in no order of their own.
+//   bracket  on the cell of a Pokémon that used a move it chose: the priority bracket the move was used in, when that
+//            is not 0 (Protect +4, Fake Out +3, Grassy Glide +1 on Grassy Terrain, Roar −6). Within one bracket the
+//            faster Pokémon moves first, so two cells out of their Speed order with no bracket on either were decided
+//            by something else (Trick Room, a Choice Scarf, Quick Claw).
+// The spotter is told a move's bracket by whoever made it (`priority`), because the bracket depends on the battle:
+// moveBracket below works it out from the move and what the battle shows.
 
 // "p1a: Rillaboom" names a Pokémon by its place on the field and its name.
 const placeOf = ident => (/^p[1-4][a-c]: /.test(ident || '') ? ident.slice(0, 3) : '');
@@ -29,8 +42,33 @@ const speciesOf = details =>
 
 export const END_SPOT = 'end';
 
-export function turnSpotter() {
-  // key → {key, name, species, fainted, acted} or {key, empty: true}
+const plain = text =>
+  String(text || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+// The priority bracket a move is used in.
+//   move   {id, priority, category, type, flags} as Showdown's data has them
+//   facts  what the battle shows as the move is used: {grassyTerrain, grounded, ability, fullHp}. `ability` is the
+//          user's ability when it is known, and '' otherwise: an ability nobody has seen changes nothing here.
+// The rules beyond the move's own priority, from Showdown's data/moves.ts and data/abilities.ts:
+//   Grassy Glide   +1 on Grassy Terrain for a user that stands on the ground
+//   Prankster      +1 for a status move
+//   Gale Wings     +1 for a Flying move of a user at full HP
+//   Triage         +3 for a move that heals
+export function moveBracket(move, facts = {}) {
+  let bracket = Number(move?.priority) || 0;
+  const ability = plain(facts.ability);
+  if (plain(move?.id) === 'grassyglide' && facts.grassyTerrain && facts.grounded) bracket += 1;
+  if (ability === 'prankster' && move?.category === 'Status') bracket += 1;
+  if (ability === 'galewings' && move?.type === 'Flying' && facts.fullHp) bracket += 1;
+  if (ability === 'triage' && move?.flags?.heal) bracket += 3;
+  return bracket;
+}
+
+// priority(moveName, ident): the bracket the named Pokémon uses the named move in, as a number. Without it no cell
+// gets a bracket.
+export function turnSpotter({priority = null} = {}) {
+  // key → {key, name, species, fainted, acted, nth, bracket} or {key, empty: true}
   let cells = new Map();
   // The place a Pokémon stands on now → the key of the spot it belongs to. Ally Switch changes it.
   let places = new Map();
@@ -50,7 +88,7 @@ export function turnSpotter() {
     // A Pokémon's action has started since the server's last empty line.
     actionSinceGap = false;
   const begin = active => {
-    cells = new Map(active.map(cell => [cell.key, {...cell, fainted: false, acted: false}]));
+    cells = new Map(active.map(cell => [cell.key, {...cell, fainted: false, acted: false, nth: 0, bracket: 0}]));
     places = new Map(active.map(cell => [cell.key, cell.key]));
     order = [];
     left = new Set();
@@ -103,7 +141,15 @@ export function turnSpotter() {
       const place = placeOf(ident);
       // A lead comes out: its place gets a spot.
       if (opening && command === 'switch' && place && !cells.has(place)) {
-        cells.set(place, {key: place, name: nameOf(ident), species: speciesOf(args[2]), fainted: false, acted: true});
+        cells.set(place, {
+          key: place,
+          name: nameOf(ident),
+          species: speciesOf(args[2]),
+          fainted: false,
+          acted: true,
+          nth: 0,
+          bracket: 0,
+        });
         places.set(place, place);
         order.push(place);
         current = place;
@@ -143,6 +189,7 @@ export function turnSpotter() {
       const acts = () => {
         if (!order.includes(key)) order.push(key);
         cell.acted = true;
+        cell.nth = order.indexOf(key) + 1;
         current = key;
         actionSinceGap = true;
       };
@@ -168,6 +215,8 @@ export function turnSpotter() {
       ) {
         acts();
         moved = true;
+        // The bracket of the move it chose. A move that goes on by itself (Outrage's later turns) keeps its bracket.
+        if (command === 'move' && priority) cell.bracket = Number(priority(args[2], ident)) || 0;
       } else if (command === 'move' || command === 'cant') {
         // A move another move or an ability called (Instruct, Dancer, Magic Bounce, Sleep Talk's pick) stays under
         // the spot it was called from.

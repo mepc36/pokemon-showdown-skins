@@ -2192,6 +2192,35 @@ dialog[data-view='chat'] #modal-body {
   font-size: 17px;
   cursor: pointer;
 }
+/* v1.105.0 (Martin, 2026-12-30: "Add ordinal nubmers 1st 2nd 3rd etc. above sprites in caht", "indicate priroity
+   bracket", and "I like option A"): a cell's two marks lie over its corners and take no room, so the words, the
+   icon and the name stay where they were. The order is a dark badge at the top left; the priority bracket of the
+   Pokémon's move is a yellow badge at the top right. Both keep their colors on a picked and on a fainted cell. */
+.chat-spot {
+  position: relative;
+}
+.chat-spot :is(.spot-nth, .spot-bracket) {
+  position: absolute;
+  top: 5px;
+  padding: 3px 6px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+  pointer-events: none;
+}
+.chat-spot .spot-nth {
+  left: 6px;
+  background: #243447;
+  color: #fff;
+}
+.chat-spot .spot-bracket {
+  right: 6px;
+  padding: 2px 5px;
+  border: 1px solid #b99200;
+  background: #ffd84a;
+  color: #3a2c00;
+}
 .chat-spot .spot-side {
   font-size: 11px;
   font-weight: 700;

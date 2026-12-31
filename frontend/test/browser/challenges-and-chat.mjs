@@ -1093,6 +1093,15 @@ export default async function () {
               `${cell.querySelector('.spot-name')?.textContent || cell.textContent.trim()}${cell.getAttribute('aria-pressed') === 'true' ? '*' : ''}`,
           )
           .join(' | '),
+        // v1.105.0: the order mark and the priority mark of each cell, as "1st" or "1st +4", and "-" for none.
+        marks: cells
+          .map(
+            cell =>
+              [cell.querySelector('.spot-nth')?.textContent, cell.querySelector('.spot-bracket')?.textContent]
+                .filter(Boolean)
+                .join(' ') || '-',
+          )
+          .join(),
         // "You" or "Foe" stands over the icon, and the name under it.
         sides: cells.map(cell => cell.querySelector('.spot-side')?.textContent || '-').join(),
         stacked: cells
@@ -1160,6 +1169,8 @@ export default async function () {
   check(
     first.row === 'Grumpig* | Landorus | End of turn' &&
       first.sides === 'You,Foe,-' &&
+      // v1.105.0: Grumpig acted first and Landorus second, both in bracket 0; the end of the turn has no mark.
+      first.marks === '1st,2nd,-' &&
       first.stacked &&
       // The picked spot has the pressed look's blue, and the cursor is on Send.
       first.fills.startsWith('rgb(95, 157, 240) | ') &&
@@ -1333,4 +1344,83 @@ export default async function () {
     `With the other player's chat hidden in Options, the line that they left the room still shows: ${whileHidden}`,
   );
   await left.close();
+
+  // v1.105.0 (Martin, 2026-12-30: "Add ordinal nubmers 1st 2nd 3rd etc. above sprites in caht so we drive home. Can we
+  // also indicate priroity bracket?", and "I like option A"): their Landorus uses Protect, a move of bracket +4, before
+  // Grumpig's Shadow Ball. Its cell stands first with "1st" in the top left corner and "+4" in the top right corner;
+  // Grumpig's has "2nd" and no bracket. The marks lie over the cell: the words, the icon and the name keep their places.
+  const ordered = await openPage({viewport: {width: 1080, height: 672}});
+  await ordered.goto(`${base}/test/cancel.html`);
+  await ordered.waitForSelector('#switch-1');
+  await ordered.keyboard.press('Space');
+  await ordered.locator('#primary').click();
+  await ordered.waitForFunction(() => document.querySelector('#arena-wrap').dataset.room.includes('12345'));
+  await ordered.waitForFunction(() => document.querySelector('#test-commands').textContent.includes('/timer on'));
+  await ordered.evaluate(() =>
+    window.testSocket.onmessage({
+      data: [
+        '>battle-gen9randombattle-12345',
+        '|',
+        '|move|p2a: Landorus|Protect|p2a: Landorus',
+        '|-singleturn|p2a: Landorus|Protect',
+        '|',
+        '|move|p1a: Grumpig|Shadow Ball|p2a: Landorus',
+        '|-activate|p2a: Landorus|move: Protect',
+        '|',
+        '|upkeep',
+      ].join('\n'),
+    }),
+  );
+  await ordered.keyboard.press('c');
+  await ordered.waitForFunction(
+    () =>
+      document.querySelector('#hidden-log [data-spot="end"], #hidden-log')?.textContent.includes('protected itself') &&
+      document.querySelectorAll('#chat-spots .chat-spot .spot-nth').length === 2,
+    null,
+    {timeout: 30000},
+  );
+  const orderMarks = await ordered.evaluate(() => {
+    const cells = [...document.querySelectorAll('#chat-spots .chat-spot')];
+    const box = element => element?.getBoundingClientRect();
+    return cells.map(cell => {
+      const [whole, nth, bracket, side, icon, name] = [
+        cell,
+        cell.querySelector('.spot-nth'),
+        cell.querySelector('.spot-bracket'),
+        cell.querySelector('.spot-side'),
+        cell.querySelector('.picon'),
+        cell.querySelector('.spot-name'),
+      ].map(box);
+      return {
+        name: cell.querySelector('.spot-name')?.textContent || cell.textContent.trim(),
+        nth: cell.querySelector('.spot-nth')?.textContent || '',
+        bracket: cell.querySelector('.spot-bracket')?.textContent || '',
+        // The order mark is in the top left corner and the bracket in the top right, both inside the cell.
+        corners:
+          !nth ||
+          (nth.left - whole.left < 12 &&
+            nth.top - whole.top < 12 &&
+            (!bracket ||
+              (whole.right - bracket.right < 12 && bracket.top - whole.top < 12 && bracket.left > nth.right))),
+        // The side's word, the icon and the name are in the cell's middle, one under the other, as without marks.
+        stacked:
+          !side ||
+          (Math.abs((side.left + side.right) / 2 - (whole.left + whole.right) / 2) < 1 &&
+            side.bottom <= icon.top + 0.5 &&
+            icon.bottom <= name.top + 0.5),
+        // No mark covers the side's word.
+        clear: !side || !nth || (nth.right <= side.left && (!bracket || bracket.left >= side.right)),
+      };
+    });
+  });
+  check(
+    JSON.stringify(orderMarks.map(cell => [cell.name, cell.nth, cell.bracket])) ===
+      JSON.stringify([
+        ['Landorus', '1st', '+4'],
+        ['Grumpig', '2nd', ''],
+        ['End of turn', '', ''],
+      ]) && orderMarks.every(cell => cell.corners && cell.stacked && cell.clear),
+    `The chat's row marks the order the Pokémon acted in and the bracket of a priority move: their Landorus that used Protect is "1st" with "+4", your Grumpig is "2nd" with no bracket, the end of the turn has no mark, and the marks sit in the cell's top corners over nothing else: ${JSON.stringify(orderMarks)}`,
+  );
+  await ordered.close();
 }

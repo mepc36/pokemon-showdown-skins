@@ -229,15 +229,19 @@ function buildField(field, attacker) {
   });
 }
 
-// What one calc says: the damage, as numbers and as tenths of a percent of the defender's full HP, the package's
-// words about the knockout ("guaranteed 2HKO", counted from the HP the defender has now), its whole line, and the
-// stats the calc read on each side.
+// What one calc says: the damage, as numbers and as tenths of a percent of the HP the defender has left, the package's
+// words about the knockout ("guaranteed 2HKO", counted from the same HP), its whole line, and the stats the calc read
+// on each side.
+// v1.105.0 (Martin, 2026-12-30: "make dmg calc zl button use enemy current HP, not 100%", then "yes do the second
+// one" to an example): the percent is a share of the HP that is left, so 100% or more is a knockout. A hit that takes
+// 26.1 to 31.1% of a full HP bar reads "217.5 – 259.1%" into a Pokémon with 12% left. v1.82.0 to v1.104.0 showed the
+// share of the full HP. The package's own line under it still prints its numbers against the full HP.
 const WORD_STATS = Object.fromEntries(Object.entries(STAT_WORDS).map(([stat, word]) => [word, stat]));
 const statIn = text => WORD_STATS[String(text || '').match(/\b(Atk|Def|SpA|SpD|Spe)\b/)?.[1]] || '';
 function summarize(result) {
   const [least, most] = result.range();
-  const full = result.defender.maxHP();
-  const tenth = damage => Math.floor((damage * 1000) / full) / 10;
+  const left = result.defender.originalCurHP || result.defender.maxHP();
+  const tenth = damage => Math.floor((damage * 1000) / left) / 10;
   const safely = read => {
     try {
       return read() || '';
@@ -316,7 +320,7 @@ function tableOf(format, spread, read) {
 //                  its Mega (Martin, 2026-12-22)
 // Returns {kind: 'status'} for a move that deals no damage, and otherwise
 //   {kind: 'damage', buttons: [{label, low, high, kos, lines, attacker, defender}]}
-// low and high are percents of the defender's full HP. kos and lines hold one entry, or two when the variant's items
+// low and high are percents of the HP the defender has left. kos and lines hold one entry, or two when the variant's items
 // and abilities give a lowest and a highest result that read differently. attacker and defender are the two tables.
 export function damageCalc({format, own, theirs, theirsAttacks, move, field, variants}) {
   const generation = Generations.get(GENERATION[format]);

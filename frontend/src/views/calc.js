@@ -12,8 +12,9 @@
 //                           view nothing opens at all (v1.90.0, openCalc below)
 // What it shows, from the top (the mockup he approved on 2026-12-22):
 //   the pair        the attacker, the move, an arrow, the defender and the HP it has now
-//   the result      the damage as a share of the defender's full HP, like "25.7 – 30.6%", and under it the knockout
-//                   in the words of Showdown's own calculator ("78.1% chance to 3HKO"), counted from the HP it has now
+//   the result      the damage as a share of the HP the defender has left, like "25.7 – 30.6%", so 100% or more is
+//                   a knockout (v1.105.0; the share of its full HP before), and under it the knockout in the words
+//                   of Showdown's own calculator ("78.1% chance to 3HKO"), counted from the same HP
 //   two tables      one for each Pokémon, always the same shape: the six stats across, and two rows under them. In a
 //                   VGC battle the rows are "Points" and "Nature" (a green "+" under the stat the nature raises, a
 //                   red "−" under the one it lowers; the nature's name stands nowhere, as he asked). In a random
