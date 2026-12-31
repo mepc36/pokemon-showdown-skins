@@ -6,6 +6,7 @@ import {demoRequest} from '../demo.mjs';
 import {FOE_SIX_WORDS, OWN_SIX_WORDS, foeSixState, ownSixState, sixPlaces} from '../information.mjs';
 import {app} from '../app-state.js';
 import {$, escape, btn, modal, closeModal, holds, setHtml} from '../ui.js';
+import {lockedCell} from '../info-components.mjs';
 import {
   noteRequest,
   doublesMode,
@@ -175,6 +176,41 @@ export function wireReplayRow() {
   $('open-replay').onclick = () => {
     if (app.state.replayUrl) window.open(app.state.replayUrl, '_blank', 'noopener');
   };
+}
+// A random battle's locked-in choice, printed on the field (v1.107.0; Martin, 2026-12-31: "YES" to a random battle
+// printing the locked move in the same row a VGC battle has). The row has the same two halves in the same place
+// (Arena.choiceRow in renderer.js); a random battle fills the left one alone, so the cell stands where a VGC
+// battle's left cell stands. It shows while the sent choice waits for the server: your Pokémon's name, "TERA" when
+// it Terastallizes with the move, and the move in its type's box; or "Switch" and the Pokémon that comes in. B takes
+// the choice back and the cell goes. It stays whatever the cursor is on and whichever team row shows. Nothing shows
+// in the offline preview, where nothing is sent, or once the battle is over.
+function drawLockedChoice() {
+  const box = app.arena?.choiceRow();
+  if (!box) return;
+  const request = app.state.request,
+    chosen = !app.fixture && app.state.pending && !app.state.ended ? app.state.chosen : null,
+    user = request?.side?.pokemon?.find(pokemon => pokemon.active);
+  const nameOf = pokemon => String(pokemon?.details || '').split(',')[0];
+  let choice = null;
+  if (chosen && user) {
+    if (chosen.kind === 'switch')
+      choice = {user: nameOf(user), switch: true, target: nameOf(request.side.pokemon[chosen.index - 1])};
+    else {
+      // After a reconnect the server names the sent move by its id and not by its number (session.mjs).
+      const move = (request.active?.[0]?.moves || []).find(
+        (found, at) => at + 1 === chosen.index || (chosen.id && found.id === chosen.id),
+      );
+      const tera = app.tera || /^move .*\bterastallize\b/.test(app.state.sent || '');
+      if (move)
+        choice = {
+          user: nameOf(user),
+          mark: tera ? 'TERA' : '',
+          move: move.move,
+          type: window.BattleMovedex?.[move.id]?.type || '',
+        };
+    }
+  }
+  setHtml(box, lockedCell(0, choice) + lockedCell(1, null));
 }
 // The end of every redraw, in every format: the timer, the field's size, the open view, and the cursor.
 function finishRedraw(focusId) {
@@ -400,5 +436,6 @@ export function redraw() {
         choices.moves.find(move => move.enabled);
       if (previous) $(`move-${previous.index}`)?.focus({preventScroll: true});
     });
+  drawLockedChoice();
   finishRedraw(focusId);
 }

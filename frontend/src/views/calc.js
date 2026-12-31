@@ -95,10 +95,24 @@ function work(picked) {
   const format = doublesMode() ? 'vgc' : 'random';
   const entry = ownTeam()[picked.own - 1];
   let own = entry ? app.arena.calcMon('own', entry.serverIndex) : null;
-  const theirs = picked.foe ? app.arena.calcMon('foe', picked.foe) : null;
+  let theirs = picked.foe ? app.arena.calcMon('foe', picked.foe) : null;
   if (!own || !theirs) return {note: 'No Pokémon to compare with.'};
-  if (own.fainted) return {note: `${own.name} has fainted.`};
-  if (theirs.fainted) return {note: `${theirs.name} has fainted.`};
+  // A Pokémon that has fainted attacks nobody. One that has fainted can still be attacked in the calc (v1.107.0;
+  // Martin, 2026-12-31: "allow me to do dmg calcs against fainted pokemon"): it is calculated as it would stand at
+  // full HP with no status, so the knockout words say what the move does to that Pokémon from a full bar. Before,
+  // the view only said that the Pokémon had fainted.
+  const theirsAttacks = picked.attacks === 'foe';
+  const attacking = theirsAttacks ? theirs : own;
+  if (attacking.fainted) return {note: `${attacking.name} has fainted.`};
+  const defenderFainted = !!(theirsAttacks ? own : theirs).fainted;
+  const revived = mon =>
+    mon.hp.max > 0
+      ? {...mon, status: '', hp: {current: mon.hp.max, max: mon.hp.max}}
+      : {...mon, status: '', hp: {percent: 100}};
+  if (defenderFainted) {
+    if (theirsAttacks) own = revived(own);
+    else theirs = revived(theirs);
+  }
   if (!own.stats) return {note: `The stats of ${own.name} are not known yet.`};
   const changes = format === 'vgc' ? championsData.moves[picked.moveId] || {} : {};
   const known = moveInformation(picked.moveId, null, changes);
@@ -170,7 +184,6 @@ function work(picked) {
       };
     });
   }
-  const theirsAttacks = picked.attacks === 'foe';
   const answer = tools.damageCalc({
     format,
     own: {...own, spread},
@@ -188,6 +201,8 @@ function work(picked) {
     defender: defender.name,
     move: move.name,
     hp: Math.max(1, Math.round(hp)),
+    // The defender has fainted and is calculated at full HP: the top line says so.
+    fainted: defenderFainted,
     // The name over each table: their Pokémon's is the form the button calculates.
     buttons: answer.buttons.map((button, at) => {
       const theirName = variants[at].form?.name || theirs.name;
@@ -249,7 +264,7 @@ function draw() {
   pickedSet = Math.max(0, Math.min(pickedSet, shown.buttons.length - 1));
   showModal(
     'Damage calc',
-    `<div class="calc" data-format="${doublesMode() ? 'vgc' : 'random'}"><div class="calc-pair"><span class="calc-mon">${icon(shown.attacker)}${nameTag(shown.attacker)}</span><span class="calc-move">${escape(shown.move)}</span><span class="calc-arrow" aria-hidden="true">→</span><span class="calc-mon">${icon(shown.defender)}${nameTag(shown.defender)}<small class="calc-hp">${shown.hp}% HP</small></span></div>
+    `<div class="calc" data-format="${doublesMode() ? 'vgc' : 'random'}"><div class="calc-pair"><span class="calc-mon">${icon(shown.attacker)}${nameTag(shown.attacker)}</span><span class="calc-move">${escape(shown.move)}</span><span class="calc-arrow" aria-hidden="true">→</span><span class="calc-mon">${icon(shown.defender)}${nameTag(shown.defender)}<small class="calc-hp">${shown.fainted ? 'Fainted · ' : ''}${shown.hp}% HP</small></span></div>
     <div id="calc-shown"></div>
     <div id="calc-sets" class="calc-sets" role="group" aria-label="Sets">${shown.buttons
       .map((button, at) => btn(`calc-set-${at + 1}`, escape(button.label), 'calc-sets'))

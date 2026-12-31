@@ -22,6 +22,7 @@ const parts = [
   ['live-battle', false],
   ['doubles', false],
   ['series', false],
+  ['locked-choices', false],
   ['sign-in', false],
   ['touch', false],
   ['damage-calc', false],

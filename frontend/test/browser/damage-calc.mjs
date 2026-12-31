@@ -268,6 +268,73 @@ export default async function () {
   );
   await page.keyboard.press('Escape');
   await shut(page);
+  // v1.107.0 (Martin, 2026-12-31: "allow me to do dmg calcs against fainted pokemon"): a Pokémon that has fainted
+  // can be the one a move is calculated into. It is calculated at full HP, and the top line says "Fainted · 100% HP".
+  // A Pokémon that has fainted still attacks nobody: on one of its moves the view says that it has fainted.
+  // Before, the view said that for either Pokémon.
+  // Puts the cursor on the first fainted Pokémon of the team row that shows, and answers its name.
+  const toFainted = async row => {
+    const wanted = await page.evaluate(
+      found => document.querySelector(`${found} button[data-fainted="true"]`)?.id || '',
+      row,
+    );
+    for (let presses = 0; presses < 6 && (await page.evaluate(() => document.activeElement?.id)) !== wanted; presses++)
+      await page.keyboard.press('ArrowRight');
+    return page.evaluate(() => document.activeElement?.querySelector('.mon-name')?.textContent || '');
+  };
+  // Their ring goes on their fainted Pokémon, and one of your moves is calculated into it.
+  await page.keyboard.press('2');
+  const theirFainted = await toFainted('#opponent-roster');
+  await page.keyboard.press('1');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('d');
+  await opened(page);
+  const intoTheirFainted = await calcView(page);
+  await page.keyboard.press('Escape');
+  await shut(page);
+  // Your ring goes on your fainted Pokémon. Their ring is still on their fainted one, so the bumper lands on it, and
+  // its moves calculate nothing. The bumper again goes to their Pokémon on the field, whose move is calculated into
+  // your fainted one.
+  await page.keyboard.press('ArrowDown');
+  const ownFainted = await toFainted('#roster');
+  await page.keyboard.press('2');
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('d');
+  await opened(page);
+  const fromTheirFainted = await calcView(page);
+  await page.keyboard.press('Escape');
+  await shut(page);
+  await page.keyboard.press('2');
+  await page.keyboard.press('ArrowUp');
+  const moveIntoFainted = await page.evaluate(() => document.activeElement?.querySelector('strong')?.textContent || '');
+  await page.keyboard.press('d');
+  await opened(page);
+  const intoOwnFainted = await calcView(page);
+  await page.keyboard.press('Escape');
+  await shut(page);
+  check(
+    theirFainted === 'Corviknight' &&
+      intoTheirFainted.pair === 'Grumpig Shadow Ball → Corviknight Fainted · 100% HP' &&
+      RANGE.test(intoTheirFainted.result) &&
+      intoTheirFainted.defender.name === 'Corviknight',
+    `One of your moves is calculated into their Pokémon that has fainted, at full HP, and the top line says so: ${JSON.stringify([theirFainted, intoTheirFainted.pair, intoTheirFainted.result, intoTheirFainted.note])}`,
+  );
+  check(
+    fromTheirFainted.note === 'Corviknight has fainted.' && fromTheirFainted.result === null,
+    `On a move of their Pokémon that has fainted the view says that it has fainted and shows no numbers: ${JSON.stringify([fromTheirFainted.pair, fromTheirFainted.note])}`,
+  );
+  // The offline preview's Breloom is fainted from the battle's first line, so the app never saw its full HP and
+  // cannot calculate into it: the view says its stats are not known, and no longer that it has fainted. A Pokémon of
+  // yours that faints during a battle keeps the full HP the app saw, and is calculated like their fainted one.
+  check(
+    ownFainted === 'Breloom' &&
+      moveIntoFainted !== '' &&
+      intoOwnFainted.result === null &&
+      ['The stats of Breloom are not known yet.', `${moveIntoFainted} is a status move. It deals no damage.`].includes(
+        intoOwnFainted.note,
+      ),
+    `One of their moves into your Pokémon that has fainted is not refused for the faint; the offline preview's Breloom has no known full HP, so the view says its stats are not known: ${JSON.stringify([ownFainted, moveIntoFainted, intoOwnFainted.pair, intoOwnFainted.note])}`,
+  );
   check(pageErrors.length === 0, `The damage calc raises no page error in a random battle: ${pageErrors.join(' | ')}`);
   await page.close();
 

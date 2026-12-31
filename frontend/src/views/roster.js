@@ -54,6 +54,7 @@ export function renderRoster() {
           )
         : rosterOrder(app.arena.opponents());
     // Between battles your row keeps six empty slots so the field above never resizes.
+    // Each looks exactly like one of their unknown Pokémon: a dark button with one large "?" (v1.107.0, styles.css).
     if (rosterSide === 'own' && !app.fixture && !team.length)
       for (let slot = 1; slot <= 6; slot++)
         team.push({

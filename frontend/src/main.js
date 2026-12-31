@@ -40,7 +40,7 @@ import {
   showFormatMenu,
   challengeDeclined,
 } from './views/start-menu.js';
-import {readyAsked, moveFromReady, confirmAtReady, tickSeries} from './views/series.js';
+import {readyAsked, stepAtReady, duringPress, tickSeries} from './views/series.js';
 import {showTeams, turnTeamsPage, openTeamDetail, showTeamProblems} from './views/vgc-teams.js';
 import {showStats} from './views/ladder-stats.js';
 import {
@@ -259,8 +259,9 @@ async function init() {
     if (shipped) void lookForNewerVgcSets();
   });
   void loadCalc().catch(() => {});
-  // What a button of the controller or a key does. A finger's gestures go through this same function (finger.js).
-  const act = action => {
+  // What a button of the controller or a key does. A finger's gestures go through this same function (finger.js),
+  // by way of `act` below.
+  const handle = action => {
     // An incoming challenge takes every button until it is answered: A and B answer it and the rest do nothing.
     // Only the error view, which stays open over it, keeps its own B.
     if (!modal.open && incomingChallenger()) {
@@ -271,14 +272,12 @@ async function init() {
       else if (action === 'cancel' && app.challengeStep.choice) pressChallenge('b');
       return;
     }
-    // Between two games of a best-of-three series the cursor sits on the Ready button until it is pressed: A presses
-    // it. The d-pad takes the cursor to the replay buttons and back, and A presses a replay button (v1.92.0;
-    // moveFromReady in views/series.js). B and Y do nothing. X, Start and Select still open the chat and the menus.
-    if (!modal.open && readyAsked() && !['chat', 'battle', 'tools'].includes(action)) {
-      if (['up', 'down', 'left', 'right'].includes(action)) moveFromReady(action);
-      else if (action === 'confirm') confirmAtReady();
-      return;
-    }
+    // Between two games of a best-of-three series the cursor starts on the Ready button, and A there presses it.
+    // The Ready button is one more stop above the replay buttons (stepAtReady in views/series.js). Every other
+    // button works as it does after any finished battle (v1.107.0): the top bumpers show a team row, the d-pad
+    // moves along the rows, and Y, ZL and ZR do their jobs. Before, the d-pad reached only the replay buttons, and
+    // the bumpers, B and Y did nothing.
+    if (!modal.open && readyAsked() && stepAtReady(action)) return;
     if (['up', 'down', 'left', 'right'].includes(action)) {
       if (modal.open && app.infoPage) {
         navigateInfo(action);
@@ -440,6 +439,8 @@ async function init() {
       rest: restRings,
     })[action]?.();
   };
+  // Between two games of a series the cursor stays where the button put it (duringPress in views/series.js).
+  const act = action => duringPress(() => handle(action));
   startController({
     ignored: () => app.ignoreButtons,
     diagnostic(line) {

@@ -79,6 +79,24 @@ export default async function () {
           Math.abs(own.bottom - field.bottom) < 1,
         next: [next.left, next.top, next.width, next.height].map(value => Math.round(value)).join(),
         clockAt: Math.round(box(document.querySelector('#series-clock')).left),
+        // v1.107.0: which of the side panels' parts the dark cover lies over ('' when it lies over none), and whether
+        // it lies over the middle of the field. A part is under the cover when the cover is what stands at the part's
+        // middle point, or when the part's layer is not above the cover's.
+        covered: ['#matchup-own', '#matchup-foe', '#battle-timer', '#app-version', '#foe-name', '#foe-six']
+          .filter(selector => {
+            const found = document.querySelector(selector),
+              part = box(found);
+            return (
+              !!document
+                .elementFromPoint(part.left + part.width / 2, part.top + part.height / 2)
+                ?.closest('#series-overlay') ||
+              !(Number(getComputedStyle(found).zIndex) > Number(getComputedStyle(node).zIndex))
+            );
+          })
+          .join(),
+        fieldDark: !!document
+          .elementFromPoint(field.left + field.width / 2, field.top + field.height / 2)
+          ?.closest('#series-overlay'),
         focus: document.activeElement?.id || '',
       };
     });
@@ -95,6 +113,36 @@ export default async function () {
   await page.locator('#primary').click();
   await page.waitForFunction(
     () => document.querySelector('#modal').open && document.querySelector('#primary')?.textContent === 'Find Battle',
+  );
+  // v1.107.0 (Martin, 2026-12-31: "We also need to standardize the appearance of the roster buttons before games
+  // start. right now my side are hyphens and their side are question marks", then "yes" to both rows as dark buttons
+  // with one large "?"): connected with no battle, each of your six empty team buttons looks exactly like each of
+  // their six. Before, yours were light buttons that read "Unknown" over a small "?".
+  const emptyRows = await page.evaluate(() => {
+    const look = button => {
+      const css = getComputedStyle(button),
+        mark = button.querySelector('.unknown-pokemon'),
+        name = button.querySelector('strong');
+      return [
+        css.backgroundColor,
+        css.borderTopColor,
+        css.paddingTop,
+        css.paddingLeft,
+        name ? getComputedStyle(name).display : 'no name',
+        mark ? `${getComputedStyle(mark).color} ${getComputedStyle(mark).fontSize} ${mark.textContent}` : 'no mark',
+      ].join(' / ');
+    };
+    return {
+      own: [...document.querySelectorAll('#roster button')].map(look),
+      foe: [...document.querySelectorAll('#opponent-roster button')].map(look),
+    };
+  });
+  check(
+    emptyRows.own.length === 6 &&
+      emptyRows.foe.length === 6 &&
+      new Set([...emptyRows.own, ...emptyRows.foe]).size === 1 &&
+      emptyRows.own[0] === 'rgb(74, 85, 96) / rgb(57, 66, 76) / 0px / 0px / none / rgb(255, 255, 255) 44px ?',
+    `Before a game each of your six team buttons looks like each of theirs: a dark button with one large white "?" and no "Unknown" word: ${emptyRows.own[0]} // ${emptyRows.foe[0]} (${new Set([...emptyRows.own, ...emptyRows.foe]).size} looks)`,
   );
   // The Format view (v1.84.0): the format, the team and the sheets, the same three buttons in every format.
   await page.locator('#format').click();
@@ -213,17 +261,19 @@ export default async function () {
       between.waiting === '' &&
       /^0:(40|3\d)$/.test(between.clock) &&
       between.overField &&
+      between.covered === '' &&
+      between.fieldDark &&
       between.focus === 'series-ready' &&
       shown.wins === '0–1' &&
       shown.place === namesPlace,
-    `After a game that does not end the series, an overlay over the field says how the game went and the series score, with the button "Ready for game 2" under the cursor and the seconds left; the name lines show the new score in the same place: ${JSON.stringify(between)} ${JSON.stringify(shown)}`,
+    `After a game that does not end the series, an overlay over the field says how the game went and the series score, with the button "Ready for game 2" under the cursor and the seconds left; its dark cover lies over the field and over no part of the two side panels (v1.107.0); the name lines show the new score in the same place: ${JSON.stringify(between)} ${JSON.stringify(shown)}`,
   );
   // v1.92.0 (Martin, 2026-12-27: "Allow us to navigate to the replay buttons when in between games of a bo3
   // fortmat"): while the question waits, Down goes from the Ready button to the replay button right under it, Left
-  // and Right move along the replay buttons, Down from there goes nowhere, A presses a replay button, a new drawing
-  // of the view leaves the cursor where it is, and Up goes back to the Ready button. Before, the d-pad did nothing.
+  // and Right move along the replay buttons, A presses a replay button, a new drawing of the view leaves the cursor
+  // where it is, and Up goes back to the Ready button. Before, the d-pad did nothing.
   const replayWalk = [];
-  for (const key of ['ArrowDown', 'ArrowLeft', 'ArrowLeft', 'ArrowDown']) {
+  for (const key of ['ArrowDown', 'ArrowLeft', 'ArrowLeft']) {
     await press(key);
     replayWalk.push(await focus());
   }
@@ -241,11 +291,93 @@ export default async function () {
   await press('ArrowUp');
   replayWalk.push(await focus());
   check(
-    replayWalk.join() === 'play,prev-turn,first-turn,first-turn,first-turn,end-turn,series-ready' &&
+    replayWalk.join() === 'play,prev-turn,first-turn,first-turn,end-turn,series-ready' &&
       replayPresses === 1 &&
       (await page.evaluate(() => !document.querySelector('#series-overlay').hidden)) &&
       !(await sent()).some(line => line.endsWith('|/confirmready')),
-    `While the question waits, Down goes to the replay button under the Ready button, Left and Right move along the replay buttons and round their ends, Down from them goes nowhere, A presses the one under the cursor once (${replayPresses}) and the cursor stays on it through the clock's ticks, and Up goes back to the Ready button, with nothing sent: ${replayWalk.join()}`,
+    `While the question waits, Down goes to the replay button under the Ready button, Left and Right move along the replay buttons and round their ends, A presses the one under the cursor once (${replayPresses}) and the cursor stays on it through the clock's ticks, and Up goes back to the Ready button, with nothing sent: ${replayWalk.join()}`,
+  );
+  // v1.107.0 (Martin, 2026-12-31: "i should be able to sdwitch bw their roster btns and my roster side when in bw
+  // games in bo3 format", and "yes" to every button working as it does after any finished battle): while the
+  // question waits, the top bumpers show their team row and his own, the d-pad moves along the rows, Y opens a
+  // Pokémon's page, and the cursor stays where it was put through the clock's ticks. The Ready button is one stop
+  // above the replay buttons. Before, the bumpers and Y did nothing and Down from the replay buttons went nowhere.
+  // Where the cursor is, and which team row shows: "ready", "replay", "moves", "team" (his own team row) or the id
+  // of their Pokémon's button, then the row.
+  const spot = () =>
+    page.evaluate(() => {
+      const active = document.activeElement,
+        row = [...document.querySelectorAll('.team-row')].find(found => !found.hidden)?.dataset.side || '';
+      const place =
+        active?.id === 'series-ready'
+          ? 'ready'
+          : active?.closest?.('.replay-row')
+            ? 'replay'
+            : active?.closest?.('#choices .moves')
+              ? 'moves'
+              : active?.closest?.('#roster')
+                ? 'team'
+                : active?.id || '';
+      return `${place}/${row}`;
+    });
+  const theirPanel = () =>
+    page.evaluate(() => document.querySelector('#matchup-foe .matchup-names')?.textContent.trim() || '');
+  const rowsWalk = [];
+  const walk = async (...keys) => {
+    for (const key of keys) {
+      await press(key);
+      rowsWalk.push(await spot());
+    }
+  };
+  // The top right bumper, then Right along their team row.
+  await walk('2');
+  const firstOfTheirs = await theirPanel();
+  await walk('ArrowRight');
+  const secondOfTheirs = await theirPanel();
+  await page.waitForTimeout(1200);
+  rowsWalk.push(await spot());
+  // Y opens the page of their Pokémon under the cursor, and Y again closes it with the cursor back on that Pokémon.
+  await press('i');
+  await page.waitForFunction(
+    () => document.querySelector('#modal').open && document.querySelector('#modal').dataset.view === 'pokemon',
+  );
+  const pageTitle = await page.locator('#modal-title').innerText();
+  await press('i');
+  await page.waitForFunction(() => !document.querySelector('#modal').open);
+  rowsWalk.push(await spot());
+  // The top left bumper, Down to his own team row, then Up through the moves and the replay buttons to the Ready
+  // button.
+  await walk('1', 'ArrowDown', 'ArrowUp', 'ArrowUp', 'ArrowUp');
+  // On the Ready button Up, Left and Right do nothing. Down from the replay buttons goes to the move row.
+  await walk('ArrowUp', 'ArrowLeft', 'ArrowRight', 'ArrowDown', 'ArrowDown', 'ArrowUp', 'ArrowUp');
+  check(
+    rowsWalk.join() ===
+      [
+        'opponent-1/opponent',
+        'opponent-2/opponent',
+        'opponent-2/opponent',
+        'opponent-2/opponent',
+        'moves/own',
+        'team/own',
+        'moves/own',
+        'replay/own',
+        'ready/own',
+        'ready/own',
+        'ready/own',
+        'ready/own',
+        'replay/own',
+        'moves/own',
+        'replay/own',
+        'ready/own',
+      ].join() &&
+      firstOfTheirs !== '' &&
+      secondOfTheirs !== '' &&
+      firstOfTheirs !== secondOfTheirs &&
+      pageTitle.startsWith(secondOfTheirs) &&
+      (await page.evaluate(() => !document.querySelector('#series-overlay').hidden)) &&
+      (await page.evaluate(() => !document.querySelector('#series-ready').hidden)) &&
+      !(await sent()).some(line => line.endsWith('|/confirmready')),
+    `While the question waits, the top right bumper shows their team row with the cursor on their Pokémon, Right moves along it and their side panel follows (${firstOfTheirs}, then ${secondOfTheirs}), the cursor stays there through the clock's ticks, Y opens that Pokémon's page (${pageTitle}) and closes it, the top left bumper goes to his own moves, Down to his team row, and Up through the moves and the replay buttons back to the Ready button, where Up, Left and Right do nothing; Down from the replay buttons goes to the moves; nothing is sent: ${rowsWalk.join()}`,
   );
   // B does nothing while the question waits; the chat and the Start menu still open.
   await press('Escape');
@@ -292,6 +424,8 @@ export default async function () {
       waitingFor.result === between.result &&
       waitingFor.next === between.next &&
       waitingFor.clockAt === between.clockAt &&
+      waitingFor.covered === '' &&
+      waitingFor.fieldDark &&
       waitingFor.focus !== 'series-ready' &&
       waitingFor.focus !== '',
     `A on the Ready button answers the server once; its place then reads "Waiting for Opponent…" in a line of the same size, the seconds stay where they were, and the cursor goes back to the controls: ${JSON.stringify(waitingFor)}`,
@@ -299,6 +433,7 @@ export default async function () {
   // The opponent answers: game 2 opens in a new battle room, and the overlay goes away.
   await page.evaluate(() => window.nextGame());
   await page.waitForFunction(() => document.querySelector('#series-overlay').hidden);
+  const seriesMarkGone = await page.evaluate(() => document.querySelector('#arena-wrap').dataset.series);
   await stepIs('team');
   await page.waitForFunction(room => localStorage.getItem('ps-mve-room') === room, game(2));
   await page.waitForFunction(() => document.querySelector('#foe-name')?.textContent.includes('Opponent:1'));
@@ -307,6 +442,7 @@ export default async function () {
     (await page.evaluate(() => localStorage.getItem('ps-mve-room'))) === game(2) &&
       shown.lines === 'Set: / mepc36363636:0 / Opponent:1' &&
       shown.place === namesPlace &&
+      seriesMarkGone === 'false' &&
       (await sent()).includes(`${game(1)}|/leave`),
     `When both are ready, game 2 opens in its own battle room with a new team preview, the overlay goes away, the room of game 1 is left, and the name lines show the series score under "Set:": ${JSON.stringify(shown)}`,
   );

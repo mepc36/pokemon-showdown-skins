@@ -19,6 +19,7 @@ import {
   switchTargets,
   teamSize,
   sentParts,
+  lockedChoices,
   standing,
 } from '../src/doubles.mjs';
 
@@ -361,4 +362,32 @@ test('Mega Evolution has three states for a Pokémon with a Mega, and none for o
     megaState({active: [{moves: []}], side: {pokemon: [{...held('Altaria', 'altarianite'), condition: '0 fnt'}]}}, 0),
     '',
   );
+});
+
+test("lockedChoices reads what each slot has locked in from the turn's parts", () => {
+  // Nothing chosen yet, and only the left slot chosen: the right slot has no cell yet.
+  assert.deepEqual(lockedChoices([]), [null, null]);
+  assert.deepEqual(lockedChoices(['move 2 2']), [{kind: 'move', move: 2, loc: 2, mega: false}, null]);
+  // A picked target, Mega Evolution, your own side as a target, and a move whose targets are not picked.
+  assert.deepEqual(lockedChoices(['move 2 2', 'move 1 1 mega']), [
+    {kind: 'move', move: 2, loc: 2, mega: false},
+    {kind: 'move', move: 1, loc: 1, mega: true},
+  ]);
+  assert.deepEqual(lockedChoices(['move 3 -2', 'move 4']), [
+    {kind: 'move', move: 3, loc: -2, mega: false},
+    {kind: 'move', move: 4, loc: 0, mega: false},
+  ]);
+  assert.deepEqual(lockedChoices(['move 4 mega', 'move 1 +1']), [
+    {kind: 'move', move: 4, loc: 0, mega: true},
+    {kind: 'move', move: 1, loc: 1, mega: false},
+  ]);
+  // A switch, and a slot that needs no choice.
+  assert.deepEqual(lockedChoices(['switch 3', 'pass']), [{kind: 'switch', to: 3}, null]);
+  assert.deepEqual(lockedChoices(['pass', 'switch 4']), [null, {kind: 'switch', to: 4}]);
+  // The parts of a sent turn, as the server repeats them.
+  assert.deepEqual(lockedChoices(sentParts('move 2 2, move 1 mega')), [
+    {kind: 'move', move: 2, loc: 2, mega: false},
+    {kind: 'move', move: 1, loc: 0, mega: true},
+  ]);
+  assert.deepEqual(lockedChoices(undefined), [null, null]);
 });

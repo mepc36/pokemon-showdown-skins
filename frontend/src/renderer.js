@@ -683,6 +683,25 @@ export class Arena {
       foeRight: standing(foe[0]),
     };
   }
+  // Doubles. The row of your locked-in choices (v1.107.0, drawLocked in doubles-view.js): the box its two cells are
+  // written into. The row is a part of the field's own drawing, right before the message box and in that box's
+  // place, so it is scaled and moved with the field, a message that prints lies over it, and nothing outside the
+  // field can move it. Showdown writes the field's parts anew for every battle and for a replay's start, so the row
+  // is put back whenever it is missing. null while the field has no message box.
+  choiceRow() {
+    const bar = this.frame.querySelector('.innerbattle > .messagebar');
+    if (!bar) return null;
+    let row = this.frame.querySelector('#locked-choices');
+    if (!row) {
+      row = document.createElement('div');
+      row.id = 'locked-choices';
+      row.setAttribute('role', 'group');
+      row.setAttribute('aria-label', 'Your choices for this turn');
+      row.innerHTML = '<div class="locked-fit"></div>';
+    }
+    if (row.nextElementSibling !== bar) bar.before(row);
+    return row.firstElementChild;
+  }
   // Doubles. Every message of this battle received so far, played or not (see standing() in doubles.mjs).
   lines() {
     return this.battle?.stepQueue || [];
