@@ -135,6 +135,9 @@ export function drawSeries(covered = false) {
     shown = !!series && series.ready !== null && !covered,
     node = overlay();
   node.hidden = !shown;
+  // While the overlay shows, both side panels and what stands in their columns are drawn over its dark cover
+  // (v1.107.0; the rule for #arena-wrap[data-series] in styles.css has Martin's words).
+  $('arena-wrap').dataset.series = String(shown);
   const nowAsked = shown && readyAsked();
   if (shown) {
     $('series-result').textContent = resultWords(series);

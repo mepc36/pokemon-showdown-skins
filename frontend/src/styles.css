@@ -5149,3 +5149,14 @@ button {
   font-size: 0.72em;
   letter-spacing: 0.04em;
 }
+
+/* v1.107.0: between two games of a best-of-three series the dark cover over the field no longer dims the side
+   panels (Martin, 2026-12-31: "yes" to the picture with only the field dark, after "Sometimes i do use sidepanels
+   after games to review their moves"). The cover keeps its size and its place, so the result's line, the Ready
+   button and the clock stay where they were. Both side panels and everything that stands in their columns (the
+   timer, the version badge, their six, your six and the name lines) are drawn over it instead, at full brightness.
+   drawSeries in views/series.js sets data-series while the cover shows. The cover has z-index 4. */
+#arena-wrap[data-series='true']
+  :is(#matchup-own, #matchup-foe, #battle-timer, #app-version, #foe-name, #foe-six, #own-six) {
+  z-index: 5;
+}

@@ -79,6 +79,24 @@ export default async function () {
           Math.abs(own.bottom - field.bottom) < 1,
         next: [next.left, next.top, next.width, next.height].map(value => Math.round(value)).join(),
         clockAt: Math.round(box(document.querySelector('#series-clock')).left),
+        // v1.107.0: which of the side panels' parts the dark cover lies over ('' when it lies over none), and whether
+        // it lies over the middle of the field. A part is under the cover when the cover is what stands at the part's
+        // middle point, or when the part's layer is not above the cover's.
+        covered: ['#matchup-own', '#matchup-foe', '#battle-timer', '#app-version', '#foe-name', '#foe-six']
+          .filter(selector => {
+            const found = document.querySelector(selector),
+              part = box(found);
+            return (
+              !!document
+                .elementFromPoint(part.left + part.width / 2, part.top + part.height / 2)
+                ?.closest('#series-overlay') ||
+              !(Number(getComputedStyle(found).zIndex) > Number(getComputedStyle(node).zIndex))
+            );
+          })
+          .join(),
+        fieldDark: !!document
+          .elementFromPoint(field.left + field.width / 2, field.top + field.height / 2)
+          ?.closest('#series-overlay'),
         focus: document.activeElement?.id || '',
       };
     });
@@ -213,10 +231,12 @@ export default async function () {
       between.waiting === '' &&
       /^0:(40|3\d)$/.test(between.clock) &&
       between.overField &&
+      between.covered === '' &&
+      between.fieldDark &&
       between.focus === 'series-ready' &&
       shown.wins === '0–1' &&
       shown.place === namesPlace,
-    `After a game that does not end the series, an overlay over the field says how the game went and the series score, with the button "Ready for game 2" under the cursor and the seconds left; the name lines show the new score in the same place: ${JSON.stringify(between)} ${JSON.stringify(shown)}`,
+    `After a game that does not end the series, an overlay over the field says how the game went and the series score, with the button "Ready for game 2" under the cursor and the seconds left; its dark cover lies over the field and over no part of the two side panels (v1.107.0); the name lines show the new score in the same place: ${JSON.stringify(between)} ${JSON.stringify(shown)}`,
   );
   // v1.92.0 (Martin, 2026-12-27: "Allow us to navigate to the replay buttons when in between games of a bo3
   // fortmat"): while the question waits, Down goes from the Ready button to the replay button right under it, Left
@@ -374,6 +394,8 @@ export default async function () {
       waitingFor.result === between.result &&
       waitingFor.next === between.next &&
       waitingFor.clockAt === between.clockAt &&
+      waitingFor.covered === '' &&
+      waitingFor.fieldDark &&
       waitingFor.focus !== 'series-ready' &&
       waitingFor.focus !== '',
     `A on the Ready button answers the server once; its place then reads "Waiting for Opponent…" in a line of the same size, the seconds stay where they were, and the cursor goes back to the controls: ${JSON.stringify(waitingFor)}`,
@@ -381,6 +403,7 @@ export default async function () {
   // The opponent answers: game 2 opens in a new battle room, and the overlay goes away.
   await page.evaluate(() => window.nextGame());
   await page.waitForFunction(() => document.querySelector('#series-overlay').hidden);
+  const seriesMarkGone = await page.evaluate(() => document.querySelector('#arena-wrap').dataset.series);
   await stepIs('team');
   await page.waitForFunction(room => localStorage.getItem('ps-mve-room') === room, game(2));
   await page.waitForFunction(() => document.querySelector('#foe-name')?.textContent.includes('Opponent:1'));
@@ -389,6 +412,7 @@ export default async function () {
     (await page.evaluate(() => localStorage.getItem('ps-mve-room'))) === game(2) &&
       shown.lines === 'Set: / mepc36363636:0 / Opponent:1' &&
       shown.place === namesPlace &&
+      seriesMarkGone === 'false' &&
       (await sent()).includes(`${game(1)}|/leave`),
     `When both are ready, game 2 opens in its own battle room with a new team preview, the overlay goes away, the room of game 1 is left, and the name lines show the series score under "Set:": ${JSON.stringify(shown)}`,
   );
