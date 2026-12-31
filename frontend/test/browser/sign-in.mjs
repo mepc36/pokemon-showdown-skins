@@ -211,7 +211,7 @@ export default async function () {
         view = document.querySelector('#modal').getBoundingClientRect();
       return {
         line: `${line.dataset.blocked}|${line.textContent.replace(/\s+/g, ' ').trim()}`,
-        label: button.querySelector('span:last-child').textContent.trim(),
+        label: button.querySelector('.option-label').textContent.trim(),
         checked: button.getAttribute('aria-checked'),
         saved: JSON.parse(localStorage.getItem('ps-mve-options') || 'null')?.blockBots,
         order: [...document.querySelectorAll('.options-list button')].map(option => option.id).join(),

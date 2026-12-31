@@ -8,8 +8,8 @@
 // What it calculates: the move under the cursor, into the Pokémon the other side's ring is on.
 //   one of your moves       your Pokémon into their ringed Pokémon
 //   one of their moves      their Pokémon into your ringed Pokémon (Martin, 2026-12-22: yes)
-//   anything else           the view says "Move not selected." and shows no numbers; outside a battle that is
-//                           under way nothing opens at all (v1.90.0, openCalc below)
+//   anything else           the view says "Move not selected." and shows no numbers; with no battle on the battle
+//                           view nothing opens at all (v1.90.0, openCalc below)
 // What it shows, from the top (the mockup he approved on 2026-12-22):
 //   the pair        the attacker, the move, an arrow, the defender and the HP it has now
 //   the result      the damage as a share of the defender's full HP, like "25.7 – 30.6%", and under it the knockout
@@ -289,15 +289,18 @@ export function stepCalcSet(step) {
 }
 
 // Opens the view for whatever the cursor is on. The cursor is read first: opening the view moves it.
-// Outside a battle that is under way the button does nothing, and no view opens (v1.90.0; Martin, 2026-12-27: "ignore
+// With no battle on the battle view the button does nothing, and no view opens (v1.90.0; Martin, 2026-12-27: "ignore
 // dmg calc button outside of in progress battles. ie do not show no move selected modal just fail quietly"). That is
-// with no battle, during a search, once a battle is over, and at a VGC team preview, where no move row is drawn and
-// the cursor can stand on no move. Before, the view opened there and said "Move not selected.". The offline preview
-// is a recorded battle and counts as one under way.
-const battleUnderWay = () => app.fixture || (!!app.state.room && !app.state.ended && !app.state.request?.teamPreview);
+// with no battle, during a search, and at a VGC team preview, where no move row is drawn and the cursor can stand on
+// no move. The offline preview is a recorded battle and counts as one under way.
+// A battle that is over counts as one on the view (v1.105.0; Martin, 2026-12-30: "bug == cant run dmg calcs during
+// replays"): right after it ended, while its replay plays or is paused, and a saved battle played again from the
+// Replays view. The calc is then the one of the turn on screen: the field, both Pokémon's HP, boosts and status are
+// read from the battlefield, which a replay puts back to that turn. v1.90.0 to v1.104.0 opened nothing there.
+const battleOnView = () => app.fixture || (!!app.state.room && !app.state.request?.teamPreview);
 export async function openCalc() {
   // With the option "Open the damage calc with ZL" switched off (v1.94.0) the button does nothing, as outside a battle.
-  if (!app.arena || !battleUnderWay() || !app.options.damageCalc) return;
+  if (!app.arena || !battleOnView() || !app.options.damageCalc) return;
   const picked = doublesMode() ? app.doublesView.calcPick() : randomPick();
   pick = picked;
   pickedSet = 0;

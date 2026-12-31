@@ -112,7 +112,7 @@ export default async function () {
   await page.locator('#options').click();
   const calcOption = () =>
     page.evaluate(() => ({
-      label: document.querySelector('#option-damageCalc span:last-child').textContent.trim(),
+      label: document.querySelector('#option-damageCalc .option-label').textContent.trim(),
       checked: document.querySelector('#option-damageCalc').getAttribute('aria-checked'),
       mark: document.querySelector('#option-damageCalc .option-check').textContent,
       saved: JSON.parse(localStorage.getItem('ps-mve-options') || 'null')?.damageCalc,
@@ -508,6 +508,26 @@ export default async function () {
       all.places === bulky.places &&
       none.places === bulky.places,
     `With closed sheets "0 points" takes a nature that lowers the stat and "32 points" one that raises it, so they are the least and the most any spread can do: ${JSON.stringify([none.defender, none.lines, all.defender, all.lines])}`,
+  );
+  // v1.105.0 (Martin, 2026-12-30: "bug == cant run dmg calcs during replays"): once a VGC battle is over the damage
+  // calc still opens for the move under the cursor, here on the replay's first turn.
+  await closed.doubles.keyboard.press('Escape');
+  await shut(closed.doubles);
+  await closed.doubles.evaluate(() =>
+    window.testSocket.onmessage({data: '>battle-gen9championsvgc2026regmc-12345\n|win|mepc36363636'}),
+  );
+  await closed.doubles.waitForSelector('.replay-row #replay');
+  await closed.doubles.locator('#first-turn').click();
+  await closed.doubles.locator('[id$="move-1"]').first().focus();
+  const replayMove = await closed.doubles.evaluate(() => document.activeElement?.id || '');
+  await closed.doubles.keyboard.press('d');
+  await opened(closed.doubles);
+  const inVgcReplay = await calcView(closed.doubles);
+  check(
+    /move-1$/.test(replayMove) &&
+      inVgcReplay.pair === 'Rillaboom Grassy Glide → Sandaconda 100% HP' &&
+      RANGE.test(inVgcReplay.result),
+    `Once a VGC battle is over, D on a move of its replay opens the damage calc: ${JSON.stringify([replayMove, inVgcReplay.pair, inVgcReplay.result])}`,
   );
   check(closed.errors.length === 0, `Closed sheets raise no page error: ${closed.errors.join(' | ')}`);
   await closed.doubles.close();

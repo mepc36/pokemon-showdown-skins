@@ -765,6 +765,40 @@ export default async function () {
       (await fit(lobby)).length === 0,
     `Options opens from the Select menu on its first option, which is off by default with nothing saved: ${JSON.stringify(optionOff)}`,
   );
+  // v1.105.0 (Martin, 2026-12-30: "lets put inputs on right, labels on left. sort them into columns so they look more
+  // orderly"): every row's words, and the line under a row, start at one left edge; the check boxes and the timer's
+  // field stand at the right, one under the other, right of every row's words.
+  const optionColumns = await lobby.evaluate(() => {
+    // Where an element's own words start and end: its box without its padding.
+    const edges = selector =>
+      [...document.querySelectorAll(selector)].map(element => {
+        const box = element.getBoundingClientRect(),
+          style = getComputedStyle(element);
+        const left = box.left + parseFloat(style.paddingLeft),
+          right = box.right - parseFloat(style.paddingRight);
+        return {left: Math.round(left), right: Math.round(right), middle: Math.round((box.left + box.right) / 2)};
+      });
+    const once = list => [...new Set(list)];
+    const words = edges('.options-list .option-label'),
+      notes = edges('.options-list .option-note'),
+      inputs = edges('.options-list .option-check, #option-challenge-timer');
+    return {
+      rows: words.length,
+      inputs: inputs.length,
+      wordLefts: once([...words, ...notes].map(edge => edge.left)),
+      inputMiddles: once(inputs.map(edge => edge.middle)),
+      wordsEnd: Math.max(...[...words, ...notes].map(edge => edge.right)),
+      inputsStart: Math.min(...inputs.map(edge => edge.left)),
+    };
+  });
+  check(
+    optionColumns.rows === 5 &&
+      optionColumns.inputs === 5 &&
+      optionColumns.wordLefts.length === 1 &&
+      optionColumns.inputMiddles.length === 1 &&
+      optionColumns.wordsEnd <= optionColumns.inputsStart,
+    `The Options view reads as two columns: the five rows' words and the lines under them start at one left edge, and the four check boxes and the timer's field stand at the right with their middles in one line: ${JSON.stringify(optionColumns)}`,
+  );
   await lobby.keyboard.press('Enter');
   const optionOn = await optionState();
   check(
