@@ -1867,13 +1867,19 @@ export default async function () {
   await doubles.locator('#replays').focus();
   await press('Enter');
   await doubles.waitForSelector('#replay-1');
+  const sentBeforeWatching = (await sent()).length;
   await press('Enter');
   await doubles.waitForFunction(
     () => !document.querySelector('#modal').open && document.activeElement?.id === 'replay',
   );
   const watchedVgc = await vgcView();
-  // The finished battle of your own was put away first, as a search puts it away: the app left its room.
-  const leftRoom = (await sent()).at(-1);
+  // The finished battle of your own was put away first, as a search puts it away: the app left its room. The command
+  // is looked for among the ones sent since A was pressed, and not as the last one sent: the ladder rating's own
+  // request (/cmd userdetails) can be sent at any moment after a battle, and came after /leave in a run on
+  // 2026-12-31, which failed this check though the app had left the room.
+  const leftRoom =
+    (await sent()).slice(sentBeforeWatching).find(command => /\|\/leave$/.test(command)) ||
+    `no /leave among: ${(await sent()).slice(sentBeforeWatching).join(' ; ')}`;
   const vgcOpened = await doubles.evaluate(() => {
     const links = window.openedLinks.join();
     window.open = window.realOpen;
