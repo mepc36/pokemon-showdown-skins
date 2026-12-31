@@ -5062,7 +5062,8 @@ button {
   font-weight: 700;
 }
 
-/* v1.107.0: your locked-in choices of a VGC turn, printed on the field (drawLocked in doubles-view.js).
+/* v1.107.0: your locked-in choices of a turn, printed on the field (drawLocked in doubles-view.js for a VGC
+   battle, drawLockedChoice in views/battle-screen.js for a random battle).
    The row is a part of the field's own drawing (Arena.choiceRow in renderer.js). The field is drawn 640 by 360 and
    scaled to the screen, and the row stands in the message box's own place there: 110 from the left, 10 from the
    bottom, 420 wide. So it is moved and scaled with the field at every screen size, it never reaches past the field,
@@ -5139,7 +5140,7 @@ button {
   border-radius: 4px;
   background: #e3e6ea;
 }
-#locked-choices .locked-mega {
+#locked-choices .locked-mark {
   flex: 0 0 auto;
   padding: 0.15em 0.55em;
   border-radius: 999px;

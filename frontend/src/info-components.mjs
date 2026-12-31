@@ -291,3 +291,26 @@ export function fitMoveDescription(content) {
     for (const description of descriptions) description.style.fontSize = `${size}px`;
   }
 }
+
+// One cell of the row of locked-in choices on the field (v1.107.0; drawLocked in doubles-view.js draws a VGC
+// battle's two cells, and drawLockedChoice in views/battle-screen.js a random battle's one). `slot` is 0 for the
+// left half of the row and 1 for the right half. `choice` is what that Pokémon has locked in, or null for a cell
+// that is drawn and not seen, so the other cell keeps its place:
+//   {user, move, type, mark, target}   a move: the Pokémon's name, the move's name and type, "MEGA" or "TERA" or
+//                                      '', and the picked target's name or ''
+//   {user, switch: true, target}       a switch: the Pokémon's name and the name of the one that comes in
+// styles.css has the looks (#locked-choices).
+export function lockedCell(slot, choice) {
+  if (!choice) return `<div class="locked-cell" data-slot="${slot}" data-empty="true"></div>`;
+  const name = text => {
+    const form = regionalForm(text);
+    return `<span class="mon-name">${escapeHtml(form.base)}</span>${form.region ? `<small class="form-tag">${escapeHtml(form.region.toUpperCase())}</small>` : ''}`;
+  };
+  const target = choice.target
+    ? `<span class="locked-target"><span aria-hidden="true">→</span> ${name(choice.target)}</span>`
+    : '';
+  const body = choice.switch
+    ? `<span class="locked-switch">Switch</span>${target}`
+    : `${choice.mark ? `<span class="locked-mark">${escapeHtml(choice.mark)}</span>` : ''}<span class="move-chip locked-move" data-type="${escapeHtml(choice.type || '')}">${escapeHtml(choice.move || '')}</span>${target}`;
+  return `<div class="locked-cell" data-slot="${slot}" data-empty="false"><b class="locked-user">${name(choice.user)}</b>${body}</div>`;
+}

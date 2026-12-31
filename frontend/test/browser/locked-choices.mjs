@@ -1,7 +1,7 @@
-// The row of your locked-in choices on the field of a VGC battle (v1.107.0; Martin, 2026-12-31: "I need to make it
+// The row of your locked-in choices on the field, in a VGC battle and in a random battle (v1.107.0; Martin, 2026-12-31: "I need to make it
 // easier to see what moves and mega selections I have locked in", "make sure that we print AS each move is selected",
 // and "I do not want them voerflowing the battle screen, or covering each other, or shifting when other components
-// re-render"). The server is simulated (test/doubles.html).
+// re-render"). The server is simulated (test/doubles.html for the VGC battle, test/cancel.html for the random one).
 // What is measured: when each cell shows and what it reads; that the row stands in the message box's place; that the
 // cells stay inside the row and off each other, the side panels, the HP bars and the Turn badge; that no cell moves
 // when the view is drawn again; and the same at other screen sizes and with names too long for a cell.
@@ -20,8 +20,8 @@ export default async function () {
     page.waitForFunction(wanted => document.querySelector('#choices .moves')?.dataset.step === wanted, name);
   // The row as it is drawn: each cell with whether it shows, its parts' words, its move's type, its box and whether
   // every part of it lies inside it; then the boxes the row is measured against. A box is "left,top,right,bottom".
-  const look = () =>
-    page.evaluate(() => {
+  const look = (on = page) =>
+    on.evaluate(() => {
       const box = node => {
         const found = node.getBoundingClientRect();
         return [found.left, found.top, found.right, found.bottom].map(value => Math.round(value * 10) / 10);
@@ -258,6 +258,84 @@ export default async function () {
       boxes(second) === boxes(sent) &&
       !wrong(second).length,
     `The next turn starts with no cell; a switch reads "Switch" and the Pokémon that comes in, and a move whose target is not picked reads the move alone, with no arrow: ${words(nextTurn)} / ${words(switched)} / ${words(second)} / ${wrong(second)}`,
+  );
+  // A random battle (v1.107.0; Martin, 2026-12-31: "YES" to a random battle printing the locked move too) has the
+  // same row and fills its left cell alone: your Pokémon's name, "TERA" when it Terastallizes, and the move; or
+  // "Switch" and the Pokémon that comes in. The test page (test/cancel.html) keeps a sent choice waiting.
+  const single = await openPage({viewport: {width: 1180, height: 820}});
+  await gamepad(single);
+  single.on('pageerror', error => errors.push(String(error)));
+  const pendingIs = wanted =>
+    single.waitForFunction(now => document.querySelector('#choices').dataset.pending === now, String(wanted));
+  await single.goto(`${base}/test/cancel.html`);
+  await single.waitForSelector('#switch-1');
+  await single.keyboard.press('Space');
+  await single.locator('#primary').click();
+  await single.waitForFunction(() => document.querySelector('#arena-wrap').dataset.room.includes('12345'));
+  await single.waitForFunction(() => document.querySelector('#test-commands').textContent.includes('/timer on'));
+  // The cells are drawn and not seen until a choice is sent.
+  await single.waitForSelector('#locked-choices .locked-cell', {state: 'attached'});
+  const singleStart = await look(single);
+  const yours = await single.evaluate(() => ({
+    name: document.querySelector('#roster button[data-active="true"] .mon-name').textContent,
+    move: document.querySelector('#move-2 strong').textContent,
+    type: document.querySelector('#move-2').dataset.type,
+    comesIn: document.querySelector('#roster button[data-unavailable="false"] .mon-name').textContent,
+    comesInId: document.querySelector('#roster button[data-unavailable="false"]').id,
+  }));
+  // The second move is sent. The cell stays while the cursor goes to the bench, their team row shows and your own
+  // row shows again, where the cursor lands on the sent move and B takes it back.
+  await single.locator('#move-2').focus();
+  await single.keyboard.press('Enter');
+  await pendingIs(true);
+  const singleSent = await look(single);
+  const singleMoved = [];
+  for (const keys of [['ArrowDown', 'ArrowRight'], ['2'], ['1']]) {
+    for (const key of keys) await single.keyboard.press(key);
+    const now = await look(single);
+    if (boxes(now) !== boxes(singleSent) || words(now) !== words(singleSent) || wrong(now).length)
+      singleMoved.push(`${keys.join('+')}: ${words(now)} ${wrong(now)}`);
+  }
+  await single.keyboard.press('Escape');
+  await pendingIs(false);
+  const singleBack = await look(single);
+  // The same move with Tera, then a switch.
+  await single.locator('#tera').click();
+  await single.locator('#move-2').focus();
+  await single.keyboard.press('Enter');
+  await pendingIs(true);
+  const singleTera = await look(single);
+  await single.keyboard.press('Escape');
+  await pendingIs(false);
+  await single.locator(`#${yours.comesInId}`).focus();
+  await single.keyboard.press('Enter');
+  await pendingIs(true);
+  const singleSwitch = await look(single);
+  await single.keyboard.press('Escape');
+  await pendingIs(false);
+  const singleEnd = await look(single);
+  check(
+    words(singleStart) === ' // ' &&
+      !wrong(singleStart).length &&
+      words(singleSent) === `${yours.name} | ${yours.move} // ` &&
+      singleSent.cells[0].type === yours.type &&
+      yours.type !== '' &&
+      !wrong(singleSent).length &&
+      boxes(singleSent) === boxes(singleStart) &&
+      boxes(singleSent) === boxes(sent) &&
+      singleMoved.length === 0 &&
+      words(singleBack) === ' // ',
+    `In a random battle the sent move shows in the row's left cell, in the place a VGC battle's left cell has, with your Pokémon's name and the move in its type's box; it stays while the cursor goes to the bench and their team row shows, and B takes it back: ${words(singleSent)} / ${singleSent.cells[0].type} / ${wrong(singleSent)} / ${singleMoved.join(' ; ')} / ${boxes(singleSent)} / ${boxes(sent)}`,
+  );
+  check(
+    words(singleTera) === `${yours.name} | TERA | ${yours.move} // ` &&
+      words(singleSwitch) === `${yours.name} | Switch | → ${yours.comesIn} // ` &&
+      boxes(singleTera) === boxes(singleSent) &&
+      boxes(singleSwitch) === boxes(singleSent) &&
+      !wrong(singleTera).length &&
+      !wrong(singleSwitch).length &&
+      words(singleEnd) === ' // ',
+    `In a random battle a move sent with Tera reads "TERA" before the move, and a switch reads "Switch" and the Pokémon that comes in, each in the same cell; taking it back empties the cell: ${words(singleTera)} / ${words(singleSwitch)} / ${words(singleEnd)}`,
   );
   check(!errors.length, `The row of locked-in choices raises no error: ${errors.join(' ; ')}`);
 }

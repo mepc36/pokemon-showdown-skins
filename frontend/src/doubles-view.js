@@ -8,7 +8,7 @@
 //   a target          the move row and the team row make room for the target buttons: their two Pokémon in a row on
 //                     top, your two in a row underneath, and only the ones the move can land on
 //   anything else     that Pokémon's moves, locked
-import {escapeHtml as escape, itemIcon, regionalForm} from './info-components.mjs';
+import {escapeHtml as escape, itemIcon, regionalForm, lockedCell} from './info-components.mjs';
 import {effectName} from './information.mjs';
 import championsData from './champions-moves.json';
 import {orderTheirMoves, stabTypes} from './move-order.mjs';
@@ -912,7 +912,7 @@ export function createDoublesView(ctx) {
   // target's name. A move whose targets are not picked (Protect, Earthquake) has no arrow. B takes a choice back
   // and its cell goes with it. Both cells stay while the sent turn waits, whatever the cursor is on and whichever
   // team row shows, and they go when the next turn's choices are asked for. Nothing shows at team preview or once
-  // the battle is over. The row's box and its place in the field are in renderer.js (choiceRow) and styles.css.
+  // the battle is over. A random battle has the same row with one cell (drawLockedChoice in views/battle-screen.js). The row's box and its place in the field are in renderer.js (choiceRow) and styles.css.
   function drawLocked() {
     const box = arena.choiceRow();
     if (!box) return;
@@ -926,28 +926,32 @@ export function createDoublesView(ctx) {
           : builder && builder.kind !== 'team'
             ? builder.parts
             : [];
-    const target = text => `<span class="locked-target"><span aria-hidden="true">→</span> ${text}</span>`;
     const cells = lockedChoices(parts).map((choice, slot) => {
       const user = asked?.side?.pokemon?.[slot];
-      if (!choice || !user) return `<div class="locked-cell" data-slot="${slot}" data-empty="true"></div>`;
-      let body;
-      if (choice.kind === 'switch') {
-        const next = asked.side.pokemon[choice.to - 1];
-        body = `<span class="locked-switch">Switch</span>${next ? target(nameTag(speciesOf(next))) : ''}`;
-      } else {
-        const move = asked.active?.[slot]?.moves?.[choice.move - 1];
-        const stood = field(slot);
-        const aimed =
-          choice.loc === 2
-            ? stood.foeLeft
-            : choice.loc === 1
-              ? stood.foeRight
-              : choice.loc < 0
-                ? (pokemon => (pokemon ? {name: speciesOf(pokemon)} : null))(ownAt(-choice.loc - 1))
-                : null;
-        body = `${choice.mega ? '<span class="locked-mega">MEGA</span>' : ''}<span class="move-chip locked-move" data-type="${escape(move ? moveType(move.id) : '')}">${escape(move ? move.move || moveName(move.id) : `Move ${choice.move}`)}</span>${aimed ? target(nameTag(aimed.name)) : ''}`;
-      }
-      return `<div class="locked-cell" data-slot="${slot}" data-empty="false"><b class="locked-user">${nameTag(speciesOf(user))}</b>${body}</div>`;
+      if (!choice || !user) return lockedCell(slot, null);
+      if (choice.kind === 'switch')
+        return lockedCell(slot, {
+          user: speciesOf(user),
+          switch: true,
+          target: speciesOf(asked.side.pokemon[choice.to - 1]),
+        });
+      const move = asked.active?.[slot]?.moves?.[choice.move - 1];
+      const stood = field(slot);
+      const aimed =
+        choice.loc === 2
+          ? stood.foeLeft?.name
+          : choice.loc === 1
+            ? stood.foeRight?.name
+            : choice.loc < 0
+              ? speciesOf(ownAt(-choice.loc - 1))
+              : '';
+      return lockedCell(slot, {
+        user: speciesOf(user),
+        mark: choice.mega ? 'MEGA' : '',
+        move: move ? move.move || moveName(move.id) : `Move ${choice.move}`,
+        type: move ? moveType(move.id) : '',
+        target: aimed || '',
+      });
     });
     setHtml(box, cells.join(''));
   }
