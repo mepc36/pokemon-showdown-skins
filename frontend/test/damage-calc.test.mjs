@@ -235,10 +235,12 @@ test('a VGC calc with open sheets: the sets change the stat points, and the two 
   assert.deepEqual(
     answer.buttons.map(button => [button.label, button.low, button.high]),
     [
-      ['Pivot Support', 30.6, 36.1],
-      ['Fake Out Pivot', 25.7, 30.6],
-      ['0 points', 36.4, 42.9],
-      ['32 points', 23.7, 28.2],
+      // Shares of the HP their Incineroar has left, 71% of its full HP (v1.105.0): 52 to 62 damage of 143 HP left
+      // for the second set, where the share of its full 202 HP was 25.7 to 30.6.
+      ['Pivot Support', 43.3, 51],
+      ['Fake Out Pivot', 36.3, 43.3],
+      ['0 points', 51.2, 60.3],
+      ['32 points', 33.5, 39.8],
     ],
   );
   const fake = answer.buttons[1];
@@ -397,9 +399,12 @@ test('the board counts: HP, boosts, a status, weather, a screen, and a spread mo
   // Rain weakens their Flare Blitz.
   const blitz = calc(rillaboom(), incineroar(), doubles, 'Flare Blitz', true);
   assert.ok(calc(rillaboom(), incineroar(), {...doubles, weather: 'Rain'}, 'Flare Blitz', true).high < blitz.high);
-  // The damage is a share of the full HP whatever HP is left; the knockout counts from the HP that is left.
+  // The damage is a share of the HP that is left (v1.105.0), and the knockout counts from the same HP: the same hit
+  // is 71/30 times as large a share of a Pokémon with 30% left as of one with 71% left, which `plain` has.
   const hurt = calc({...rillaboom(), boosts: {}}, {...incineroar(), hp: {percent: 30}}, doubles);
-  assert.deepEqual([hurt.low, hurt.high], [plain.low, plain.high]);
+  assert.ok(hurt.low > plain.low * 2.3 && hurt.low < plain.low * 2.45, `${hurt.low} against ${plain.low}`);
+  assert.ok(hurt.high > plain.high * 2.3 && hurt.high < plain.high * 2.45, `${hurt.high} against ${plain.high}`);
+  assert.ok(hurt.high >= 100);
   assert.match(hurt.kos[0], /OHKO/);
   // Earthquake hits every other Pokémon in doubles, at three quarters. With one Pokémon left to hit it is at full.
   const garchomp = {

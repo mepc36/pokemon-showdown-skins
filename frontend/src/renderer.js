@@ -5,7 +5,7 @@ import {PokemonSprite} from '../vendor/pokemon-showdown/battle-animations';
 import {Dex} from '../vendor/pokemon-showdown/battle-dex';
 import {BattlePokemonIconIndexes, BattlePokemonIconIndexesLeft} from '../vendor/pokemon-showdown/battle-dex-data';
 import {isBattleEvent, toID} from './protocol.mjs';
-import {turnSpotter, END_SPOT} from './turn-spots.mjs';
+import {turnSpotter, moveBracket, END_SPOT} from './turn-spots.mjs';
 import {
   opponentSlots,
   replaySlots,
@@ -232,14 +232,40 @@ export class Arena {
   //   data-spot   on a line: the key of its spot ("p1a", "p2b", or "end" for the end of the turn)
   //   data-faint  on the line that says a Pokémon fainted: the key of that Pokémon's spot
   //   data-spots  on a turn's heading: the row's cells as JSON, from left to right, each
-  //               {key, name, species, fainted, acted} or {key, empty: true}. The battle's first lines, before
-  //               turn 1, have no heading: their row, the leads, is on the first line written after the start.
+  //               {key, name, species, fainted, acted, nth, bracket} or {key, empty: true}. The battle's first
+  //               lines, before turn 1, have no heading: their row, the leads, is on the first line written after
+  //               the start. `nth` is the Pokémon's place in the order the turn's Pokémon acted in, and `bracket`
+  //               the priority bracket of the move it used (v1.105.0, turn-spots.mjs).
   // Showdown's words in the log are not changed and not read.
   markTurns() {
     const battle = this.battle,
       log = battle.scene.log,
       add = log.add;
-    let spotter = turnSpotter(),
+    // The priority bracket a Pokémon uses a move in, read as the move's line is played: the field and the Pokémon
+    // are then as they stood when the move was used. An ability the battle has not shown changes nothing.
+    const priority = (moveName, ident) => {
+      const move = battle.dex.moves.get(moveName);
+      if (!move?.exists) return 0;
+      const pokemon = battle.getPokemon(ident);
+      const server =
+        (pokemon?.side === battle.mySide && battle.myPokemon?.find(known => known.ident === pokemon.ident)) || null;
+      let ability = '',
+        grounded = true;
+      try {
+        ability = pokemon?.effectiveAbility(server) || '';
+        grounded = pokemon ? pokemon.isGrounded(server) !== false : true;
+      } catch {
+        /* a Pokémon the battle cannot read keeps the move's own bracket */
+      }
+      return moveBracket(move, {
+        grassyTerrain: battle.hasPseudoWeather('Grassy Terrain'),
+        grounded,
+        ability,
+        fullHp: !!pokemon && pokemon.maxhp > 0 && pokemon.hp >= pokemon.maxhp,
+      });
+    };
+    const newSpotter = () => turnSpotter({priority});
+    let spotter = newSpotter(),
       heading = null,
       sinceGap = [],
       step = 0;
@@ -260,7 +286,7 @@ export class Arena {
     const mark = (args, kwArgs, section, written) => {
       // A replay that went back writes the log again from the battle's start: nothing read so far holds.
       if (battle.currentStep < step) {
-        spotter = turnSpotter();
+        spotter = newSpotter();
         heading = null;
         sinceGap = [];
         opening = false;
@@ -268,13 +294,13 @@ export class Arena {
       step = battle.currentStep;
       if (args[0] === 'turn') {
         heading = written.find(node => node.tagName === 'H2') || null;
-        spotter = turnSpotter();
+        spotter = newSpotter();
         spotter.start(active());
         sinceGap = [];
         opening = false;
       } else if (args[0] === 'start') {
         heading = null;
-        spotter = turnSpotter();
+        spotter = newSpotter();
         spotter.open();
         sinceGap = [];
         opening = true;

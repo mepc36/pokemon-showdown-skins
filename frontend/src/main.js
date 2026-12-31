@@ -43,7 +43,13 @@ import {
 import {readyAsked, moveFromReady, confirmAtReady, tickSeries} from './views/series.js';
 import {showTeams, turnTeamsPage, openTeamDetail, showTeamProblems} from './views/vgc-teams.js';
 import {showStats} from './views/ladder-stats.js';
-import {turnReplaysPage} from './views/replays.js';
+import {
+  turnReplaysPage,
+  toggleReplayFavorite,
+  askDeleteReplay,
+  switchReplaysTab,
+  backToReplays,
+} from './views/replays.js';
 import {readReplays} from './replays.mjs';
 import {loadReplayLogs, saveReplayLog} from './replay-logs.js';
 import {watchedState, fillWatched} from './saved-battle.js';
@@ -328,6 +334,8 @@ async function init() {
       else if (modal.open && modal.dataset.view === 'challenge') showBattleMenu('challenge');
       else if (modal.open && modal.dataset.view === 'formatmenu') showBattleMenu('format');
       else if (modal.open && modal.dataset.view === 'forfeit') showBattleMenu('forfeit');
+      // The view that asks before a replay is deleted goes back to the Replays view, with the cursor on that replay.
+      else if (modal.open && modal.dataset.view === 'replaydelete') backToReplays();
       // The VGC team list goes back to the Format view, which opened it.
       else if (modal.open && modal.dataset.view === 'teams') showFormatMenu('vgc-team');
       // The format list goes back to the view it was opened from, which now shows the picked format.
@@ -403,6 +411,14 @@ async function init() {
     }
     if (action === 'info' && modal.open && modal.dataset.view === 'teamdetail') {
       showTeams(false, app.teamDetail.id);
+      return;
+    }
+    // The Replays view (v1.105.0): Y marks the replay under the cursor a favorite or takes the mark away, X asks
+    // whether to delete it, and the top bumpers switch between all replays (left) and the favorites (right).
+    if (modal.open && modal.dataset.view === 'replays') {
+      if (action === 'info') toggleReplayFavorite();
+      else if (action === 'chat') askDeleteReplay();
+      else if (action === 'home' || action === 'foe') switchReplaysTab(action === 'foe' ? 'favorites' : 'all');
       return;
     }
     if (modal.open) return;

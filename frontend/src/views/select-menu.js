@@ -63,6 +63,10 @@ export function showAdmin(back = '') {
 }
 // Options: one row per choice. Each row is a button that A switches on or off; a check mark shows which it is, and the
 // button's words never change, so nothing in the view moves. A choice is saved at once and read again on the next visit.
+// The view reads as two columns (v1.105.0; Martin, 2026-12-30: "lets put inputs on right, labels on left. sort them
+// into columns so they look more orderly"): every row's words start at the left, and what he sets, a switch's check
+// box or the timer's field, stands at the right, one under the other. The line under a row starts where the words
+// start. v1.37.0 to v1.104.0 had the box and the field at the left, before the words.
 const OPTIONS = [
   ['hideFoeChat', 'Hide chat messages from the other player'],
   ['damageCalc', 'Open the damage calc with ZL'],
@@ -98,7 +102,7 @@ export function drawBotsReport() {
 }
 // The challenge timer is the one option that is a number (v1.96.0; Martin, 2026-12-28: "Make it an input field we
 // type in. Do validation like no negative numbers, and niothing above 300 seconds, and no letters, etc."). It is a
-// text field under the switches: a finger taps it and types on the iPad's own keyboard ("well just handle it with
+// text field under the switches, in the right column where the switches have their check boxes: a finger taps it and types on the iPad's own keyboard ("well just handle it with
 // input from the ipad's own virtual keyboard"), and the controller's cursor skips it, as it skips the chat's text
 // box. What is typed is saved the moment it is whole seconds from 10 to 300 (challengeTimerSeconds in options.mjs).
 // Anything else is not saved and turns the line under the field red; that line is always there, so nothing moves.
@@ -109,14 +113,14 @@ function showOptions(focusId = '') {
     `<div class="options-list">${OPTIONS.map(([name, label]) =>
       btn(
         `option-${name}`,
-        `<span class="option-check" aria-hidden="true">${app.options[name] ? '✓' : ''}</span><span>${escape(label)}</span>`,
+        `<span class="option-label">${escape(label)}</span><span class="option-check" aria-hidden="true">${app.options[name] ? '✓' : ''}</span>`,
         `option-${name}`,
         false,
         `role="switch" aria-checked="${!!app.options[name]}"`,
       ),
     ).join(
       '',
-    )}<p id="bots-blocked" class="option-note switch-note" data-blocked="${botsReport()[0]}">${escape(botsReport()[1])}</p><label class="option-field" for="option-challenge-timer"><input id="option-challenge-timer" type="text" inputmode="numeric" maxlength="3" autocomplete="off" value="${app.options.challengeTimer}" aria-describedby="option-challenge-timer-note"><span>Seconds on the clock of a Random Battle challenge you send</span></label>
+    )}<p id="bots-blocked" class="option-note" data-blocked="${botsReport()[0]}">${escape(botsReport()[1])}</p><label class="option-field" for="option-challenge-timer"><span class="option-label">Seconds on the clock of a Random Battle challenge you send</span><input id="option-challenge-timer" type="text" inputmode="numeric" maxlength="3" autocomplete="off" value="${app.options.challengeTimer}" aria-describedby="option-challenge-timer-note"></label>
     <p id="option-challenge-timer-note" class="option-note" data-bad="false">Whole seconds from ${CHALLENGE_TIMER.least} to ${CHALLENGE_TIMER.most}.</p></div>`,
     'options',
   );
@@ -158,6 +162,8 @@ function showOptions(focusId = '') {
 //   Top right bumper  lands on the Pokémon their cursor was left on (v1.83.0), not always on their active Pokémon.
 //   Y                 also opens and closes a team's Pokémon in the VGC team list.
 //   Select, Start     also close their own menu.
+//   The Replays view  has no row here: Y, X and the top bumpers have jobs of their own in it (v1.105.0), and the line
+//                     under its list names them.
 const CONTROLS = [
   ['Move the cursor, page inside a view', 'D-pad or left stick', 'Arrow keys'],
   ['Press the button under the cursor', 'A', 'Enter'],

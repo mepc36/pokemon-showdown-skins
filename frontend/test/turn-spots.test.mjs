@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {turnSpotter, spotPieces, END_SPOT} from '../src/turn-spots.mjs';
+import {turnSpotter, spotPieces, moveBracket, END_SPOT} from '../src/turn-spots.mjs';
 
 // A line of the protocol as the battle hands it to its log: the parts, and the named parts ("[from] ability: Dancer").
 const parse = line => {
@@ -31,8 +31,8 @@ const doubles = [
   {key: 'p2b', name: 'Sandaconda', species: 'Sandaconda'},
 ];
 // Reads a turn's lines and answers, for each line that is not empty, "spot" or "spot!fainted key".
-const turn = (lines, active = doubles) => {
-  const spotter = turnSpotter();
+const turn = (lines, active = doubles, priority = null) => {
+  const spotter = turnSpotter({priority});
   if (active) spotter.start(active);
   else spotter.open();
   const spots = [];
@@ -295,4 +295,81 @@ test('what a Pokémon does before the moves, a reflected move, a form change and
   ]);
   assert.equal(row(read.cells), 'Malamar, Starmie, Zoroark fainted, Rillaboom');
   assert.equal(read.cells.find(cell => cell.key === 'p1a').species, 'Rillaboom-Gmax');
+});
+
+// v1.105.0 (Martin, 2026-12-30: "Add ordinal nubmers 1st 2nd 3rd etc. above sprites in caht", "Can we also indicate
+// priroity bracket?"). A cell as "name nth bracket", with "-" for a Pokémon that has no number.
+const marks = cells =>
+  cells
+    .filter(cell => !cell.empty)
+    .map(
+      cell => `${cell.name} ${cell.nth || '-'}${cell.bracket ? ` ${cell.bracket > 0 ? '+' : ''}${cell.bracket}` : ''}`,
+    )
+    .join(', ');
+const BRACKETS = {'Fake Out': 3, 'Grassy Glide': 1, 'Shadow Ball': 0, Roar: -6, Protect: 4};
+const bracketOf = move => BRACKETS[move] ?? 0;
+
+test('each Pokémon that acted has its place in the order, and its move’s bracket when that is not 0', () => {
+  const read = turn(
+    [
+      '|move|p1a: Rillaboom|Fake Out|p2a: Inteleon',
+      '|-damage|p2a: Inteleon|80/100',
+      '|move|p2b: Sandaconda|Grassy Glide|p1b: Starmie',
+      '|cant|p2a: Inteleon|flinch',
+      '|move|p1b: Starmie|Shadow Ball|p2b: Sandaconda',
+      '|',
+      '|upkeep',
+    ],
+    doubles,
+    bracketOf,
+  );
+  // The cells stand in the order the Pokémon acted in. A turn lost to a flinch is an action with no bracket.
+  assert.equal(marks(read.cells), 'Rillaboom 1 +3, Sandaconda 2 +1, Inteleon 3, Starmie 4');
+  // A Pokémon that has not acted yet has no number, and stands after the ones that have.
+  const partway = turn(['|move|p2a: Inteleon|Roar|p1a: Rillaboom'], doubles, bracketOf);
+  assert.equal(marks(partway.cells), 'Inteleon 1 -6, Rillaboom -, Starmie -, Sandaconda -');
+  // Without a way to ask for a move's bracket the cells have their numbers and no bracket.
+  const plain = turn(['|move|p1a: Rillaboom|Fake Out|p2a: Inteleon'], doubles);
+  assert.equal(marks(plain.cells), 'Rillaboom 1, Starmie -, Inteleon -, Sandaconda -');
+});
+
+test('a switch by hand is the first action, a called move has no bracket, and the leads have no number', () => {
+  const read = turn(
+    [
+      '|switch|p1b: Feraligatr|Feraligatr, L50, M|100/100',
+      '|move|p2a: Inteleon|Protect|p2a: Inteleon',
+      // Sleep Talk calls Grassy Glide: the bracket is Sleep Talk's own, which is 0.
+      '|move|p1a: Rillaboom|Sleep Talk|p1a: Rillaboom',
+      '|move|p1a: Rillaboom|Grassy Glide|p2b: Sandaconda|[from] move: Sleep Talk',
+    ],
+    doubles,
+    bracketOf,
+  );
+  assert.equal(marks(read.cells), 'Feraligatr 1, Inteleon 2 +4, Rillaboom 3, Sandaconda -');
+  // The battle's first lines: the leads come out in the order the server lists them, which is no order of Speed.
+  const leads = turn(
+    ['|switch|p1a: Rillaboom|Rillaboom, L50, M|100/100', '|switch|p2a: Inteleon|Inteleon, L50, M|100/100'],
+    null,
+    bracketOf,
+  );
+  assert.equal(marks(leads.cells), 'Rillaboom -, Inteleon -');
+});
+
+test('a move’s bracket is its own priority, changed by Grassy Terrain and by a known ability', () => {
+  const glide = {id: 'grassyglide', priority: 0, category: 'Physical', type: 'Grass', flags: {}};
+  assert.equal(moveBracket(glide), 0);
+  assert.equal(moveBracket(glide, {grassyTerrain: true, grounded: true}), 1);
+  assert.equal(moveBracket(glide, {grassyTerrain: true, grounded: false}), 0, 'a user off the ground');
+  assert.equal(moveBracket({id: 'protect', priority: 4, category: 'Status', type: 'Normal', flags: {}}), 4);
+  assert.equal(moveBracket({id: 'roar', priority: -6, category: 'Status', type: 'Normal', flags: {}}), -6);
+  const wave = {id: 'thunderwave', priority: 0, category: 'Status', type: 'Electric', flags: {}};
+  assert.equal(moveBracket(wave, {ability: 'Prankster'}), 1);
+  assert.equal(moveBracket(wave, {ability: ''}), 0, 'an ability nobody has seen changes nothing');
+  assert.equal(moveBracket({...glide, id: 'shadowball', category: 'Special'}, {ability: 'Prankster'}), 0);
+  const bird = {id: 'bravebird', priority: 0, category: 'Physical', type: 'Flying', flags: {}};
+  assert.equal(moveBracket(bird, {ability: 'Gale Wings', fullHp: true}), 1);
+  assert.equal(moveBracket(bird, {ability: 'Gale Wings', fullHp: false}), 0);
+  const drain = {id: 'drainingkiss', priority: 0, category: 'Special', type: 'Fairy', flags: {heal: 1}};
+  assert.equal(moveBracket(drain, {ability: 'Triage'}), 3);
+  assert.equal(moveBracket(drain, {ability: 'Comfey'}), 0);
 });

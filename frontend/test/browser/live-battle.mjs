@@ -1438,7 +1438,7 @@ export default async function () {
       const button = document.querySelector('#option-music'),
         view = document.querySelector('#modal').getBoundingClientRect();
       return {
-        label: button.querySelector('span:last-child').textContent.trim(),
+        label: button.querySelector('.option-label').textContent.trim(),
         checked: button.getAttribute('aria-checked'),
         mark: button.querySelector('.option-check').textContent,
         saved: JSON.parse(localStorage.getItem('ps-mve-options') || 'null')?.music,
@@ -1498,11 +1498,23 @@ export default async function () {
     );
   await cancel.evaluate(() => window.testSocket.onmessage({data: '>battle-gen9randombattle-12345\n|win|Opponent'}));
   await cancel.waitForSelector('.replay-row #replay');
-  // Once the battle is over, the damage calc's button does nothing and opens no view (v1.90.0).
+  // Once the battle is over the damage calc still opens for the move under the cursor (v1.105.0; Martin, 2026-12-30:
+  // "bug == cant run dmg calcs during replays"). v1.90.0 to v1.104.0 opened nothing there.
+  await cancel.locator('#move-1').focus();
   await cancel.keyboard.press('d');
+  await cancel.waitForFunction(
+    () => document.querySelector('#modal').open && document.querySelector('#modal').dataset.view === 'calc',
+  );
+  await cancel.waitForSelector('.calc-pair, .calc-note');
+  const calcOnceOver = await cancel.evaluate(
+    () => document.querySelector('.calc-pair, .calc-note')?.innerText.replace(/\s+/g, ' ').trim() || '',
+  );
+  await cancel.keyboard.press('Escape');
+  await cancel.waitForFunction(() => !document.querySelector('#modal').open);
   check(
-    (await cancel.locator('dialog[open]').count()) === 0,
-    'Once a battle is over, the key D opens no damage calc and no "Move not selected."',
+    /^Grumpig .+ → Landorus \d+% HP$/.test(calcOnceOver) ||
+      / is a status move\. It deals no damage\.$/.test(calcOnceOver),
+    `Once a battle is over, the key D on a move opens the damage calc for it: ${calcOnceOver}`,
   );
   // v1.84.0 (Martin, 2026-12-26: "Can we also put rematch functiuonality udner challenge user? And just list the most
   // recent user under thgere? But we shouldn't kep track of every recent user if we haven't successfully rematched
@@ -2312,6 +2324,26 @@ export default async function () {
       (await commandsSent()) === commandsBefore,
     `While a saved battle is played again, Open replay opens its link on Showdown's site, the chat's text box and Send are off, nothing saved in the browser changed and no command went to the server: ${openedWhileWatching}, chat off ${watchedChat}`,
   );
+  // The damage calc opens on a saved battle that is played again, as on any battle that is over (v1.105.0), and it
+  // saves nothing and sends nothing either.
+  await cancel.locator('#choices .moves > button[id^="move-"]').first().focus();
+  await cancel.keyboard.press('d');
+  await cancel.waitForFunction(
+    () => document.querySelector('#modal').open && document.querySelector('#modal').dataset.view === 'calc',
+  );
+  await cancel.waitForSelector('.calc-pair, .calc-note');
+  const calcWhileWatching = await cancel.evaluate(
+    () => document.querySelector('.calc-pair, .calc-note')?.innerText.replace(/\s+/g, ' ').trim() || '',
+  );
+  await cancel.keyboard.press('Escape');
+  await cancel.waitForFunction(() => !document.querySelector('#modal').open);
+  const afterCalc = {saved: await savedThings(), sent: await commandsSent()};
+  check(
+    (/ → .+ \d+% HP$/.test(calcWhileWatching) || / is a status move\. It deals no damage\.$/.test(calcWhileWatching)) &&
+      afterCalc.saved === storedBefore &&
+      afterCalc.sent === commandsBefore,
+    `While a saved battle is played again, the key D on a move opens the damage calc for it, and nothing is saved or sent: ${JSON.stringify({calcWhileWatching, saved: afterCalc.saved === storedBefore ? 'same' : afterCalc.saved, sent: afterCalc.sent === commandsBefore ? 'same' : afterCalc.sent})}`,
+  );
   // Find Battle still works from the Start menu, and a battle of your own puts the saved battle away (the checks of
   // the next battle below).
   await cancel.keyboard.press('Space');
@@ -2479,7 +2511,7 @@ export default async function () {
     const request = {...demoRequest, rqid: 2, active: [{moves}]};
     window.testSocket.onmessage({data: `>battle-gen9randombattle-12345\n|request|${JSON.stringify(request)}`});
   });
-  await serverSays('|move|p1a: Grumpig|Psyshock|p2a: Landorus\n|turn|17');
+  await serverSays('|move|p1a: Grumpig|Psyshock|p2a: Landorus\n|-damage|p2a: Landorus|12/100\n|turn|17');
   await serverSays('|win|mepc36363636');
   await replayed.waitForSelector('.replay-row #replay');
   const rowAt = async () =>
@@ -2507,6 +2539,29 @@ export default async function () {
       rows.prevTurn.moves === rows.firstTurn.moves &&
       rows.lastTurn.moves === 'Psyshock',
     `In a replay the move row shows the moves as they were at the turn on screen: four on the turn the Pokémon used the move it is then locked into, that move alone from the next turn: ${JSON.stringify(rows)}`,
+  );
+  // The damage calc in a replay is the calc of the turn on screen (v1.105.0; Martin, 2026-12-30: "bug == cant run dmg
+  // calcs during replays"): their Landorus has 31% of its HP on turn 16 and 12% once Psyshock has hit it.
+  const calcAt = async turnButton => {
+    await replayed.locator(turnButton).click();
+    await replayed.locator('#choices .moves > button[id^="move-"]').last().focus();
+    await replayed.keyboard.press('d');
+    await replayed.waitForFunction(
+      () => document.querySelector('#modal').open && document.querySelector('#modal').dataset.view === 'calc',
+    );
+    await replayed.waitForSelector('.calc-pair');
+    const pair = await replayed.evaluate(() =>
+      document.querySelector('.calc-pair').innerText.replace(/\s+/g, ' ').trim(),
+    );
+    await replayed.keyboard.press('Escape');
+    await replayed.waitForFunction(() => !document.querySelector('#modal').open);
+    return pair;
+  };
+  const calcFirst = await calcAt('#first-turn'),
+    calcLast = await calcAt('#end-turn');
+  check(
+    calcFirst === 'Grumpig Psyshock → Landorus 31% HP' && calcLast === 'Grumpig Psyshock → Landorus 12% HP',
+    `In a replay the damage calc opens and reads the turn on screen: their Pokémon's HP before the hit on the first turn, and after it at the end: ${JSON.stringify([calcFirst, calcLast])}`,
   );
   await replayed.close();
 

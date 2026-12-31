@@ -1663,6 +1663,9 @@ export default async function () {
         lines: [...document.querySelectorAll('#chat-turn .battle-history:not(.spacer)')].map(line =>
           line.textContent.trim(),
         ),
+        // v1.105.0: each cell's place in the order the Pokémon acted in, and the priority bracket of its move.
+        order: cells.map(cell => cell.querySelector('.spot-nth')?.textContent || '-').join(),
+        brackets: cells.map(cell => cell.querySelector('.spot-bracket')?.textContent || '-').join(),
         // Five cells of one size, a fifth of the row each, that fill the row.
         five:
           cells.length === 5 &&
@@ -1694,6 +1697,11 @@ export default async function () {
   check(
     turnTwo[0].row === 'You Feraligatr* | Foe Inteleon (fainted) | You Rillaboom | Foe Sandaconda | End of turn' &&
       turnTwo[0].five &&
+      // v1.105.0: the four cells are numbered in the order their Pokémon acted in, and a move's priority bracket
+      // shows in a VGC battle too (Martin, 2026-12-30: "yes"). A switch has none; their Inteleon's Protect is +4;
+      // Rillaboom's Grassy Glide is +1, because Grassy Terrain is up; Sandaconda's Coil is in bracket 0.
+      turnTwo[0].order === '1st,2nd,3rd,4th,-' &&
+      turnTwo[0].brackets === '-,+4,+1,-,-' &&
       // The red of a fainted team button.
       turnTwo[0].fainted === 'rgb(243, 196, 196)' &&
       // A switch by hand: the spot shows the Pokémon coming in, and holds both of Showdown's lines.

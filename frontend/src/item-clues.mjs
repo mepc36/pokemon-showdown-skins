@@ -20,6 +20,13 @@
 //   no Rocky Helmet    Your contact move did damage to it and cost your Pokémon no HP.
 //   Heavy-Duty Boots   It came in onto Stealth Rock, or onto Spikes while standing on the ground, and took no damage.
 //                      Magic Guard takes none either. Toxic Spikes and Sticky Web are not read: too much else explains them.
+//   no Air Balloon     It came in and no line said that it floats on its balloon. An Air Balloon is announced the moment
+//                      its holder comes in (onStart of airballoon in data/items.ts), unless Gravity is up. So a
+//                      Pokémon that can hold only a balloon or one other item shows the other item as soon as it has
+//                      come in (v1.105.0; Martin, 2026-12-30: "It can only ahve 2 items life orb and balloon. So
+//                      since ballon didnt pop it must have life orb. Do we identify like that today?"). The line is
+//                      looked for until the next move or the next turn starts, because two Pokémon that come in
+//                      together write both of their switch lines first and their announcements after them.
 //   Choice Scarf       It moved first in a turn where both chose a move of the same priority, and your Pokémon was faster
 //                      than it can be without a Scarf. The caller gives the two Speeds (`speeds`).
 //
@@ -84,6 +91,7 @@ export function itemClues(lines, {theirs = 'p2', own = () => null, speeds = () =
   const tera = new Map(); // ident -> the type it Terastallized into
   const everHeld = new Map(); // ident of your Pokémon -> ids of items the log has shown it hold
   let magicRoom = false;
+  let gravity = false;
   // This turn, for the Choice Scarf rule: the index of their move line when it was the turn's first action.
   let turn = null;
 
@@ -123,9 +131,19 @@ export function itemClues(lines, {theirs = 'p2', own = () => null, speeds = () =
     const {type, parts, position, side} = line;
     const holder = active[position];
 
+    // Air Balloon: the next move, or the next turn, starts. Every Pokémon of theirs that came in since has written
+    // what it writes as it comes in, so one with no balloon line holds no balloon.
+    if (type === 'move' || type === 'cant' || type === 'turn')
+      for (const standing of Object.values(active)) {
+        if (standing.balloon && !standing.fainted) add(standing, 'airballoon', false, []);
+        standing.balloon = false;
+      }
+
     if (type === 'turn') turn = {first: true, theirMove: null};
     else if (type === '-fieldstart' && id(parts[2]).endsWith('magicroom')) magicRoom = true;
     else if (type === '-fieldend' && id(parts[2]).endsWith('magicroom')) magicRoom = false;
+    else if (type === '-fieldstart' && id(parts[2]).endsWith('gravity')) gravity = true;
+    else if (type === '-fieldend' && id(parts[2]).endsWith('gravity')) gravity = false;
     else if (type === '-sidestart' || type === '-sideend') {
       const where = (parts[2] || '').slice(0, 2),
         hazard = id((parts[3] || '').replace(/^move: /, ''));
@@ -161,6 +179,7 @@ export function itemClues(lines, {theirs = 'p2', own = () => null, speeds = () =
       if (side === theirs) {
         clues.delete(line.ident);
         if (holder) {
+          holder.balloon = false;
           holder.chosen = new Set();
           // It chose this turn's move before it held the new item (Pickpocket handed a Weavile an Assault Vest, and it
           // went on to use Swords Dance), so that move says nothing about the item.
@@ -179,7 +198,13 @@ export function itemClues(lines, {theirs = 'p2', own = () => null, speeds = () =
         clues.delete(holder.ident);
         disguises.set(holder.ident, line.ident);
       }
-      active[position] = {...holder, ident: line.ident, species: (parts[3] || '').split(',')[0], chosen: new Set()};
+      active[position] = {
+        ...holder,
+        ident: line.ident,
+        species: (parts[3] || '').split(',')[0],
+        chosen: new Set(),
+        balloon: false,
+      };
     }
 
     if (type === 'switch' || type === 'drag') {
@@ -193,6 +218,8 @@ export function itemClues(lines, {theirs = 'p2', own = () => null, speeds = () =
         healBlock: false,
         fainted: false,
         fullThisBlock: false,
+        // An Air Balloon is announced as its holder comes in, unless Gravity or Magic Room is up.
+        balloon: side === theirs && !magicRoom && !gravity,
       };
       active[position] = arrived;
       // Heavy-Duty Boots: it came in onto hazards that hurt it, and no hazard line follows.

@@ -2192,6 +2192,35 @@ dialog[data-view='chat'] #modal-body {
   font-size: 17px;
   cursor: pointer;
 }
+/* v1.105.0 (Martin, 2026-12-30: "Add ordinal nubmers 1st 2nd 3rd etc. above sprites in caht", "indicate priroity
+   bracket", and "I like option A"): a cell's two marks lie over its corners and take no room, so the words, the
+   icon and the name stay where they were. The order is a dark badge at the top left; the priority bracket of the
+   Pokémon's move is a yellow badge at the top right. Both keep their colors on a picked and on a fainted cell. */
+.chat-spot {
+  position: relative;
+}
+.chat-spot :is(.spot-nth, .spot-bracket) {
+  position: absolute;
+  top: 5px;
+  padding: 3px 6px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+  pointer-events: none;
+}
+.chat-spot .spot-nth {
+  left: 6px;
+  background: #243447;
+  color: #fff;
+}
+.chat-spot .spot-bracket {
+  right: 6px;
+  padding: 2px 5px;
+  border: 1px solid #b99200;
+  background: #ffd84a;
+  color: #3a2c00;
+}
 .chat-spot .spot-side {
   font-size: 11px;
   font-weight: 700;
@@ -3473,14 +3502,18 @@ dialog[data-view='typechart'] #modal-body {
   color: #1d4e89;
 }
 
-/* v1.37.0: Options view. Each option is one wide button with a check box at its left; the box keeps its size
-   whether it is checked or not, so switching an option moves nothing. */
+/* v1.37.0: Options view. Each option is one wide button with a check box; the box keeps its size whether it is
+   checked or not, so switching an option moves nothing.
+   v1.105.0 (Martin, 2026-12-30: "lets put inputs on right, labels on left. sort them into columns"): a row is two
+   columns, the words at the left and what is set at the right. The right column is 72px in every row, the width of
+   the timer's field, so the check boxes and the field stand one under the other with their middles in one line. */
 .options-list {
   display: grid;
   gap: 8px;
 }
 .options-list button {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 72px;
   align-items: center;
   gap: 14px;
   min-height: 56px;
@@ -3489,7 +3522,7 @@ dialog[data-view='typechart'] #modal-body {
   text-align: left;
 }
 .option-check {
-  flex: none;
+  justify-self: center;
   width: 30px;
   height: 30px;
   display: flex;
@@ -3857,8 +3890,122 @@ dialog[data-view='typechart'] #modal-body {
    win over them. */
 #replay-list.recent-users {
   grid-template-rows: 20px repeat(7, 48px);
-  grid-template-columns: minmax(0, 1.3fr) 164px 186px minmax(0, 1fr) 52px 136px;
+  grid-template-columns: minmax(0, 1.3fr) 26px 164px 186px minmax(0, 1fr) 52px 136px;
   column-gap: 14px;
+}
+/* v1.105.0 (Martin, 2026-12-30: "replay mgmt -- deletions? favoriting? sorting?", and "Ye si like replay mockups").
+   The star's column is 26px, right after the opponent's button: a gold ★ on a favorite and a gray ☆ otherwise, in
+   colors the app already has. A place with no replay keeps the cell, empty. */
+#replay-list .replay-star,
+.replay-asked .replay-star {
+  font-size: 22px;
+  line-height: 1;
+  text-align: center;
+  color: #b7b3a7;
+}
+#replay-list .replay-star[data-on='true'],
+.replay-asked .replay-star[data-on='true'] {
+  color: #b99200;
+}
+/* The two tabs stand at the right end of the page line and lie over it, so the page's words stay in the middle and
+   the line keeps one height on every tab and page. The tab that is on has the pressed look's blue. */
+.replays-top {
+  position: relative;
+  min-height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+#modal-body .replays-top .challenge-notice {
+  margin: 0;
+}
+.replay-tabs {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  gap: 8px;
+}
+.replay-tab {
+  padding: 5px 12px;
+  border: 1px solid #b7b3a7;
+  border-radius: 8px;
+  background: #fff;
+  color: #3e5063;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.replay-tab[data-on='true'] {
+  border-color: #1f55ad;
+  background: #1d4e89;
+  color: #fff;
+  box-shadow: inset 0 2px 4px rgba(16, 42, 92, 0.5);
+}
+/* With the tabs and the line of keys the view is 30px taller than before. On a screen up to 620px tall, where seven
+   rows of 48px no longer fit under them, a row is 44px. The iPad's sizes are taller and keep 48px. */
+@media (max-height: 620px) {
+  #replay-list.recent-users {
+    grid-template-rows: 20px repeat(7, 44px);
+  }
+  #replay-list.recent-users button {
+    height: 44px;
+  }
+  #replay-list .team-six {
+    height: 44px;
+  }
+}
+/* The line under the list that says what each button does here. */
+#modal-body .replay-keys {
+  display: flex;
+  justify-content: center;
+  gap: 28px;
+  margin: 8px 0 0;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  line-height: 1.5;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.replay-keys b {
+  display: inline-block;
+  min-width: 22px;
+  margin-right: 6px;
+  padding: 0 6px;
+  border: 1px solid #b7b3a7;
+  border-radius: 6px;
+  background: #fff;
+  color: #27303b;
+  text-align: center;
+}
+/* The view that asks before a replay is deleted: the opponent's name, the replay's words, what deleting does, and
+   two buttons of one size in the middle, 24px apart as the menus' buttons are. */
+#modal-body .replay-asked {
+  margin: 6px 0 4px;
+  font-size: 20px;
+}
+#modal-body .replay-asked-words {
+  margin: 0 0 6px;
+  font-size: 17px;
+  color: #3e5063;
+}
+#modal-body .replay-asked-note {
+  margin: 0 0 22px;
+  font-size: 15px;
+  color: var(--muted);
+}
+.replay-asked-buttons {
+  display: grid;
+  grid-template-columns: repeat(2, 240px);
+  justify-content: center;
+  gap: 24px;
+}
+.replay-asked-buttons button {
+  min-height: 56px;
+  font-size: 20px;
 }
 #replay-list .replay-head {
   align-self: end;
@@ -4873,21 +5020,22 @@ button {
 }
 
 /* v1.96.0 (Martin, 2026-12-28: "Make it an input field we type in"): the Options view's one number, the clock of a
-   Random Battle challenge. Its row has an option button's height and letters, with the field where a button has its
-   check box, three digits wide. The line under it says which numbers are taken; it is always there, and turns red
-   when what is typed is not one of them, so nothing in the view moves. */
+   Random Battle challenge. Its row has an option button's height, letters and two columns, with the field where a
+   button has its check box, three digits wide. The line under it says which numbers are taken; it is always there,
+   and turns red when what is typed is not one of them, so nothing in the view moves. */
 #modal-body .option-field {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 72px;
   align-items: center;
   gap: 14px;
   min-height: 56px;
   margin: 0;
-  padding: 8px 16px;
+  /* 16px and a button's 1px border, so the words and the field line up with a switch's. */
+  padding: 8px 17px;
   font-size: 20px;
   font-weight: 700;
 }
 #modal-body .option-field input {
-  flex: none;
   width: 72px;
   min-height: 40px;
   padding: 4px 8px;
@@ -4897,19 +5045,16 @@ button {
   font-weight: 700;
   text-align: center;
 }
+/* A line under a row starts where the row's words start and ends before the right column. */
 #modal-body .option-note {
   margin: -8px 0 0;
-  padding: 0 16px 0 102px;
+  padding: 0 103px 0 17px;
   font-size: 14px;
   line-height: 1.3;
   color: var(--muted);
 }
-/* v1.102.0: the line under the "Block bots on the ladder" switch, which says what Showdown's server reports. It
-   starts where a switch's words start (16px of padding, a 30px check box and a 14px gap), and it is always there, so
-   nothing in the view moves when its words change. */
-#modal-body .option-note.switch-note {
-  padding-left: 60px;
-}
+/* v1.102.0: the line under the "Block bots on the ladder" switch says what Showdown's server reports. It is always
+   there, so nothing in the view moves when its words change. */
 #modal-body .option-note[data-bad='true'] {
   color: #9c1e26;
   font-weight: 700;

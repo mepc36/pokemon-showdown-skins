@@ -112,7 +112,7 @@ export default async function () {
   await page.locator('#options').click();
   const calcOption = () =>
     page.evaluate(() => ({
-      label: document.querySelector('#option-damageCalc span:last-child').textContent.trim(),
+      label: document.querySelector('#option-damageCalc .option-label').textContent.trim(),
       checked: document.querySelector('#option-damageCalc').getAttribute('aria-checked'),
       mark: document.querySelector('#option-damageCalc .option-check').textContent,
       saved: JSON.parse(localStorage.getItem('ps-mve-options') || 'null')?.damageCalc,
@@ -168,10 +168,14 @@ export default async function () {
     openedByRight === 0 &&
       view.pair === 'Grumpig Shadow Ball → Landorus 31% HP' &&
       RANGE.test(view.result) &&
+      // v1.105.0: the damage is a share of the 31% their Landorus has left. This hit takes about 26 to 31% of its
+      // full HP, which is about 84 to 100% of what is left.
+      parseFloat(view.result) > 70 &&
+      parseFloat(view.result) < 100 &&
       view.kos.length >= 1 &&
       view.kos.every(Boolean) &&
       view.focus === 'calc-set-1',
-    `The bottom right trigger opens nothing, and the bottom left trigger opens the damage calc for the move under the cursor: the pair, the HP their Pokémon has now, the damage as a share of its full HP, and the knockout, with the cursor on the first set button: ${JSON.stringify([view.pair, view.result, view.kos, view.focus])}`,
+    `The bottom right trigger opens nothing, and the bottom left trigger opens the damage calc for the move under the cursor: the pair, the HP their Pokémon has now, the damage as a share of the HP it has left, and the knockout, with the cursor on the first set button: ${JSON.stringify([view.pair, view.result, view.kos, view.focus])}`,
   );
   check(
     view.attacker.name === 'Grumpig' &&
@@ -508,6 +512,26 @@ export default async function () {
       all.places === bulky.places &&
       none.places === bulky.places,
     `With closed sheets "0 points" takes a nature that lowers the stat and "32 points" one that raises it, so they are the least and the most any spread can do: ${JSON.stringify([none.defender, none.lines, all.defender, all.lines])}`,
+  );
+  // v1.105.0 (Martin, 2026-12-30: "bug == cant run dmg calcs during replays"): once a VGC battle is over the damage
+  // calc still opens for the move under the cursor, here on the replay's first turn.
+  await closed.doubles.keyboard.press('Escape');
+  await shut(closed.doubles);
+  await closed.doubles.evaluate(() =>
+    window.testSocket.onmessage({data: '>battle-gen9championsvgc2026regmc-12345\n|win|mepc36363636'}),
+  );
+  await closed.doubles.waitForSelector('.replay-row #replay');
+  await closed.doubles.locator('#first-turn').click();
+  await closed.doubles.locator('[id$="move-1"]').first().focus();
+  const replayMove = await closed.doubles.evaluate(() => document.activeElement?.id || '');
+  await closed.doubles.keyboard.press('d');
+  await opened(closed.doubles);
+  const inVgcReplay = await calcView(closed.doubles);
+  check(
+    /move-1$/.test(replayMove) &&
+      inVgcReplay.pair === 'Rillaboom Grassy Glide → Sandaconda 100% HP' &&
+      RANGE.test(inVgcReplay.result),
+    `Once a VGC battle is over, D on a move of its replay opens the damage calc: ${JSON.stringify([replayMove, inVgcReplay.pair, inVgcReplay.result])}`,
   );
   check(closed.errors.length === 0, `Closed sheets raise no page error: ${closed.errors.join(' | ')}`);
   await closed.doubles.close();

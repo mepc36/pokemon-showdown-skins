@@ -10,9 +10,15 @@ const leads = (own = 'Blissey, L85, F', theirs = 'Gengar, L81, M') => [
 ];
 const endOfTurn = (turn, ...lines) => ['|', ...lines, '|upkeep', `|turn|${turn}`];
 const found = (lines, options = {}) => itemClues(lines, {theirs: 'p2', ...options});
-// The clues of one of their Pokémon as "item: yes" or "item: no", sorted.
+// The clues of one of their Pokémon as "item: yes" or "item: no", sorted. Nearly every Pokémon that comes in gets
+// "airballoon: no", so that clue is left out here and read by `balloon` in its own test.
 const about = (lines, name, options) =>
-  (found(lines, options).get(`p2: ${name}`) || []).map(clue => `${clue.item}: ${clue.has ? 'yes' : 'no'}`).sort();
+  (found(lines, options).get(`p2: ${name}`) || [])
+    .filter(clue => clue.item !== 'airballoon')
+    .map(clue => `${clue.item}: ${clue.has ? 'yes' : 'no'}`)
+    .sort();
+const balloon = (lines, name) =>
+  (found(lines).get(`p2: ${name}`) || []).filter(clue => clue.item === 'airballoon').map(clue => clue.has);
 const unless = (lines, name, item, options) =>
   found(lines, options)
     .get(`p2: ${name}`)
@@ -370,7 +376,72 @@ test('their side can be either player', () => {
   ];
   assert.deepEqual(
     (itemClues(lines, {theirs: 'p1'}).get('p1: Gengar') || []).map(clue => clue.item),
-    ['assaultvest'],
+    ['airballoon', 'assaultvest'],
   );
-  assert.equal(itemClues(lines, {theirs: 'p2'}).size, 0);
+  // With the sides the other way round, Gengar's status move says nothing about Blissey.
+  assert.deepEqual(
+    [...itemClues(lines, {theirs: 'p2'})].map(([ident, clues]) => [ident, clues.map(clue => clue.item)]),
+    [['p2: Blissey', ['airballoon']]],
+  );
+});
+
+test('coming in with no line about an Air Balloon rules the Air Balloon out', () => {
+  const heatran = 'Heatran, L79, M';
+  // Nothing is said while the lines that follow the switch can still come.
+  assert.deepEqual(balloon(leads('Blissey, L85, F', heatran).slice(0, 2), 'Heatran'), []);
+  assert.deepEqual(balloon(leads('Blissey, L85, F', heatran), 'Heatran'), [false]);
+  assert.deepEqual(unless(leads('Blissey, L85, F', heatran), 'Heatran', 'airballoon'), ['klutz']);
+  // The balloon's own line: the log names the item, so no clue is kept.
+  const floats = '|-item|p2a: Heatran|Air Balloon';
+  assert.deepEqual(balloon([...leads('Blissey, L85, F', heatran).slice(0, 2), floats, '|turn|1'], 'Heatran'), []);
+  // Two Pokémon that come in together write both switch lines first: theirs before yours, the balloon's line after.
+  assert.deepEqual(
+    balloon(
+      [
+        '|switch|p2a: Heatran|Heatran, L79, M|100/100',
+        '|switch|p1a: Blissey|Blissey, L85, F|300/300',
+        floats,
+        '|turn|1',
+      ],
+      'Heatran',
+    ),
+    [],
+  );
+  // A switch in the middle of a turn is read when the next move starts.
+  const comesIn = '|switch|p2a: Heatran|Heatran, L79, M|100/100',
+    yourMove = '|move|p1a: Blissey|Seismic Toss|p2a: Heatran';
+  assert.deepEqual(balloon([...leads(), comesIn], 'Heatran'), []);
+  assert.deepEqual(balloon([...leads(), comesIn, yourMove], 'Heatran'), [false]);
+  assert.deepEqual(balloon([...leads(), comesIn, floats, yourMove], 'Heatran'), []);
+  // Under Gravity or in a Magic Room a balloon is not announced, so nothing is said.
+  for (const field of ['move: Gravity', 'move: Magic Room']) {
+    const lines = [...leads(), `|-fieldstart|${field}`, '|turn|2', comesIn, yourMove, '|turn|3'];
+    assert.deepEqual(balloon(lines, 'Heatran'), [], field);
+    // Once the field is back to normal, the next time it comes in is read again.
+    const again = [
+      ...lines,
+      `|-fieldend|${field}`,
+      '|switch|p2a: Gengar|Gengar, L81, M|100/100',
+      '|turn|4',
+      comesIn,
+      '|turn|5',
+    ];
+    assert.deepEqual(balloon(again, 'Heatran'), [false], field);
+  }
+  // A Pokémon that fainted as it came in wrote none of its lines.
+  assert.deepEqual(
+    balloon(
+      [...leads(), comesIn, '|-damage|p2a: Heatran|0 fnt|[from] Stealth Rock', '|faint|p2a: Heatran', '|turn|2'],
+      'Heatran',
+    ),
+    [],
+  );
+  // A balloon it is handed later is named by the log, which drops the clue.
+  assert.deepEqual(
+    balloon(
+      [...leads('Blissey, L85, F', heatran), '|-item|p2a: Heatran|Air Balloon|[from] move: Trick', '|turn|2'],
+      'Heatran',
+    ),
+    [],
+  );
 });
