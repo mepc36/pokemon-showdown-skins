@@ -72,3 +72,11 @@ export async function readReplayLog(url) {
     return null;
   }
 }
+
+// One replay was deleted from the list (v1.105.0): its kept battle goes with it.
+export async function dropReplayLog(url) {
+  known.delete(url);
+  try {
+    await inStore('readwrite', store => store.delete(url));
+  } catch {}
+}

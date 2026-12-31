@@ -13,6 +13,10 @@
 // date"), and since v1.103.0 the name of the team you sent for a VGC battle ('' for a random battle, and for a replay
 // saved before v1.103.0; Martin, 2026-12-30: "add a column for the name of my team").
 // A link already in the list is not added twice. When a 51st replay comes in, the oldest one drops off.
+// Favorites (v1.105.0; Martin, 2026-12-30: "replay mgmt -- deletions? favoriting? sorting?. i bring these up so that
+// its easy to recall replays. maybe favorites would also avoid beign deleted", and "Ye si like replay mockups"): an
+// entry can be marked a favorite. A favorite is never dropped: the limit of 50 counts only the replays that are no
+// favorite, and there is no limit on favorites. forgetReplay takes one replay off the list, favorite or not.
 const KEY = 'ps-mve-replays';
 export const REPLAYS_LIMIT = 50;
 const LINK = /^https:\/\/replay\.pokemonshowdown\.com\/[\w-]+$/;
@@ -45,17 +49,39 @@ export function readReplays(storage) {
       team: clean(entry.team, 60),
       result: RESULTS.includes(entry.result) ? entry.result : '',
       time: Number.isFinite(entry.time) ? entry.time : 0,
+      favorite: entry.favorite === true,
     });
   }
-  return replays.slice(0, REPLAYS_LIMIT);
+  // Every favorite stays, and of the others the newest fifty.
+  let others = 0;
+  return replays.filter(replay => replay.favorite || ++others <= REPLAYS_LIMIT);
+}
+// Writes a list through readReplays, so what is kept is the cleaned list at its limit.
+function writeReplays(storage, replays) {
+  storage.setItem(KEY, JSON.stringify(replays));
+  storage.setItem(KEY, JSON.stringify(readReplays(storage)));
 }
 
 export function rememberReplay(storage, entry) {
   if (!LINK.test(entry?.url || '')) return;
-  const replays = [entry, ...readReplays(storage).filter(other => other.url !== entry.url)];
-  storage.setItem(KEY, JSON.stringify(replays));
-  // Written through readReplays once more, so what is kept is the cleaned list at its limit.
-  storage.setItem(KEY, JSON.stringify(readReplays(storage)));
+  const kept = readReplays(storage);
+  // A link that comes in again keeps its star.
+  const favorite = kept.some(other => other.url === entry.url && other.favorite);
+  writeReplays(storage, [{...entry, favorite}, ...kept.filter(other => other.url !== entry.url)]);
+}
+// Marks one replay a favorite, or takes the mark away. The list keeps its order.
+export function setReplayFavorite(storage, url, favorite) {
+  writeReplays(
+    storage,
+    readReplays(storage).map(replay => (replay.url === url ? {...replay, favorite: !!favorite} : replay)),
+  );
+}
+// Takes one replay off the list.
+export function forgetReplay(storage, url) {
+  writeReplays(
+    storage,
+    readReplays(storage).filter(replay => replay.url !== url),
+  );
 }
 
 // When a battle ended, as a saved replay's row says it: the day and the time, like "Dec 27, 3:24 PM". `time` is a

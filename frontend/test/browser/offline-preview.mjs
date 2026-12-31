@@ -1630,9 +1630,10 @@ export default async function () {
           // the time. The icons have no words, so a row reads as its five cells of words.
           rows: [...document.querySelectorAll('#replay-list > button[id^="replay-"]')].map(button => {
             const cells = [button];
-            for (let at = 0; at < 5; at++) cells.push(cells.at(-1).nextElementSibling);
+            for (let at = 0; at < 6; at++) cells.push(cells.at(-1).nextElementSibling);
+            // v1.105.0: the star's cell stands right after the button; replays-view.mjs reads it.
             return cells
-              .filter(cell => cell.className !== 'team-six')
+              .filter(cell => !['team-six', 'replay-star'].includes(cell.className))
               .map(cell => cell.textContent.trim())
               .join(' | ');
           }),
@@ -1642,12 +1643,12 @@ export default async function () {
           // each header starts where its column starts and stands above the first row.
           columns: (() => {
             const cells = [...document.querySelectorAll('#replay-list > *')],
-              heads = cells.slice(0, 6).map(cell => cell.getBoundingClientRect()),
-              first = cells.slice(6, 12);
+              heads = cells.slice(0, 7).map(cell => cell.getBoundingClientRect()),
+              first = cells.slice(7, 14);
             const places = first.map(cell => Math.round(cell.getBoundingClientRect().left));
             return (
               first.map(cell => (cell.tagName === 'BUTTON' ? 'button' : cell.className)).join() ===
-                'button,team-used,team-six,team-used,team-used,team-used' &&
+                'button,replay-star,team-used,team-six,team-used,team-used,team-used' &&
               places.every((left, at) => !at || left > places[at - 1]) &&
               heads.every((head, at) => Math.round(head.left) === places[at]) &&
               heads.every(head => head.bottom <= first[0].getBoundingClientRect().top)
@@ -1661,11 +1662,11 @@ export default async function () {
             .join(),
           // v1.93.0: each row's icons, by the names their cell says, and how the icons of the first full row lie.
           icons: [...document.querySelectorAll('#replay-list > button[id^="replay-"]')].map(button => {
-            const cell = button.nextElementSibling.nextElementSibling;
+            const cell = button.nextElementSibling.nextElementSibling.nextElementSibling;
             return `${cell.className}:${cell.getAttribute('aria-label')}:${cell.querySelectorAll('.picon').length}`;
           }),
           iconRow: (() => {
-            const cell = document.querySelector('#replay-4')?.nextElementSibling.nextElementSibling,
+            const cell = document.querySelector('#replay-4')?.nextElementSibling.nextElementSibling.nextElementSibling,
               icons = [...(cell?.querySelectorAll('.picon') || [])].map(icon => icon.getBoundingClientRect()),
               box = cell?.getBoundingClientRect();
             return {
@@ -1682,8 +1683,9 @@ export default async function () {
             .slice(0, 3)
             .map(
               button =>
-                getComputedStyle(button.nextElementSibling.nextElementSibling.nextElementSibling.nextElementSibling)
-                  .color,
+                getComputedStyle(
+                  button.nextElementSibling.nextElementSibling.nextElementSibling.nextElementSibling.nextElementSibling,
+                ).color,
             )
             .join(' '),
           status: document.querySelector('#replays-status')?.textContent || '',

@@ -1,6 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readReplays, rememberReplay, replayTimeLabel, REPLAYS_LIMIT} from '../src/replays.mjs';
+import {
+  readReplays,
+  rememberReplay,
+  setReplayFavorite,
+  forgetReplay,
+  replayTimeLabel,
+  REPLAYS_LIMIT,
+} from '../src/replays.mjs';
 
 const storageOf = (start = {}) => {
   const kept = {...start};
@@ -23,6 +30,7 @@ const replay = (number, more = {}) => ({
   team: '',
   result: 'won',
   time: 1000 + number,
+  favorite: false,
   ...more,
 });
 
@@ -106,6 +114,7 @@ test("only a link to Showdown's replay site is kept, and a damaged list reads as
       team: 'a,b',
       result: '',
       time: 0,
+      favorite: false,
     },
   ]);
 });
@@ -122,4 +131,60 @@ test('a replay\'s row says the day and the time with a comma between them, and n
     assert.match(replayTimeLabel(new Date(2026, month, 28, 11, 26).getTime()), /^[A-Z][a-z]{2} 28, 11:26 AM$/);
   assert.equal(replayTimeLabel(0), '');
   assert.equal(replayTimeLabel(NaN), '');
+});
+
+// v1.105.0 (Martin, 2026-12-30: "replay mgmt -- deletions? favoriting? sorting?", "maybe favorites would also avoid
+// beign deleted").
+test('a favorite keeps its star, stays when the list is full, and comes back with its star when its link is saved again', () => {
+  const storage = storageOf();
+  rememberReplay(storage, replay(1));
+  rememberReplay(storage, replay(2));
+  assert.deepEqual(
+    readReplays(storage).map(kept => kept.favorite),
+    [false, false],
+    'a replay starts with no star',
+  );
+  setReplayFavorite(storage, link(1), true);
+  // The list keeps its order, the newest first.
+  assert.deepEqual(
+    readReplays(storage).map(kept => [kept.url, kept.favorite]),
+    [
+      [link(2), false],
+      [link(1), true],
+    ],
+  );
+  // Fifty more replays come in: the oldest one that is no favorite drops off, and the favorite stays.
+  for (let number = 3; number <= 52; number++) rememberReplay(storage, replay(number));
+  const full = readReplays(storage);
+  assert.equal(full.length, REPLAYS_LIMIT + 1);
+  assert.equal(full.at(-1).url, link(1));
+  assert.ok(!full.some(kept => kept.url === link(2)), 'the oldest replay with no star is gone');
+  assert.equal(full.filter(kept => !kept.favorite).length, REPLAYS_LIMIT);
+  // The same link saved again keeps its star and moves to the top.
+  rememberReplay(storage, replay(1));
+  assert.deepEqual([readReplays(storage)[0].url, readReplays(storage)[0].favorite], [link(1), true]);
+  // The star is taken away again.
+  setReplayFavorite(storage, link(1), false);
+  assert.equal(readReplays(storage)[0].favorite, false);
+  // A star in a damaged list counts only when it is the value true.
+  const damaged = storageOf({'ps-mve-replays': JSON.stringify([{...replay(7), favorite: 'yes'}])});
+  assert.equal(readReplays(damaged)[0].favorite, false);
+});
+
+test('a deleted replay is off the list, favorite or not, and the others keep their order', () => {
+  const storage = storageOf();
+  for (const number of [1, 2, 3]) rememberReplay(storage, replay(number));
+  setReplayFavorite(storage, link(2), true);
+  forgetReplay(storage, link(2));
+  assert.deepEqual(
+    readReplays(storage).map(kept => kept.url),
+    [link(3), link(1)],
+  );
+  // A link that is not in the list changes nothing.
+  forgetReplay(storage, link(9));
+  setReplayFavorite(storage, link(9), true);
+  assert.deepEqual(
+    readReplays(storage).map(kept => kept.url),
+    [link(3), link(1)],
+  );
 });

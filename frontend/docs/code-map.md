@@ -48,7 +48,7 @@
 - `vgc-teams.js` holds the VGC team list and one team's six Pokémon.
 - `series.js` holds what a best-of-three series shows: the overlay over the field between two games, with the last game's result and the "Ready for game N" button, and the words of the name lines at the bottom of their side panel (`nameLines`): two names in a single battle, and "Set:" over each name with its won games in a game of a series.
 - `ladder-stats.js` holds the Ladder stats view.
-- `replays.js` holds the Replays view of the Select menu: a row of headers and one row for each saved replay (their name, the format, the icons, your team's name, the result, the time), seven a page. A on a row plays the battle again in the app when its battle is kept (`canWatch` and `watchReplay` of `src/saved-battle.js`), and otherwise opens the replay on Showdown's site.
+- `replays.js` holds the Replays view of the Select menu: a row of headers and one row for each saved replay (their name, the format, the icons, your team's name, the result, the time), seven a page. Since v1.105.0 a star stands after each opponent's button, and Y switches it (`toggleReplayFavorite`); the top bumpers switch between the tabs "All" and "★ Favorites" (`switchReplaysTab`); X opens the view that asks before a replay is deleted (`askDeleteReplay`, the view `replaydelete`); a line under the list names those buttons. `act` in `main.js` hands the buttons over. A on a row plays the battle again in the app when its battle is kept (`canWatch` and `watchReplay` of `src/saved-battle.js`), and otherwise opens the replay on Showdown's site.
 - `errors.js` holds the error view, the Errors view, the warning mark, and `safe`. The Errors view shows four lines a page with one button, Clear, which has the cursor; Up and Down turn the page (`turnErrorsPage`, v1.87.0).
 - `src/saved-battle.js` plays a saved battle again on the battle view (v1.104.0). It reads the battle's kept messages through a session of its own that has no connection, gives the field the battle's lines, and puts the battle's own fields of the session's state into `app.watch`; `watchedState` lays them over the live session's state, which `onState` in `main.js` does for every state, and `fillWatched` notes the battle's requests before the battle view is drawn. A battle of your own that starts, and connecting, put the saved battle away (`app.watch = null` in `main.js` and in `startLive`).
 - `src/replay-logs.js` keeps each battle's messages in the browser's IndexedDB, by its replay's link, and knows at once which links have a battle kept (`hasReplayLog`). The session hands a battle's messages over when its replay's link arrives (`onReplay` in `src/session.mjs`), and only the battles of the saved replays stay kept.
@@ -81,7 +81,7 @@
 - `src/rating.mjs` reads the public ladder rating.
 - `src/record.mjs` keeps wins, losses and the peak Elo in the browser.
 - `src/recent-users.mjs` keeps the users last challenged.
-- `src/replays.mjs` keeps the list of saved replays in local storage: for each of the last 50 games its link and a few words (both names, the format, your team's name, your Pokémon, the game of a series, the result, the time). `replayTimeLabel` words the time of a row.
+- `src/replays.mjs` keeps the list of saved replays in local storage: for each of the last 50 games its link and a few words (both names, the format, your team's name, your Pokémon, the game of a series, the result, the time). A replay can be a favorite (`setReplayFavorite`, v1.105.0): favorites are never dropped, and the limit of 50 counts the others. `forgetReplay` takes one replay off the list, and `dropReplayLog` in `src/replay-logs.js` drops its kept battle. `replayTimeLabel` words the time of a row.
 - `src/options.mjs` keeps the choices of the Options view: four switches (`music` says whether the battle's tune plays; `updateMusic` in `src/battle-state.js` reads it; `blockBots` says which of Showdown's two bot commands the session sends) and the challenge timer, whole seconds from 10 to 300 with 150 as the default (`challengeTimerSeconds` says what a typed text means).
 
 ## Rules of the game, with no screen in them
@@ -142,6 +142,7 @@
 - `series` plays best-of-three series against the same test page: the format, the name lines, the Ready button between games, and the two Forfeit buttons.
 - `sign-in` checks signing in, Setup and the Controller check.
 - `damage-calc` checks the damage calc view in the offline preview's random battle and in a VGC battle with open and with closed sheets.
+- `replays-view` checks the Replays view's favorites, its two tabs and deleting a replay, with the controller and the keyboard, at two screen sizes.
 - `touch` checks the finger: taps, long presses and swipes in the offline preview, a live battle and a VGC battle, and the Select and Start buttons over the field.
 - `audio` checks the music loop and reads the 19 real tunes from the assets bucket. It runs in Chromium only.
 - `test/cancel.html`, `test/doubles.html` and `test/sign-in.html` are test pages that stand in for Showdown's server.

@@ -162,6 +162,8 @@ function showOptions(focusId = '') {
 //   Top right bumper  lands on the Pokémon their cursor was left on (v1.83.0), not always on their active Pokémon.
 //   Y                 also opens and closes a team's Pokémon in the VGC team list.
 //   Select, Start     also close their own menu.
+//   The Replays view  has no row here: Y, X and the top bumpers have jobs of their own in it (v1.105.0), and the line
+//                     under its list names them.
 const CONTROLS = [
   ['Move the cursor, page inside a view', 'D-pad or left stick', 'Arrow keys'],
   ['Press the button under the cursor', 'A', 'Enter'],

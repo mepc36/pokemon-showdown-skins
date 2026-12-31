@@ -3890,8 +3890,122 @@ dialog[data-view='typechart'] #modal-body {
    win over them. */
 #replay-list.recent-users {
   grid-template-rows: 20px repeat(7, 48px);
-  grid-template-columns: minmax(0, 1.3fr) 164px 186px minmax(0, 1fr) 52px 136px;
+  grid-template-columns: minmax(0, 1.3fr) 26px 164px 186px minmax(0, 1fr) 52px 136px;
   column-gap: 14px;
+}
+/* v1.105.0 (Martin, 2026-12-30: "replay mgmt -- deletions? favoriting? sorting?", and "Ye si like replay mockups").
+   The star's column is 26px, right after the opponent's button: a gold ★ on a favorite and a gray ☆ otherwise, in
+   colors the app already has. A place with no replay keeps the cell, empty. */
+#replay-list .replay-star,
+.replay-asked .replay-star {
+  font-size: 22px;
+  line-height: 1;
+  text-align: center;
+  color: #b7b3a7;
+}
+#replay-list .replay-star[data-on='true'],
+.replay-asked .replay-star[data-on='true'] {
+  color: #b99200;
+}
+/* The two tabs stand at the right end of the page line and lie over it, so the page's words stay in the middle and
+   the line keeps one height on every tab and page. The tab that is on has the pressed look's blue. */
+.replays-top {
+  position: relative;
+  min-height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+#modal-body .replays-top .challenge-notice {
+  margin: 0;
+}
+.replay-tabs {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  gap: 8px;
+}
+.replay-tab {
+  padding: 5px 12px;
+  border: 1px solid #b7b3a7;
+  border-radius: 8px;
+  background: #fff;
+  color: #3e5063;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.replay-tab[data-on='true'] {
+  border-color: #1f55ad;
+  background: #1d4e89;
+  color: #fff;
+  box-shadow: inset 0 2px 4px rgba(16, 42, 92, 0.5);
+}
+/* With the tabs and the line of keys the view is 30px taller than before. On a screen up to 620px tall, where seven
+   rows of 48px no longer fit under them, a row is 44px. The iPad's sizes are taller and keep 48px. */
+@media (max-height: 620px) {
+  #replay-list.recent-users {
+    grid-template-rows: 20px repeat(7, 44px);
+  }
+  #replay-list.recent-users button {
+    height: 44px;
+  }
+  #replay-list .team-six {
+    height: 44px;
+  }
+}
+/* The line under the list that says what each button does here. */
+#modal-body .replay-keys {
+  display: flex;
+  justify-content: center;
+  gap: 28px;
+  margin: 8px 0 0;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  line-height: 1.5;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.replay-keys b {
+  display: inline-block;
+  min-width: 22px;
+  margin-right: 6px;
+  padding: 0 6px;
+  border: 1px solid #b7b3a7;
+  border-radius: 6px;
+  background: #fff;
+  color: #27303b;
+  text-align: center;
+}
+/* The view that asks before a replay is deleted: the opponent's name, the replay's words, what deleting does, and
+   two buttons of one size in the middle, 24px apart as the menus' buttons are. */
+#modal-body .replay-asked {
+  margin: 6px 0 4px;
+  font-size: 20px;
+}
+#modal-body .replay-asked-words {
+  margin: 0 0 6px;
+  font-size: 17px;
+  color: #3e5063;
+}
+#modal-body .replay-asked-note {
+  margin: 0 0 22px;
+  font-size: 15px;
+  color: var(--muted);
+}
+.replay-asked-buttons {
+  display: grid;
+  grid-template-columns: repeat(2, 240px);
+  justify-content: center;
+  gap: 24px;
+}
+.replay-asked-buttons button {
+  min-height: 56px;
+  font-size: 20px;
 }
 #replay-list .replay-head {
   align-self: end;
