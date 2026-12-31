@@ -237,6 +237,23 @@ export const sentParts = line =>
     .map(part => part.trim())
     .filter(Boolean);
 
+// What each of your two slots has locked in for this turn, read from the turn's parts: the ones chosen so far while
+// the turn is built, or the ones the server holds once the turn is sent. One entry a slot, the left slot first:
+//   {kind: 'move', move, loc, mega}   the number of the move in the request, the picked target (0 when the move's
+//                                     targets are not picked: Protect, Earthquake), and whether it Mega Evolves
+//   {kind: 'switch', to}              the number, in the request, of the Pokémon that comes in
+//   null                              nothing is locked in for this slot yet, or the slot needs no choice ("pass")
+// A target is numbered as at the top of this file: 2 is the foe drawn on the left, 1 the foe drawn on the right,
+// -1 your left slot and -2 your right slot.
+export const lockedChoices = parts =>
+  [0, 1].map(slot => {
+    const part = String(parts?.[slot] || '').trim();
+    const move = part.match(/^move (\d+)(?: ([+-]?\d+))?(.*)$/);
+    if (move) return {kind: 'move', move: Number(move[1]), loc: Number(move[2]) || 0, mega: /\bmega\b/.test(move[3])};
+    const to = part.match(/^switch (\d+)$/);
+    return to ? {kind: 'switch', to: Number(to[1])} : null;
+  });
+
 // Who stands in a side's two slots, read from every message of the battle received so far. The renderer plays those
 // messages over several seconds, but the server asks for the next choice at once, so the targets are worked out from
 // the messages themselves and never from what has been animated yet.

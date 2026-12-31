@@ -413,6 +413,8 @@ pre {
 }
 .battle .messagebar {
   color: #fff;
+  /* A message lies over the row of locked-in choices, which stands in the same place (#locked-choices below). */
+  z-index: 61;
 }
 .battle .battle-log {
   color: #222;
@@ -5058,4 +5060,91 @@ button {
 #modal-body .option-note[data-bad='true'] {
   color: #9c1e26;
   font-weight: 700;
+}
+
+/* v1.107.0: your locked-in choices of a VGC turn, printed on the field (drawLocked in doubles-view.js).
+   The row is a part of the field's own drawing (Arena.choiceRow in renderer.js). The field is drawn 640 by 360 and
+   scaled to the screen, and the row stands in the message box's own place there: 110 from the left, 10 from the
+   bottom, 420 wide. So it is moved and scaled with the field at every screen size, it never reaches past the field,
+   and nothing drawn outside the field can move it. A message that prints lies over it (z-index 61 on the message
+   box above). Every rule names the row first, so that Showdown's own rules for the field's parts never win. */
+#locked-choices {
+  position: absolute;
+  left: 110px;
+  bottom: 10px;
+  width: 420px;
+  height: 22px;
+  z-index: 60;
+  pointer-events: none;
+}
+/* The field is scaled by different amounts across and down, which would stretch the letters. This box undoes the
+   scale for what is inside it: it is as large as the row is on the screen, and scaled back into the row. */
+#locked-choices .locked-fit {
+  width: calc(420px * var(--field-scale-x, 1));
+  height: calc(22px * var(--field-scale-y, 1));
+  transform: scale(calc(1 / var(--field-scale-x, 1)), calc(1 / var(--field-scale-y, 1)));
+  transform-origin: 0 0;
+  display: flex;
+  justify-content: space-between;
+  /* Every size inside follows the field's height, so the cells fit their row on every screen. */
+  font:
+    700 calc(9.5px * var(--field-scale-y, 1)) / 1.2 Arial,
+    sans-serif;
+  color: #27303b;
+  text-shadow: none;
+}
+/* Each Pokémon's cell has its own half of the row, whether the other cell shows or not. A cell that is too narrow
+   for its words cuts the names with dots; it never grows. */
+#locked-choices .locked-cell {
+  flex: 0 0 calc(50% - 0.3em);
+  min-width: 0;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45em;
+  padding: 0 0.5em;
+  border: 2px solid #1f55ad;
+  border-radius: 8px;
+  background: rgb(255 255 255 / 95%);
+  white-space: nowrap;
+  overflow: hidden;
+}
+#locked-choices .locked-cell[data-empty='true'] {
+  visibility: hidden;
+}
+#locked-choices .locked-user,
+#locked-choices .locked-target {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#locked-choices .locked-target {
+  font-size: 0.93em;
+}
+#locked-choices .form-tag {
+  font-size: 0.7em;
+}
+#locked-choices .locked-move {
+  flex: 0 1 auto;
+  padding: 0.05em 0.5em 0.1em;
+  font-size: 1.05em;
+  line-height: 1.25;
+}
+#locked-choices .locked-switch {
+  flex: 0 0 auto;
+  padding: 0.05em 0.5em 0.1em;
+  border: 2px solid #525252;
+  border-radius: 4px;
+  background: #e3e6ea;
+}
+#locked-choices .locked-mega {
+  flex: 0 0 auto;
+  padding: 0.15em 0.55em;
+  border-radius: 999px;
+  background: #27303b;
+  color: #fff;
+  font-size: 0.72em;
+  letter-spacing: 0.04em;
 }

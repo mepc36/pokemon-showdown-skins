@@ -30,6 +30,7 @@ import {
   sentParts,
   standing,
   megaState,
+  lockedChoices,
 } from './doubles.mjs';
 
 const $ = id => document.getElementById(id);
@@ -899,6 +900,58 @@ export function createDoublesView(ctx) {
     ctx.redraw();
   });
 
+  // Your locked-in choices, printed on the field (v1.107.0; Martin, 2026-12-31: "I need to make it easier to see what
+  // moves and mega selections I have locked in after turmn selections. since the menu of the first mon that chooses
+  // goes away when we check 2nd moon, and since cursors can go to non acitve mons, its ahrd to tell", then "yes" to
+  // one row where the battle's messages print, with a message lying over it until it fades, and "make sure that we
+  // print AS each move is selected, not only once both mvoes for both my mons have been selected").
+  // One row of two cells at the bottom of the field. The left cell is your left Pokémon's and the right cell your
+  // right Pokémon's, each in its own fixed half, so one cell never moves the other. A cell shows from the moment
+  // its Pokémon's choice is complete: the move and, where one is picked, its target; or the Pokémon that comes in.
+  // It reads the Pokémon's name, "MEGA" when it Mega Evolves, the move in its type's box, and an arrow with the
+  // target's name. A move whose targets are not picked (Protect, Earthquake) has no arrow. B takes a choice back
+  // and its cell goes with it. Both cells stay while the sent turn waits, whatever the cursor is on and whichever
+  // team row shows, and they go when the next turn's choices are asked for. Nothing shows at team preview or once
+  // the battle is over. The row's box and its place in the field are in renderer.js (choiceRow) and styles.css.
+  function drawLocked() {
+    const box = arena.choiceRow();
+    if (!box) return;
+    const current = state(),
+      asked = request();
+    const parts =
+      !asked || current.ended || atPreview()
+        ? []
+        : current.pending
+          ? sentParts(current.sent)
+          : builder && builder.kind !== 'team'
+            ? builder.parts
+            : [];
+    const target = text => `<span class="locked-target"><span aria-hidden="true">→</span> ${text}</span>`;
+    const cells = lockedChoices(parts).map((choice, slot) => {
+      const user = asked?.side?.pokemon?.[slot];
+      if (!choice || !user) return `<div class="locked-cell" data-slot="${slot}" data-empty="true"></div>`;
+      let body;
+      if (choice.kind === 'switch') {
+        const next = asked.side.pokemon[choice.to - 1];
+        body = `<span class="locked-switch">Switch</span>${next ? target(nameTag(speciesOf(next))) : ''}`;
+      } else {
+        const move = asked.active?.[slot]?.moves?.[choice.move - 1];
+        const stood = field(slot);
+        const aimed =
+          choice.loc === 2
+            ? stood.foeLeft
+            : choice.loc === 1
+              ? stood.foeRight
+              : choice.loc < 0
+                ? (pokemon => (pokemon ? {name: speciesOf(pokemon)} : null))(ownAt(-choice.loc - 1))
+                : null;
+        body = `${choice.mega ? '<span class="locked-mega">MEGA</span>' : ''}<span class="move-chip locked-move" data-type="${escape(move ? moveType(move.id) : '')}">${escape(move ? move.move || moveName(move.id) : `Move ${choice.move}`)}</span>${aimed ? target(nameTag(aimed.name)) : ''}`;
+      }
+      return `<div class="locked-cell" data-slot="${slot}" data-empty="false"><b class="locked-user">${nameTag(speciesOf(user))}</b>${body}</div>`;
+    });
+    setHtml(box, cells.join(''));
+  }
+
   // The whole control panel. views/battle-screen.js calls this from redraw() whenever the room is a doubles battle,
   // which is after every message from the server, every step of the field's animation, and every button of this file:
   // the team rows follow the animation (HP bars, who is on the field), and so do the target cells, which name who
@@ -967,6 +1020,7 @@ export function createDoublesView(ctx) {
         document.querySelector('#opponent-roster button')
       )?.focus({preventScroll: true});
     if (endControls) ctx.wireReplayRow();
+    drawLocked();
   }
   function reset() {
     builder = null;
