@@ -16,9 +16,10 @@ const sameUser = (first, second) =>
 // The series that is running, or null.
 const running = () => (!app.fixture && app.state.series && !app.state.series.over ? app.state.series : null);
 // The server has asked whether this player is ready for the next game, and the player has not answered yet. While
-// that is so, the cursor sits on the Ready button, and A presses the button (act in main.js). The d-pad takes the
-// cursor to the replay buttons of the game that just ended and back (moveFromReady), and nowhere else.
-// The chat, the Start menu and the Select menu still open.
+// that is so, the cursor starts on the Ready button, and A there presses it. Every button of the controller works
+// as it does after any finished battle (v1.107.0): the top bumpers show his team row or theirs, the d-pad moves
+// along the rows, and Y, ZL and ZR do their jobs. The Ready button is one more stop above the replay buttons
+// (stepAtReady). The chat, the Start menu and the Select menu open as always.
 export const readyAsked = () => !!app.state.authenticated && running()?.ready === false;
 
 // The overlay over the field between two games (Martin, 2026-12-21: "yes" to the overlay where an incoming challenge
@@ -57,41 +58,76 @@ const clockWords = series => {
 let returnTo = '';
 let restore = '';
 let asked = false;
-// The replay button the cursor stands on while the question waits; '' while it stands on the Ready button.
+// The button of the battle view the cursor stands on while the question waits; '' while it stands on the Ready
+// button. The player puts the cursor there (duringPress), and a finger's tap can put it on a replay button.
 let away = '';
+// A button of the controller is being handled right now (duringPress). Whatever it does to the cursor stands.
+let pressing = false;
 const replayButtons = () => [...document.querySelectorAll('.replay-row button[data-nav]:not(:disabled)')];
 const onReplayRow = () => {
   const active = document.activeElement;
   return active?.closest?.('.replay-row') ? active.id : '';
 };
-// The d-pad while the question waits (v1.92.0; Martin, 2026-12-27: "Allow us to navigate to the replay buttons when
-// in between games of a bo3 fortmat right now we cant we stay stuck on. start next game butotn"). Down from the Ready
-// button goes to the replay button right under it; Left and Right move along the replay buttons, round the ends as
-// on every row of the battle view; Up goes back to the Ready button. Down from the replay buttons goes nowhere:
-// the move row and the team rows stay out of reach until the question is answered. Before, the d-pad did nothing.
-export function moveFromReady(direction) {
-  const row = replayButtons(),
-    at = row.indexOf(document.activeElement),
-    middle = element => element.getBoundingClientRect().left + element.offsetWidth / 2;
-  let target = null;
-  if (at < 0) {
-    const from = middle($('series-ready'));
-    if (direction === 'down')
-      target = row.reduce(
-        (best, button) => (!best || Math.abs(middle(button) - from) < Math.abs(middle(best) - from) ? button : best),
-        null,
-      );
-  } else if (direction === 'up') target = $('series-ready');
-  else if (direction === 'left' || direction === 'right')
-    target = row[(at + (direction === 'left' ? -1 : 1) + row.length) % row.length];
-  if (!target) return;
-  target.focus({preventScroll: true});
-  away = onReplayRow();
+// While the question waits and no view is open, the cursor belongs where the player left it: on the button named by
+// `away`, or else on the Ready button. A button that is gone, switched off or not shown gives the cursor back to the
+// Ready button.
+function settle() {
+  const wanted = away ? $(away) : null;
+  if (!wanted || wanted.disabled || !wanted.getClientRects().length) away = '';
+  const target = away ? wanted : $('series-ready');
+  if (document.activeElement !== target) target.focus({preventScroll: true});
 }
-// A while the question waits: it presses the replay button under the cursor, or else the Ready button.
-export function confirmAtReady() {
-  if (onReplayRow()) document.activeElement.click();
-  else pressReady();
+// What the Ready button adds to the buttons of a finished battle while the question waits (v1.107.0; Martin,
+// 2026-12-31: "i should be able to sdwitch bw their roster btns and my roster side when in bw games in bo3 format",
+// and "yes" to every button working as it does after any finished battle, with the Ready button one stop above the
+// replay buttons). It answers true when it has handled the button:
+//   on the Ready button   A presses it; Down goes to the replay button right under it; Up, Left and Right do nothing
+//   on a replay button    Up goes back to the Ready button
+// Every other button is left to the battle view (act in main.js): the top bumpers show a team row, the d-pad moves
+// along the replay buttons, the moves and the team row and round their ends, A presses a replay button, and Y, ZL
+// and ZR do what they do after any finished battle. So Down from the replay buttons goes to the move row.
+// Before: the d-pad reached only the replay buttons (v1.92.0), and the bumpers, B and Y did nothing; before v1.92.0
+// the d-pad did nothing at all.
+export function stepAtReady(action) {
+  const active = document.activeElement,
+    middle = element => element.getBoundingClientRect().left + element.offsetWidth / 2;
+  if (active === $('series-ready')) {
+    if (action === 'confirm') pressReady();
+    else if (action === 'down') {
+      const from = middle(active);
+      replayButtons()
+        .reduce(
+          (best, button) => (!best || Math.abs(middle(button) - from) < Math.abs(middle(best) - from) ? button : best),
+          null,
+        )
+        ?.focus({preventScroll: true});
+    }
+    return ['confirm', 'up', 'down', 'left', 'right'].includes(action);
+  }
+  if (action === 'up' && onReplayRow()) {
+    $('series-ready').focus({preventScroll: true});
+    return true;
+  }
+  return false;
+}
+// Runs what one button of the controller does (act in main.js). While the question waits and no view is open, the
+// cursor stays wherever that button put it: no drawing of the view takes it back meanwhile, and its place is kept
+// for the drawings that follow.
+export function duringPress(run) {
+  if (modal.open || !readyAsked()) {
+    run();
+    return;
+  }
+  pressing = true;
+  try {
+    run();
+  } finally {
+    pressing = false;
+    const active = document.activeElement;
+    if (active === $('series-ready')) away = '';
+    else if (active?.id && active.matches('#choices button[data-nav]')) away = active.id;
+    if (readyAsked() && !modal.open && $('series-overlay') && !$('series-overlay').hidden) settle();
+  }
 }
 // `covered`: an incoming challenge is on the field, and it comes first.
 export function drawSeries(covered = false) {
@@ -115,19 +151,17 @@ export function drawSeries(covered = false) {
     away = '';
   }
   // The cursor on a replay button stays there when the view is drawn again, also when a finger put it there.
-  else if (nowAsked && !modal.open) away = onReplayRow();
-  if (nowAsked && !modal.open && !away && document.activeElement !== $('series-ready'))
+  else if (nowAsked && !modal.open && !pressing && onReplayRow()) away = onReplayRow();
+  if (nowAsked && !modal.open && !pressing && !away && document.activeElement !== $('series-ready'))
     $('series-ready').focus({preventScroll: true});
   if (!nowAsked && asked) restore = returnTo;
   asked = nowAsked;
 }
 export function restoreAfterReady() {
   // Drawing the controls can move the cursor. While the question waits, the cursor belongs on the Ready button, or
-  // on the replay button it was taken to.
+  // on the button the player took it to. A button that is being handled right now places the cursor itself.
   if (readyAsked() && !modal.open && $('series-overlay') && !$('series-overlay').hidden) {
-    const replayButton = away ? $(away) : null;
-    if (!replayButton || replayButton.disabled) away = '';
-    (away ? replayButton : $('series-ready')).focus({preventScroll: true});
+    if (!pressing) settle();
     return;
   }
   if (!restore) return;

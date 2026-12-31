@@ -220,10 +220,10 @@ export default async function () {
   );
   // v1.92.0 (Martin, 2026-12-27: "Allow us to navigate to the replay buttons when in between games of a bo3
   // fortmat"): while the question waits, Down goes from the Ready button to the replay button right under it, Left
-  // and Right move along the replay buttons, Down from there goes nowhere, A presses a replay button, a new drawing
-  // of the view leaves the cursor where it is, and Up goes back to the Ready button. Before, the d-pad did nothing.
+  // and Right move along the replay buttons, A presses a replay button, a new drawing of the view leaves the cursor
+  // where it is, and Up goes back to the Ready button. Before, the d-pad did nothing.
   const replayWalk = [];
-  for (const key of ['ArrowDown', 'ArrowLeft', 'ArrowLeft', 'ArrowDown']) {
+  for (const key of ['ArrowDown', 'ArrowLeft', 'ArrowLeft']) {
     await press(key);
     replayWalk.push(await focus());
   }
@@ -241,11 +241,93 @@ export default async function () {
   await press('ArrowUp');
   replayWalk.push(await focus());
   check(
-    replayWalk.join() === 'play,prev-turn,first-turn,first-turn,first-turn,end-turn,series-ready' &&
+    replayWalk.join() === 'play,prev-turn,first-turn,first-turn,end-turn,series-ready' &&
       replayPresses === 1 &&
       (await page.evaluate(() => !document.querySelector('#series-overlay').hidden)) &&
       !(await sent()).some(line => line.endsWith('|/confirmready')),
-    `While the question waits, Down goes to the replay button under the Ready button, Left and Right move along the replay buttons and round their ends, Down from them goes nowhere, A presses the one under the cursor once (${replayPresses}) and the cursor stays on it through the clock's ticks, and Up goes back to the Ready button, with nothing sent: ${replayWalk.join()}`,
+    `While the question waits, Down goes to the replay button under the Ready button, Left and Right move along the replay buttons and round their ends, A presses the one under the cursor once (${replayPresses}) and the cursor stays on it through the clock's ticks, and Up goes back to the Ready button, with nothing sent: ${replayWalk.join()}`,
+  );
+  // v1.107.0 (Martin, 2026-12-31: "i should be able to sdwitch bw their roster btns and my roster side when in bw
+  // games in bo3 format", and "yes" to every button working as it does after any finished battle): while the
+  // question waits, the top bumpers show their team row and his own, the d-pad moves along the rows, Y opens a
+  // Pokémon's page, and the cursor stays where it was put through the clock's ticks. The Ready button is one stop
+  // above the replay buttons. Before, the bumpers and Y did nothing and Down from the replay buttons went nowhere.
+  // Where the cursor is, and which team row shows: "ready", "replay", "moves", "team" (his own team row) or the id
+  // of their Pokémon's button, then the row.
+  const spot = () =>
+    page.evaluate(() => {
+      const active = document.activeElement,
+        row = [...document.querySelectorAll('.team-row')].find(found => !found.hidden)?.dataset.side || '';
+      const place =
+        active?.id === 'series-ready'
+          ? 'ready'
+          : active?.closest?.('.replay-row')
+            ? 'replay'
+            : active?.closest?.('#choices .moves')
+              ? 'moves'
+              : active?.closest?.('#roster')
+                ? 'team'
+                : active?.id || '';
+      return `${place}/${row}`;
+    });
+  const theirPanel = () =>
+    page.evaluate(() => document.querySelector('#matchup-foe .matchup-names')?.textContent.trim() || '');
+  const rowsWalk = [];
+  const walk = async (...keys) => {
+    for (const key of keys) {
+      await press(key);
+      rowsWalk.push(await spot());
+    }
+  };
+  // The top right bumper, then Right along their team row.
+  await walk('2');
+  const firstOfTheirs = await theirPanel();
+  await walk('ArrowRight');
+  const secondOfTheirs = await theirPanel();
+  await page.waitForTimeout(1200);
+  rowsWalk.push(await spot());
+  // Y opens the page of their Pokémon under the cursor, and Y again closes it with the cursor back on that Pokémon.
+  await press('i');
+  await page.waitForFunction(
+    () => document.querySelector('#modal').open && document.querySelector('#modal').dataset.view === 'pokemon',
+  );
+  const pageTitle = await page.locator('#modal-title').innerText();
+  await press('i');
+  await page.waitForFunction(() => !document.querySelector('#modal').open);
+  rowsWalk.push(await spot());
+  // The top left bumper, Down to his own team row, then Up through the moves and the replay buttons to the Ready
+  // button.
+  await walk('1', 'ArrowDown', 'ArrowUp', 'ArrowUp', 'ArrowUp');
+  // On the Ready button Up, Left and Right do nothing. Down from the replay buttons goes to the move row.
+  await walk('ArrowUp', 'ArrowLeft', 'ArrowRight', 'ArrowDown', 'ArrowDown', 'ArrowUp', 'ArrowUp');
+  check(
+    rowsWalk.join() ===
+      [
+        'opponent-1/opponent',
+        'opponent-2/opponent',
+        'opponent-2/opponent',
+        'opponent-2/opponent',
+        'moves/own',
+        'team/own',
+        'moves/own',
+        'replay/own',
+        'ready/own',
+        'ready/own',
+        'ready/own',
+        'ready/own',
+        'replay/own',
+        'moves/own',
+        'replay/own',
+        'ready/own',
+      ].join() &&
+      firstOfTheirs !== '' &&
+      secondOfTheirs !== '' &&
+      firstOfTheirs !== secondOfTheirs &&
+      pageTitle.startsWith(secondOfTheirs) &&
+      (await page.evaluate(() => !document.querySelector('#series-overlay').hidden)) &&
+      (await page.evaluate(() => !document.querySelector('#series-ready').hidden)) &&
+      !(await sent()).some(line => line.endsWith('|/confirmready')),
+    `While the question waits, the top right bumper shows their team row with the cursor on their Pokémon, Right moves along it and their side panel follows (${firstOfTheirs}, then ${secondOfTheirs}), the cursor stays there through the clock's ticks, Y opens that Pokémon's page (${pageTitle}) and closes it, the top left bumper goes to his own moves, Down to his team row, and Up through the moves and the replay buttons back to the Ready button, where Up, Left and Right do nothing; Down from the replay buttons goes to the moves; nothing is sent: ${rowsWalk.join()}`,
   );
   // B does nothing while the question waits; the chat and the Start menu still open.
   await press('Escape');
