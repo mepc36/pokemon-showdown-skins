@@ -114,6 +114,36 @@ export default async function () {
   await page.waitForFunction(
     () => document.querySelector('#modal').open && document.querySelector('#primary')?.textContent === 'Find Battle',
   );
+  // v1.107.0 (Martin, 2026-12-31: "We also need to standardize the appearance of the roster buttons before games
+  // start. right now my side are hyphens and their side are question marks", then "yes" to both rows as dark buttons
+  // with one large "?"): connected with no battle, each of your six empty team buttons looks exactly like each of
+  // their six. Before, yours were light buttons that read "Unknown" over a small "?".
+  const emptyRows = await page.evaluate(() => {
+    const look = button => {
+      const css = getComputedStyle(button),
+        mark = button.querySelector('.unknown-pokemon'),
+        name = button.querySelector('strong');
+      return [
+        css.backgroundColor,
+        css.borderTopColor,
+        css.paddingTop,
+        css.paddingLeft,
+        name ? getComputedStyle(name).display : 'no name',
+        mark ? `${getComputedStyle(mark).color} ${getComputedStyle(mark).fontSize} ${mark.textContent}` : 'no mark',
+      ].join(' / ');
+    };
+    return {
+      own: [...document.querySelectorAll('#roster button')].map(look),
+      foe: [...document.querySelectorAll('#opponent-roster button')].map(look),
+    };
+  });
+  check(
+    emptyRows.own.length === 6 &&
+      emptyRows.foe.length === 6 &&
+      new Set([...emptyRows.own, ...emptyRows.foe]).size === 1 &&
+      emptyRows.own[0] === 'rgb(74, 85, 96) / rgb(57, 66, 76) / 0px / 0px / none / rgb(255, 255, 255) 44px ?',
+    `Before a game each of your six team buttons looks like each of theirs: a dark button with one large white "?" and no "Unknown" word: ${emptyRows.own[0]} // ${emptyRows.foe[0]} (${new Set([...emptyRows.own, ...emptyRows.foe]).size} looks)`,
+  );
   // The Format view (v1.84.0): the format, the team and the sheets, the same three buttons in every format.
   await page.locator('#format').click();
   await page.waitForSelector('#pick-format');

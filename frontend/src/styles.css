@@ -5160,3 +5160,31 @@ button {
   :is(#matchup-own, #matchup-foe, #battle-timer, #app-version, #foe-name, #foe-six, #own-six) {
   z-index: 5;
 }
+
+/* v1.107.0: before a game your six empty team buttons look exactly like their six (Martin, 2026-12-31: "We also need
+   to standardize the appearance of the roster buttons before games start", then "yes" to the picture with both rows
+   as dark buttons with one large white "?"). Before, yours were light buttons that read "Unknown" over a small "?".
+   Your row holds an unknown Pokémon only while no battle is on the view (the six empty slots of renderRoster in
+   views/roster.js), in every format; in a battle each of yours is known. The values are the ones of
+   #opponent-roster button:has(.unknown-pokemon) above. */
+#roster button:has(.unknown-pokemon) {
+  background: #4a5560;
+  border-color: #39424c;
+  padding: 0;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  align-content: stretch;
+  place-items: center;
+}
+#roster button:has(.unknown-pokemon) strong {
+  display: none;
+}
+#roster button:has(.unknown-pokemon) .unknown-pokemon {
+  grid-row: 1;
+  grid-column: 1;
+  width: auto;
+  height: auto;
+  color: #fff;
+  font-size: 44px;
+  line-height: 1;
+}
