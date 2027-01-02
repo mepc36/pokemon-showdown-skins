@@ -41,8 +41,12 @@ export default async function () {
     );
   // The places a VGC battle shares with a random battle: everything in `places` but the cells of the move row. From
   // v1.67.0 a VGC battle's moves stand over its four Pokémon, where a random battle's five cells fill the row.
+  // v1.108.0: the version badge is compared on its own (clockRoom below), because a VGC battle's timer box has a third
+  // row and the badge stands over the box.
   const sharedPlaces = found =>
-    JSON.stringify(Object.fromEntries(Object.entries(found).filter(([selector]) => !/#tera|nth-child/.test(selector))));
+    JSON.stringify(
+      Object.fromEntries(Object.entries(found).filter(([selector]) => !/#tera|nth-child|#app-version/.test(selector))),
+    );
   // v1.67.0: where the move row's cells and the team row's buttons stand from left to right, each as "left,right".
   const overTeam = () =>
     doubles.evaluate(() => {
@@ -82,6 +86,22 @@ export default async function () {
       const box = document.querySelector('#battle-timer').getBoundingClientRect();
       return [Math.round(box.x), Math.round(box.bottom), Math.round(box.height)].join(',');
     });
+  // v1.108.0 (Martin, 2027-01-01: "No i want them on different rows", "only show 2 rows for random battle", and "yes"
+  // to the picture): a VGC battle's timer box has the row "Total:" between "Turn:" and "Them:". The box stands where a
+  // random battle's stands and is one row taller (22.4px), and the version badge stands 23px higher, with its left
+  // edge, width and height as in a random battle.
+  const clockRoom = (found, timer, random, randomTimer) => {
+    const at = (text, index) => Number(text.split(',')[index]);
+    const grew = at(timer, 2) - at(randomTimer, 2);
+    return (
+      at(timer, 0) === at(randomTimer, 0) &&
+      at(timer, 1) === at(randomTimer, 1) &&
+      grew >= 22 &&
+      grew <= 23 &&
+      at(random['#app-version'], 1) - at(found['#app-version'], 1) === 23 &&
+      [0, 2, 3].every(index => at(found['#app-version'], index) === at(random['#app-version'], index))
+    );
+  };
   const sent = () => doubles.evaluate(() => document.querySelector('#test-commands').textContent.trim().split('\n'));
   const row = () =>
     doubles.evaluate(() => ({
@@ -478,7 +498,7 @@ export default async function () {
   let previewCells = await teamCells();
   check(
     sharedPlaces(await places()) === sharedPlaces(randomPlaces) &&
-      (await timerPlace()) === randomTimer &&
+      clockRoom(await places(), await timerPlace(), randomPlaces, randomTimer) &&
       JSON.stringify(await panels()) === JSON.stringify(randomPanels) &&
       !(await fit(doubles)).length &&
       previewCells.length === 7 &&
@@ -492,7 +512,7 @@ export default async function () {
           part(cell, 3) === part(randomCells[0], 3) &&
           Math.abs(part(cell, 2) - part(previewCells[0], 2)) <= 1,
       ),
-    `At team preview the field, both side panels, timer and version badge sit where a random battle has them, the hidden move row keeps its room, and the team row holds seven equal cells in the same band: ${previewCells.join(' ')}`,
+    `At team preview the field and both side panels sit where a random battle has them, the timer box stands in a random battle's place one row taller with the version badge 23px higher, the hidden move row keeps its room, and the team row holds seven equal cells in the same band: ${previewCells.join(' ')}`,
   );
   // v1.79.0 (Martin, 2026-12-21: "i should be able to review both their and my own pokemon's moves items etc. info in
   // the side panels during team preview too"). The two rings work at team preview: at rest they are on the first
@@ -698,9 +718,9 @@ export default async function () {
   );
   check(
     sharedPlaces(JSON.parse(battlePlaces)) === sharedPlaces(randomPlaces) &&
-      (await timerPlace()) === randomTimer &&
+      clockRoom(JSON.parse(battlePlaces), await timerPlace(), randomPlaces, randomTimer) &&
       (await doubles.locator('#app-version').innerText()) === appVersion,
-    'In the battle the move row as a whole, the team row, timer and version badge sit exactly where a random battle has them',
+    "In the battle the move row as a whole and the team row sit exactly where a random battle has them; the timer box stands in a random battle's place one row taller, and the version badge 23px higher",
   );
   // v1.67.0 (Martin, 2026-12-10: "center the moves over the mon roster btns in dobules format"): each of the four
   // moves stands right over one of his four Pokémon, which stand in the middle four of the team row's six cells, and
@@ -743,6 +763,120 @@ export default async function () {
         () => getComputedStyle(document.querySelector('#roster button:nth-child(3)')).backgroundColor,
       )) === YELLOW,
     "Your four Pokémon sit in the middle four of the team row's six cells, each exactly where a random battle has a cell, and the bench is yellow again",
+  );
+  // v1.108.0 (Martin, 2027-01-01: "in vgc we are showing only one timer, the timer per turn. not the overall timer",
+  // then "No i want them on different rows"): a VGC battle's timer box reads "Turn:", "Total:" and "Them:" from the
+  // top, each on a row of its own. The test page's server sends "Time left: 45 sec this turn | 420 sec total".
+  const clockLook = () =>
+    doubles.evaluate(() => {
+      const edges = node => {
+        const box = node.getBoundingClientRect();
+        return {top: box.top, bottom: box.bottom, left: box.left, right: box.right};
+      };
+      const rows = [...document.querySelectorAll('#battle-timer .timer-row')].filter(row => !row.hidden);
+      const fingers = [...document.querySelectorAll('.finger-button')].map(edges);
+      return {
+        flag: document.querySelector('#arena-wrap').dataset.totalClock,
+        labels: rows.map(row => row.querySelector('.timer-who').textContent).join(' '),
+        values: rows.map(row => row.lastElementChild.textContent),
+        red: rows.map(row => getComputedStyle(row).color === 'rgb(197, 30, 38)'),
+        lefts: rows.map(row => Math.round(row.lastElementChild.getBoundingClientRect().left * 10) / 10),
+        cut: rows.some(row => row.lastElementChild.scrollWidth > row.lastElementChild.clientWidth),
+        box: edges(document.querySelector('#battle-timer')),
+        badge: edges(document.querySelector('#app-version')),
+        six: edges(document.querySelector('#own-six')),
+        panel: edges(document.querySelector('#matchup-own')),
+        panelEnd: Math.max(
+          ...[...document.querySelector('#matchup-own').children].map(row => row.getBoundingClientRect().bottom),
+        ),
+        fingerTop: Math.min(...fingers.map(box => box.top)),
+        fingerBottom: Math.max(...fingers.map(box => box.bottom)),
+      };
+    });
+  const clockSeconds = text => {
+    const [minutes, seconds] = text.split(':').map(Number);
+    return minutes * 60 + seconds;
+  };
+  let clocks = await clockLook();
+  check(
+    clocks.flag === 'true' &&
+      clocks.labels === 'Turn: Total: Them:' &&
+      /^0:[34]\d$/.test(clocks.values[0]) &&
+      clockSeconds(clocks.values[1]) - clockSeconds(clocks.values[0]) === 375 &&
+      clocks.values[2] === '—' &&
+      clocks.lefts.every(left => Math.abs(left - clocks.lefts[0]) < 0.5) &&
+      !clocks.cut &&
+      !clocks.red.includes(true),
+    `A VGC battle's timer box has three rows, "Turn:", "Total:" and "Them:", and the total counts down with the turn clock, 375 seconds over it; the three clocks start at one left edge and none is cut: ${JSON.stringify({labels: clocks.labels, values: clocks.values, lefts: clocks.lefts})}`,
+  );
+  // The third row makes the box grow upward, so what stands over it in your side panel's column stands higher: the
+  // version badge, the finger's three buttons and your six. None of them may touch another, or your panel's last row.
+  const clockRoomAt = [];
+  for (const [width, height] of [
+    [1180, 700],
+    [1080, 672],
+    [1024, 650],
+    [1000, 622],
+    [1180, 820],
+  ]) {
+    await doubles.setViewportSize({width, height});
+    await settled(
+      doubles,
+      () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))),
+    );
+    await doubles.evaluate(() => document.body.classList.add('finger'));
+    const found = await clockLook();
+    await doubles.evaluate(() => document.body.classList.remove('finger'));
+    clockRoomAt.push({
+      size: `${width}x${height}`,
+      boxUnderBadge: Math.round(found.box.top - found.badge.bottom),
+      badgeUnderFingers: Math.round(found.badge.top - found.fingerBottom),
+      fingersUnderSix: Math.round(found.fingerTop - found.six.bottom),
+      sixUnderMoves: Math.round(found.six.top - found.panelEnd),
+      inPanel: found.box.left >= found.panel.left && found.box.right <= found.panel.right && !found.cut,
+    });
+  }
+  check(
+    clockRoomAt.every(
+      found =>
+        found.boxUnderBadge >= 3 &&
+        found.badgeUnderFingers >= 3 &&
+        found.fingersUnderSix >= 3 &&
+        found.sixUnderMoves >= 3 &&
+        found.inPanel,
+    ) && JSON.stringify(await places()) === battlePlaces,
+    `At every screen size the three-row timer box stays inside your side panel's column, and the version badge, the finger's buttons, your six and your panel's rows each keep clear of the next: ${JSON.stringify(clockRoomAt)}`,
+  );
+  // Each of your two clocks turns red at 30 seconds, as your one clock does in a random battle.
+  await doubles.evaluate(() =>
+    window.testSocket.onmessage({
+      data: '>battle-gen9championsvgc2026regmc-12345\n|inactive|Time left: 55 sec this turn | 30 sec total',
+    }),
+  );
+  clocks = await clockLook();
+  const oneRed = {values: clocks.values, red: clocks.red};
+  await doubles.evaluate(() =>
+    window.testSocket.onmessage({
+      data: '>battle-gen9championsvgc2026regmc-12345\n|inactive|Time left: 25 sec this turn | 25 sec total',
+    }),
+  );
+  clocks = await clockLook();
+  const bothRed = {values: clocks.values, red: clocks.red};
+  await doubles.evaluate(() =>
+    window.testSocket.onmessage({
+      data: '>battle-gen9championsvgc2026regmc-12345\n|inactive|Time left: 45 sec this turn | 420 sec total',
+    }),
+  );
+  clocks = await clockLook();
+  check(
+    /^0:5\d$/.test(oneRed.values[0]) &&
+      /^0:(30|2\d)$/.test(oneRed.values[1]) &&
+      oneRed.red.join() === 'false,true,false' &&
+      bothRed.values[0] === bothRed.values[1] &&
+      bothRed.red.join() === 'true,true,false' &&
+      !clocks.red.includes(true) &&
+      JSON.stringify(await places()) === battlePlaces,
+    `Your total clock turns red at 30 seconds by itself, your turn clock too at 30, and nothing on the battle view moves: ${JSON.stringify({oneRed, bothRed})}`,
   );
   // Where the target buttons sit: their two Pokémon in a row on top, your two underneath, over the move row and the team row.
   const targetLook = () =>

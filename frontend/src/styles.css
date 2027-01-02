@@ -5188,3 +5188,42 @@ button {
   font-size: 44px;
   line-height: 1;
 }
+
+/* v1.108.0 (Martin, 2027-01-01: "in vgc we are showing only one timer, the timer per turn. not the overall timer",
+   then "No i want them on different rows" and "only show 2 rows for random battle"): a VGC battle's timer box has a
+   third row, "Total:", between "Turn:" and "Them:". updateTimer in views/battle-screen.js sets data-total-clock on
+   the battle view for the whole of such a battle, so the box has one height from the battle's start to its end.
+   The box stands on the battle view's bottom edge and grows upward by the row: 1.2 * 17px of line and the 2px
+   between two rows, 22.4px. So in such a battle everything that stands over the box in your side panel's column
+   stands 23px higher than in a random battle: the version badge, the finger's Select, Start and Chat, your six, and
+   the end of your side panel's rows (Martin said "yes" to the picture of it). Measured at the iPad's size, 1080 by
+   672: your moves end 249px down and your six start 285px down.
+   A random battle's box and everything around it are as they were. */
+.timer-row[hidden] {
+  display: none;
+}
+#arena-wrap[data-total-clock='true'] #app-version {
+  bottom: calc(66px + 23px);
+}
+#arena-wrap[data-total-clock='true'] .finger-button {
+  bottom: calc(88px + 23px);
+}
+#arena-wrap[data-total-clock='true'] #matchup-own {
+  padding-bottom: calc(88px + 23px);
+}
+#arena-wrap[data-total-clock='true'] #own-six {
+  bottom: calc(132px + 23px);
+}
+#arena-wrap[data-total-clock='true']:has(#own-six:not([hidden])) #matchup-own {
+  padding-bottom: calc(207px + 23px);
+}
+/* In the three rows the clocks stand under each other: the hourglass is 14px wide and 6px from its clock. */
+#arena-wrap[data-total-clock='true'] :is(#total-timer-value, #foe-timer-value) {
+  margin-left: 20px;
+}
+#total-timer-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+}

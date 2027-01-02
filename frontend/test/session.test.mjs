@@ -104,6 +104,39 @@ test('timer toggle follows server acknowledgement and ignores duplicate requests
   assert.equal(f.session.state.timerOn, false);
   assert.equal(f.session.timerRemaining(), null);
 });
+// v1.108.0 (Martin, 2027-01-01: "in vgc we are showing only one timer, the timer per turn. not the overall timer").
+test('your total time is read from the line that starts a turn and counts down with the turn clock', () => {
+  const f = fixture();
+  f.authenticate();
+  f.battle();
+  assert.equal(f.session.timerTotalRemaining(), null, 'no total before the server names one');
+  // Team preview in a VGC battle: 90 seconds of grace, which are spent before the total.
+  f.socket.receive(`>${room}\n|inactive|Time left: 90 sec this turn | 420 sec total | 90 sec grace`);
+  const preview = f.session.state.timerAt;
+  assert.equal(f.session.timerTotalRemaining(preview), 420);
+  assert.equal(f.session.timerTotalRemaining(preview + 60000), 420, 'grace seconds leave the total alone');
+  assert.equal(f.session.timerRemaining(preview + 60000), 30);
+  // A turn of the battle: 55 seconds a turn out of 420.
+  f.socket.receive(`>${room}\n|inactive|Time left: 55 sec this turn | 420 sec total`);
+  const turn = f.session.state.timerAt;
+  assert.equal(f.session.timerRemaining(turn + 20000), 35);
+  assert.equal(f.session.timerTotalRemaining(turn + 20000), 400, 'both clocks lose the same seconds');
+  // The server's own word on the turn clock moves the total with it.
+  f.socket.receive(`>${room}\n|inactive|mepc36363636 has 30 seconds left.`);
+  assert.equal(f.session.timerTotalRemaining(f.session.state.timerAt), 395);
+  // With less grace than the seconds gone, only the rest comes off the total.
+  f.socket.receive(`>${room}\n|inactive|Time left: 150 sec this turn | 150 sec total | 60 sec grace`);
+  assert.equal(f.session.timerTotalRemaining(f.session.state.timerAt + 100000), 110);
+  // A line of another shape leaves the total unknown and the turn clock as it is.
+  f.socket.receive(`>${room}\n|inactiveoff|Battle timer is OFF.`);
+  f.socket.receive(`>${room}\n|inactive|Time left: 55 sec this turn`);
+  assert.equal(f.session.timerRemaining(f.session.state.timerAt), 55);
+  assert.equal(f.session.timerTotalRemaining(), null);
+  f.socket.receive(`>${room}\n|inactive|Time left: 55 sec this turn | 300 sec total`);
+  assert.equal(f.session.timerTotalRemaining(f.session.state.timerAt), 300);
+  f.socket.receive(`>${room}\n|inactiveoff|Battle timer is OFF.`);
+  assert.equal(f.session.timerTotalRemaining(), null, 'the timer switched off drops the total');
+});
 test('their clock shows only what the server announced this turn', () => {
   const start = fixture();
   start.authenticate();

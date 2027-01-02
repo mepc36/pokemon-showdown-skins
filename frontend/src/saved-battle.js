@@ -35,6 +35,7 @@ const BATTLE_FIELDS = [
   'timerOn',
   'timerPending',
   'timerSeconds',
+  'timerTotal',
   'timerAt',
   'timerRunning',
   'foeTimerSeconds',
