@@ -129,6 +129,7 @@ export class ShowdownSession {
       timerOn: false,
       timerPending: false,
       timerSeconds: null,
+      timerTotal: null,
       timerAt: 0,
       timerRunning: false,
       foeTimerSeconds: null,
@@ -269,6 +270,18 @@ export class ShowdownSession {
       0,
       this.state.timerSeconds - (this.state.timerRunning ? Math.floor((now - this.state.timerAt) / 1000) : 0),
     );
+  }
+  // Your total time (v1.108.0; Martin, 2027-01-01: "in vgc we are showing only one timer, the timer per turn. not the
+  // overall timer"). The server names it once, in the line that starts a turn's clock, and then counts both clocks
+  // down by the same seconds (nextTick in server/room-battle.ts), so the total is worked out from the turn's clock:
+  // what the line named, less the seconds the turn's clock has lost since. The grace seconds are spent first; the
+  // server gives them at team preview and at a random battle's first turn, and they are no part of the total.
+  // null while the server has named no total.
+  timerTotalRemaining(now = Date.now()) {
+    const named = this.state.timerTotal,
+      turn = this.timerRemaining(now);
+    if (!named || turn == null) return null;
+    return Math.max(0, named.total - Math.max(0, named.turn - turn - named.grace));
   }
   emit() {
     const running =
@@ -487,6 +500,7 @@ export class ShowdownSession {
         timerOn: false,
         timerPending: false,
         timerSeconds: null,
+        timerTotal: null,
         timerRunning: false,
         foeTimerSeconds: null,
         teraSides: [],
@@ -785,9 +799,20 @@ export class ShowdownSession {
           this.state.timerPending = false;
           if (type === 'inactiveoff') {
             this.state.timerSeconds = null;
+            this.state.timerTotal = null;
             this.state.foeTimerSeconds = null;
           } else {
             const ownTime = value.match(/^(?:Time left: |You have )(\d+)/);
+            // "Time left: 55 sec this turn | 420 sec total", with " | 90 sec grace" after it while grace is left.
+            // Only you are sent this line. A line of another shape leaves the total unknown and the turn's clock as
+            // it is.
+            const ownTotal = value.match(/^Time left: (\d+) sec this turn \| (\d+) sec total(?: \| (\d+) sec grace)?/);
+            if (ownTotal)
+              this.state.timerTotal = {
+                turn: Number(ownTotal[1]),
+                total: Number(ownTotal[2]),
+                grace: Number(ownTotal[3] || 0),
+              };
             const playerTime = value.match(/^(.+?) has (\d+) seconds left(?: this turn)?\./);
             const ownPlayer = playerTime && toID(playerTime[1]) === toID(this.expectedUser);
             if (ownTime || ownPlayer) {
@@ -1002,6 +1027,7 @@ export class ShowdownSession {
       timerOn: false,
       timerPending: false,
       timerSeconds: null,
+      timerTotal: null,
       timerRunning: false,
       foeTimerSeconds: null,
       teraSides: [],
@@ -1034,6 +1060,7 @@ export class ShowdownSession {
       timerOn: false,
       timerPending: false,
       timerSeconds: null,
+      timerTotal: null,
       timerRunning: false,
       foeTimerSeconds: null,
       teraSides: [],

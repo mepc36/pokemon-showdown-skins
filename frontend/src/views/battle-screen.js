@@ -1,6 +1,6 @@
 // Drawing the battle view: `redraw` draws the move row, the team rows, the side panels and the overlays over the field
 // from what the app knows now. This file also holds the timer, the replay row, and sending a choice.
-import {availableChoices} from '../protocol.mjs';
+import {availableChoices, hasTotalClock} from '../protocol.mjs';
 import {timerToneDue} from '../music.js';
 import {demoRequest} from '../demo.mjs';
 import {FOE_SIX_WORDS, OWN_SIX_WORDS, foeSixState, ownSixState, sixPlaces} from '../information.mjs';
@@ -44,11 +44,26 @@ let autoTimerRoom = '';
 let ownClock = null;
 export function updateTimer() {
   const on = app.fixture || app.state.timerOn;
-  const seconds = app.session?.timerRemaining();
+  // One reading of the time for both of your clocks, so the two never disagree by a second.
+  const now = Date.now();
+  const seconds = app.session?.timerRemaining(now);
   const counting = !app.fixture && app.state.timerOn && !app.state.ended && seconds != null ? seconds : null;
   if (timerToneDue(ownClock, counting)) music.tone();
   ownClock = counting;
   const clock = value => `${Math.floor(value / 60)}:${String(value % 60).padStart(2, '0')}`;
+  // v1.108.0 (Martin, 2027-01-01: "in vgc we are showing only one timer, the timer per turn. not the overall timer",
+  // then "No i want them on different rows" and "only show 2 rows for random battle"): in a battle of a format whose
+  // turn clock is shorter than the total (totalClock in formats.mjs, every VGC format) the box has three rows, "Turn:",
+  // "Total:" and "Them:". A random battle keeps its two, "You:" and "Them:", because there both clocks read the same.
+  // The room decides, so the box keeps one height for a whole battle. The stylesheet's rules for data-total-clock
+  // make room for the third row.
+  const withTotal = !app.fixture && hasTotalClock(app.state.room);
+  const total = withTotal ? app.session?.timerTotalRemaining(now) : null;
+  if ($('arena-wrap').dataset.totalClock !== String(withTotal)) $('arena-wrap').dataset.totalClock = String(withTotal);
+  $('timer-who').textContent = withTotal ? 'Turn:' : 'You:';
+  $('total-timer-row').hidden = !withTotal;
+  $('total-timer-value').textContent = on && total != null ? clock(total) : '—';
+  $('total-timer-row').dataset.low = String(!!on && total != null && total <= 30);
   $('timer-value').textContent = !on ? 'Timer off' : seconds == null ? 'Timer on' : clock(seconds);
   // The words are wider than a clock, so they are drawn smaller and stay inside the timer's box (v1.96.0; the
   // stylesheet's rule for data-words).

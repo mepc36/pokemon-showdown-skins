@@ -26,6 +26,8 @@ export const isSeriesGameRoom = value => !!formatOf(roomFormat(value))?.series;
 export const isBattleRoom = value => !!formatOf(roomFormat(value));
 export const isRandomRoom = value => formatOf(roomFormat(value)) === RANDOM;
 export const isDoublesRoom = value => !!formatOf(roomFormat(value))?.doubles;
+// Whether the battle of this room has a total clock beside the turn's clock (the fact `totalClock` in formats.mjs).
+export const hasTotalClock = value => !!formatOf(roomFormat(value))?.totalClock;
 
 // A user as the server writes one in chat and private messages: a rank character (or a space), the name, and
 // sometimes "@" with a status after it. This returns the name alone.

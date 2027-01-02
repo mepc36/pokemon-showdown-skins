@@ -11,7 +11,7 @@ import {
   randomChallengeFormat,
   isRandomChallenge,
 } from '../src/formats.mjs';
-import {isBattleRoom, isDoublesRoom, isRandomRoom, isVgcFormat} from '../src/protocol.mjs';
+import {isBattleRoom, isDoublesRoom, isRandomRoom, isVgcFormat, hasTotalClock} from '../src/protocol.mjs';
 
 test('every format has its own key, and an id belongs to one format at most', () => {
   assert.equal(new Set(FORMATS.map(format => format.key)).size, FORMATS.length);
@@ -128,4 +128,14 @@ test('a Random Battle challenge writes its clock as three timer rules, and only 
     'gen9championsvgc2026regmc@@@Timer Starting = 150',
   ])
     assert.equal(isRandomChallenge(format), false, String(format));
+});
+
+// v1.108.0: a VGC format's turn clock is shorter than the player's total time, so its battle view shows both.
+test('every VGC format has a total clock beside the turn clock, and a Random Battle has one clock', () => {
+  assert.equal(hasTotalClock('battle-gen9randombattle-1'), false);
+  assert.equal(hasTotalClock('battle-gen9championsvgc2026regmc-1'), true);
+  assert.equal(hasTotalClock('battle-gen9championsvgc2026regmdbo3-1'), true);
+  assert.equal(hasTotalClock(''), false);
+  assert.equal(hasTotalClock('battle-gen9ou-1'), false);
+  for (const format of FORMATS) assert.equal(typeof format.totalClock, 'boolean', format.key);
 });

@@ -304,8 +304,11 @@ export default async function () {
   );
   check(
     (await cancel.locator('#foe-timer-value').innerText()) === '—' &&
-      (await cancel.locator('#battle-timer .timer-who').allInnerTexts()).join(' ') === 'You: Them:',
-    'The opponent timer shows a dash until the server warns about them',
+      (await cancel.locator('#battle-timer .timer-row:not([hidden]) .timer-who').allInnerTexts()).join(' ') ===
+        'You: Them:' &&
+      (await cancel.locator('#total-timer-row').isHidden()) &&
+      (await cancel.locator('#arena-wrap').getAttribute('data-total-clock')) === 'false',
+    'The opponent timer shows a dash until the server warns about them, and a random battle has the two rows "You:" and "Them:"',
   );
   await cancel.evaluate(() =>
     window.testSocket.onmessage({
@@ -327,8 +330,11 @@ export default async function () {
   await cancel.evaluate(() =>
     window.testSocket.onmessage({data: '>battle-gen9randombattle-12345\n|inactive|mepc36363636 has 30 seconds left.'}),
   );
+  // The rows that show. The row "Total:" is a VGC battle's (v1.108.0) and is hidden in a random battle.
   const timerRows = await cancel.evaluate(() =>
-    [...document.querySelector('#battle-timer').children].map(child => child.textContent.trim()),
+    [...document.querySelector('#battle-timer').children]
+      .filter(child => !child.hidden)
+      .map(child => child.textContent.trim()),
   );
   check(
     timerRows.length === 2 &&

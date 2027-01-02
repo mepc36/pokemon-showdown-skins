@@ -12,6 +12,10 @@
 //   doubles       two Pokémon a side
 //   setsRulesPath where Showdown's server keeps the rules the random battle sets are made from; null without sets data
 //   series        how many games a battle of the format is made of at most: 3 for a best-of-three, 0 for one battle
+//   totalClock    a turn's clock is shorter than the player's total time, so the battle view shows both (v1.108.0).
+//                 Every VGC format has Showdown's rule "VGC Timer": 420 seconds in all and at most 55 a turn
+//                 (data/rulesets.ts). A Random Battle's turn clock is its total: 150 and 150 on the ladder, and the
+//                 one number of the Options view for both in a challenge.
 export const RANDOM = {
   key: 'random',
   id: 'gen9randombattle',
@@ -21,6 +25,7 @@ export const RANDOM = {
   doubles: false,
   setsRulesPath: 'data/random-battles/gen9/sets.json',
   series: 0,
+  totalClock: false,
 };
 // A Pokémon Champions VGC regulation, such as gen9championsvgc2026regmc. The id carries the year and the regulation's
 // letters, so the next regulation is this format too, and the server says which one is current (state.vgc in
@@ -34,6 +39,7 @@ export const VGC = {
   doubles: true,
   setsRulesPath: null,
   series: 0,
+  totalClock: true,
 };
 // The best-of-three format of a Pokémon Champions VGC regulation, such as gen9championsvgc2026regmdbo3 (v1.73.0).
 // On Showdown it is a format of its own, with its own ladder. A battle of it is a series: one room for the series,
@@ -48,6 +54,7 @@ export const VGC_BO3 = {
   doubles: true,
   setsRulesPath: null,
   series: 3,
+  totalClock: true,
 };
 export const FORMATS = [RANDOM, VGC, VGC_BO3];
 // The regulation of a Pokémon Champions VGC format, read from its id: {year: 2026, letters: 'md'} for Reg M-D, in
